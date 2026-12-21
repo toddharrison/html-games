@@ -141,6 +141,18 @@ const WOBBLE_SPACING = 5;
 /** Tank ruts: chunks per stretch, half the gauge (pixels), and how much they darken. */
 const RUTS = { chunks: 3, half: 4, shade: 0.78, gaps: 0.15, taper: 24 };
 
+/**
+ * The ground's heights under the light, a trial of them (SPEC §11.5; `GroundPainter`'s `lit`): open
+ * ground lies `rut` game pixels over the lowest the ground goes, an old rut is a trough that deep
+ * and `rutHalf` px to either side of its middle, and a dune's or a drift's ridge rises `dune` or
+ * `drift` px up its windward slope to a crest `crest` of the way along a wavelength (where the
+ * painted crest ends and the slip face begins) and falls down the slip face; a pixel's height is
+ * the ridge's mean over `pixel` px either side of it along the wind, since a slip face is narrower
+ * than the pixels can draw and a low sun shows every step of one. Enough to see things stand on the
+ * ground and a low sun rake it; the ground's real heights replace these.
+ */
+const RELIEF = { rut: 0.35, rutHalf: 1.6, dune: 1.4, drift: 1, crest: 0.82, pixel: 0.75 };
+
 const SALT = { tone: 0x70e1, bare: 0xba4e, wobble: 0x3b61, decal: 0xdeca, fleck: 0xf1ec, ruts: 0x2075, ridge: 0x21d6, shoreU: 0x5e0a, shoreV: 0x5e0b };
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((b) => (b + 0.5) / 16);
@@ -258,9 +270,15 @@ const DECAL_KINDS = Object.keys(STAMPS) as DecalKind[];
  * screen orientation: x runs across the field (sim rows), y down the screen (the chunk's last column
  * on top). It works a tile column at a time (`paintColumn`), so the view can spread a chunk over
  * several frames. Deterministic for a seed and look; a mine paints exactly like the ground it hides in.
+ *
+ * With `lit` (under the dynamic light: SPEC §11.5) it also fills `heights`: how high the ground
+ * stands at each pixel of `pixels`, in game pixels above the lowest the ground goes, for the light
+ * to rake. Without it nothing of that is made, and the painting is what it always was.
  */
 export class GroundPainter {
   readonly pixels: Uint8ClampedArray;
+  /** With `lit`: a height for each pixel of `pixels`, row by row, in game pixels above the lowest the ground goes. Else null. */
+  readonly heights: Float32Array | null;
   readonly width: number;
   readonly height: number;
   private readonly firstCol: number;
@@ -286,10 +304,12 @@ export class GroundPainter {
     ci: number,
     readonly cols: number,
     private readonly tile: number,
+    opts: { lit?: boolean } = {},
   ) {
     this.width = src.rows * tile;
     this.height = cols * tile;
     this.pixels = new Uint8ClampedArray(this.width * this.height * 4);
+    this.heights = opts.lit ? new Float32Array(this.width * this.height).fill(RELIEF.rut) : null;
     const seed = src.seed;
     this.firstCol = ci * cols;
     // World pixel coordinates: u across the field, v forward (bottom of the chunk = v0).
@@ -495,6 +515,15 @@ export class GroundPainter {
               const dy = edc[i]! > 0 ? yi + 0.5 : edc[i]! < 0 ? tile - yi - 0.5 : 0;
               edge = Math.min(edge, Math.sqrt(dx * dx + dy * dy));
             }
+            if (this.heights) {
+              // The ridge the colours below paint, as its rise: up the windward slope to the crest, down the slip face, dying away at the patch's edge.
+              const bend = this.ridge.at(x, v);
+              const along = ((x - v) * Math.SQRT1_2) / RIDGE.wavelength + (bend - 0.5) * 2 * RIDGE.warp;
+              // How many waves a pixel there are here: where the bending crowds the ridges they are lower, as crowded ridges are.
+              const waves = Math.hypot(Math.SQRT1_2 / RIDGE.wavelength + (this.ridge.at(x + 1, v) - bend) * 2 * RIDGE.warp, -Math.SQRT1_2 / RIDGE.wavelength + (this.ridge.at(x, v + 1) - bend) * 2 * RIDGE.warp);
+              const high = (here!.mat === 'dune' ? RELIEF.dune : RELIEF.drift) * Math.min(1, 1 / (waves * RIDGE.wavelength));
+              this.heights[y * W + x] = RELIEF.rut + high * ridgeRise(along, RELIEF.pixel * waves) * Math.min(1, edge / RIDGE.fade);
+            }
             if (b + 0.5 < edge / RIDGE.fade) {
               // How far along the wind this pixel is, in wavelengths: the windward slope climbs to
               // a crest (lit more and more, then solid), and the slip face past it is in shade.
@@ -515,6 +544,7 @@ export class GroundPainter {
 
       if (!open) continue;
       if (this.ruts.length && !wet) shadeRuts(out, W, tx, ty, tile, vTop, this.ruts, seed);
+      if (this.heights && this.ruts.length && !wet) dipRuts(this.heights, W, tx, ty, tile, vTop, this.ruts);
       if (!spills && !own.mask) stampDecal(seed, this.look, this.pal, col, row, tx, ty, tile, this.decalField, this.tones, this.tone, put);
     }
   }
@@ -604,6 +634,48 @@ function shadeRuts(out: Uint8ClampedArray, W: number, tx: number, ty: number, ti
           out[k] = out[k]! * RUTS.shade;
           out[k + 1] = out[k + 1]! * RUTS.shade;
           out[k + 2] = out[k + 2]! * RUTS.shade;
+        }
+      }
+    }
+  }
+}
+
+/**
+ * How high a ridge stands, 0 to 1, `along` wavelengths down the wind, as its mean over `half`
+ * wavelengths either side: a straight climb to the crest and a straight fall past it, averaged, so
+ * the crest and the foot are rounded by the width of a pixel.
+ */
+function ridgeRise(along: number, half: number): number {
+  const c = RELIEF.crest;
+  /** The area under one wave up to `p` (0 to 1) of the way along it, and under every whole wave before. */
+  const area = (t: number): number => {
+    const n = Math.floor(t);
+    const p = t - n;
+    return n / 2 + (p < c ? (p * p) / (2 * c) : c / 2 + (1 - c) / 2 - ((1 - p) * (1 - p)) / (2 * (1 - c)));
+  };
+  const h = Math.min(Math.max(half, 1e-3), 0.5);
+  return (area(along + h) - area(along - h)) / (2 * h);
+}
+
+/**
+ * The ruts `shadeRuts` darkens, as troughs in the heights of one tile: each `RELIEF.rut` deep along
+ * its middle, shallowing to nothing `RELIEF.rutHalf` px to either side and toward the rut's ends,
+ * with no gaps (the darkening's are speckle, not shape).
+ */
+function dipRuts(heights: Float32Array, W: number, tx: number, ty: number, tile: number, vTop: number, ruts: Rut[]): void {
+  for (let yi = 0; yi < tile; yi++) {
+    const y = ty + yi;
+    const v = vTop - 1 - y;
+    for (const r of ruts) {
+      if (v < r.vs || v > r.ve) continue;
+      const c = r.u0 + r.amp * Math.sin((v - r.vs) / r.wave + r.phase);
+      const deep = RELIEF.rut * Math.min(1, Math.min(v - r.vs, r.ve - v) / RUTS.taper);
+      for (const side of [-1, 1]) {
+        // The darkened pair of pixels starts at the rounded place: the trough's middle is between them.
+        const mid = c + side * RUTS.half + 1;
+        for (let x = Math.max(tx, Math.floor(mid - RELIEF.rutHalf)); x < Math.min(tx + tile, Math.ceil(mid + RELIEF.rutHalf)); x++) {
+          const d = (x + 0.5 - mid) / RELIEF.rutHalf;
+          if (d * d < 1) heights[y * W + x] = Math.min(heights[y * W + x]!, RELIEF.rut - deep * (1 - d * d));
         }
       }
     }

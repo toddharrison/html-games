@@ -10,7 +10,7 @@ import { hashSeed } from '../../sim/rng';
 import { LIT_ROCKS, litOverlays, litSheet, makeLitSet, type LitPicture } from '../lit';
 import { HEIGHTS } from '../lit/heights';
 import { LOOKS } from '../looks';
-import { levelsOf, place, within, type Affine, type HeightField } from './heights';
+import { FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine, type Footing, type HeightField, type HeightPicture } from './heights';
 import { BattleLights, beamLines, headlights, lampLights, sunOf, testLights, timeOfDay } from './lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth } from './order';
 
@@ -20,8 +20,10 @@ import { ADDED_DEPTH, LIGHT_DEPTH, litDepth } from './order';
  * as ever; the shared light package's open layer works the light in a WebGL2 context of its own,
  * on a canvas that is never shown. Each frame a battle:
  *
- * 1. builds one picture of heights for the field, a game pixel a pixel: every lit picture on
- *    screen placed where, and turned as, Phaser draws its colours (render/light/heights.ts);
+ * 1. builds one picture of heights for the field, a game pixel a pixel: the ground and what the
+ *    terrain stands on it, kept from the frame before and brought up to date where it changed, and
+ *    then every lit picture that moves, placed where, and turned as, Phaser draws its colours, on
+ *    the ground under it (render/light/heights.ts);
  * 2. hands it to the layer with the sun and the battle's lights, and gets two pictures back on
  *    the one canvas: the light alone above, and below it what the lights add of their own colour;
  * 3. copies that into a Phaser texture and lays the two over everything lit, each with one blend:
@@ -38,23 +40,31 @@ const PAD = 8;
 const TEXTURE = 'light_picture';
 
 /** A lit picture standing in the world: its heights (and undersides, where it has open air beneath) as levels of `top`, made when first drawn. */
-interface Standing {
+interface Standing extends HeightPicture {
   pic: LitPicture;
   overlay: boolean;
-  w: number;
-  h: number;
-  levels: Uint8Array;
-  unders?: Uint8Array;
   top: number;
 }
 
 function standing(pic: LitPicture, overlay: boolean): Standing {
+  const levels = levelsOf(pic.height, LIGHT.top);
   const unders = pic.under && levelsOf(pic.under, LIGHT.top);
-  return { pic, overlay, w: pic.w, h: pic.h, levels: levelsOf(pic.height, LIGHT.top), ...(unders ? { unders } : {}), top: LIGHT.top };
+  return { pic, overlay, w: pic.w, h: pic.h, levels, ...(unders ? { unders } : {}), mark: markOf(levels, unders), top: LIGHT.top };
+}
+
+/** What the terrain has said of a picture it draws that never moves (`LightPilot.still`, `ground`). */
+interface Declared {
+  /** Things stand on it (a road, a deck, the painted ground); or it stands on the ground itself (a tree, a house). */
+  floor: boolean;
+  /** The painted ground's own heights, in game pixels, a row `width` long at a time. */
+  heights?: Float32Array;
+  width?: number;
+  /** Those heights as levels of the top they were made for. */
+  made?: { top: number; pic: HeightPicture };
 }
 
 /** What of a Phaser game object the light reads: where it is drawn, and what with. */
-interface Thing {
+export interface Thing {
   type: string;
   depth?: number;
   blendMode?: number | string;
@@ -82,6 +92,8 @@ export class LightPilot {
   private readonly set = makeLitSet();
   private readonly swapped = new WeakSet<Phaser.Textures.Texture>();
   private readonly standing = new WeakMap<Phaser.Textures.Frame, Standing>();
+  private readonly stills = new WeakMap<object, Declared>();
+  private readonly riding = new WeakMap<object, number>();
   private blends: { light: number; added: number } | null = null;
 
   constructor(
@@ -175,6 +187,52 @@ export class LightPilot {
   }
 
   /**
+   * The terrain says that a picture it draws never moves, so its heights are worked once and kept
+   * until it changes (its frame, its place, whether it is shown) or goes. `floor`: things stand on
+   * it (a road, a bridge's deck, fallen trees: its heights lie on the painted ground and are ground
+   * too); else it stands on the ground itself (a tree, a house, a wall). Say it again when that
+   * changes.
+   */
+  still(o: object, floor: boolean): void {
+    const said = this.stills.get(o);
+    if (said) said.floor = floor;
+    else this.stills.set(o, { floor });
+  }
+
+  /** The terrain gives the painted ground's own heights for the picture that shows them: one a pixel, in game pixels above the lowest the ground goes, a row `width` long at a time. */
+  ground(o: object, heights: Float32Array, width: number): void {
+    this.stills.set(o, { floor: true, heights, width });
+  }
+
+  /**
+   * A view says that something it draws rides `px` game pixels higher than its picture's heights say
+   * (lower, if under 0): troops on a carrier's deck, a gun on a hull whose deck is not the one its
+   * picture was drawn for. A container's parts ride with it, each by its own besides. It holds
+   * until said again; 0 takes it back.
+   */
+  rides(o: object, px: number): void {
+    if (px) this.riding.set(o, px);
+    else this.riding.delete(o);
+  }
+
+  /** What the terrain said of `o`, if it is a picture that never moves. */
+  stillOf(o: object): Declared | undefined {
+    return this.stills.get(o);
+  }
+
+  /** How much higher than its picture says `o` rides, in game pixels. */
+  rideOf(o: object): number {
+    return this.riding.get(o) ?? 0;
+  }
+
+  /** The painted ground's heights as a picture of levels of `LIGHT.top` (made again if that has been changed). */
+  groundOf(said: Declared): HeightPicture | undefined {
+    if (!said.heights || !said.width) return undefined;
+    if (said.made?.top !== LIGHT.top) said.made = { top: LIGHT.top, pic: { w: said.width, h: said.heights.length / said.width, levels: levelsOf(said.heights, LIGHT.top) } };
+    return said.made.pic;
+  }
+
+  /**
    * The two blends that lay the light over the colours, added to Phaser's own once: the light
    * picture's, `2 × light × colour` (the light package's "2× multiply": 128 leaves a colour as
    * painted, 255 doubles it), and the added colour's, a plain sum (Phaser's own ADD weighs what it
@@ -198,6 +256,134 @@ export function makeLight(look: LightLook): LightPilot | null {
   return layer && new LightPilot(canvas, layer, look);
 }
 
+/** What the pilot tells a frame's build of a thing Phaser draws. */
+type Reader = Pick<LightPilot, 'heightsOf' | 'vary' | 'stillOf' | 'rideOf' | 'groundOf'>;
+
+/** What a still picture was when its heights were last set: while it is the same, nothing is worked. */
+interface Kept {
+  frame: Phaser.Textures.Frame | undefined;
+  x: number;
+  y: number;
+  rotation: number;
+  scaleX: number;
+  scaleY: number;
+  flipX: boolean | undefined;
+  flipY: boolean | undefined;
+  shown: boolean;
+  floor: boolean;
+  heights: Float32Array | undefined;
+  turn: number;
+}
+
+/** Whether Phaser draws `o` as a surface: what isn't drawn throws no shadow (a unit out of sight must not be given away by one), and a glow is no surface. */
+const shown = (o: Thing): boolean => o.visible !== false && (o.alpha ?? 1) >= 0.5 && o.blendMode !== Phaser.BlendModes.ADD;
+
+/** A picture's pixels to its parent's, as Phaser places an image: about its origin, a flipped one mirrored in place. */
+function placing(parent: Affine, o: Thing, s: HeightPicture): Affine {
+  const m = within(parent, o.x, o.y, o.rotation, o.scaleX * (o.flipX ? -1 : 1), o.scaleY * (o.flipY ? -1 : 1));
+  const ox = o.displayOriginX ?? 0;
+  const oy = o.displayOriginY ?? 0;
+  return within(m, o.flipX ? ox - s.w : -ox, o.flipY ? oy - s.h : -oy, 0, 1, 1);
+}
+
+const WORLD: Affine = [1, 0, 0, 1, 0, 0];
+
+/**
+ * A battle's picture of heights, frame by frame (render/light/heights.ts). What the terrain said
+ * never moves (`LightPilot.still`, `ground`) is held in `still` and worked only when it changes:
+ * each frame such a picture costs a look at whether it is as it was. Everything else lit is placed
+ * afresh, on the ground under it.
+ */
+export class FieldBuild {
+  readonly still: Still;
+  /** The ground under the field as last built, for what stands on it. */
+  footing: Footing | null = null;
+  /** Pictures that move, placed in the last frame (what a frame's own work is counted by). */
+  moved = 0;
+  private top = LIGHT.top;
+  private turn = 0;
+  private readonly kept = new Map<Thing, Kept>();
+  private readonly movers: Thing[] = [];
+
+  constructor(
+    private readonly lit: Reader,
+    readonly field: HeightField,
+  ) {
+    this.still = new Still(field.w, field.h);
+  }
+
+  /** The field with its corner at (x0, y0) of the world, from `list` (a scene's display list, in any order); and the drawing order put right for the light. */
+  build(list: readonly Thing[], x0: number, y0: number): void {
+    if (this.top !== LIGHT.top) {
+      // Every level is of another top: all of it again.
+      this.top = LIGHT.top;
+      this.still.clear();
+      this.kept.clear();
+    }
+    this.turn++;
+    this.movers.length = 0;
+    let seen = 0;
+    for (const o of list) {
+      if (typeof o.depth !== 'number') continue;
+      const depth = litDepth({ type: o.type, depth: o.depth, glows: o.blendMode === Phaser.BlendModes.ADD });
+      if (depth !== o.depth) o.setDepth?.(depth);
+      this.lit.vary(o);
+      if (!(depth < LIGHT_DEPTH && o.scrollFactorX === 1)) continue;
+      const said = this.lit.stillOf(o);
+      if (!said) this.movers.push(o);
+      else {
+        this.keep(o, said);
+        seen++;
+      }
+    }
+    // What was still and is no longer drawn (a tile's picture gone with its column, a tree knocked flat) stands no more.
+    if (seen !== this.kept.size) {
+      for (const [o, k] of this.kept) {
+        if (k.turn === this.turn) continue;
+        this.still.set(o, undefined);
+        this.kept.delete(o);
+      }
+    }
+    const on = (this.footing = this.still.frame(this.field, x0, y0));
+    this.moved = 0;
+    const world: Affine = [1, 0, 0, 1, -x0, -y0];
+    for (const o of this.movers) this.stand(o, world, 0, on);
+  }
+
+  /** A still picture: set again only if it is not as it was when last looked at. */
+  private keep(o: Thing, said: NonNullable<ReturnType<Reader['stillOf']>>): void {
+    const k = this.kept.get(o);
+    const show = shown(o);
+    if (k && k.frame === o.frame && k.x === o.x && k.y === o.y && k.rotation === o.rotation && k.scaleX === o.scaleX && k.scaleY === o.scaleY && k.flipX === o.flipX && k.flipY === o.flipY && k.shown === show && k.floor === said.floor && k.heights === said.heights) {
+      k.turn = this.turn;
+      return;
+    }
+    const s = !show ? undefined : said.heights ? this.lit.groundOf(said) : o.frame && this.lit.heightsOf(o.frame);
+    this.still.set(o, s ? { pic: s, m: placing(WORLD, o, s), kind: said.heights ? 'ground' : said.floor ? 'floor' : 'standing' } : undefined);
+    this.kept.set(o, { frame: o.frame, x: o.x, y: o.y, rotation: o.rotation, scaleX: o.scaleX, scaleY: o.scaleY, flipX: o.flipX, flipY: o.flipY, shown: show, floor: said.floor, heights: said.heights, turn: this.turn });
+  }
+
+  /** Places what `o` stands in the field: its own picture's heights, or a container's parts in the order they are drawn, each `ride` game pixels higher than its picture says. */
+  private stand(o: Thing, parent: Affine, ride: number, on: Footing): void {
+    if (!shown(o)) return;
+    ride += this.lit.rideOf(o);
+    if (o.list) {
+      const m = within(parent, o.x, o.y, o.rotation, o.scaleX, o.scaleY);
+      for (const part of o.list) this.stand(part, m, ride, on);
+      return;
+    }
+    const s = o.frame && this.lit.heightsOf(o.frame);
+    if (!s) return;
+    this.moved++;
+    place(this.field, s, placing(parent, o, s), {
+      on,
+      ride: Math.round((ride / LIGHT.top) * FULL),
+      // A wear sheet's dent is lower than its plate: kept, unless what is there stands more than a dent and a level over it.
+      ...(s.overlay ? { sink: Math.ceil((HEIGHTS.behemoth.dent / LIGHT.top) * FULL) + LEVEL } : {}),
+    });
+  }
+}
+
 /** One battle under the light: its time of day, its lights, its picture of heights, and the light picture over the field. */
 export class BattleLight {
   /** The explosions and flashes alight; the effects add to them (render/effects.ts). */
@@ -215,9 +401,10 @@ export class BattleLight {
   set look(look: LightLook) {
     this.pilot.look = look;
   }
-  /** The picture of heights, and the same bytes as the levels are placed into. */
+  /** The picture of heights, the same bytes as the levels are placed into, and what places them. */
   private readonly heights: ImageData;
   private readonly field: HeightField;
+  private readonly builder: FieldBuild;
   /** What the layer was last handed (for the measuring script). */
   last: OpenFrame | null = null;
   /** The light picture over the field, and over it the colour the lights add. */
@@ -235,6 +422,7 @@ export class BattleLight {
     // A pixel more down the screen: the corner sits on a whole game pixel, up to a pixel above the view's.
     this.heights = new ImageData(layout.fieldW + edge, layout.height + 1 + edge);
     this.field = { w: this.heights.width, h: this.heights.height, data: new Uint32Array(this.heights.data.buffer) };
+    this.builder = new FieldBuild(pilot, this.field);
     // The last battle's light picture, if this is not the first.
     if (scene.textures.exists(TEXTURE)) scene.textures.remove(TEXTURE);
   }
@@ -249,41 +437,10 @@ export class BattleLight {
     // The lit view's corner on a whole game pixel of the world, and the height picture's, a shadow's length further out.
     const x = Math.floor(cam.scrollX + this.layout.fieldX) - PAD;
     const y = Math.floor(cam.scrollY) - PAD;
-    this.build(x - LONGEST_SHADOW, y - LONGEST_SHADOW);
+    // The picture of heights from everything lit that Phaser is about to draw, and the drawing order put right for the light.
+    this.builder.build(this.scene.children.list as unknown as Thing[], x - LONGEST_SHADOW, y - LONGEST_SHADOW);
     this.light(x - LONGEST_SHADOW, y - LONGEST_SHADOW, world);
     this.show(x, y);
-  }
-
-  /** The picture of heights with its corner at (x0, y0), from everything lit that Phaser is about to draw; and the drawing order put right for the light. */
-  private build(x0: number, y0: number): void {
-    this.field.data.fill(0);
-    const world: Affine = [1, 0, 0, 1, -x0, -y0];
-    for (const o of this.scene.children.list as unknown as Thing[]) {
-      if (typeof o.depth !== 'number') continue;
-      const depth = litDepth({ type: o.type, depth: o.depth, glows: o.blendMode === Phaser.BlendModes.ADD });
-      if (depth !== o.depth) o.setDepth?.(depth);
-      this.pilot.vary(o);
-      if (depth < LIGHT_DEPTH && o.scrollFactorX === 1) this.stand(o, world);
-    }
-  }
-
-  /** Places what `o` stands in the field: its own picture's heights, or a container's parts in the order they are drawn. */
-  private stand(o: Thing, parent: Affine): void {
-    // What isn't drawn throws no shadow (a unit out of sight must not be given away by one), and a glow is no surface.
-    if (o.visible === false || (o.alpha ?? 1) < 0.5 || o.blendMode === Phaser.BlendModes.ADD) return;
-    if (o.list) {
-      const m = within(parent, o.x, o.y, o.rotation, o.scaleX, o.scaleY);
-      for (const part of o.list) this.stand(part, m);
-      return;
-    }
-    const s = o.frame && this.pilot.heightsOf(o.frame);
-    if (!s) return;
-    // As Phaser places an image: about its origin, a flipped one mirrored in place.
-    const m = within(parent, o.x, o.y, o.rotation, o.scaleX * (o.flipX ? -1 : 1), o.scaleY * (o.flipY ? -1 : 1));
-    const ox = o.displayOriginX ?? 0;
-    const oy = o.displayOriginY ?? 0;
-    const sink = s.overlay ? Math.ceil((HEIGHTS.behemoth.dent / LIGHT.top) * 255) + 1 : undefined;
-    place(this.field, s, within(m, o.flipX ? ox - s.w : -ox, o.flipY ? oy - s.h : -oy, 0, 1, 1), sink);
   }
 
   /** The height, in game pixels, of what stands at a point of the view (0 off the picture). */
@@ -291,7 +448,17 @@ export class BattleLight {
     const i = Math.floor(x - x0);
     const j = Math.floor(y - y0);
     if (i < 0 || j < 0 || i >= this.field.w || j >= this.field.h) return 0;
-    return ((this.field.data[j * this.field.w + i]! & 0xff) / 255) * LIGHT.top;
+    const v = this.field.data[j * this.field.w + i]!;
+    return (((v & 0xff) * LEVEL + (v >>> 24)) / FULL) * LIGHT.top;
+  }
+
+  /** The level, in game pixels, of the ground a thing at a point of the view stands on (0 off the picture). */
+  private groundAt(x0: number, y0: number, x: number, y: number): number {
+    const on = this.builder.footing;
+    const i = Math.floor(x - x0);
+    const j = Math.floor(y - y0);
+    if (!on || i < 0 || j < 0 || i >= this.field.w || j >= this.field.h) return 0;
+    return (on.level[(j + on.y) * on.w + i + on.x]! / FULL) * LIGHT.top;
   }
 
   /** The layer works the light for the height picture at (x0, y0). */
@@ -301,15 +468,20 @@ export class BattleLight {
     // Each light's own height is over whatever it stands on (a flash over its barrel), or that would shade it all.
     for (const l of placed) l.z += this.heightAt(x0, y0, l.x, l.y);
     const lines = beamLines(world.lanes);
+    // A beam's height is over the ground its tower stands on.
+    for (const l of lines) l.z += this.groundAt(x0, y0, l.x0, l.y0);
     if (this.lamps && this.time === 'night') {
-      // The hull's spotlights and the vehicles' headlights, by night: each already stands clear of what carries it.
+      // The hull's spotlights and the vehicles' headlights, by night: each stands clear of what carries it, over the ground that stands on.
       const sight = sightRadius(world);
-      placed.push(...lampLights(b, sight));
+      const lamps = lampLights(b, sight);
       // The headlights throw shadows only while the cap has room after everything else that does.
-      placed.push(...headlights(world.enemies, b, sight, LIGHT.casters - [...placed, ...lines].filter((l) => l.shadows).length));
+      lamps.push(...headlights(world.enemies, b, sight, LIGHT.casters - [...placed, ...lines, ...lamps].filter((l) => l.shadows).length));
+      for (const l of lamps) l.z += this.groundAt(x0, y0, l.x, l.y);
+      placed.push(...lamps);
     }
     this.last = {
       heights: this.heights,
+      fine: true,
       area: { x: x0, y: y0, w: this.field.w, h: this.field.h },
       top: LIGHT.top,
       margin: LONGEST_SHADOW,

@@ -77,7 +77,7 @@ try {
   await b.goto(new URL('open.html', url).href);
   await b.waitFor('window.openDemo && true');
   if (!(await b.evaluate('window.openDemo.ready'))) throw new Error('no WebGL2 in the headless browser (open page)');
-  const start = { time: 'noon', lights: 'none', look: 'stepped', colors: true, add: false, legs: 'none', swing: 0, x: 60, y: 40 };
+  const start = { time: 'noon', lights: 'none', look: 'stepped', colors: true, add: false, legs: 'none', swing: 0, fine: false, x: 60, y: 40 };
   const moved = { x: 65, y: 43 };
   const openShots = [
     ['sun-morning', { time: 'morning' }],
@@ -120,6 +120,10 @@ try {
     ['soft-spots-added', { look: 'soft', time: 'night', lights: 'spots', add: true }],
     ['spots', { time: 'night', lights: 'spots' }],
     ['spots-swung-added', { time: 'night', lights: 'spots', add: true, swing: (60 * Math.PI) / 180 }],
+    // Finer heights (the tops to a 256th of a level): the hill's gentle slope without the bands a level makes.
+    ['soft-sun-morning-fine', { look: 'soft', time: 'morning', fine: true }],
+    ['sun-morning-fine', { time: 'morning', fine: true }],
+    ['soft-legs-open-blast-fine', { look: 'soft', time: 'night', lights: 'under', legs: 'open', fine: true }],
   ];
   for (const [name, set] of openShots) {
     await b.evaluate(`window.openDemo.set(${JSON.stringify({ ...start, ...set })})`);
@@ -149,6 +153,8 @@ try {
     ['blast-added', { time: 'night', lights: 'blast', add: true }, 5, 3],
     ['soft-spots-added', { look: 'soft', time: 'night', lights: 'spots', add: true }, 4, -3],
     ['spots-swung-added', { time: 'night', lights: 'spots', add: true, swing: (60 * Math.PI) / 180 }, -5, 2],
+    ['soft-sun-morning-fine', { look: 'soft', time: 'morning', fine: true }, 5, 3],
+    ['sun-morning-fine', { time: 'morning', fine: true }, -4, 7],
   ]) {
     await b.evaluate(`window.openDemo.set(${JSON.stringify({ ...start, ...set })})`);
     const r = await b.evaluate(`window.openDemo.moved(${dx}, ${dy})`);

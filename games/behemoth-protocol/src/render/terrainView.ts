@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
-import type { Terrain } from '../sim/terrain';
+import type { Terrain, Tile } from '../sim/terrain';
 import { hashSeed } from '../sim/rng';
+import { MATERIALS } from '../content/terrain';
 import { TERRAIN_GEN } from '../content/tuning';
 import { GroundPainter, groundKey } from './ground';
+import { lightPilot } from './lightSwitch';
 import { lookFor, lookPalette, type Look, type Pal } from './looks';
 import { lookSheets } from './tileArt';
 import { CLUMP, TILE, tileFrame, tileOverlay } from './tileFrames';
@@ -30,9 +32,21 @@ interface Column {
 }
 
 /**
+ * Under the light, whether a tile's pictures are ground that things stand on, their heights lying on
+ * the painted ground (a road, a bridge's deck, water, a crater, trees knocked flat: whatever the
+ * hull drives over as if nothing were there), or stand on the ground themselves (a tree, a house, a
+ * wall, a boulder).
+ */
+const isFloor = (t: Tile): boolean => MATERIALS[t.mat].obstacle[t.state] === 'none';
+
+/**
  * Renders the visible window of the tile grid with a pool of images, one sim column (a screen
  * row, in the vertical view) at a time, over the open ground painted a chunk at a time
  * (render/ground.ts). Tile art isn't rotated, so its lighting stays screen-relative.
+ *
+ * Under the dynamic light (SPEC §11.5) it tells the pilot that its pictures never move, so their
+ * heights are worked once (`LightPilot.still`), and has the ground painted with its heights, which
+ * it hands over with each chunk's picture (`LightPilot.ground`).
  */
 export class TerrainView {
   private readonly columns = new Map<number, Column>();
@@ -42,6 +56,8 @@ export class TerrainView {
   private readonly painting = new Map<number, { painter: GroundPainter; next: number }>();
   /** Painted chunks whose tiles changed in a way their ground shows (a wood gone, a bridge down): repainted. */
   private readonly stale = new Set<number>();
+  /** The dynamic light for this page, or null: then nothing here is made or drawn any differently. */
+  private readonly light = lightPilot();
 
   /** The battle's look: its season or the like (SPEC §4.6 "Looks"). */
   readonly look: Look;
@@ -90,7 +106,7 @@ export class TerrainView {
     for (const ci of this.stale) {
       if (this.painting.has(ci)) continue;
       this.stale.delete(ci);
-      if (this.grounds.has(ci)) this.painting.set(ci, { painter: new GroundPainter(this.terrain, this.look, this.pal, ci, CHUNK, TILE), next: 0 });
+      if (this.grounds.has(ci)) this.painting.set(ci, { painter: this.painter(ci), next: 0 });
     }
     for (let ci = k0; ci <= k1 + 1; ci++) {
       const fresh = !this.grounds.has(ci);
@@ -143,15 +159,23 @@ export class TerrainView {
           column.frames[row] = frame;
           // Open ground is the painted layer underneath: skip drawing its see-through tile.
           column.imgs[row]!.setFrame(frame).setVisible(frame !== 'clear');
+          if (t) this.light?.still(column.imgs[row]!, isFloor(t));
         }
         const overlay = t ? tileOverlay(t, around) : null;
         if (column.overlayFrames[row] !== overlay) {
           column.overlayFrames[row] = overlay;
           column.overlays[row]?.destroy();
-          column.overlays[row] = overlay ? this.makeOverlay(col, row, overlay) : null;
+          const made = overlay ? this.makeOverlay(col, row, overlay) : null;
+          column.overlays[row] = made;
+          if (t && made) this.light?.still(made, isFloor(t));
         }
       }
     }
+  }
+
+  /** A painter for chunk `ci`'s ground: with its heights, under the light. */
+  private painter(ci: number): GroundPainter {
+    return new GroundPainter(this.terrain, this.look, this.pal, ci, CHUNK, TILE, { lit: !!this.light });
   }
 
   /**
@@ -162,7 +186,7 @@ export class TerrainView {
     if (!this.terrain.tile(ci * CHUNK, 0)) return;
     let job = this.painting.get(ci);
     if (!job) {
-      job = { painter: new GroundPainter(this.terrain, this.look, this.pal, ci, CHUNK, TILE), next: 0 };
+      job = { painter: this.painter(ci), next: 0 };
       this.painting.set(ci, job);
     }
     // The top column's fringes come from the next chunk: it waits until the world has made it (by
@@ -187,6 +211,7 @@ export class TerrainView {
       .setOrigin(0, 0)
       .setDepth(-0.5);
     this.grounds.set(ci, { img, key });
+    if (painter.heights) this.light?.ground(img, painter.heights, painter.width);
   }
 
   private dropGround(ci: number): void {

@@ -35,11 +35,14 @@ function noise(x: number, y: number, k = 0): number {
 
 // ---- The world: a colour and a height (0 to 255 of TOP) for each pixel ----
 const height = new Uint8Array(WW * WH);
+/** The same heights before they are rounded to levels, in world pixels: what the finer heights (F) are made from. */
+const tall = new Float32Array(WW * WH);
 const color = new Uint8ClampedArray(WW * WH * 4);
 const put = (x: number, y: number, h: number, c: readonly [number, number, number]) => {
   if (x < 0 || y < 0 || x >= WW || y >= WH) return;
   const i = y * WW + x;
   height[i] = Math.round((Math.min(h, TOP) / TOP) * 255);
+  tall[i] = Math.min(h, TOP);
   color.set([c[0], c[1], c[2], 255], i * 4);
 };
 const vary = (c: readonly [number, number, number], x: number, y: number, k: number): [number, number, number] => {
@@ -157,6 +160,8 @@ const state = {
   legs: 'none' as LegsName,
   /** Where the turret's lamp points, in radians clockwise from north. */
   swing: 0,
+  /** Finer heights: the tops to a 256th of a level, the finer part in the height picture's alpha. */
+  fine: false,
   /** The heights picture's corner in the world, its size, and its margin (the light picture is the inside). */
   x: 60,
   y: 40,
@@ -180,6 +185,9 @@ function cut(): { heights: Heights; hImg: ImageData; cImg: ImageData } {
   const data = new Uint8Array(w * h);
   const under = new Uint8Array(w * h);
   const below = new Uint8Array(w * h);
+  const part = new Uint8Array(w * h);
+  // Stamped with the finer parts when they are on (the boxes and the head stand at whole levels: 0).
+  const whole = state.fine ? 0 : undefined;
   const hImg = new ImageData(w, h);
   const cImg = new ImageData(w, h);
   for (let j = 0; j < h; j++) {
@@ -188,27 +196,29 @@ function cut(): { heights: Heights; hImg: ImageData; cImg: ImageData } {
       const wy = y + j;
       const o = j * w + i;
       if (wx < 0 || wy < 0 || wx >= WW || wy >= WH) continue;
-      const v = height[wy * WW + wx]!;
-      let px = v | (v << 8) | (v << 16);
+      const v16 = Math.round((tall[wy * WW + wx]! / TOP) * 255 * 256);
+      const v = state.fine ? v16 >> 8 : height[wy * WW + wx]!;
+      let px = v | (v << 8) | (v << 16) | (state.fine ? (v16 & 0xff) << 24 : 0);
       cImg.data.set(color.subarray((wy * WW + wx) * 4, (wy * WW + wx) * 4 + 4), o * 4);
       if (state.lights === 'spots') {
         for (const [x0, y0, x1, y1, high, c] of VEHICLE) {
           if (wx < x0 || wx >= x1 || wy < y0 || wy >= y1) continue;
-          px = stackHeight(px, Math.round((high / TOP) * 255), 0);
+          px = stackHeight(px, Math.round((high / TOP) * 255), 0, whole);
           cImg.data.set([...c, 255], o * 4);
         }
       }
       if (state.legs !== 'none' && wx >= LEGS.x0 && wx < LEGS.x1 && wy >= LEGS.y0 && wy < LEGS.y1) {
-        px = stackHeight(px, LEGS.top, state.legs === 'solid' || isLeg(wx, wy) ? 0 : LEGS.under);
+        px = stackHeight(px, LEGS.top, state.legs === 'solid' || isLeg(wx, wy) ? 0 : LEGS.under, whole);
         cImg.data.set([...LEGS.color, 255], o * 4);
       }
       data[o] = px & 0xff;
       under[o] = (px >>> 8) & 0xff;
       below[o] = (px >>> 16) & 0xff;
-      hImg.data.set([data[o]!, under[o]!, below[o]!, 255], o * 4);
+      part[o] = px >>> 24;
+      hImg.data.set([data[o]!, under[o]!, below[o]!, state.fine ? part[o]! : 255], o * 4);
     }
   }
-  return { heights: { w, h, data, under, below }, hImg, cImg };
+  return { heights: { w, h, data, under, below, ...(state.fine ? { fine: part } : {}) }, hImg, cImg };
 }
 
 function frameOf(c: ReturnType<typeof cut>): OpenFrame {
@@ -222,6 +232,7 @@ function frameOf(c: ReturnType<typeof cut>): OpenFrame {
   const lines = state.lights === 'beam' ? [adds(BEAM, ADD.beam)] : state.lights === 'many' ? [adds(MANY_LINE, ADD.many)] : [];
   return {
     heights: c.hImg,
+    fine: state.fine,
     colors: state.colors ? c.cImg : null,
     look: state.look,
     area: { x: state.x, y: state.y, w: state.w, h: state.h },
@@ -283,7 +294,7 @@ function drawMarks(f: OpenFrame): void {
   lines.forEach((l, i) => ring((l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2, throws[lights.length + i]!));
   const names = [...lights.map((l) => `light ${l.strength}`), ...lines.map((l) => `line ${l.strength}`)];
   const said = names.length ? ` · throw shadows: ${names.filter((_, i) => throws[i]).join(', ') || 'none'}; glow only: ${names.filter((_, i) => !throws[i]).join(', ') || 'none'} (cap ${f.casters})` : '';
-  const more = `${state.add ? ' · lights add their colour' : ''}${state.legs !== 'none' ? ` · a head on legs, ${state.legs}` : ''}`;
+  const more = `${state.fine ? ' · finer heights' : ''}${state.add ? ' · lights add their colour' : ''}${state.legs !== 'none' ? ` · a head on legs, ${state.legs}` : ''}`;
   status.textContent = `${state.time} · ${state.look} · ${state.colors ? 'colours' : 'the light alone'}${f.added ? ' (and below it, what the lights add)' : ''} · view at ${ox}, ${oy}${said}${more}`;
 }
 
@@ -318,6 +329,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyV') state.look = LOOKS[(LOOKS.indexOf(state.look) + 1) % LOOKS.length]!;
   if (e.code === 'KeyC') state.colors = !state.colors;
   if (e.code === 'KeyG') state.add = !state.add;
+  if (e.code === 'KeyF') state.fine = !state.fine;
   if (e.code === 'KeyR') state.swing = (state.swing + 30 * DEG) % (2 * Math.PI);
   if (e.code === 'KeyO') state.legs = LEGS_BY[(LEGS_BY.indexOf(state.legs) + 1) % LEGS_BY.length]!;
   const m = MOVES[e.code];

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LIGHT } from '../../src/content/tuning';
-import { levelsOf, place, within, type Affine, type HeightField } from '../../src/render/light/heights';
+import { BLOCK, FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine, type HeightField, type HeightPicture } from '../../src/render/light/heights';
+import { FieldBuild, type Thing } from '../../src/render/light/pilot';
 import { BattleLights, beamLines, DAY_TIMES, headlights, lampLights, onArc, sunOf, testLights, timeOfDay } from '../../src/render/light/lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth, overLight } from '../../src/render/light/order';
 import { litOverlays, makeLitSet } from '../../src/render/lit';
@@ -16,22 +17,45 @@ import { viewX, viewY } from '../../src/viewTransform';
 
 /** The light pilot's pure side (render/light/; SPEC §11.5): the picture of heights, the battle's lights, the time of day, and the drawing order. */
 
-// The weather view (for the veil's depth) is Phaser code; nothing here draws.
-vi.mock('phaser', () => ({ default: { BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 } } }));
+// The weather view (for the veil's depth) and the pilot are Phaser code; nothing here draws.
+vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
 
 const FLAT: Affine = [1, 0, 0, 1, 0, 0];
 const field = (w: number, h: number): HeightField => ({ w, h, data: new Uint32Array(w * h) });
-const pic = (w: number, h: number, levels: number[], unders?: number[]) => ({ w, h, levels: Uint8Array.from(levels), ...(unders ? { unders: Uint8Array.from(unders) } : {}) });
-/** A pixel of the field as the light reads it: the top of the highest thing, its underside, and the top of what stands under it. */
+/** A picture from heights in whole levels (the field holds 256ths of one: `LEVEL`). */
+const pic = (w: number, h: number, levels: number[], unders?: number[]): HeightPicture => {
+  const fine = (list: number[]) => Uint16Array.from(list, (v) => v * LEVEL);
+  return { w, h, levels: fine(levels), ...(unders ? { unders: fine(unders) } : {}) };
+};
+/** A pixel of the field as the light reads it: the top of the highest thing (a whole level here), its underside, and the top of what stands under it. */
 const stack = (v: number) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff];
+/** A pixel's top in levels, with its finer part. */
+const topAt = (f: HeightField, x: number, y: number) => {
+  const v = f.data[y * f.w + x]!;
+  return (v & 0xff) + (v >>> 24) / LEVEL;
+};
 /** The field's rows as lists, for reading a failure. */
 const rows = (f: HeightField) => Array.from({ length: f.h }, (_, y) => Array.from(f.data.subarray(y * f.w, (y + 1) * f.w)));
 /** Where the field holds anything: [x, y, level]. */
 const standing = (f: HeightField) => Array.from(f.data).flatMap((v, i) => (v ? [[i % f.w, Math.floor(i / f.w), v]] : []));
 
 describe('the picture of heights', () => {
-  it('heights become levels of the top: the ground 0, anything standing at least 1, the top 255', () => {
-    expect(Array.from(levelsOf([0, 0.01, 14, 28, 40], 28))).toEqual([0, 1, 128, 255, 255]);
+  it('heights become 256ths of a level of the top: the ground 0, anything standing at least 1, the top and all over it 255 levels', () => {
+    expect(Array.from(levelsOf([0, 0.01, 14, 28, 40], 28))).toEqual([0, 23, 127.5 * LEVEL, FULL, FULL]);
+    expect(Array.from(levelsOf([0.00001], 28))).toEqual([1]);
+    expect(FULL).toBe(255 * LEVEL);
+  });
+
+  it('a height between two levels is kept: the level in the low byte, the rest in the high one, as the light reads finer heights', () => {
+    const f = field(2, 1);
+    place(f, { w: 2, h: 1, levels: Uint16Array.from([3 * LEVEL + 77, 200]) }, FLAT);
+    expect(Array.from(f.data, (v) => [v & 0xff, v >>> 24])).toEqual([
+      [3, 77],
+      [0, 200],
+    ]);
+    // The taller of two in one level is on top, whichever is placed first.
+    place(f, { w: 2, h: 1, levels: Uint16Array.from([3 * LEVEL + 76, 201]) }, FLAT);
+    expect([topAt(f, 0, 0), topAt(f, 1, 0)]).toEqual([3 + 77 / LEVEL, 201 / LEVEL]);
   });
 
   it('a picture lands where it is placed, and the field is flat where there is none', () => {
@@ -132,7 +156,7 @@ describe('the picture of heights', () => {
     place(f, pic(2, 1, [200, 200], [150, 150]), FLAT);
     place(f, pic(2, 1, [60, 0]), FLAT);
     // Far under the head's top: not the overlay's own part, so the overlay gives way.
-    place(f, pic(2, 1, [40, 40]), FLAT, 8);
+    place(f, pic(2, 1, [40, 40]), FLAT, { sink: 8 * LEVEL });
     expect(Array.from(f.data, stack)).toEqual([
       [200, 150, 60],
       [200, 150, 0],
@@ -140,7 +164,7 @@ describe('the picture of heights', () => {
     // On its own part, a dent takes the top down and nothing else.
     const g = field(1, 1);
     place(g, pic(1, 1, [44], [20]), FLAT);
-    place(g, pic(1, 1, [40]), FLAT, 8);
+    place(g, pic(1, 1, [40]), FLAT, { sink: 8 * LEVEL });
     expect(stack(g.data[0]!)).toEqual([40, 20, 0]);
   });
 
@@ -160,7 +184,7 @@ describe('the picture of heights', () => {
     // A plate at 40 with a turret at 120 on it; the wear sheet over them is 40 with a dent to 33.
     const f = field(4, 1);
     place(f, pic(4, 1, [40, 40, 120, 40]), FLAT);
-    place(f, pic(4, 1, [40, 33, 33, 0]), FLAT, 8);
+    place(f, pic(4, 1, [40, 33, 33, 0]), FLAT, { sink: 8 * LEVEL });
     expect(rows(f)[0]).toEqual([40, 33, 120, 40]);
     // Without the overlay's rule the dent would be lost under the plate.
     const g = field(4, 1);
@@ -175,14 +199,403 @@ describe('the picture of heights', () => {
     for (const key of litOverlays()) expect(set.has(key), key).toBe(true);
   });
 
-  it('the top clears the tallest thing in the lit set with little to spare, and a light tank and a soldier are many levels', () => {
+  it('nothing in the lit set stands over the top, which has room for a city block; and a third of a pixel is hundreds of steps of height', () => {
     let tallest = 0;
     for (const frames of makeLitSet().values()) for (const p of frames.values()) for (const h of p.height) tallest = Math.max(tallest, h);
     expect(LIGHT.top).toBeGreaterThanOrEqual(tallest);
-    expect(LIGHT.top).toBeLessThanOrEqual(tallest * 1.15);
-    const [tank, soldier] = levelsOf([HEIGHTS.lightTank.hull, HEIGHTS.infantry.shoulders], LIGHT.top);
-    expect(tank).toBeGreaterThanOrEqual(36);
-    expect(soldier).toBeGreaterThanOrEqual(30);
+    expect(LIGHT.top).toBeGreaterThanOrEqual(50);
+    // A shadow is cut at 96 px: nothing taller than that could show for it.
+    expect(LIGHT.top).toBeLessThanOrEqual(96);
+    expect(levelsOf([1 / 3], LIGHT.top)[0]!).toBeGreaterThan(300);
+    // An underside is held to a whole level: the main gun's is still clear of the deck under it.
+    const levels = (px: number) => Math.round((px / LIGHT.top) * 255);
+    expect(levels(HEIGHTS.behemoth.barrelUnder)).toBeGreaterThan(levels(HEIGHTS.behemoth.spine) + 4);
+  });
+});
+
+describe('a thing stands on what is under it', () => {
+  const W = 96;
+  const H = 80;
+  /** A flat picture `w` × `h`, every pixel `level` levels high (with its underside, for a thing held up). */
+  const slab = (w: number, h: number, level: number, under?: number): HeightPicture => pic(w, h, Array(w * h).fill(level), under === undefined ? undefined : Array(w * h).fill(under));
+  const at = (x: number, y: number): Affine => [1, 0, 0, 1, x, y];
+  /** A world of ground `level` levels high from (x0, y0) to (x1, y1), and 0 elsewhere. */
+  const raised = (still: Still, x0: number, y0: number, x1: number, y1: number, level: number) => still.set({}, { pic: slab(x1 - x0, y1 - y0, level), m: at(x0, y0), kind: 'ground' });
+
+  it('a thing on raised ground stands its own height over that ground, and beside it the ground is the ground\'s', () => {
+    const still = new Still(W, H);
+    // A plateau 10 levels up over the left of the world, far wider than what is stood on it.
+    raised(still, -200, -200, 48, 200, 10);
+    const f = field(W, H);
+    const on = still.frame(f, 0, 0);
+    expect([topAt(f, 20, 40), topAt(f, 80, 40)]).toEqual([10, 0]);
+    // A soldier 20 levels tall, well onto the plateau, and another on the low ground.
+    place(f, slab(3, 3, 20), at(10, 40), { on });
+    place(f, slab(3, 3, 20), at(84, 40), { on });
+    expect([topAt(f, 11, 41), topAt(f, 85, 41)]).toEqual([30, 20]);
+    // Beside each, the ground as it was.
+    expect([topAt(f, 9, 41), topAt(f, 13, 41), topAt(f, 83, 41)]).toEqual([10, 10, 0]);
+    // Solid down to the ground it stands on: no open air under it.
+    expect(stack(f.data[41 * W + 11]!)).toEqual([30, 0, 0]);
+  });
+
+  it('what the terrain stands on the ground stands over it too, and the taller of two things there is still on top', () => {
+    const still = new Still(W, H);
+    raised(still, -200, -200, 300, 200, 10);
+    // A tree 60 levels tall on the plateau.
+    still.set({}, { pic: slab(6, 6, 60), m: at(30, 30), kind: 'standing' });
+    const f = field(W, H);
+    const on = still.frame(f, 0, 0);
+    expect(topAt(f, 32, 32)).toBe(70);
+    // A soldier under its crown is under it; one beside it stands on the ground.
+    place(f, slab(3, 3, 20), at(31, 31), { on });
+    place(f, slab(3, 3, 20), at(40, 31), { on });
+    expect([topAt(f, 32, 32), topAt(f, 41, 32)]).toEqual([70, 30]);
+  });
+
+  it('a thing stands on the ground\'s level, not on each ripple of it: a flat deck stays flat, and beside it the ripples are the ground\'s', () => {
+    const still = new Still(W, H);
+    // Ripples two pixels across, 0 and 8 levels by turns, over the whole world: their level is 4.
+    const ripples: HeightPicture = { w: 400, h: 400, levels: Uint16Array.from({ length: 160000 }, (_, i) => ((i % 400) & 2 ? 8 * LEVEL : 0)) };
+    still.set({}, { pic: ripples, m: at(-200, -200), kind: 'ground' });
+    const f = field(W, H);
+    const on = still.frame(f, 0, 0);
+    place(f, slab(12, 6, 20), at(40, 40), { on });
+    for (let x = 40; x < 52; x++) expect(topAt(f, x, 42), `${x}`).toBe(24);
+    expect([topAt(f, 38, 42), topAt(f, 39, 42), topAt(f, 52, 42), topAt(f, 54, 42)]).toEqual([8, 8, 0, 8]);
+    // A thing lower than a ripple's crest: the crest shows through it, the trough is covered.
+    place(f, slab(4, 1, 2), at(60, 20), { on });
+    expect([topAt(f, 60, 20), topAt(f, 61, 20), topAt(f, 62, 20), topAt(f, 63, 20)]).toEqual([6, 6, 8, 8]);
+  });
+
+  it('a thing on a deck stands on the deck, and the open air under the deck stays', () => {
+    const still = new Still(W, H);
+    // Water at 2 levels; a deck over it, 12 levels over the water at its top and 8 at its underside, three tiles wide.
+    raised(still, -200, -200, 300, 200, 2);
+    still.set({}, { pic: slab(48, 400, 12, 8), m: at(16, -200), kind: 'floor' });
+    const f = field(W, H);
+    const on = still.frame(f, 0, 0);
+    expect(stack(f.data[40 * W + 40]!)).toEqual([14, 10, 2]);
+    expect(stack(f.data[40 * W + 80]!)).toEqual([2, 0, 0]);
+    // A tank 20 levels tall in the deck's middle: on the deck, with the light still passing under the deck.
+    place(f, slab(5, 5, 20), at(38, 38), { on });
+    expect(stack(f.data[40 * W + 40]!)).toEqual([34, 10, 2]);
+    // And troops on the tank, said to ride its height: on top of it, the air under the deck kept.
+    place(f, slab(2, 2, 6), at(39, 39), { on, ride: 20 * LEVEL });
+    expect(stack(f.data[40 * W + 40]!)).toEqual([40, 10, 2]);
+    expect(stack(f.data[40 * W + 42]!)).toEqual([34, 10, 2]);
+    // Beside the tank, the deck as it was.
+    expect(stack(f.data[40 * W + 36]!)).toEqual([14, 10, 2]);
+  });
+
+  it('a thing held up off the ground (a head on its mast) keeps its own open air, over the ground it stands on', () => {
+    const still = new Still(W, H);
+    raised(still, -200, -200, 300, 200, 10);
+    const f = field(W, H);
+    const on = still.frame(f, 0, 0);
+    place(f, slab(4, 4, 100, 80), at(30, 30), { on });
+    expect(stack(f.data[31 * W + 31]!)).toEqual([110, 90, 10]);
+    // A tank driven under the head stands on the same ground, in the head's open air.
+    place(f, slab(2, 2, 20), at(31, 31), { on });
+    expect(stack(f.data[31 * W + 31]!)).toEqual([110, 90, 30]);
+  });
+
+  it('a thing said to ride higher stands that much higher, lower that much lower, and never under the ground or over the top', () => {
+    const f = field(6, 1);
+    place(f, pic(1, 1, [20]), at(0, 0));
+    place(f, pic(1, 1, [20]), at(1, 0), { ride: 12 * LEVEL + 64 });
+    place(f, pic(1, 1, [20]), at(2, 0), { ride: -5 * LEVEL });
+    place(f, pic(1, 1, [20]), at(3, 0), { ride: -90 * LEVEL });
+    place(f, pic(1, 1, [20]), at(4, 0), { ride: 250 * LEVEL });
+    // A thing held up rides with its underside.
+    place(f, pic(1, 1, [20], [10]), at(5, 0), { ride: 30 * LEVEL });
+    expect(Array.from({ length: 5 }, (_, x) => topAt(f, x, 0))).toEqual([20, 32.25, 15, 1 / LEVEL, 255]);
+    expect(stack(f.data[5]!)).toEqual([50, 40, 0]);
+  });
+});
+
+describe('what never moves is worked once (Still)', () => {
+  const W = 160;
+  const H = 128;
+  const at = (x: number, y: number): Affine => [1, 0, 0, 1, x, y];
+  const tree = (level: number): HeightPicture => {
+    const levels = Uint16Array.from({ length: 100 }, () => level * LEVEL);
+    return { w: 10, h: 10, levels, mark: markOf(levels) };
+  };
+  /** A wood: a tree every 16 px over the world round the field, each on its own key. */
+  function wood(still: Still) {
+    const keys = new Map<string, object>();
+    for (let y = -64; y < H + 64; y += 16) {
+      for (let x = -64; x < W + 64; x += 16) {
+        const key = {};
+        keys.set(`${x},${y}`, key);
+        still.set(key, { pic: tree(40), m: at(x + 3, y + 3), kind: 'standing' });
+      }
+    }
+    return keys;
+  }
+
+  it('a frame with nothing changed places nothing, however much stands; one thing changed is right in the next frame, and only what is by it is worked', () => {
+    const still = new Still(W, H);
+    const keys = wood(still);
+    expect(still.size).toBeGreaterThan(200);
+    const f = field(W, H);
+    still.frame(f, 0, 0);
+    expect(topAt(f, 20, 20)).toBe(40);
+    expect(topAt(f, 30, 20)).toBe(0);
+    const first = [still.placed, still.pixels];
+    expect(first[0]!).toBeGreaterThan(100);
+    for (let i = 0; i < 10; i++) still.frame(f, 0, 0);
+    expect([still.placed, still.pixels]).toEqual(first);
+    // One tree run over: lower, the frame it changed.
+    still.set(keys.get('16,16')!, { pic: tree(5), m: at(19, 19), kind: 'standing' });
+    still.frame(f, 0, 0);
+    expect(topAt(f, 20, 20)).toBe(5);
+    expect(topAt(f, 36, 20)).toBe(40);
+    // It lies in one block: that block's things alone are placed again.
+    expect(still.placed - first[0]!).toBeLessThanOrEqual(2);
+    expect(still.pixels - first[1]!).toBeLessThanOrEqual(2 * BLOCK * BLOCK);
+    // And one blown away.
+    const before = still.placed;
+    still.set(keys.get('32,16')!, undefined);
+    still.frame(f, 0, 0);
+    expect(topAt(f, 36, 20)).toBe(0);
+    expect(topAt(f, 20, 20)).toBe(5);
+    expect(still.placed - before).toBeLessThanOrEqual(1);
+  });
+
+  it('a thing set again as it is, or with another picture of the same heights (a frame flipped for movement), costs nothing', () => {
+    const still = new Still(W, H);
+    const keys = wood(still);
+    const f = field(W, H);
+    still.frame(f, 0, 0);
+    const worked = [still.placed, still.pixels];
+    const key = keys.get('16,16')!;
+    for (let i = 0; i < 6; i++) {
+      // Another picture each time, of the same heights.
+      still.set(key, { pic: tree(40), m: at(19, 19), kind: 'standing' });
+      still.frame(f, 0, 0);
+    }
+    expect([still.placed, still.pixels]).toEqual(worked);
+    // The same picture somewhere else is a change.
+    still.set(key, { pic: tree(40), m: at(21, 19), kind: 'standing' });
+    still.frame(f, 0, 0);
+    expect(still.placed).toBeGreaterThan(worked[0]!);
+    expect([topAt(f, 19, 20), topAt(f, 30, 20)]).toEqual([0, 40]);
+  });
+
+  it('the camera moving a little works nothing, and moving on works only the ground come into the window; either way the field is what a fresh one would be', () => {
+    /** Ground that varies, a deck, and a wood: everything a frame can hold. */
+    const ground: HeightPicture = { w: 700, h: 900, levels: new Uint16Array(630000).map((_, i) => ((i % 700) * 7 + Math.floor(i / 700) * 13) % 1900) };
+    const deck: HeightPicture = { w: 40, h: 300, levels: new Uint16Array(12000).fill(9 * LEVEL), unders: new Uint16Array(12000).fill(7 * LEVEL) };
+    const world = (still: Still) => {
+      still.set({}, { pic: ground, m: at(-300, -600), kind: 'ground' });
+      still.set({}, { pic: deck, m: at(60, -200), kind: 'floor' });
+      for (let y = -560; y < 260; y += 16) for (let x = -280; x < 380; x += 16) if ((x * 3 + y * 5) % 7 < 3) still.set({}, { pic: tree(30 + ((x + y) & 15)), m: at(x + (y & 3), y + 2), kind: 'standing' });
+    };
+    const still = new Still(W, H);
+    world(still);
+    const f = field(W, H);
+    still.frame(f, 0, 0);
+    const start = still.placed;
+    // A shaking camera: a few pixels each way.
+    for (const [x, y] of [[2, -3], [-4, 1], [3, 3], [0, 0], [-5, -5]] as const) still.frame(f, x, y);
+    expect(still.placed).toBe(start);
+    // Driving on up the field, a pixel or two a frame, with a jump, a step back, and a sidestep.
+    let y = 0;
+    let x = 0;
+    const steps = [...Array(70).fill([0, -2]), [0, -37], [0, 5], [9, -1], [-23, -3], ...Array(20).fill([1, -1])] as [number, number][];
+    let moves = 0;
+    let last = still.placed;
+    for (const [dx, dy] of steps) {
+      x += dx;
+      y += dy;
+      still.frame(f, x, y);
+      if (still.placed !== last) moves++;
+      last = still.placed;
+      const fresh = new Still(W, H);
+      world(fresh);
+      const g = field(W, H);
+      fresh.frame(g, x, y);
+      expect(f.data.every((v, i) => v === g.data[i]), `at ${x},${y}`).toBe(true);
+    }
+    // Most frames place nothing: the window moves a few blocks at a time.
+    expect(moves).toBeLessThan(steps.length / 4);
+    // And all of it together is far less than making each frame afresh would be.
+    const one = new Still(W, H);
+    world(one);
+    one.frame(field(W, H), 0, 0);
+    expect(still.placed - start).toBeLessThan(one.placed * 3);
+  }, 20_000);
+});
+
+describe("a battle's picture of heights, frame by frame (FieldBuild)", () => {
+  const W = 96;
+  const H = 80;
+  const frames = new Map<object, HeightPicture & { overlay: boolean }>();
+  const stills = new Map<object, { floor: boolean; heights?: Float32Array; width?: number }>();
+  const rides = new Map<object, number>();
+  const reader = {
+    heightsOf: (frame: object) => frames.get(frame),
+    vary: () => undefined,
+    stillOf: (o: object) => stills.get(o),
+    rideOf: (o: object) => rides.get(o) ?? 0,
+    groundOf: (said: { heights?: Float32Array; width?: number }) => (said.heights && said.width ? { w: said.width, h: said.heights.length / said.width, levels: levelsOf(said.heights, LIGHT.top) } : undefined),
+  } as unknown as ConstructorParameters<typeof FieldBuild>[0];
+  /** A frame of a texture whose lit picture is `w` × `h` and `px` game pixels high all over. */
+  const frame = (w: number, h: number, px: number, overlay = false) => {
+    const f = {};
+    const levels = levelsOf(Array(w * h).fill(px), LIGHT.top);
+    frames.set(f, { w, h, levels, mark: markOf(levels), overlay });
+    return f as Thing['frame'];
+  };
+  /** A frame with no lit picture (an old one). */
+  const old = () => ({}) as Thing['frame'];
+  const image = (x: number, y: number, f: Thing['frame'], more: Partial<Thing> = {}): Thing => ({ type: 'Image', depth: 3, scrollFactorX: 1, x, y, rotation: 0, scaleX: 1, scaleY: 1, frame: f, displayOriginX: 0, displayOriginY: 0, ...more });
+  const px = (b: FieldBuild, x: number, y: number) => (topAt(b.field, x, y) / 255) * LIGHT.top;
+  const build = () => new FieldBuild(reader, field(W, H));
+
+  it('a thing a view says rides higher stands that much higher than its picture says; one it says nothing of stands as its picture says', () => {
+    const b = build();
+    const squad = frame(3, 3, 5);
+    const [walking, riding, lower] = [image(10, 10, squad), image(20, 10, squad), image(30, 10, squad)];
+    rides.set(riding, 8);
+    rides.set(lower, -2);
+    b.build([walking, riding, lower], 0, 0);
+    expect(px(b, 11, 11)).toBeCloseTo(5, 2);
+    expect(px(b, 21, 11)).toBeCloseTo(13, 2);
+    expect(px(b, 31, 11)).toBeCloseTo(3, 2);
+    // Said again, it changes at once; taken back, it stands as drawn.
+    rides.set(riding, 2);
+    rides.delete(lower);
+    b.build([walking, riding, lower], 0, 0);
+    expect([px(b, 21, 11), px(b, 31, 11)]).toEqual([expect.closeTo(7, 2), expect.closeTo(5, 2)]);
+  });
+
+  it("a carrier's riders ride with it: a container's parts each by the container's ride and their own", () => {
+    const b = build();
+    const part = frame(2, 2, 4);
+    const turret = image(4, 0, part);
+    const hull: Thing = { type: 'Container', depth: 5, scrollFactorX: 1, x: 40, y: 40, rotation: 0, scaleX: 1, scaleY: 1, list: [image(0, 0, part), turret] };
+    rides.set(hull, 3);
+    rides.set(turret, 1.5);
+    b.build([hull], 0, 0);
+    expect(px(b, 40, 40)).toBeCloseTo(7, 2);
+    expect(px(b, 44, 40)).toBeCloseTo(8.5, 2);
+    expect(b.moved).toBe(2);
+  });
+
+  it('what the terrain says never moves is placed once, and a frame after that places only what moves', () => {
+    const b = build();
+    const crown = frame(10, 10, 14);
+    const trees = Array.from({ length: 18 }, (_, i) => image((i % 6) * 16 + 3, Math.floor(i / 6) * 16 + 3, crown, { depth: 0.5 }));
+    for (const t of trees) stills.set(t, { floor: false });
+    const tank = image(40, 70, frame(4, 4, 4.5));
+    b.build([...trees, tank], 0, 0);
+    expect(px(b, 8, 8)).toBeCloseTo(14, 2);
+    expect(px(b, 41, 71)).toBeCloseTo(4.5, 2);
+    const placed = b.still.placed;
+    expect(placed).toBeGreaterThanOrEqual(18);
+    for (let i = 0; i < 5; i++) {
+      tank.y -= 2;
+      b.build([...trees, tank], 0, 0);
+      expect(b.moved).toBe(1);
+    }
+    expect(b.still.placed).toBe(placed);
+    expect(px(b, 41, 61)).toBeCloseTo(4.5, 2);
+    expect(px(b, 41, 71)).toBe(0);
+  });
+
+  it('a still thing changed (its frame, its place, shown or not, gone) is right in the frame it changed', () => {
+    const b = build();
+    const [crown, fallen] = [frame(10, 10, 14), frame(10, 10, 1.25)];
+    const trees = Array.from({ length: 12 }, (_, i) => image((i % 6) * 16 + 3, Math.floor(i / 6) * 16 + 3, crown, { depth: 0.5 }));
+    for (const t of trees) stills.set(t, { floor: false });
+    b.build(trees, 0, 0);
+    const placed = b.still.placed;
+    // Run over: another frame on the same picture.
+    trees[0]!.frame = fallen;
+    b.build(trees, 0, 0);
+    expect(px(b, 8, 8)).toBeCloseTo(1.25, 2);
+    expect(px(b, 24, 8)).toBeCloseTo(14, 2);
+    expect(b.still.placed - placed).toBeLessThanOrEqual(2);
+    // Turned over in place and moved a pixel (a rock tile given another stone is turned over): right where it now is.
+    trees[1]!.flipX = true;
+    trees[1]!.x += 1;
+    b.build(trees, 0, 0);
+    expect([px(b, 19, 8), px(b, 20, 8), px(b, 29, 8), px(b, 30, 8)]).toEqual([0, expect.closeTo(14, 2), expect.closeTo(14, 2), 0]);
+    // Hidden, then gone from the scene.
+    trees[2]!.visible = false;
+    b.build(trees, 0, 0);
+    expect(px(b, 40, 8)).toBe(0);
+    b.build(trees.slice(4), 0, 0);
+    expect([px(b, 8, 8), px(b, 56, 8)]).toEqual([0, 0]);
+    expect(px(b, 8, 24)).toBeCloseTo(14, 2);
+    expect(b.still.size).toBe(8);
+  });
+
+  it('a frame that flips for movement alone (water on its beat) makes nothing be worked again', () => {
+    const b = build();
+    // Two frames of one height each, and two with no lit picture at all.
+    const [ripple0, ripple1] = [frame(16, 16, 0.5), frame(16, 16, 0.5)];
+    const [plain0, plain1] = [old(), old()];
+    const water = Array.from({ length: 20 }, (_, i) => image((i % 5) * 16, Math.floor(i / 5) * 16, i < 10 ? ripple0 : plain0, { depth: 0 }));
+    for (const t of water) stills.set(t, { floor: true });
+    b.build(water, 0, 0);
+    const worked = [b.still.placed, b.still.pixels];
+    for (let beat = 0; beat < 8; beat++) {
+      water.forEach((t, i) => (t.frame = (beat + i) % 2 ? (i < 10 ? ripple1 : plain1) : i < 10 ? ripple0 : plain0));
+      b.build(water, 0, 0);
+    }
+    expect([b.still.placed, b.still.pixels]).toEqual(worked);
+    expect(b.moved).toBe(0);
+    expect(px(b, 8, 8)).toBeCloseTo(0.5, 2);
+  });
+
+  it("the painted ground's heights are the ground: things stand over them, a road lies on them, and they are the ground's own beside", () => {
+    const b = build();
+    // A chunk of ground 1.5 px up all over, with a rut a third of a pixel deep down column 50.
+    const heights = new Float32Array(200 * 200).fill(1.5);
+    for (let y = 0; y < 200; y++) heights[y * 200 + 50] = 1.5 - 1 / 3;
+    const ground = image(-50, -60, old(), { depth: -0.5 });
+    stills.set(ground, { floor: true, heights, width: 200 });
+    const road = image(16, 16, frame(16, 16, 0.5), { depth: 0 });
+    stills.set(road, { floor: true });
+    const house = image(48, 16, frame(16, 16, 8), { depth: 0 });
+    stills.set(house, { floor: false });
+    const soldier = image(70, 50, frame(3, 3, 3.9));
+    b.build([ground, road, house, soldier], 0, 0);
+    expect(px(b, 80, 70)).toBeCloseTo(1.5, 2);
+    // The rut, to well under a level of the top (a level is a quarter of a pixel).
+    expect(px(b, 0, 70)).toBeCloseTo(1.5 - 1 / 3, 2);
+    expect(px(b, 24, 24)).toBeCloseTo(2, 2);
+    expect(px(b, 56, 24)).toBeCloseTo(9.5, 1);
+    expect(px(b, 71, 51)).toBeCloseTo(5.4, 1);
+    // The ground painted again (a wood gone): a new picture in its place, the old one gone from the scene.
+    const again = image(-50, -60, old(), { depth: -0.5 });
+    stills.set(again, { floor: true, heights: new Float32Array(200 * 200).fill(3), width: 200 });
+    b.build([again, road, house, soldier], 0, 0);
+    expect(px(b, 80, 70)).toBeCloseTo(3, 2);
+    expect(px(b, 56, 24)).toBeCloseTo(11, 1);
+    expect(px(b, 71, 51)).toBeCloseTo(6.9, 1);
+  });
+
+  it('the top changed (the console\'s tweak) makes every height again, to the new top', () => {
+    const b = build();
+    const tree = image(10, 10, frame(4, 4, 14), { depth: 0.5 });
+    stills.set(tree, { floor: false });
+    b.build([tree], 0, 0);
+    expect(topAt(b.field, 11, 11)).toBeCloseTo((14 / LIGHT.top) * 255, 1);
+    const top = LIGHT.top;
+    try {
+      (LIGHT as { top: number }).top = 32;
+      // As the pilot does: the pictures' levels are made again for the new top.
+      frames.set(tree.frame!, { w: 4, h: 4, levels: levelsOf(Array(16).fill(14), 32), overlay: false });
+      b.build([tree], 0, 0);
+      expect(topAt(b.field, 11, 11)).toBeCloseTo((14 / 32) * 255, 1);
+    } finally {
+      (LIGHT as { top: number }).top = top;
+    }
   });
 });
 

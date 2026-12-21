@@ -19,13 +19,13 @@ Then a short description, key files and symbols, tuning, and gotchas (marked **G
 Spec, README, CLAUDE.md · Scaffold · Monorepo and GitHub Pages deploy · Version stamp · Sim core · Code health pass (Dec 15): layers, the core package, the train code · Tuning constants in one file · Practice URL parameters · Dev console · Mission builder · Headless screenshots
 
 ## [1. Project and dev tools: screenshots, previews, audio tooling, the autopilot, the weapon lab, the text audit](features/01-dev-tools.md)
-Terrain preview · Offline audio rendering · Sound benchmark · Sound check, and where the music's cost is · Autopilot bench · Sim bot · Autopilot playtest · Page profile · Weapon lab · Text audit
+Terrain preview · Offline audio rendering · Sound benchmark · Sound check, and where the music's cost is · Autopilot bench · Sim bot · Autopilot playtest · Page profile · Weapon lab · Text audit · The picture desk
 
 ## [2. Movement and camera](features/02-movement.md)
 Behemoth movement · Eased steering · Mass and tread capacity · Overload eases to a floor · Camera-follow frame · Vertical scrolling
 
 ## [3. Terrain: chunks, rock, rivers, biomes, features, ground looks](features/03-terrain.md)
-Terrain chunks · Rock outcrops and ridges · Rock can't box a hull in · Rivers (terrain type 6) · Biome × approach recipes · Common terrain features · Biome terrain · Ground looks (seasons) · Run-over woods leave wreckage
+Terrain chunks · Rock outcrops and ridges · Rock can't box a hull in · Rivers (terrain type 6) · Biome × approach recipes · Common terrain features · Biome terrain · Ground looks (seasons) · Run-over woods leave wreckage · Woods, hedges, crops, and lawns under the light
 
 ## [3. Terrain: settlements, roads, the way forward, the city, civilian traffic](features/03-towns-and-cities.md)
 Settlements, roads, cars, and footbridges · Round craters, bridge edges, and painted dunes and drifts · The way forward: a wider lane, wider gaps, a ford on the lane, crossings that lead to it · The city: one district to a chunk, a boulevard down the lane, new buildings, rail lines · The city, second pass: planting, gravel and cross rails, gun cars on sidings, a boulevard bridge, explosive buildings · The city's look, cleaned up · Low, open, and holed buildings let rounds by · Civilian traffic
@@ -46,7 +46,7 @@ Fire: what burns, spreads, and smokes · Incendiary shells · Railgun and coilgu
 Component damage model · Split front armor · Power · Reactor detonation and self-destruct · Ammo magazine and cook-off
 
 ## [7. Enemies and AI: the roster, behaviors and navigation, the Chase convoy, the hovercraft](features/07-enemies.md)
-Light tank (skirmisher) · Fairness pass · Enemy roster to 4 and the spawner · Behaviors as data and shared navigation · Smarter Chase convoy and escort roles · Chase convoy, harder: hovercraft escorts that dodge, gun trucks, bridges · Hovercraft raider
+Light tank (skirmisher) · Fairness pass · Enemy roster to 4 and the spawner · Behaviors as data and shared navigation · Smarter Chase convoy and escort roles · Chase convoy, harder: hovercraft escorts that dodge, gun trucks, bridges · Hovercraft raider · The enemy's troops and fixed positions as lit pictures (dynamic light, stage 2)
 
 ## [7. Enemies and AI: enemy smarts, encounters and the alert clock, fixed defenses, the field battery, the siege tank, the twin siege tank and the barrage tank](features/07-encounters.md)
 Enemy smarts · Encounters and the alert clock · Fortress guns, convoy, and hovercraft · Field battery (placed artillery) · Howitzer pit (a Breach wall's lobbing gun) · Siege tank (two turrets, survives a ram) · The twin siege tank and the barrage tank
@@ -109,7 +109,7 @@ Depot · Trading actions in · Scrolling For sale list · Fitted weapons greyed 
 Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Combat drones: losses, blasts, and levers · ECM suite · Deck bays
 
 ## [12. Rendering, HUD, and effects](features/12-rendering.md)
-Placeholder art and font · Text that can't leave its box · Biome tile sheets · Juice · Salvage pickups · Off-screen threat indicators · Smooth rendering · Schematic HUD · The right panel: the machine over the tally · The damage display: a heads-up schematic · Train strip · Status visuals · Wrecked treads look broken · Damage particles pass · Flames and smoke (the flame layer) · EMP pulse on the ground · Mouse cursor outside battle · Lit pictures (colour and height, no painted light) · The light pilot (a battle under the shared light, behind `?light`)
+Placeholder art and font · Text that can't leave its box · Biome tile sheets · Juice · Salvage pickups · Off-screen threat indicators · Smooth rendering · Schematic HUD · The right panel: the machine over the tally · The damage display: a heads-up schematic · Train strip · Status visuals · Wrecked treads look broken · Damage particles pass · Flames and smoke (the flame layer) · EMP pulse on the ground · Mouse cursor outside battle · Lit pictures (colour and height, no painted light) · The light pilot (a battle under the shared light, behind `?light`) · A thing that rides
 
 ## [13. Audio: sound effects and train sounds](features/13-sound.md)
 Sound effects · Train sounds · Train sounds: second pass (whistle signals, the attack trains' whistle, couplings, steam, louder wheels) · Sound effects: second pass (body, stereo, echoes, the cab) · Audio fixes from the code review · The battle's sound let go whole when the battle ends · A larger output buffer · The slow-machine tier · BFR launch and blast · The Monolith's sounds · The heavy rocket's sounds · The infantry regiment's rifles

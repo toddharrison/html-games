@@ -29,6 +29,14 @@ export interface OpenFrame extends OpenScene {
    */
   heights: OpenPicture;
   /**
+   * Finer heights (default false): the height picture's alpha is the finer part of the top, 256ths of a level added
+   * to red, so the top is 16 bits of `top` and a gentle slope has no steps for a low light to catch. Green and blue
+   * are as they were. Hand such a picture over as an `ImageData`, whose bytes are uploaded as they stand (a canvas
+   * holds its colours multiplied by its alpha, which would spoil the three). Stamp with `stackHeight`'s `fine`.
+   * Left out, the alpha is ignored and every look draws what it drew.
+   */
+  fine?: boolean;
+  /**
    * The colours over the same rectangle (best at the heights' size). Given, the canvas holds the scene lit; left out,
    * the light alone, encoded as `encodeLight` (see `OpenLayer`).
    */
@@ -182,6 +190,7 @@ export function createOpenLayer(canvas: HTMLCanvasElement): OpenLayer | null {
       gl.uniform1i(u('uHeightsSmooth'), 2);
       gl.uniform2i(u('uPicSize'), hw, f.heights.height);
       gl.uniform2f(u('uSoftSize'), softW, softH);
+      gl.uniform1f(u('uFiner'), f.fine ? 1 / 256 : 0);
       gl.uniform1i(u('uHasColors'), f.colors ? 1 : 0);
       gl.uniform1i(u('uSmooth'), f.look === 'stepped' ? 0 : 1);
       gl.uniform1f(u('uFine'), fine);

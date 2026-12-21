@@ -146,3 +146,159 @@ describe('looks', () => {
     }
   });
 });
+
+import { GroundPainter } from '../../src/render/ground';
+
+describe("the ground's heights under the light (the painter's `lit`)", () => {
+  const W = ROWS * T;
+  const H = C * T;
+  /** Open ground over the lowest the ground goes, in game pixels: an old rut's depth (the trial relief's). */
+  const OPEN = 0.35;
+  const whole = (src: GroundSource, look: Look, biome: Parameters<typeof lookPalette>[0], ci: number, lit: boolean) => {
+    const p = lit ? new GroundPainter(src, look, lookPalette(biome, look), ci, C, T, { lit: true }) : new GroundPainter(src, look, lookPalette(biome, look), ci, C, T);
+    for (let lc = 0; lc < C; lc++) p.paintColumn(lc);
+    return p;
+  };
+  /** A field of one material from tile row `r0` to `r1` (and open ground beside it), on and on up the field. */
+  const band = (seed: number, mat: MaterialId, r0: number, r1: number): GroundSource => ({
+    seed,
+    rows: ROWS,
+    tile: (_col, row) => (row < 0 || row >= ROWS ? undefined : { mat: row >= r0 && row <= r1 ? mat : 'ground', state: 'intact', hp: 1, variant: 0 }),
+  });
+  const desert = LOOKS.desert[0]!;
+  const arctic = LOOKS.arctic[0]!;
+
+  it('without `lit` no heights are made, and with it the colours are the same bytes', () => {
+    for (const [src, look, biome] of [[field(7), summer, 'temperate'], [band(3, 'dune', 6, 14), desert, 'desert'], [band(4, 'snowdrift', 6, 14), arctic, 'arctic']] as const) {
+      const plain = whole(src, look, biome, 1, false);
+      const lit = whole(src, look, biome, 1, true);
+      expect(plain.heights).toBeNull();
+      expect(lit.heights).toBeInstanceOf(Float32Array);
+      expect(lit.heights!.length).toBe(W * H);
+      expect(lit.pixels).toEqual(plain.pixels);
+      expect(plain.pixels).toEqual(paintGround(src, look, lookPalette(biome, look), 1, C, T));
+      // Nowhere under the lowest the ground goes.
+      expect(Math.min(...lit.heights!)).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('open ground with no rut across it lies level', () => {
+    const lit = whole(field(7), { ...summer, ruts: 0 }, 'temperate', 0, true);
+    expect(new Set(lit.heights!)).toEqual(new Set([Math.fround(OPEN)]));
+  });
+
+  it('an old rut is a trough under the pixels the painter darkened, with no gaps in it, running on across a chunk boundary', () => {
+    const rutted = { ...summer, ruts: 1 };
+    const bare = { ...summer, ruts: 0 };
+    let crossings = 0;
+    let darkened = 0;
+    for (const seed of [5, 9, 12]) {
+      const chunks = [0, 1, 2, 3].map((ci) => ({ lit: whole(field(seed), rutted, 'temperate', ci, true), plain: whole(field(seed), bare, 'temperate', ci, false) }));
+      for (const { lit, plain } of chunks) {
+        const h = lit.heights!;
+        for (let i = 0; i < W * H; i++) {
+          // Darkened by the rut: its colour is not the rutless ground's.
+          const dark = [0, 1, 2].some((c) => lit.pixels[i * 4 + c] !== plain.pixels[i * 4 + c]);
+          if (!dark) continue;
+          darkened++;
+          expect(h[i]!, `seed ${seed}, pixel ${i % W},${Math.floor(i / W)}`).toBeLessThan(OPEN);
+        }
+        // A trough is a few pixels across and no deeper than a rut: most of the ground is untouched, and none of it is under 0.
+        let dipped = 0;
+        let lowest = Infinity;
+        for (const v of h) {
+          if (v < Math.fround(OPEN)) dipped++;
+          lowest = Math.min(lowest, v);
+        }
+        expect(lowest).toBeGreaterThanOrEqual(0);
+        expect(dipped).toBeLessThan(W * H * 0.06);
+      }
+      // Across each seam: the row above it (the next chunk's lowest) dips where the row below it does, to a pixel.
+      for (let ci = 0; ci < 3; ci++) {
+        const below = chunks[ci]!.lit.heights!.subarray(0, W);
+        const above = chunks[ci + 1]!.lit.heights!.subarray((H - 1) * W);
+        const dips = (row: Float32Array) => Array.from(row).flatMap((v, x) => (v < OPEN - 0.2 ? [x] : []));
+        const [a, b] = [dips(below), dips(above)];
+        if (a.length === 0 && b.length === 0) continue;
+        crossings++;
+        expect(Math.abs(a.length - b.length), `seed ${seed}, seam ${ci}`).toBeLessThanOrEqual(2);
+        for (const x of a) expect(b.some((bx) => Math.abs(bx - x) <= 1), `seed ${seed}, seam ${ci}, x ${x}`).toBe(true);
+      }
+    }
+    expect(darkened).toBeGreaterThan(300);
+    expect(crossings).toBeGreaterThan(1);
+  }, 20_000);
+
+  for (const [name, mat, look, biome, rise] of [['a dune', 'dune', desert, 'desert', 1.4], ['a drift', 'snowdrift', arctic, 'arctic', 1]] as const) {
+    it(`${name}'s ridges rise only where its tiles are, each a long climb to a crest and a short fall past it, and run on across a chunk boundary`, () => {
+      const src = band(11, mat, 6, 14);
+      const [low, high] = [whole(src, look, biome, 0, true).heights!, whole(src, look, biome, 1, true).heights!];
+      const at = (h: Float32Array, x: number, y: number) => h[y * W + x]!;
+      let top = 0;
+      let climbs = 0;
+      let falls = 0;
+      for (const h of [low, high]) {
+        for (let y = 0; y < H - 1; y++) {
+          for (let x = 0; x < W - 1; x++) {
+            const inside = x >= 6 * T && x < 15 * T;
+            // Beside the patch the ground is level.
+            if (!inside) expect(at(h, x, y), `${x},${y}`).toBeCloseTo(OPEN, 5);
+            top = Math.max(top, at(h, x, y));
+            // Well inside it, along the wind (down and to the right of the screen): up the windward slope, down the slip face.
+            if (x < 8 * T || x >= 13 * T) continue;
+            const step = at(h, x + 1, y + 1) - at(h, x, y);
+            if (step > 0) climbs++;
+            else if (step < 0) falls++;
+          }
+        }
+      }
+      expect(top).toBeGreaterThan(OPEN + rise * 0.9);
+      expect(top).toBeLessThanOrEqual(OPEN + rise + 1e-6);
+      // The crest is 0.82 of the way along each wave, rounded by a pixel's width: two pixels in three climb, or more.
+      expect(climbs / (climbs + falls)).toBeGreaterThan(0.64);
+      expect(climbs / (climbs + falls)).toBeLessThan(0.9);
+      // Across the seam: the lower chunk's top row and the upper chunk's bottom row are neighbours on one slope, no further apart than rows within a chunk are.
+      let within = 0;
+      let across = 0;
+      for (let x = 8 * T; x < 13 * T; x++) {
+        for (let y = 0; y < H - 1; y++) within = Math.max(within, Math.abs(at(low, x, y + 1) - at(low, x, y)));
+        across = Math.max(across, Math.abs(at(low, x, 0) - at(high, x, H - 1)));
+      }
+      expect(across).toBeGreaterThan(0);
+      expect(across).toBeLessThanOrEqual(within + 1e-6);
+    });
+  }
+
+  it("the ridge's crest is where the painter's lit crest ends and its shaded slip face begins", () => {
+    // A drift is snow all over, in three tones: the slip face is the shaded one (and so is a fleck here and there).
+    const src = band(11, 'snowdrift', 6, 14);
+    const p = whole(src, arctic, 'arctic', 0, true);
+    const h = p.heights!;
+    const hex = (i: number) => `#${[p.pixels[i * 4]!, p.pixels[i * 4 + 1]!, p.pixels[i * 4 + 2]!].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+    const count = new Map<string, number>();
+    for (let y = 0; y < H; y++) for (let x = 8 * T; x < 13 * T; x++) count.set(hex(y * W + x), (count.get(hex(y * W + x)) ?? 0) + 1);
+    // The drift's own three tones are what it is mostly painted in; the rarest of them is the shade.
+    const [base, , shade] = [...count].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+    let shadedFalling = 0;
+    let shaded = 0;
+    let plainClimbing = 0;
+    let plain = 0;
+    for (let y = 0; y < H - 1; y++) {
+      for (let x = 8 * T; x < 13 * T; x++) {
+        const i = y * W + x;
+        const falling = h[i + W + 1]! < h[i]!;
+        if (hex(i) === shade) {
+          shaded++;
+          if (falling) shadedFalling++;
+        } else if (hex(i) === base) {
+          plain++;
+          if (!falling) plainClimbing++;
+        }
+      }
+    }
+    expect(shaded).toBeGreaterThan(1000);
+    // But for the flecks, a shaded pixel is on the slip face; and the plain snow is the windward slope.
+    expect(shadedFalling / shaded).toBeGreaterThan(0.7);
+    expect(plainClimbing / plain).toBeGreaterThan(0.9);
+  });
+});

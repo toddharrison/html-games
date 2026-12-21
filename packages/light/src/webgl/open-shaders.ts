@@ -9,6 +9,7 @@ export const OPEN = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uHeights;   // 0 to 1 of uTop: red the top, green the underside of what is on top, blue the top of what is under it
+uniform float uFiner;         // 1/256 where alpha is the top's finer part (256ths of a level, added to red); else 0
 uniform sampler2D uHeightsSmooth; // the same, filtered between texels' centres
 uniform ivec2 uPicSize;       // the height picture's size (soft, it lies in the corner of a bigger texture)
 uniform vec2 uSoftSize;       // soft, the size of that texture: a power of two each way, so a world point's place in a texel is exact
@@ -59,7 +60,8 @@ ivec2 picSize;
 vec3 cellAt(ivec2 w) {
   ivec2 i = w - uOrigin;
   if (any(lessThan(i, ivec2(0))) || any(greaterThanEqual(i, picSize))) return vec3(0.0);
-  return texelFetch(uHeights, i, 0).rgb * uTop;
+  vec4 t = texelFetch(uHeights, i, 0);
+  return vec3(t.r + t.a * uFiner, t.g, t.b) * uTop;
 }
 float hAt(ivec2 w) { return cellAt(w).x; }
 /**
@@ -69,7 +71,9 @@ float hAt(ivec2 w) { return cellAt(w).x; }
  */
 vec3 cellSmooth(vec2 p) {
   vec2 local = p - vec2(uOrigin);
-  return texture(uHeightsSmooth, uFine > 1.0 ? local / vec2(picSize) : local / uSoftSize).rgb * uTop;
+  // The finer part is filtered as the top is, by the same weights, so the two still sum to the height between.
+  vec4 t = texture(uHeightsSmooth, uFine > 1.0 ? local / vec2(picSize) : local / uSoftSize);
+  return vec3(t.r + t.a * uFiner, t.g, t.b) * uTop;
 }
 float hSmooth(vec2 p) { return cellSmooth(p).x; }
 /** Whether a texel's heights stop a way at height \`ray\`: what stands more than \`level\` over it, open air under a thing passing it (open.ts \`blocks\`). */

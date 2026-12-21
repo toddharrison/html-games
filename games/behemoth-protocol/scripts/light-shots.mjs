@@ -21,6 +21,9 @@
 //          sun alone, the sun with the eight test lights, the moon alone, and the moon with every lamp (the
 //          hull's three spotlights and each vehicle's headlights); and what the copies between the two canvases cost.
 //          On the machine's own GPU if the headless browser can be given it, else on the software one.
+//          `battle=<practice params>` beside it measures that battle in place of the pilot's (no `light`,
+//          `sun`, `god`, or `bot` in it: each row adds its own), e.g.
+//          npm run light:shots -- cost 'battle=seed=11&biome=desert&spawn=lightTank:2,infantry:3'
 //
 // Writes PNGs and cost.txt to renders/light/ and prints each path. Exits non-zero on a page error or a
 // check that fails. A battle is played to a sim step by stepping the scene by hand, a
@@ -39,6 +42,9 @@ const wanted = (part) => parts.length === 0 || parts.includes(part);
 
 /** The pilot battle: spring in the temperate biome (the ground the lit pictures are of), a laser tower and a command jeep at the start, with two light tanks and three squads of infantry. */
 const PILOT = 'seed=11&biome=temperate&look=spring&laser=near&jeep=alone&spawn=lightTank:2,infantry:3';
+/** The battle `cost` measures: the pilot's, or the one named by `battle=<practice params>`. */
+const named = parts.find((p) => p.startsWith('battle='))?.slice('battle='.length);
+const MEASURED = named ?? PILOT;
 /** The same ground with a command jeep behind units for it to command (a gun emplacement, a light tank, an infantry squad). */
 const JEEP = 'seed=11&biome=temperate&look=spring&jeep=guns';
 /** Every storm the game has (content/conditions.ts: `storm` by its biome's name, and `thunderstorm`), each in its biome. There is no fog, and no dust storm but the desert's sandstorm. */
@@ -678,7 +684,7 @@ if (wanted('cost')) {
       /** The same battle from its start each time, three seconds in before the clock starts, so every row is of the same stretch of it. */
       const start = async (query, tests, dark = false) => {
         await b.evaluate('localStorage.clear()').catch(() => {});
-        await b.goto(`${game.url}?${PILOT}&god&bot=standard${query}&dev`);
+        await b.goto(`${game.url}?${MEASURED}&god&bot=standard${query}&dev`);
         await b.waitFor('!!window.__ui && !!window.__ui.game.scene.getScenes(true).find((s) => s.world)');
         await b.evaluate(PAGE);
         if (tests) await b.evaluate('window.__pilot.scene().light.tests = true');
@@ -690,7 +696,7 @@ if (wanted('cost')) {
       real = !/swiftshader|llvmpipe|software/i.test(gpu);
       if (wantReal && !real) return;
       say(`GPU: ${gpu}${real ? '' : " (software: the drawing is done on the CPU, so these are not a graphics card's figures)"}`);
-      say(`The pilot battle played by the standard bot at 1152 x 648, the same ${SECONDS} s of it each row. Milliseconds (a frame at 60 a second has 16.67).`);
+      say(`${named ? `The battle ?${named}` : 'The pilot battle'} played by the standard bot at 1152 x 648, the same ${SECONDS} s of it each row. Milliseconds (a frame at 60 a second has 16.67).`);
       say(`frame: all of a frame's work (sim, views, light, Phaser's drawing) and the GPU's, the median.`);
       say(`in the frame, the main thread's time (means; the page's clock ticks in tenths of a millisecond): heights = building the height picture; light = handing it to the layer and asking for the light; back = copying the layer's canvas (the light, and under it what the lights add) into Phaser's texture and placing its two halves.`);
       say(`on the GPU, the battle held, each a mean of ${BATCH} done at once and waited for: worked = the layer's whole frame (heights in, the light); in = the heights into the layer's context alone; back = the layer's canvas into a texture of Phaser's alone.\n`);

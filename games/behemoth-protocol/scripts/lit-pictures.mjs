@@ -1,6 +1,6 @@
 // Lit pictures' contact sheets (src/render/lit/, docs/features/12-rendering.md "Lit pictures"): every
 // picture of a family, enlarged with hard pixels, three ways side by side: its colours; its heights as a
-// grey ramp (`LIGHT.top` white, transparent pixels dark blue); and the old picture it replaces, as the
+// grey ramp (the family's tallest pixel white, transparent pixels dark blue); and the old picture it replaces, as the
 // old generators draw it (src/render/lit/old.ts). The families are the registry's
 // (src/render/lit/families.ts): a family added there needs nothing here. The laser tower large, on
 // its own, old and new, with the `enemies` family. No browser.
@@ -209,7 +209,11 @@ try {
     shown += boot.length + terrain.length;
     const file = `${family.id}${family.sheets && away ? `-${biome}-${look.id}` : ''}`;
     const title = `${family.title}${where ? ` (${where})` : ''}`;
-    written.push(...contactSheets(file, title, [...boot, ...terrain], rgbOf(terrain.length ? look.tones[0][0] : home.tones[0][0]), LIGHT.top));
+    // White is the family's own tallest pixel (a whole pixel up), never the stage's `LIGHT.top`: under a top
+    // that fits a city block a soldier's heights would be too dark to read.
+    const items = [...boot, ...terrain];
+    const white = Math.max(1, Math.ceil(items.reduce((m, { pic }) => pic.height.reduce((t, h) => Math.max(t, h), m), 0)));
+    written.push(...contactSheets(file, title, items, rgbOf(terrain.length ? look.tones[0][0] : home.tones[0][0]), white));
   }
 
   // The laser tower large, with its family: the new one composed as it stands (the head over the
@@ -284,7 +288,7 @@ try {
     written.push(sheet.write('laser-tower.png'));
   }
 
-  console.log(`${shown} lit pictures of ${families.length} ${families.length === 1 ? 'family' : 'families'}; heights shown against LIGHT.top (${LIGHT.top} px)`);
+  console.log(`${shown} lit pictures of ${families.length} ${families.length === 1 ? 'family' : 'families'}; heights shown against each family's tallest pixel (named in the sheet's title)`);
   for (const p of written) console.log(p);
 } finally {
   await server.close();

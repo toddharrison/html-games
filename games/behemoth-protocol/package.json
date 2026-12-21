@@ -24,7 +24,8 @@
     "profile": "node scripts/profile.mjs",
     "lab": "node scripts/weapon-lab.mjs",
     "lit:pictures": "node scripts/lit-pictures.mjs",
-    "light:shots": "node scripts/light-shots.mjs"
+    "light:shots": "node scripts/light-shots.mjs",
+    "desk:pictures": "node scripts/picture-desk.mjs"
   },
   "dependencies": {
     "phaser": "^4.2.1"

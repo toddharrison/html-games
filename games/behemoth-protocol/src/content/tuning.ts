@@ -1295,8 +1295,16 @@ export const LIGHT = {
   least: 0.22,
   /** How many of the battle's lights throw shadows at once (the strongest); the rest glow without. */
   casters: 8,
-  /** What the tallest height the light can tell stands for, in game pixels: just over the tallest thing drawn (the laser tower's head, 26). Smaller gives low things finer slopes. */
-  top: 28,
+  /**
+   * The tallest anything may stand, in game pixels over the lowest the ground goes: a picture that
+   * says more is cut off there. 64 holds a city block of a dozen storeys (about 50) and the
+   * Monolith's deck with room over them; nothing taller would show for it, since a shadow is cut at
+   * 96 px, which a thing 39 px tall reaches under the morning's and the afternoon's sun and one
+   * 72 tall under the moon. A height is held to a 65,280th of this (a thousandth of a pixel), so
+   * the ground's gentlest slope is lit without steps; an underside, and what stands beneath one, to
+   * a 255th (a quarter of a pixel).
+   */
+  top: 64,
   /** Under the light, how dark the night condition's veil is drawn (0.8 without): the moon does part of its work. */
   veil: 0.5,
   /**

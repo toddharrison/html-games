@@ -35,7 +35,9 @@ class EnemyView {
   private readonly glint: Phaser.GameObjects.Image;
   /** Troops riding a train car: the sandbagged nest they're in, made the first time they're seen riding. */
   private nest: Phaser.GameObjects.Image | null = null;
-  /** A unit that leaves the ground (jump troops): its shadow (its own silhouette), which it rises off in the air. */
+  /** Jump troops: drawn by their height (`jumpLook`). */
+  private readonly jumps: boolean;
+  /** A unit that leaves the ground (jump troops): its shadow (its own silhouette), which it rises off in the air. None under the light pilot (`?light`): the light throws the figure's own. */
   private readonly shadow: Phaser.GameObjects.Image | null;
   /** A tall emplacement (`EnemyArt.tall`): the pylon its turret stands on, and its long shadow. */
   private readonly column: Phaser.GameObjects.Image | null;
@@ -67,7 +69,8 @@ class EnemyView {
     this.body = scene.add.image(0, 0, art.body).setDepth(3);
     // A jump trooper turns about its body, not the middle of a frame with room for its jets' flames.
     if (e.def.jump) this.body.setOrigin(JUMP_TROOPER.cx / JUMP_TROOPER.w, 0.5);
-    this.shadow = e.def.jump ? scene.add.image(0, 0, art.body).setOrigin(this.body.originX, 0.5).setTint(0x000000).setTintMode(Phaser.TintModes.FILL) : null;
+    this.jumps = !!e.def.jump;
+    this.shadow = e.def.jump && !lightPilot() ? scene.add.image(0, 0, art.body).setOrigin(this.body.originX, 0.5).setTint(0x000000).setTintMode(Phaser.TintModes.FILL) : null;
     this.turret = art.turret ? scene.add.image(0, 0, art.turret.key).setOrigin(art.turret.pivotX / art.turret.w, 0.5).setDepth(3.1) : null;
     const tall = tallOf(art);
     this.column = tall ? scene.add.image(0, 0, tall.column).setOrigin(0.5, 1).setDepth(3.05) : null;
@@ -134,7 +137,7 @@ class EnemyView {
         this.dish = dishTurn(this.dish, e.ai.track ? Math.atan2(b.y - at.y, b.x - at.x) : null, e.stunned ? 0 : dt);
         this.turret.setRotation(viewAngle(this.dish));
       }
-    } else if (this.shadow) {
+    } else if (this.jumps) {
       // A jump trooper (SPEC §7.7), drawn by its height: in the air its shadow falls away from it, its
       // jets flare, and it grows a little to the top of the leap; it faces the way it leaps, and on the
       // ground the way its launcher points.
@@ -142,7 +145,7 @@ class EnemyView {
       const look = jumpLook(up, altitude(e), this.clock);
       this.body.setTexture(look.key).setScale(look.scale).setDepth(deck ? RIDER_DEPTH : look.depth).setPosition(x, y).setRotation(viewAngle(up ? at.heading : at.turret));
       this.shadow
-        .setPosition(Math.round(x + look.shadow.x), Math.round(y + look.shadow.y))
+        ?.setPosition(Math.round(x + look.shadow.x), Math.round(y + look.shadow.y))
         .setRotation(this.body.rotation)
         .setScale(look.shadow.scale)
         .setDepth(look.shadow.depth);

@@ -450,3 +450,86 @@ describe('open air under a thing', () => {
   });
 });
 
+
+describe('finer heights', () => {
+  const pack = (r: number, g = 0, b = 0, a = 0) => (r | (g << 8) | (b << 16) | (a << 24)) >>> 0;
+
+  it('stacks by the top with its finer part, and keeps the finer part of whichever is on top', () => {
+    // Two tops in one level: the finer decides, in either order.
+    expect(stackHeight(pack(40, 0, 0, 10), 40, 0, 200)).toBe(pack(40, 0, 0, 200));
+    expect(stackHeight(pack(40, 0, 0, 200), 40, 0, 10)).toBe(pack(40, 0, 0, 200));
+    // A thing under a level high stands, as its finer part alone.
+    expect(stackHeight(0, 0, 0, 90)).toBe(pack(0, 0, 0, 90));
+    expect(stackHeight(pack(0, 0, 0, 90), 0, 0, 0)).toBe(pack(0, 0, 0, 90));
+    // A head over a tank: the tank's top goes beneath as a whole level, the head's finer part is kept.
+    expect(stackHeight(pack(10, 0, 0, 77), 40, 30, 5)).toBe(pack(40, 30, 10, 5));
+    // A tank under a head, in its open air: what is beneath is kept at or over the tank's top.
+    expect(stackHeight(pack(40, 30, 0, 5), 10, 0, 77)).toBe(pack(40, 30, 11, 5));
+    expect(stackHeight(pack(40, 30, 0, 5), 10, 0, 0)).toBe(pack(40, 30, 10, 5));
+    // Up to the underside and no further: still under it; a 256th over, into it, and the air is gone.
+    expect(stackHeight(pack(40, 30, 0, 5), 30, 0, 0)).toBe(pack(40, 30, 30, 5));
+    expect(stackHeight(pack(40, 30, 0, 5), 30, 0, 1)).toBe(pack(40, 0, 0, 5));
+    // A head whose underside is a 256th under what is there: no air between them.
+    expect(stackHeight(pack(30, 0, 0, 1), 40, 30, 0)).toBe(pack(40));
+    expect(stackHeight(pack(30), 40, 30, 0)).toBe(pack(40, 30, 30));
+    // Under a solid thing: hidden.
+    expect(stackHeight(pack(40, 0, 0, 5), 39, 0, 255)).toBe(pack(40, 0, 0, 5));
+  });
+
+  it('a stamp that says nothing of finer parts is the old one: the alpha kept, whatever it holds', () => {
+    for (const there of [0, pack(10), pack(40, 30, 0), pack(40, 30, 10), pack(35, 0, 0, 255), pack(40, 30, 0, 9)]) {
+      for (const [top, under] of [[0, 0], [10, 0], [35, 0], [40, 30], [50, 45], [30, 0]] as const) {
+        const got = stackHeight(there, top, under);
+        expect(got >>> 24, `${there} ${top} ${under}`).toBe(there >>> 24);
+        // And the three heights are what a pixel with no alpha gives.
+        expect(got & 0xffffff).toBe(stackHeight(there & 0xffffff, top, under));
+      }
+    }
+  });
+
+  // A gentle ramp, a third of a level a texel, falling eastward under a low sun from the east: it faces the sun all along.
+  const W = 60;
+  const ramp = (x: number) => Math.max(0, 20 - x / 3);
+  function gentle(fine: boolean): Heights {
+    const data = new Uint8Array(W * 5);
+    const part = new Uint8Array(W * 5);
+    for (let y = 0; y < 5; y++) {
+      for (let x = 0; x < W; x++) {
+        const v = Math.round(ramp(x) * 256);
+        data[y * W + x] = fine ? v >> 8 : Math.round(ramp(x));
+        part[y * W + x] = v & 0xff;
+      }
+    }
+    return fine ? { w: W, h: 5, data, fine: part } : { w: W, h: 5, data };
+  }
+  // A level is 1 world unit: the ramp falls a third of a unit a texel.
+  const scene: OpenScene = { ...base, top: 255, area: { x: 0, y: 0, w: W, h: 5 }, sun: { ...noon, bearing: 90 * DEG, elevation: 20 * DEG }, least: 0 };
+
+  for (const look of ['stepped', 'soft'] as const) {
+    it(`${look}: a gentle slope in whole levels is lit in bands, and with the finer part evenly`, () => {
+      const row = (pic: Uint8ClampedArray) => Array.from({ length: 40 }, (_, i) => pic[(2 * W + 8 + i) * 4]!);
+      const coarse = row(lightHeights(gentle(false), { ...scene, steps: 40 }, look));
+      const even = row(lightHeights(gentle(true), { ...scene, steps: 40 }, look));
+      expect(new Set(coarse).size).toBeGreaterThan(1);
+      expect(Math.max(...coarse) - Math.min(...coarse)).toBeGreaterThan(6);
+      // One slope, one light: the same value all along, to the rounding of a 256th of a level.
+      expect(Math.max(...even) - Math.min(...even)).toBeLessThanOrEqual(1);
+      // And it is the slope's own light: brighter than level ground, by what a third of a unit a texel gives.
+      const level = lightHeights({ w: W, h: 5, data: new Uint8Array(W * 5) }, { ...scene, steps: 40 }, look)[(2 * W + 20) * 4]!;
+      expect(even[20]!).toBeGreaterThan(level + 20);
+    });
+
+    it(`${look}: finer parts that are all nothing light the picture as none do, byte for byte`, () => {
+      const at = world([[20, 1, 24, 4, 150], [30, 0, 31, 5, 40]]);
+      const plain = cut(at, 0, 0, W, 5);
+      const lit = lightHeights(plain, scene, look);
+      expect(Array.from(lightHeights({ ...plain, fine: new Uint8Array(W * 5) }, scene, look))).toEqual(Array.from(lit));
+    });
+  }
+
+  it('the finer part is what fractions of a level in the tops themselves would be', () => {
+    const fine = gentle(true);
+    const whole: Heights = { w: W, h: 5, data: Float64Array.from({ length: W * 5 }, (_, i) => Math.round(ramp(i % W) * 256) / 256) };
+    for (const look of ['stepped', 'soft'] as const) expect(Array.from(lightHeights(fine, scene, look))).toEqual(Array.from(lightHeights(whole, scene, look)));
+  });
+});

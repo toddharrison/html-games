@@ -196,6 +196,11 @@ export interface Heights {
   h: number;
   /** The top. */
   data: ArrayLike<number>;
+  /**
+   * The top's finer part, 0 to 255 per pixel: 256ths of a level, added to `data` (the height picture's alpha, when the
+   * frame says `fine`). Left out, none: the top is `data` alone, as before.
+   */
+  fine?: ArrayLike<number>;
   /** The underside of the thing on top, and the top of what stands under it: open air between where `under` is over `below`. Left out, solid. */
   under?: ArrayLike<number>;
   below?: ArrayLike<number>;
@@ -208,17 +213,25 @@ export interface Heights {
  * levels 0 to 255. The pixel keeps the top of the highest thing and its underside, and under that the top of the
  * highest thing beneath it, so open air is left between: a head on a mast over the ground, or a tank under it, in
  * either order. Where things overlap in height, solid. A picture stamped only with `under` 0 is red alone, as before.
+ *
+ * `fine`, for a picture of finer heights (`OpenFrame.fine`): the finer part of the thing's top, 0 to 255 (256ths of
+ * a level). Given (0 for a thing whose top is a whole level), the pixel's alpha is read as the finer part of the top
+ * there, the two tops are compared with their finer parts, and the alpha is left holding the finer part of whichever
+ * is on top. Undersides and what is beneath stay whole levels: what goes beneath is kept to the level at or under its
+ * top where it is stood on, and at or over it where it stands in open air. Left out, exactly as before.
  */
-export function stackHeight(there: number, top: number, under: number): number {
+export function stackHeight(there: number, top: number, under: number, fine?: number): number {
   const r = there & 0xff;
   const g = (there >>> 8) & 0xff;
   const b = (there >>> 16) & 0xff;
-  const pack = (t: number, u: number, l: number) => ((there & 0xff000000) | (l << 16) | (u << 8) | t) >>> 0;
-  if (top <= 0) return there >>> 0;
-  if (top > r) return under >= r ? pack(top, under, r) : pack(top, 0, 0);
+  const a = fine === undefined ? 0 : there >>> 24;
+  const f = fine ?? 0;
+  const pack = (t: number, u: number, l: number, part: number) => (((fine === undefined ? there >>> 24 : part) << 24) | (l << 16) | (u << 8) | t) >>> 0;
+  if (top <= 0 && f <= 0) return there >>> 0;
+  if (top > r || (top === r && f > a)) return under > r || (under === r && a === 0) ? pack(top, under, r, f) : pack(top, 0, 0, f);
   // Lower than what is there: in its open air, it stands there; poking into it above, the air is gone.
   if (g <= b) return there >>> 0;
-  return top <= g ? pack(r, g, Math.max(b, top)) : pack(r, 0, 0);
+  return top < g || (top === g && f === 0) ? pack(r, g, Math.max(b, f > 0 ? top + 1 : top), a) : pack(r, 0, 0, a);
 }
 
 /** What a light lays over the surface where its added light is `k` (add × strength × its share there): its colour, toward white over 1. */
@@ -244,6 +257,7 @@ export function lightHeights(heights: Heights, scene: OpenScene, look: 'stepped'
   const { w, h, data } = heights;
   const under = heights.under;
   const below = heights.below;
+  const fine = heights.fine;
   const m = scene.margin ?? 0;
   const [ow, oh] = lightSize(w, h, m);
   const s = scene.area.w / w;
@@ -257,7 +271,7 @@ export function lightHeights(heights: Heights, scene: OpenScene, look: 'stepped'
     const j = y - oy;
     if (i < 0 || j < 0 || i >= w || j >= h) return [0, 0, 0];
     const k = j * w + i;
-    const t = (data[k]! / 255) * top;
+    const t = ((fine ? data[k]! + fine[k]! / 256 : data[k]!) / 255) * top;
     return [t, under ? (under[k]! / 255) * top : t, below ? (below[k]! / 255) * top : t];
   };
   const hAt = (x: number, y: number) => cellAt(x, y)[0];

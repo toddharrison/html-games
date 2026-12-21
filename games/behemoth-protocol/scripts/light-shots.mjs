@@ -178,8 +178,8 @@ const PAGE = `window.__pilot = (() => {
     until(test, limit) { const s = scene(); while (!test(s) && s.world.tick < limit) p.step(); return test(s) ? s.world.tick : -1; },
     /** The light again, with nothing moved on (after a lever is pulled): the fade forgotten, so every light stands at once where it is wanted (with no time on, the fade would leave a newcomer dark), with what the views drew. */
     relight() { const s = scene(); s.light.fade.clear(); s.light.update(0, s.world, s.drawn()); },
-    /** The hull's spotlights lit or put out (the dev console's lever), and the light again. */
-    lamps(on) { const s = scene(); s.light.lamps = on; p.relight(); },
+    /** Every kind of lamp as the battle has it, or put out (the dev console's levers, one a kind: render/light/lamps.ts), and the light again. */
+    lamps(on) { const s = scene(); for (const kind of ['hull', 'enemy', 'traffic']) s.light.lamps.levers[kind] = on ? 'battle' : 'off'; p.relight(); },
     /** The nearest infantry squad the sim shows within the turret lamp's reach of the hull by night, not behind it; or nothing. */
     squad() { const s = scene(); const b = s.world.behemoth; const far = (e) => Math.hypot(e.x - b.x, e.y - b.y); return s.world.enemies.filter((e) => e.def.id === 'infantry' && e.alive && !e.hidden && far(e) < 95 && e.x - b.x > 10).sort((a, c) => far(a) - far(c))[0]; },
     /** The command jeep, alive (hidden or not), how far it is from the hull's middle, and how far ahead of it; or nothing. */
@@ -699,7 +699,7 @@ if (wanted('cost')) {
         // The looks have no URL param: set as the dev console's lever sets it.
         if (look) await b.evaluate(`window.__pilot.scene().light.look = '${look}'`);
         if (tests) await b.evaluate('window.__pilot.scene().light.tests = true');
-        if (dark) await b.evaluate('window.__pilot.scene().light.lamps = false');
+        if (dark) await b.evaluate(`Object.assign(window.__pilot.scene().light.lamps.levers, { hull: 'off', enemy: 'off', traffic: 'off' })`);
         await b.evaluate('new Promise((r) => setTimeout(r, 3000))');
       };
       await start('&quality=off', false);

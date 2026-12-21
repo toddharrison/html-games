@@ -2,6 +2,7 @@ import type { OpenLight, OpenLine, Rgb, Sun } from '@html-games/light/webgl';
 import type { TimeOfDay } from '../../config';
 import { CONDITION, LIGHT } from '../../content/tuning';
 import { hullToWorld, type BehemothState } from '../../sim/behemoth';
+import type { Civilian } from '../../sim/civilians';
 import type { Enemy, LaserLane } from '../../sim/entities';
 import { hashSeed } from '../../sim/rng';
 import { viewX, viewY } from '../../viewTransform';
@@ -372,4 +373,33 @@ export function keyedHeadlights(enemies: readonly Enemy[], b: BehemothState, sig
         return { key: `head:${e.id}:${side}`, light: { x: viewX(x, y), y: viewY(x), z: at.z, color: rgb(color), strength: strength * shown, add, reach, shadows: room-- > 0, spot: { bearing: e.heading, spread: spread * RAD, edge: edge * RAD } } };
       });
     });
+}
+
+/**
+ * The civilian traffic's headlights (`LIGHT.traffic`; SPEC §11.5 "Headlights"): a pair of short
+ * beams ahead of each car under way (`World.civilians`, sim/civilians.ts: a car is in it only while
+ * it drives; parked again, run down, got away, or left behind the frame, it is gone, and so are its
+ * lamps), turning as it turns, at the sim's place, whatever its speed, so a car that slows at a
+ * corner or stands a moment keeps them. A parked car is a tile and is never here. Only the `most`
+ * nearest the hull are lit; none throws a shadow. The sim never hides a car, so no sight cuts them.
+ */
+export function trafficLights(civilians: readonly Civilian[], b: BehemothState): Keyed[] {
+  const { color, strength, add, reach, spread, edge, forward, side: aside, z, most } = LIGHT.traffic;
+  // The nearest few, kept in order as the list is gone through once: the frame grows with the cars lit, not the cars on the field.
+  const near: { c: Civilian; d: number }[] = [];
+  for (const c of most > 0 ? civilians : []) {
+    const d = (c.x - b.x) ** 2 + (c.y - b.y) ** 2;
+    if (near.length === most && d >= near[most - 1]!.d) continue;
+    let i = near.length;
+    while (i > 0 && near[i - 1]!.d > d) i--;
+    near.splice(i, 0, { c, d });
+    if (near.length > most) near.pop();
+  }
+  return near.flatMap(({ c }) => {
+    const [cos, sin] = [Math.cos(c.heading), Math.sin(c.heading)];
+    return [-1, 1].map((side): Keyed => {
+      const [x, y] = [c.x + forward * cos - side * aside * sin, c.y + forward * sin + side * aside * cos];
+      return { key: `car:${c.id}:${side}`, light: { x: viewX(x, y), y: viewY(x), z, color: rgb(color), strength, add, reach, shadows: false, spot: { bearing: c.heading, spread: spread * RAD, edge: edge * RAD } } };
+    });
+  });
 }

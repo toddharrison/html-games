@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import type { OpenLight, OpenLine, Sun } from '@html-games/light/webgl';
-import type { Quality, TimeOfDay } from '../config';
+import type { LampKind, Quality, TimeOfDay } from '../config';
 import type { LightPilot } from './light/pilot';
 
 /**
@@ -38,7 +38,9 @@ export function lightQuality(): Quality {
 /**
  * The sky a battle's light was last worked under: its time of day, its sun (or moon) and the least
  * light handed with it (in a storm, under its overcast), how far it was lit as a storm (`storm`, 0
- * clear to 1; left out, clear), and the lights and lines handed with it (left out, none).
+ * clear to 1; left out, clear), the lights and lines handed with it (left out, none), and the
+ * battle's one answer to whether a kind of lamp is on (render/light/lamps.ts `Lamps.on`, under that
+ * sky and the levers), for a view that draws a lamp of its own beside the light (left out, none is).
  */
 export interface LitSky {
   time: TimeOfDay;
@@ -47,6 +49,7 @@ export interface LitSky {
   storm?: number;
   lights?: readonly OpenLight[];
   lines?: readonly OpenLine[];
+  lamps?: (kind: LampKind) => boolean;
 }
 
 let sky: LitSky | null = null;

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { createOpenLayer, LONGEST_SHADOW, type OpenFrame, type OpenLayer, type OpenLight, type OpenLine } from '@html-games/light/webgl';
-import { sunFromUrl, type BattleLayout, type LightLook, type TimeOfDay } from '../../config';
+import { createOpenLayer, LONGEST_SHADOW, MAX_LIGHTS, type OpenFrame, type OpenLayer, type OpenLight, type OpenLine } from '@html-games/light/webgl';
+import { lampsFromUrl, sunFromUrl, type BattleLayout, type LampKind, type LightLook, type TimeOfDay } from '../../config';
 import { lightQuality, outsideKey, setLitSky } from '../lightSwitch';
 import { BIOME_IDS, type BiomeId } from '../../content/biomes';
 import { stormy } from '../../content/conditions';
@@ -18,7 +18,8 @@ import { FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine, type 
 import { beamLights, flamesOf, NOTHING_DRAWN, reactorLight, type Drawn } from './drawn';
 import { Fade, type Offer } from './fade';
 import { FireLights } from './fires';
-import { BattleLights, beamLines, keyedHeadlights, lampLights, overcast, sunOf, testLights, timeOfDay } from './lights';
+import { Lamps, underMonolith, type LampSky } from './lamps';
+import { BattleLights, beamLines, keyedHeadlights, lampLights, overcast, sunOf, testLights, timeOfDay, trafficLights } from './lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth } from './order';
 import { STORM } from '../weatherView';
 
@@ -529,12 +530,17 @@ export class BattleLight {
   readonly fires = new FireLights();
   /** The one path every light and line goes through to the layer, so none pops (render/light/fade.ts). */
   readonly fade = new Fade();
+  /**
+   * The traffic's headlights' own fade, after the first: they are handed only into the room every
+   * other light leaves, so with them or without them every other light is handed exactly the same.
+   */
+  readonly traffic = new Fade();
   /** Where the sun stands: `?sun=`, or night in a night battle, or drawn from the battle's seed. Switched live by the dev console. */
   time: TimeOfDay;
   /** The dev console's eight test lights, riding round the hull. */
   tests = false;
-  /** The Behemoth's spotlights and the vehicles' headlights, lit by night; the dev console puts them out. */
-  lamps = true;
+  /** The lamps' levers, one a kind, and the one answer to "are they on?" (render/light/lamps.ts): `?lamps=` at the start, the dev console live. */
+  readonly lamps = new Lamps(lampsFromUrl());
   /** The look, for the page (the dev console switches it live). */
   get look(): LightLook {
     return this.pilot.look;
@@ -595,6 +601,7 @@ export class BattleLight {
       for (const image of this.images) image.setVisible(false);
       this.fires.clear();
       this.fade.clear();
+      this.traffic.clear();
       this.weather = null;
       return;
     }
@@ -636,7 +643,9 @@ export class BattleLight {
    * first; (4) the test lights; (5) the hull's spotlights; (6) the reactor's glow; (7) the EMP's
    * front; (8) what burns, the biggest first (render/light/fires.ts); (9) what section 3 left
    * unlit (the flames); (10) the headlights, nearest the hull first; (11) by night, a unit that gave
-   * itself away by firing, while the sim shows it so (no shadow). (1) and (2) are flashes (in
+   * itself away by firing, while the sim shows it so (no shadow); (12) the traffic's headlights, the
+   * cars nearest the hull first (no shadow), handed after all the rest through a fade of their own
+   * (`traffic`) into the room the rest leave, so they change nothing else handed. (1) and (2) are flashes (in
    * at full in their first frame, gone with their source, taking whatever of the 32 is free and
    * `LIGHT.fade.flashes` of them always); (3) to (11) share the other places in that order, (3),
    * (8), and (9) coming and going with their source as it eases itself (a beam's landing with its
@@ -648,7 +657,11 @@ export class BattleLight {
    * the package ranked them before the fade); then what burns, the biggest first; then the other
    * beams, the strongest first; then the headlights, nearest first. The quality's number of them
    * (`LIGHT.casters`, low `LIGHT.lowCasters`) throw shadows; the reactor, the EMP, a beam's
-   * landing, the flames, and a unit given away by firing throw none. By night the least light handed is
+   * landing, the flames, a unit given away by firing, and the traffic's headlights throw none.
+   *
+   * The lamps (5), (10), and (12) are each lit when their kind's lamps are on (`Lamps.on`,
+   * render/light/lamps.ts: the one question, which the levers and `?lamps=` answer), and each lamp
+   * only where the Monolith's body does not cover it (`underMonolith`). By night the least light handed is
    * `LIGHT.nightLeast`; the sky it is worked under is said to `setLitSky` (render/lightSwitch.ts).
    *
    * A lightning strike (`BattleLights.strikeLights`) is a flash offered straight after the detonation
@@ -667,6 +680,15 @@ export class BattleLight {
     const strongest = (order: number, l: { strength: number }) => order + 1 / (1 + l.strength);
     const lights: Offer<OpenLight>[] = [];
     const offer = (key: string, light: OpenLight, flash: boolean, cast?: number, own = false) => lights.push({ key, light, flash, own, ...(cast !== undefined ? { cast } : {}) });
+    // The weather the light shows, and the one answer to whether a kind's lamps are on under it (render/light/lamps.ts).
+    const weather = this.stormLight(world, dt);
+    const sky: LampSky = { time: this.time, storm: weather.storm, squall: weather.squall };
+    const lit = (kind: LampKind) => this.lamps.on(kind, sky);
+    // A lamp is offered where the Monolith's body does not cover it: one going under eases out, one coming out eases in.
+    const clear = (l: OpenLight) => !underMonolith(world.monolith, world.terrain.height, l.x, l.y);
+    const lamp = (key: string, l: OpenLight, cast?: number) => {
+      if (clear(l)) offer(key, (ground(l), l), false, cast);
+    };
 
     const bang = this.lights.detonationLight();
     if (bang) offer(bang.key, (ground(bang.light), bang.light), true, 0);
@@ -677,19 +699,16 @@ export class BattleLight {
     // Where a beam lands comes and goes with its picture, as a flash does, but takes a place that is not kept for flashes.
     for (const k of beams.ends.sort((a, c) => c.light.strength - a.light.strength)) offer(k.key, (over(k.light), k.light), false, undefined, true);
     if (this.tests) testLights(viewX(b.x, b.y), viewY(b.x)).forEach((l, i) => offer(`test:${i}`, (over(l), l), false, strongest(1, l)));
-    // The hull's spotlights and the vehicles' headlights, by night: each stands clear of what carries it, over the ground that stands on.
-    const lit = this.lamps && this.time === 'night';
+    // The hull's spotlights and the vehicles' headlights, when their kind's lamps are on: each stands clear of what carries it, over the ground that stands on.
     const sight = sightRadius(world);
-    if (lit) lampLights(b, sight).forEach((l, i) => offer(`lamp:${i}`, (ground(l), l), false, strongest(1, l)));
+    if (lit('hull')) lampLights(b, sight).forEach((l, i) => lamp(`lamp:${i}`, l, strongest(1, l)));
     const reactor = reactorLight(b, drawn.reactor, world.time);
     if (reactor) offer('reactor', (over(reactor), reactor), false);
     for (const k of this.lights.empLights()) offer(k.key, (ground(k.light), k.light), false);
     // What burns, standing over what it burns on, and what section 3 left unlit after it.
     const area = { x: x0, y: y0, w: this.field.w, h: this.field.h };
     for (const l of this.fires.lights(dt, world, area, (x, y) => this.heightAt(x0, y0, x, y), (x, y) => this.groundAt(x0, y0, x, y), Infinity, flamesOf(world, drawn))) offer(`fire:${l.key}`, l, false, l.shadows ? 2 : undefined, true);
-    if (lit) {
-      for (const k of keyedHeadlights(world.enemies, b, sight, Infinity)) offer(k.key, (ground(k.light), k.light), false, 4);
-    }
+    if (lit('enemy')) for (const k of keyedHeadlights(world.enemies, b, sight, Infinity)) lamp(k.key, k.light, 4);
     const night = this.time === 'night';
     if (night) {
       // A unit the sim shows because it fired: the veil's glow on it, as a small light going down with its exposure.
@@ -708,13 +727,26 @@ export class BattleLight {
     for (const l of strikes.lines) lines.push({ key: l.key, light: (up(l), l), flash: true });
 
     const handed = this.fade.hand(dt, lights, lines, casters);
+    // Last, the traffic's headlights, with no shadow, through their own fade, the nearest cars first: as many as the
+    // held places leave of what the rest hold, less `LIGHT.traffic.spare`, so they ease out before a light that outranks
+    // them needs their place; and handed only into what is left of the layer, so no other light is ever handed
+    // differently for them (in a frame that leaves less, the furthest down give their place at once).
+    const traffic: Offer<OpenLight>[] = [];
+    if (lit('traffic')) for (const k of trafficLights(world.civilians, b)) if (clear(k.light)) traffic.push({ key: k.key, light: (ground(k.light), k.light) });
+    const flashes = new Set(lights.filter((o) => o.flash).map((o) => o.key));
+    const held = handed.keys.lights.filter((k) => !flashes.has(k)).length;
+    const room = MAX_LIGHTS - LIGHT.fade.flashes - LIGHT.traffic.spare - held;
+    // A car's pair together (but where the Monolith covers one of them).
+    const cars = this.traffic.hand(dt, traffic.slice(0, Math.max(0, room - (room % 2))), [], 0);
+    const fit = MAX_LIGHTS - handed.lights.length;
+    handed.lights.push(...cars.lights.slice(0, fit));
+    handed.keys.lights.push(...cars.keys.lights.slice(0, fit));
     this.lastKeys = handed.keys;
     // By night the least light is the night's, under the moon's own sky, so the moon's shadows stay its own; in a storm, under its overcast.
-    const weather = this.stormLight(world, dt);
     const squall = weather.squall * weather.squall * (3 - 2 * weather.squall);
     const haze = STORM[world.terrain.recipe.biome].color;
     const { sun, least } = overcast(sunOf(this.time), night ? LIGHT.nightLeast : LIGHT.least, weather.storm, squall, [((haze >> 16) & 0xff) / 255, ((haze >> 8) & 0xff) / 255, (haze & 0xff) / 255]);
-    setLitSky({ time: this.time, sun, least, storm: weather.storm, lights: handed.lights, lines: handed.lines });
+    setLitSky({ time: this.time, sun, least, storm: weather.storm, lights: handed.lights, lines: handed.lines, lamps: lit });
     this.last = {
       heights: this.heights,
       fine: true,

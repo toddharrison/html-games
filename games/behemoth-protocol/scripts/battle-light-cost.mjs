@@ -7,7 +7,9 @@
 // the console's *Fire ahead* and *Smoke ahead*) with three light tanks just given away by firing, each carrying its
 // small light (the smoke's shade is not the light's: `npm run lit:night` times it); and section 6's: a thunderstorm by
 // day at a squall's height (`?squall=now`) with three light tanks near, a lightning strike always alight (one more each
-// flash, leaping on through two of the tanks) under the overcast. For each: how many lights and lines the layer is handed, how many throw
+// flash, leaping on through two of the tanks) under the overcast; and section 7's: a night town with its traffic
+// (seed 5's temperate city, the standard bot played to its busiest moment: eleven cars under way, the hull's lamps, the
+// cars' headlights), and the same with a hundred cars under way round the hull. For each: how many lights and lines the layer is handed, how many throw
 // shadows at full and at low, and the main thread's time a frame to work out the battle's whole list of lights
 // (`BattleLight.light`, the heights not built, the layer stood in for), the median over many frames. No browser.
 //
@@ -59,6 +61,9 @@ try {
   const { viewY } = await server.ssrLoadModule('/src/viewTransform.ts');
   const { battleWorldOptions } = await server.ssrLoadModule('/src/sim/battleSetup.ts');
   const { devFire, devSmoke, devSquall } = await server.ssrLoadModule('/src/sim/dev.ts');
+  const { demoCommand } = await server.ssrLoadModule('/src/input/demoBot.ts');
+  const { stepWorld } = await server.ssrLoadModule('/src/sim/world.ts');
+  const { LINK } = await server.ssrLoadModule('/src/sim/terrain.ts');
   const { CONCEALMENT, CONDITION } = await server.ssrLoadModule('/src/content/tuning.ts');
 
   const layout = battleLayout(RESOLUTION, TILE);
@@ -67,6 +72,20 @@ try {
 
   /** Section 3's scene: 500 burning tiles ahead of the hull, twenty across, and four plasma pools beside them; with `heavy`, seven vehicles near the hull. */
   function world(night, heavy) {
+    if (heavy === 'traffic' || heavy === 'cars') {
+      // The night town of tests/render/lamps.test.ts at its busiest (9.2 s in: `npm run lit:lamps`).
+      const t = createWorld({ frameWidth: 480, fieldRows: 21, seed: 5, behemoth: newRun(5, 'class2').behemoth, recipe: { biome: 'temperate', approach: 'urban' }, condition: 'night' });
+      t.encounter.off = true;
+      t.behemoth.autoEnabled.fill(false);
+      for (let i = 0; i < 2; i++) spawnEnemy(t, 'lightTank', t.behemoth.x + 140, t.behemoth.y - 30 + 60 * i);
+      while (t.tick < 552) {
+        stepWorld(t, demoCommand(t));
+        t.events.length = 0;
+      }
+      const b = t.behemoth;
+      if (heavy === 'cars') for (let i = 0; i < 100; i++) t.civilians.push({ id: t.nextId++, x: b.x - 40 + 3 * i, y: b.y + ((i * 37) % 160) - 80, heading: (i % 4) * (Math.PI / 2), speed: 30, dir: LINK.fwd, col: 0, row: 0, variant: 0 });
+      return t;
+    }
     if (heavy === 'storm') {
       const t = createWorld({ frameWidth: 324, fieldRows: 21, seed: 1, behemoth: newRun(1, 'class2').behemoth, condition: 'thunderstorm' });
       t.encounter.off = true;
@@ -151,6 +170,8 @@ try {
     ['heavy: fires by night, 7 vehicles, 12 beams, EMP, detonation, blasts', true, true],
     ['a burning town by night (seed 37) with its smoke, 3 units given away by firing', true, 'town'],
     ['a thunderstorm squall by day, 3 tanks, a strike always alight', false, 'storm'],
+    ['a night town with its traffic (seed 5 at its busiest, 11 cars under way)', true, 'traffic'],
+    ['the same with 100 more cars under way round the hull', true, 'cars'],
   ]) {
     const full = await play('full', night, heavy, FRAMES);
     const low = await play('low', night, heavy, 120);

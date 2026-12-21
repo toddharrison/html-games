@@ -67,7 +67,7 @@ import type { ApcLoad } from './sim/apc';
 import type { MonolithSetup } from './sim/monolith';
 import type { Strength } from './sim/sectorMap';
 import type { PracticeLoadout } from './sim/practice';
-import { LIGHT_LOOKS, PRACTICE_KEYS, QUALITIES } from './params';
+import { LAMP_KINDS, LIGHT_LOOKS, PRACTICE_KEYS, QUALITIES } from './params';
 
 export interface Resolution {
   width: number;
@@ -187,6 +187,25 @@ export type Quality = (typeof QUALITIES)[number];
  */
 export function qualityFromUrl(p: URLSearchParams = params): Quality {
   return QUALITIES.find((q) => q === p.get('quality')) ?? 'full';
+}
+
+/** A kind of lamp (`LAMP_KINDS`, params.ts): the hull's spotlights, the enemy's headlights, the traffic's. */
+export type LampKind = keyof typeof LAMP_KINDS;
+/** A kind of lamp's lever: as the battle has it (lit by night), on whatever the time and weather, or off. */
+export type LampLever = 'battle' | 'on' | 'off';
+
+/**
+ * Playtest shortcut: kinds of lamp set on or off from the start (SPEC §11.5; render/light/lamps.ts):
+ * `?lamps=traffic:on,hull:off`, by commas, each a kind and `on` or `off`; what it does not know is
+ * ignored, and a kind named twice takes the last. A kind not named is as the battle has it.
+ */
+export function lampsFromUrl(p: URLSearchParams = params): Partial<Record<LampKind, LampLever>> {
+  const out: Partial<Record<LampKind, LampLever>> = {};
+  for (const part of (p.get('lamps') ?? '').split(',')) {
+    const [kind, lever] = part.trim().split(':');
+    if (kind && Object.hasOwn(LAMP_KINDS, kind) && (lever === 'on' || lever === 'off')) out[kind as LampKind] = lever;
+  }
+  return out;
 }
 
 /** A time of day the light can be set to (`LIGHT.sun`): three by day, and night. */

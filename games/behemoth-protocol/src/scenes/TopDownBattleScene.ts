@@ -131,7 +131,7 @@ export interface BattleDev {
   restart(): void;
   /** Puts a commendation's call on the banner, in its turn (`callQueue`), as if it had just been earned. */
   announce(id: CommendationId): void;
-  /** The light's live levers (at every quality: the light's battle is made at off too): the time of day, the look, the eight test lights, and the lamps by night (the hull's spotlights and the vehicles' headlights); null on a page without the light's pilot. */
+  /** The light's live levers (at every quality: the light's battle is made at off too): the time of day, the look, the eight test lights, and the lamps' levers, one a kind (render/light/lamps.ts: the hull's spotlights, the enemy's headlights, the traffic's); null on a page without the light's pilot. */
   readonly light: Pick<BattleLight, 'time' | 'look' | 'tests' | 'lamps'> | null;
 }
 

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as config from '../../src/config';
-import { qualityFromUrl, sunFromUrl } from '../../src/config';
+import { lampsFromUrl, qualityFromUrl, sunFromUrl } from '../../src/config';
 import { LIGHT } from '../../src/content/tuning';
 import { put, toQuery } from '../../src/dev/scenario';
-import { paramDef, PRACTICE_KEYS, QUALITIES } from '../../src/params';
+import { LAMP_KINDS, paramDef, PRACTICE_KEYS, QUALITIES } from '../../src/params';
 import configSource from '../../src/config.ts?raw';
 
-/** The light's params (SPEC §11.5): `?quality` and `?sun`, and `?light`, which is gone. What the page's URL asks for, and what the mission builder offers. */
+/** The light's params (SPEC §11.5): `?quality`, `?sun`, and `?lamps`, and `?light`, which is gone. What the page's URL asks for, and what the mission builder offers. */
 
 const q = (s: string) => new URLSearchParams(s);
 /** Would the page with this query be a practice run (`PRACTICE`, config.ts)? */
@@ -113,5 +113,35 @@ describe('the mission builder', () => {
     expect(qualityFromUrl(q(toQuery(p)))).toBe('off');
     put(p, 'quality', '');
     expect(qualityFromUrl(q(toQuery(p)))).toBe('full');
+  });
+});
+
+describe('?lamps', () => {
+  it('sets any kind of lamp on or off from the start, by commas; a kind not named is as the battle has it', () => {
+    expect(Object.keys(LAMP_KINDS)).toEqual(['hull', 'enemy', 'traffic']);
+    expect(lampsFromUrl(q(''))).toEqual({});
+    expect(lampsFromUrl(q('seed=5&condition=night'))).toEqual({});
+    expect(lampsFromUrl(q('lamps=traffic:on'))).toEqual({ traffic: 'on' });
+    expect(lampsFromUrl(q('lamps=traffic:on,hull:off'))).toEqual({ traffic: 'on', hull: 'off' });
+    expect(lampsFromUrl(q('lamps=hull:on,enemy:on,traffic:on'))).toEqual({ hull: 'on', enemy: 'on', traffic: 'on' });
+    expect(lampsFromUrl(q('lamps= hull:off , enemy:off'))).toEqual({ hull: 'off', enemy: 'off' });
+    // Named twice, the last.
+    expect(lampsFromUrl(q('lamps=hull:on,hull:off'))).toEqual({ hull: 'off' });
+  });
+
+  it('ignores what it does not know: a kind, a setting, or neither', () => {
+    for (const s of ['lamps', 'lamps=', 'lamps=on', 'lamps=traffic', 'lamps=traffic:', 'lamps=traffic:yes', 'lamps=traffic:ON', 'lamps=traffic:battle', 'lamps=street:on', 'lamps=constructor:on', 'lamps=toString:off', 'lamps=:on']) expect(lampsFromUrl(q(s)), s).toEqual({});
+    expect(lampsFromUrl(q('lamps=street:on,traffic:on,hull:dim'))).toEqual({ traffic: 'on' });
+  });
+
+  it('is a practice param under Ground and weather, a text control in the builder, and launches as written', () => {
+    const def = paramDef('lamps')!;
+    expect(def.group).toBe('ground');
+    expect(def.practice).toBe(true);
+    expect(def.input.kind).toBe('text');
+    for (const kind of Object.keys(LAMP_KINDS)) expect(def.help).toContain(kind);
+    const p = q('seed=5&condition=night');
+    put(p, 'lamps', 'traffic:on,hull:off');
+    expect(lampsFromUrl(q(toQuery(p)))).toEqual({ traffic: 'on', hull: 'off' });
   });
 });

@@ -1445,6 +1445,31 @@ export const LIGHT = {
     },
   },
   /**
+   * The civilian traffic's headlights by night (SPEC §11.5 "Headlights"; render/light/lights.ts
+   * `trafficLights`): a pair ahead of each car under way, the enemy's headlights made smaller (a
+   * touch paler, shorter, dimmer than a jeep's), so a town by night has small pools moving along its
+   * streets. `spread` and `edge` in degrees, `reach` in px. Where the lamps are, from the parked
+   * car's own picture (render/lit/terrain/roads.ts `car`: 9 px long, 5 wide, its bonnet 2.6 up):
+   * `forward` px from its middle to its nose, `side` px either side, `z` px over the road. `most`:
+   * how many cars at most are lit, the nearest the hull first. They throw no shadows. They are the
+   * last lights to be given room: `spare` is how many of the layer's held places they leave free
+   * beside what every other light takes, so they ease out before a light that outranks them needs
+   * a place (render/light/pilot.ts). First guesses.
+   */
+  traffic: {
+    color: [1, 0.87, 0.64],
+    strength: 0.3,
+    add: 0.12,
+    reach: 40,
+    spread: 34,
+    edge: 16,
+    forward: 4.5,
+    side: 1.5,
+    z: 3,
+    most: 6,
+    spare: 2,
+  },
+  /**
    * What burns, as light (SPEC §11.5 "The lights": fire and burning wrecks; render/light/fires.ts):
    * a burning tile (a wood, a hedge, a house, fuel on the ground, a wreck), a burning unit, a
    * burning train car. Fires near one another are gathered: every fire in a square `cell` px on a

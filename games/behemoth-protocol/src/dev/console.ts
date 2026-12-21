@@ -18,9 +18,9 @@ import { MATERIALS } from '../content/terrain';
 import { TRAILER_MODULES } from '../content/trailer';
 import { GRADES, TRACKS } from '../content/upgrades';
 import { WEAPONS, type WeaponId } from '../content/weapons';
-import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl, parseApcLoad, qualityFromUrl, type SapperSetup, type TimeOfDay } from '../config';
+import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl, parseApcLoad, qualityFromUrl, type LampKind, type LampLever, type SapperSetup, type TimeOfDay } from '../config';
 import { MissionBuilder } from './builder';
-import { LIGHT_LOOKS, QUALITIES } from '../params';
+import { LAMP_KINDS, LIGHT_LOOKS, QUALITIES } from '../params';
 import { lightPilot, lightQuality, setLightQuality } from '../render/lightSwitch';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
@@ -670,7 +670,7 @@ export class DevConsole {
     );
   }
 
-  /** The light's levers (SPEC §11.5): its quality (full, low, off, live), the time of day, the look, eight test lights, the lamps by night (the hull's spotlights, the vehicles' headlights), something set burning ahead to see fire and plasma as lights, thick smoke laid ahead to see its shade and how it takes the light, and the hull's lasers and an EMP pulse for their light. Its numbers are the Tweaks' `LIGHT` table. */
+  /** The light's levers (SPEC §11.5): its quality (full, low, off, live), the time of day, the look, eight test lights, a lever for each kind of lamp (the hull's spotlights, the enemy's headlights, the traffic's: as the battle has it, on, or off), something set burning ahead to see fire and plasma as lights, thick smoke laid ahead to see its shade and how it takes the light, and the hull's lasers and an EMP pulse for their light. Its numbers are the Tweaks' `LIGHT` table. */
   private lightSection(): HTMLElement {
     // The quality, live, all three: off puts the pictures lit once in the battle's textures and stops working the light; full or
     // low from off brings it back (making its layer, on a page that began at off). Without WebGL2 the page stays at off.
@@ -685,7 +685,16 @@ export class DevConsole {
     const times = (Object.keys(TUNING.LIGHT.sun) as TimeOfDay[]).map((time) => button(time, this.act((d) => d.light && (d.light.time = time))));
     const looks = LIGHT_LOOKS.map((look) => button(look, this.act((d) => d.light && (d.light.look = look))));
     const tests = checkbox('Eight test lights', (on) => this.act((d) => d.light && (d.light.tests = on))());
-    const lamps = checkbox('Spotlights and headlights', (on) => this.act((d) => d.light && (d.light.lamps = on))());
+    // A lever for each kind of lamp (`LAMP_KINDS`): as the battle has it (by night), on whatever the time and weather, or off; live, through the light's fade.
+    const LEVERS: readonly [LampLever, string][] = [['battle', 'as battle'], ['on', 'on'], ['off', 'off']];
+    const lamps = (Object.keys(LAMP_KINDS) as LampKind[]).map((kind) => ({
+      kind,
+      buttons: LEVERS.map(([lever, label]) => {
+        const btn = button(label, this.act((d) => d.light && (d.light.lamps.levers[kind] = lever)));
+        btn.dataset.lever = lever;
+        return btn;
+      }),
+    }));
     // What burns as light: a fire, a burning wreck, and a plasma pool set ahead of the hull (`?fire=`), as the sim would.
     const fireLine = h('span', { class: 'hint' });
     const alight = (label: string, set: (w: World) => string, tip: string, line = fireLine) => button(label, this.act((_, w) => void (line.textContent = set(w))), tip);
@@ -698,7 +707,7 @@ export class DevConsole {
       times.forEach((btn) => btn.classList.toggle('on', btn.textContent === light?.time));
       looks.forEach((btn) => btn.classList.toggle('on', btn.textContent === light?.look));
       if (light) tests.box.checked = light.tests;
-      if (light) lamps.box.checked = light.lamps;
+      for (const { kind, buttons } of lamps) buttons.forEach((btn) => btn.classList.toggle('on', !!light && btn.dataset.lever === (light.lamps.levers[kind] ?? 'battle')));
       state.textContent = lightQuality() !== 'off'
         ? `Full, low, and off change at once (low: no more than ${TUNING.LIGHT.lowCasters} lights throw shadows, for ${TUNING.LIGHT.casters}; off: no light worked, every picture lit once by a fixed light from the upper left, the veil, the haze, and the lightning's white sheet as before the light). The sun's arc (how high it stands at noon, and how far along it each time of day is), what each of the battle's lights adds of its own colour, the spotlights' and the headlights' reach, spread, strength, and colour (lamps, headlights), what burns (fire and plasma: how many lights at most, how they gather, their strength, reach, colour, and breath), the beams' light by kind (beams), the reactor's glow (reactor), the EMP's (emp), the detonation's and its white sheet (detonation), the flames on damaged vehicles, the hull, a flamethrower's stream, and the Monolith's wreck (flames), the fade's length and the places kept for flashes (fade), steps, shadow, and the least light are LIGHT in Tweaks below: they show as you change them. Soft is the game's look; stepped and smooth are for comparison.`
         : !lightPilot()?.layer && (qualityFromUrl() !== 'off' || refused)
@@ -713,7 +722,8 @@ export class DevConsole {
         row('Time of day', ...times),
         row('Look', ...looks),
         row(tests.el, 'round the hull, each throwing shadows'),
-        row(lamps.el, "the hull's three and each vehicle's pair, by night"),
+        ...lamps.map(({ kind, buttons }) => row(LAMP_KINDS[kind], ...buttons)),
+        h('div', { class: 'hint' }, "Lamps: as battle lights each kind by night only (a night battle, ?sun=night, or Time of day night above), never in a storm by day; on lights it whatever the time or weather, off puts it out by night. A lamp the Monolith's body covers is out. ?lamps=traffic:on,hull:off sets them from the start. Their numbers are LIGHT.lamps, headlights, and traffic (how many cars at most are lit, the nearest the hull first) in Tweaks."),
         row(
           'Alight',
           alight('Fire ahead', devFire, 'What burns round the house, wood, or hedge nearest a point 150 ahead of the hull catches, and other ground there burns a few seconds (each press sets more)'),

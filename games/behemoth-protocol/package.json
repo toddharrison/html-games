@@ -29,6 +29,7 @@
     "lit:battle": "node scripts/battle-light-cost.mjs",
     "lit:night": "node scripts/night-light-table.mjs",
     "lit:storm": "node scripts/storm-light-table.mjs",
+    "lit:lamps": "node scripts/lamps-table.mjs",
     "light:shots": "node scripts/light-shots.mjs",
     "desk:pictures": "node scripts/picture-desk.mjs"
   },

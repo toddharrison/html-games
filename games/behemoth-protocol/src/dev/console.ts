@@ -25,7 +25,7 @@ import { lightPilot, lightQuality, setLightQuality } from '../render/lightSwitch
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devApc, devBfr, devJeep, devRegiment, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
+import { devApc, devBfr, devBlast, devJeep, devRegiment, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -670,7 +670,7 @@ export class DevConsole {
     );
   }
 
-  /** The light's levers (SPEC §11.5): its quality (full, low, off, live), the time of day, the look, eight test lights, a lever for each kind of lamp (the hull's spotlights, the enemy's headlights, the traffic's: as the battle has it, on, or off), something set burning ahead to see fire and plasma as lights, thick smoke laid ahead to see its shade and how it takes the light, and the hull's lasers and an EMP pulse for their light. Its numbers are the Tweaks' `LIGHT` table. */
+  /** The light's levers (SPEC §11.5): its quality (full, low, off, live), the time of day, the look, eight test lights, a lever for each kind of lamp (the hull's spotlights, the enemy's headlights, the traffic's, the streetlights: as the battle has it, on, or off), a shell's blast ahead to fell a lamp post, something set burning ahead to see fire and plasma as lights, thick smoke laid ahead to see its shade and how it takes the light, and the hull's lasers and an EMP pulse for their light. Its numbers are the Tweaks' `LIGHT` table. */
   private lightSection(): HTMLElement {
     // The quality, live, all three: off puts the pictures lit once in the battle's textures and stops working the light; full or
     // low from off brings it back (making its layer, on a page that began at off). Without WebGL2 the page stays at off.
@@ -700,6 +700,8 @@ export class DevConsole {
     const alight = (label: string, set: (w: World) => string, tip: string, line = fireLine) => button(label, this.act((_, w) => void (line.textContent = set(w))), tip);
     // The battle's own lights the console has no other lever for: a beam from the hull and an EMP pulse.
     const shineLine = h('span', { class: 'hint' });
+    // A blast at a place, to fell a lamp post without a fight.
+    const streetLine = h('span', { class: 'hint' });
     const state = h('div', { class: 'hint' });
     this.syncs.push(() => {
       const light = this.battle()?.light;
@@ -723,7 +725,12 @@ export class DevConsole {
         row('Look', ...looks),
         row(tests.el, 'round the hull, each throwing shadows'),
         ...lamps.map(({ kind, buttons }) => row(LAMP_KINDS[kind], ...buttons)),
-        h('div', { class: 'hint' }, "Lamps: as battle lights each kind by night only (a night battle, ?sun=night, or Time of day night above), never in a storm by day; on lights it whatever the time or weather, off puts it out by night. A lamp the Monolith's body covers is out. ?lamps=traffic:on,hull:off sets them from the start. Their numbers are LIGHT.lamps, headlights, and traffic (how many cars at most are lit, the nearest the hull first) in Tweaks."),
+        h('div', { class: 'hint' }, "Lamps: as battle lights each kind by night only (a night battle, ?sun=night, or Time of day night above), never in a storm by day; on lights it whatever the time or weather, off puts it out by night. A lamp the Monolith's body covers is out. ?lamps=traffic:on,street:off sets them from the start. Their numbers are LIGHT.lamps, headlights, traffic (how many cars at most are lit, the nearest the hull first), and street (the streetlights: their colour, strength, reach, and what they add; sick, the wasteland's flickering few, and flicker, how they flicker; full, how many nearest the hull are full lights that throw shadows, the rest cheap pools; fall, how fast a felled lamp goes out) in Tweaks."),
+        row(
+          'Street',
+          alight('Blast ahead', devBlast, "A shell's blast (the heavy cannon's HE) 100 ahead of the hull on its line, through the sim's own blast: a lamp post it reaches is knocked flat and its light goes out (drive the hull over one to fell it too)", streetLine),
+          streetLine,
+        ),
         row(
           'Alight',
           alight('Fire ahead', devFire, 'What burns round the house, wood, or hedge nearest a point 150 ahead of the hull catches, and other ground there burns a few seconds (each press sets more)'),

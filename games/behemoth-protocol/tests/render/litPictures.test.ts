@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BIOME_IDS } from '../../src/content/biomes';
 import { LIGHT } from '../../src/content/tuning';
 import { lampLights } from '../../src/render/light/lights';
-import { BASE_FRAME, hullLampsOf, LIT_ROCKS, litKeys, litOverlays, litPicture, litSheet, makeLitSet, makeLitSheet, type LitFamily, type LitPicture } from '../../src/render/lit';
+import { BASE_FRAME, hullLampsOf, LIT_POSTS, LIT_ROCKS, litKeys, litOverlays, litPicture, litSheet, makeLitSet, makeLitSheet, type LitFamily, type LitPicture } from '../../src/render/lit';
 import { FAMILIES } from '../../src/render/lit/families';
 import { matches } from '../../src/render/lit/family';
 import { HEIGHTS } from '../../src/render/lit/heights';
@@ -128,6 +128,7 @@ describe('the registry of lit pictures', { timeout: 60_000 }, () => {
   it('holds boot keys only: a terrain sheet’s frames are asked for by biome and look', () => {
     for (const key of litKeys()) expect(/^(tiles|clumps)_/.test(key), key).toBe(false);
     expect(litKeys()).toContain(LIT_ROCKS);
+    expect(litKeys()).toContain(LIT_POSTS);
   });
 
   it('makes a biome and look’s sheet once and keeps it: every family’s frames together, and two empty maps where none has drawn any', () => {

@@ -86,7 +86,7 @@ export const MADE_ELSEWHERE: Readonly<Record<string, { readonly makes: string; r
     why: 'outside the battle (the service record draws them)',
   },
   'render/light/pilot.ts': {
-    makes: '`light_picture` (the light itself) and `lit_rocks` (the rock family’s own sheet)',
+    makes: '`light_picture` (the light itself), and `lit_rocks` and `lit_posts` (the rock family’s and the lamp posts’ own sheets)',
     why: 'the light’s own',
   },
 };

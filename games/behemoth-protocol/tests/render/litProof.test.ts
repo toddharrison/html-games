@@ -3,7 +3,9 @@ import { BIOME_IDS } from '../../src/content/biomes';
 import { EXEMPT, MADE_ELSEWHERE } from '../../src/render/lit/exempt';
 import { FAMILIES, STAGE_OPEN } from '../../src/render/lit/families';
 import { BASE_FRAME, matches } from '../../src/render/lit/family';
-import { litPicture } from '../../src/render/lit';
+import { LIT_POSTS, litPicture } from '../../src/render/lit';
+import { FACES, POST_LOOKS } from '../../src/render/lit/terrain/posts';
+import { fallOf, postFrame, type Post } from '../../src/render/streetLamps';
 import { oldArt } from '../../src/render/lit/old';
 import { LOOKS, lookPalette } from '../../src/render/looks';
 import { sheetFrameNames } from '../../src/render/tileFrames';
@@ -141,6 +143,27 @@ describe('the proof that nothing old is left in a lit battle', { timeout: 60_000
     expect(STAGE_OPEN).toBe(false);
     expect(FAMILIES.filter((f) => f.pending.length).map((f) => `${f.id}: ${f.pending.join(', ')}`)).toEqual([]);
     expect([...result.counts.values()].reduce((n, c) => n + c.pending, 0)).toBe(0);
+  });
+
+  it('counts the street lamps, a sheet no old picture stands behind (upright, worn, and felled), and finds every frame the posts view can draw among them', () => {
+    // Every post a battle can hold: each look, each way it faces, standing, and felled by a push from every side.
+    const drawn = new Set<string>();
+    for (const look of POST_LOOKS) {
+      for (const face of FACES) {
+        const post: Post = { key: 'street:0:0:e', x: 0.5, y: 0.5, z: 1, alight: 'steady', standing: true, chunk: 0, fx: 0.5, fy: 0.5, face, look, fell: null, arm: null };
+        drawn.add(postFrame(post));
+        for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 1], [1, 2], [-2, 1], [-1, -2]] as const) drawn.add(postFrame({ ...post, standing: false, ...fallOf(face, dx, dy) }));
+      }
+    }
+    const missing = [...drawn].filter((frame) => !litPicture(LIT_POSTS, frame));
+    expect(missing, `the posts view draws frames the family does not hold: ${missing.join(', ')}`).toEqual([]);
+    const frames = [...(FAMILIES.find((f) => f.id === 'posts')!.pictures!()[0]![1] as ReadonlyMap<string, unknown>).keys()];
+    const count = { upright: frames.filter((f) => f.startsWith('whole.') && !f.includes('.down.')).length, worn: frames.filter((f) => !f.startsWith('whole.') && !f.includes('.down.')).length, fallen: frames.filter((f) => f.includes('.down.')).length };
+    console.log(`Street lamps (${LIT_POSTS}, no old picture behind them): ${count.upright} upright, ${count.worn} worn, ${count.fallen} felled; the view can draw ${drawn.size} of them`);
+    expect(count.upright).toBe(4);
+    expect(count.worn).toBeGreaterThan(0);
+    expect(count.fallen).toBeGreaterThan(0);
+    expect(oldArt().has(LIT_POSTS)).toBe(false);
   });
 
   it('gives a reason with every exemption', () => {

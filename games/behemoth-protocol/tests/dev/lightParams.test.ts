@@ -118,20 +118,23 @@ describe('the mission builder', () => {
 
 describe('?lamps', () => {
   it('sets any kind of lamp on or off from the start, by commas; a kind not named is as the battle has it', () => {
-    expect(Object.keys(LAMP_KINDS)).toEqual(['hull', 'enemy', 'traffic']);
+    expect(Object.keys(LAMP_KINDS)).toEqual(['hull', 'enemy', 'traffic', 'street']);
     expect(lampsFromUrl(q(''))).toEqual({});
     expect(lampsFromUrl(q('seed=5&condition=night'))).toEqual({});
     expect(lampsFromUrl(q('lamps=traffic:on'))).toEqual({ traffic: 'on' });
     expect(lampsFromUrl(q('lamps=traffic:on,hull:off'))).toEqual({ traffic: 'on', hull: 'off' });
     expect(lampsFromUrl(q('lamps=hull:on,enemy:on,traffic:on'))).toEqual({ hull: 'on', enemy: 'on', traffic: 'on' });
+    // The streetlights (section 8): their word, on and off, beside the others.
+    expect(lampsFromUrl(q('lamps=street:on'))).toEqual({ street: 'on' });
+    expect(lampsFromUrl(q('lamps=street:off,traffic:on'))).toEqual({ street: 'off', traffic: 'on' });
     expect(lampsFromUrl(q('lamps= hull:off , enemy:off'))).toEqual({ hull: 'off', enemy: 'off' });
     // Named twice, the last.
     expect(lampsFromUrl(q('lamps=hull:on,hull:off'))).toEqual({ hull: 'off' });
   });
 
   it('ignores what it does not know: a kind, a setting, or neither', () => {
-    for (const s of ['lamps', 'lamps=', 'lamps=on', 'lamps=traffic', 'lamps=traffic:', 'lamps=traffic:yes', 'lamps=traffic:ON', 'lamps=traffic:battle', 'lamps=street:on', 'lamps=constructor:on', 'lamps=toString:off', 'lamps=:on']) expect(lampsFromUrl(q(s)), s).toEqual({});
-    expect(lampsFromUrl(q('lamps=street:on,traffic:on,hull:dim'))).toEqual({ traffic: 'on' });
+    for (const s of ['lamps', 'lamps=', 'lamps=on', 'lamps=traffic', 'lamps=traffic:', 'lamps=traffic:yes', 'lamps=traffic:ON', 'lamps=traffic:battle', 'lamps=street:dim', 'lamps=streets:on', 'lamps=constructor:on', 'lamps=toString:off', 'lamps=:on']) expect(lampsFromUrl(q(s)), s).toEqual({});
+    expect(lampsFromUrl(q('lamps=window:on,traffic:on,hull:dim'))).toEqual({ traffic: 'on' });
   });
 
   it('is a practice param under Ground and weather, a text control in the builder, and launches as written', () => {

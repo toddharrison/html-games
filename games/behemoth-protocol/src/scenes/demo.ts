@@ -16,6 +16,7 @@ import { createWorld, stepWorld, type World } from '../sim/world';
 import { SIM_DT } from '../sim/loop';
 import { demoCommand } from '../input/demoBot';
 import { GLYPH_H, LINE_H } from '../render/textLayout';
+import type { StreetPosts } from '../render/streetLamps';
 
 /**
  * The title screen's attract mode: a run of short clips, one per biome in turn, each a battle the
@@ -289,12 +290,18 @@ export function createDemoWorld(clip: DemoClip, frameWidth: number, fieldRows: n
   });
 }
 
-/** Runs a clip's battle ahead to where the show starts (`preroll`), with the first wave pulled in. */
-export function prerollDemo(w: World, clip: DemoClip): void {
+/**
+ * Runs a clip's battle ahead to where the show starts (`preroll`), with the first wave pulled in,
+ * its lamp posts (`posts`, made on its terrain) stepped after every step as in play, so what the
+ * hull, its trailer, or a blast passed over in that time lies flat when the clip is first shown.
+ */
+export function prerollDemo(w: World, clip: DemoClip, posts: StreetPosts): void {
   // The first reinforcements come early: there's only time for a glimpse.
   w.encounter.alert.next = Math.min(w.encounter.alert.next, clip.preroll + 3);
+  posts.step(w);
   for (let t = 0; t < clip.preroll && !w.behemoth.destroyed && w.extractedAt === null; t += SIM_DT) {
     stepWorld(w, demoCommand(w));
+    posts.step(w);
     w.events.length = 0;
   }
 }

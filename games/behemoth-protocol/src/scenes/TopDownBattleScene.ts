@@ -58,6 +58,8 @@ import { FlameLayer } from '../render/flameLayer';
 import { ENEMY_ART, TILE, TR, TRAIN_ART } from '../render/placeholder';
 import { CivilianViews } from '../render/civilianView';
 import { TerrainView } from '../render/terrainView';
+import { PostView } from '../render/postView';
+import { StreetPosts } from '../render/streetLamps';
 import { ThreatIndicators } from '../render/threatIndicators';
 import { TrailerView } from '../render/trailerView';
 import { DroneViews } from '../render/droneView';
@@ -173,6 +175,9 @@ export class TopDownBattleScene extends Phaser.Scene {
   private carry = 0;
   private controls!: Controls;
   private terrainView!: TerrainView;
+  /** The battle's lamp posts (render/streetLamps.ts): placed as the ground comes in, felled at each sim step; and their view. */
+  private posts!: StreetPosts;
+  private postView!: PostView;
   private behemothView!: HullView;
   private trailerView: TrailerView | null = null;
   /** Track marks and footprints, and the ground the hull's view leaves them on (`HullView.ground`). */
@@ -323,7 +328,9 @@ export class TopDownBattleScene extends Phaser.Scene {
     // the battlefield column.
     if (demo) {
       this.world = createDemoWorld(demo, height, this.layout.fieldTiles);
-      prerollDemo(this.world, demo);
+      // Its posts are stepped through the run-ahead too, so it opens with those the hull has passed already flat.
+      this.posts = new StreetPosts(this.world.terrain);
+      prerollDemo(this.world, demo, this.posts);
     } else if (endless) {
       // No extraction (SPEC §3.2): the run's hull as it starts, on the seed's ground and weather, or a practice URL's, from its supply line.
       const over = { behemoth: run.behemoth, biome: recipeFromUrl().biome, condition: conditionFromUrl(), startLine: endlessFromUrl() ?? 0 };
@@ -358,6 +365,9 @@ export class TopDownBattleScene extends Phaser.Scene {
     const pilot = lightPilot();
     pilot?.swap(this.textures);
     this.light = pilot?.battle(this, this.layout, this.world) ?? null;
+    if (!demo) this.posts = new StreetPosts(this.world.terrain);
+    this.posts.step(this.world);
+    this.postView = new PostView(this, this.posts);
     this.behemothView = hullArt(this.world.behemoth.chassis.id).view(this, this.world.behemoth);
     this.behemothView.root.setDepth(5);
     const trailer = this.world.behemoth.trailer;
@@ -654,6 +664,7 @@ export class TopDownBattleScene extends Phaser.Scene {
         const cmd = commandFor(this.world, player);
         this.lastCmd = cmd;
         stepWorld(this.world, cmd);
+        this.posts.step(this.world);
         // One-shot inputs apply once, however many sim steps this frame runs.
         player.toggleAuto = null;
       }
@@ -734,6 +745,7 @@ export class TopDownBattleScene extends Phaser.Scene {
       const cmd = demoCommand(w);
       this.lastCmd = cmd;
       stepWorld(w, cmd);
+      this.posts.step(w);
     }
     this.interp.alpha = this.carry;
     this.syncCamera();
@@ -1076,6 +1088,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     stepReveal(w, dt);
     // Under the light, the ground is drawn a shadow's length further ahead: what stands there throws its shadow into the view.
     this.terrainView.update(w.frame.left, this.layout.height + (this.light?.reach ?? 0), w.time);
+    this.postView.update(w.frame.left, this.layout.height + (this.light?.reach ?? 0));
     const bp = pose(this.interp, b);
     const rings = b.turrets.map((t) => this.interp.lerpAngle(t, 0, t.angle));
     const mounts = b.hardpoints.map((h) => this.interp.lerpAngle(h, 0, h.angle));
@@ -1803,7 +1816,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.wasCaught = caught;
   }
 
-  /** What the views drew this frame that the light follows (render/light/drawn.ts): the beams, the reactor's glow, the flamethrowers' streams, the Monolith's burning wreck. */
+  /** What the views drew this frame that the light follows (render/light/drawn.ts): the beams, the reactor's glow, the flamethrowers' streams, the Monolith's burning wreck, the lamp posts. */
   private drawn(): Drawn {
     const m = this.world.monolith;
     return {
@@ -1811,6 +1824,7 @@ export class TopDownBattleScene extends Phaser.Scene {
       reactor: this.behemothView.reactorAt(),
       streams: this.fires.streams,
       wreck: m && this.monolithView ? this.monolithView.burningAt(m, this.world.time) : null,
+      street: this.posts,
     };
   }
 

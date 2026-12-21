@@ -9,7 +9,7 @@ import { sightRadius } from '../../sim/conditions';
 import type { World } from '../../sim/world';
 import { viewX, viewY } from '../../viewTransform';
 import { hashSeed } from '../../sim/rng';
-import { LIT_ROCKS, litOverlays, litSheet, makeLitSet, OUTCROP, rockFrame, type LitPicture, type LitSheet } from '../lit';
+import { LIT_POSTS, LIT_ROCKS, litOverlays, litSheet, makeLitSet, OUTCROP, rockFrame, type LitPicture, type LitSheet } from '../lit';
 import { lightOnce, setOnce, sheetOnce } from '../lit/once';
 import { HEIGHTS } from '../lit/heights';
 import { LOOKS, type Look } from '../looks';
@@ -21,6 +21,7 @@ import { FireLights } from './fires';
 import { Lamps, underMonolith, type LampSky } from './lamps';
 import { BattleLights, beamLines, keyedHeadlights, lampLights, overcast, sunOf, testLights, timeOfDay, trafficLights } from './lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth } from './order';
+import { StreetLights } from './streets';
 import { STORM } from '../weatherView';
 
 /**
@@ -50,6 +51,8 @@ import { STORM } from '../weatherView';
 const PAD = 8;
 /** The Phaser texture the light picture is copied into each frame. */
 const TEXTURE = 'light_picture';
+/** The lit families' own sheets, which the pilot makes (no old art does): the boulders, the lamp posts. */
+const OWN_SHEETS: readonly string[] = [LIT_ROCKS, LIT_POSTS];
 
 /** A lit picture standing in the world: its heights (and undersides, where it has open air beneath) as levels of `top`, made when first drawn. */
 interface Standing extends HeightPicture {
@@ -174,7 +177,7 @@ export class LightPilot {
         }
       }
     }
-    this.rocks(textures, worked);
+    for (const key of OWN_SHEETS) this.own(textures, key, worked);
   }
 
   /** A biome and look's two terrain sheets lit once, made the first time they are asked for, and kept. */
@@ -192,7 +195,7 @@ export class LightPilot {
 
   /** The boot's textures whose pictures `swap` takes (the terrain's sheets, made with a battle, are not among them). */
   bootKeys(): string[] {
-    return [...this.set.keys()].filter((key) => key !== LIT_ROCKS);
+    return [...this.set.keys()].filter((key) => !OWN_SHEETS.includes(key));
   }
 
   /**
@@ -216,18 +219,22 @@ export class LightPilot {
     tex.refresh();
   }
 
-  /** The outcrop's boulders, every biome's and look's, as a sheet of their own, made once (one frame a picture, in rows), holding the lit ones (`worked`) or the same lit once. */
-  private rocks(textures: Phaser.Textures.TextureManager, worked: boolean): void {
-    const frames = this.set.get(LIT_ROCKS);
+  /**
+   * A family's own sheet, which no old art makes (`OWN_SHEETS`: the outcrop's boulders, every
+   * biome's and look's; the lamp posts), made once (one frame a picture, in rows), holding the lit
+   * ones (`worked`) or the same lit once.
+   */
+  private own(textures: Phaser.Textures.TextureManager, key: string, worked: boolean): void {
+    const frames = this.set.get(key);
     if (!frames) return;
-    if (!textures.exists(LIT_ROCKS)) {
+    if (!textures.exists(key)) {
       const pics = [...frames];
       const [w, h] = [Math.max(...pics.map(([, pic]) => pic.w)), Math.max(...pics.map(([, pic]) => pic.h))];
       const across = Math.ceil(Math.sqrt(pics.length));
-      const tex = textures.createCanvas(LIT_ROCKS, across * w, Math.ceil(pics.length / across) * h)!;
+      const tex = textures.createCanvas(key, across * w, Math.ceil(pics.length / across) * h)!;
       pics.forEach(([name, pic], k) => tex.add(name, 0, (k % across) * w, Math.floor(k / across) * h, pic.w, pic.h));
     }
-    this.put(textures, LIT_ROCKS, frames, worked ? frames : this.once.get(LIT_ROCKS)!, worked, false);
+    this.put(textures, key, frames, worked ? frames : this.once.get(key)!, worked, false);
   }
 
   /**
@@ -535,6 +542,14 @@ export class BattleLight {
    * other light leaves, so with them or without them every other light is handed exactly the same.
    */
   readonly traffic = new Fade();
+  /**
+   * The streetlights' full lights' own fade, between the two: they are handed only into the room
+   * every other light but the traffic leaves, so with them or without them every light before them
+   * is handed exactly the same, and the traffic is left what they leave.
+   */
+  readonly street = new Fade();
+  /** The streetlights: the lamps of the battle's posts, their cheap pools, and the full lights nearest the hull (render/light/streets.ts). */
+  readonly streets: StreetLights;
   /** Where the sun stands: `?sun=`, or night in a night battle, or drawn from the battle's seed. Switched live by the dev console. */
   time: TimeOfDay;
   /** The dev console's eight test lights, riding round the hull. */
@@ -567,6 +582,9 @@ export class BattleLight {
   /** The light picture over the field, and over it the colour the lights add. */
   private images: Phaser.GameObjects.Image[] = [];
   private texture: Phaser.Textures.Texture | null = null;
+  /** The streetlights' pools as a canvas (its upper half their light, its lower what they add), and the light picture with them laid in: made when a pool is first lit. */
+  private poolCanvas: { canvas: HTMLCanvasElement; image: ImageData } | null = null;
+  private mixed: HTMLCanvasElement | null = null;
 
   constructor(
     readonly pilot: LightPilot,
@@ -580,6 +598,7 @@ export class BattleLight {
     this.heights = new ImageData(layout.fieldW + edge, layout.height + 1 + edge);
     this.field = { w: this.heights.width, h: this.heights.height, data: new Uint32Array(this.heights.data.buffer) };
     this.builder = new FieldBuild(pilot, this.field);
+    this.streets = new StreetLights({ w: this.field.w - 2 * LONGEST_SHADOW, h: this.field.h - 2 * LONGEST_SHADOW });
     // The last battle's light picture, if this is not the first.
     if (scene.textures.exists(TEXTURE)) scene.textures.remove(TEXTURE);
   }
@@ -602,6 +621,8 @@ export class BattleLight {
       this.fires.clear();
       this.fade.clear();
       this.traffic.clear();
+      this.street.clear();
+      this.streets.clear();
       this.weather = null;
       return;
     }
@@ -643,9 +664,14 @@ export class BattleLight {
    * first; (4) the test lights; (5) the hull's spotlights; (6) the reactor's glow; (7) the EMP's
    * front; (8) what burns, the biggest first (render/light/fires.ts); (9) what section 3 left
    * unlit (the flames); (10) the headlights, nearest the hull first; (11) by night, a unit that gave
-   * itself away by firing, while the sim shows it so (no shadow); (12) the traffic's headlights, the
-   * cars nearest the hull first (no shadow), handed after all the rest through a fade of their own
-   * (`traffic`) into the room the rest leave, so they change nothing else handed. (1) and (2) are flashes (in
+   * itself away by firing, while the sim shows it so (no shadow); (12) the streetlights' full lights,
+   * the `LIGHT.street.full` lamps nearest the hull (render/light/streets.ts), handed after (1) to (11)
+   * through a fade of their own (`street`) into the room those leave, so they change nothing before
+   * them; (13) the traffic's headlights, the cars nearest the hull first (no shadow), handed after
+   * all the rest through a fade of their own (`traffic`) into the room the rest leave, so they change
+   * nothing else handed. Every other streetlight, and what a full one's place leaves of it, is a cheap
+   * pool on the ground (render/light/pools.ts), laid into the light picture in `show`, never handed
+   * to the layer. (1) and (2) are flashes (in
    * at full in their first frame, gone with their source, taking whatever of the 32 is free and
    * `LIGHT.fade.flashes` of them always); (3) to (11) share the other places in that order, (3),
    * (8), and (9) coming and going with their source as it eases itself (a beam's landing with its
@@ -655,11 +681,13 @@ export class BattleLight {
    * The shadows, in this order of claim: the detonation; then the explosions, the muzzle flashes,
    * the test lights, the laser tower's beam, and the hull's spotlights, the strongest first (as
    * the package ranked them before the fade); then what burns, the biggest first; then the other
-   * beams, the strongest first; then the headlights, nearest first. The quality's number of them
+   * beams, the strongest first; then the headlights, nearest first; then the streetlights' full
+   * lights, nearest first, from what the cap leaves after all of those. The quality's number of them
    * (`LIGHT.casters`, low `LIGHT.lowCasters`) throw shadows; the reactor, the EMP, a beam's
-   * landing, the flames, a unit given away by firing, and the traffic's headlights throw none.
+   * landing, the flames, a unit given away by firing, the cheap pools, and the traffic's headlights
+   * throw none.
    *
-   * The lamps (5), (10), and (12) are each lit when their kind's lamps are on (`Lamps.on`,
+   * The lamps (5), (10), (12), and (13) are each lit when their kind's lamps are on (`Lamps.on`,
    * render/light/lamps.ts: the one question, which the levers and `?lamps=` answer), and each lamp
    * only where the Monolith's body does not cover it (`underMonolith`). By night the least light handed is
    * `LIGHT.nightLeast`; the sky it is worked under is said to `setLitSky` (render/lightSwitch.ts).
@@ -727,15 +755,33 @@ export class BattleLight {
     for (const l of strikes.lines) lines.push({ key: l.key, light: (up(l), l), flash: true });
 
     const handed = this.fade.hand(dt, lights, lines, casters);
+    const flashes = new Set(lights.filter((o) => o.flash).map((o) => o.key));
+    const held = handed.keys.lights.filter((k) => !flashes.has(k)).length;
+    // Then the streetlights' full lights, the nearest the hull first, through their own fade: as many as the held places
+    // leave of what the rest hold, less `LIGHT.street.spare`, with a shadow each (the nearest first) as far as the cap
+    // leaves after the rest's, and handed only into what is left of the layer, so no light before them is handed any
+    // differently for them. Every other lamp, and what a full one's place leaves of it, is its cheap pool (`streets.settle`).
+    const street: Offer<OpenLight>[] = [];
+    const lx = x0 + LONGEST_SHADOW;
+    const ly = y0 + LONGEST_SHADOW;
+    const near = this.streets.step(dt, drawn.street, lit('street'), viewX(b.x, b.y), viewY(b.x), world.monolith, world.terrain.height, world.seed, world.time);
+    near.forEach((k, i) => clear(k.light) && street.push({ key: k.key, light: (ground(k.light), k.light), flash: false, own: false, cast: i }));
+    const shading = [...handed.lights, ...handed.lines].filter((l) => l.shadows).length;
+    const streetRoom = MAX_LIGHTS - LIGHT.fade.flashes - LIGHT.street.spare - held;
+    const lamps = this.street.hand(dt, street.slice(0, Math.max(0, streetRoom)), [], Math.max(0, casters - shading));
+    const streetFit = MAX_LIGHTS - handed.lights.length;
+    handed.lights.push(...lamps.lights.slice(0, streetFit));
+    handed.keys.lights.push(...lamps.keys.lights.slice(0, streetFit));
+    handed.casters = Math.max(handed.casters, handed.lights.filter((l) => l.shadows).length + handed.lines.filter((l) => l.shadows).length);
+    const fullKeys = new Set(lamps.keys.lights.slice(0, streetFit));
+    this.streets.settle(lx, ly, (key) => (fullKeys.has(key) ? this.street.stateOf(key)!.place : 0));
     // Last, the traffic's headlights, with no shadow, through their own fade, the nearest cars first: as many as the
     // held places leave of what the rest hold, less `LIGHT.traffic.spare`, so they ease out before a light that outranks
     // them needs their place; and handed only into what is left of the layer, so no other light is ever handed
     // differently for them (in a frame that leaves less, the furthest down give their place at once).
     const traffic: Offer<OpenLight>[] = [];
     if (lit('traffic')) for (const k of trafficLights(world.civilians, b)) if (clear(k.light)) traffic.push({ key: k.key, light: (ground(k.light), k.light) });
-    const flashes = new Set(lights.filter((o) => o.flash).map((o) => o.key));
-    const held = handed.keys.lights.filter((k) => !flashes.has(k)).length;
-    const room = MAX_LIGHTS - LIGHT.fade.flashes - LIGHT.traffic.spare - held;
+    const room = MAX_LIGHTS - LIGHT.fade.flashes - LIGHT.traffic.spare - held - fullKeys.size;
     // A car's pair together (but where the Monolith covers one of them).
     const cars = this.traffic.hand(dt, traffic.slice(0, Math.max(0, room - (room % 2))), [], 0);
     const fit = MAX_LIGHTS - handed.lights.length;
@@ -764,6 +810,65 @@ export class BattleLight {
       added: true,
     };
     this.pilot.layer?.render(this.last);
+  }
+
+  /**
+   * The light picture with its corner at (x, y) of the world and the streetlights' cheap pools laid
+   * into it (render/light/pools.ts), so they light the colours as a light does and never multiply what
+   * is lit: the layer's canvas copied into a canvas of the same size, then the pools' light added into
+   * its upper half and what they add into its lower, each at the kind's eased share (`shown`), with no
+   * shader and no Phaser object of their own. Only the pools' rows that changed are put into their
+   * canvas (`Pools.take`), and the two are laid together with two draws a half whatever the number of
+   * pools (a ring of rows: two pieces). The pools are worked a game pixel at a time, so in the smooth
+   * look they come in its finer picture in game pixels, unsmoothed (smoothing would bleed one ring
+   * piece into the other). Null where no pool is lit (by day as the battle has it, the lever off, no
+   * posts): the layer's canvas is laid as it was before the streetlights.
+   */
+  private pooled(x: number, y: number): HTMLCanvasElement | null {
+    const pools = this.streets.pools;
+    const shown = this.streets.shown;
+    if (!pools || !pools.size || shown <= 0) return null;
+    const { canvas } = this.pilot;
+    const [cw, ch] = [canvas.width, canvas.height];
+    const half = ch / 2;
+    const fine = cw / (this.field.w - 2 * LONGEST_SHADOW);
+    if (!this.poolCanvas) {
+      const c = document.createElement('canvas');
+      [c.width, c.height] = [pools.w, 2 * pools.h];
+      this.poolCanvas = { canvas: c, image: new ImageData(pools.bytes as Uint8ClampedArray<ArrayBuffer>, pools.w, 2 * pools.h) };
+      c.getContext('2d')!.putImageData(this.poolCanvas.image, 0, 0);
+      pools.take();
+    }
+    const { canvas: pc, image } = this.poolCanvas;
+    const p = pc.getContext('2d')!;
+    for (const [a, b] of pools.take().rows) for (const at of [0, pools.h]) p.putImageData(image, 0, 0, 0, at + a, pools.w, b - a);
+    const mixed = (this.mixed ??= document.createElement('canvas'));
+    if (mixed.width !== cw || mixed.height !== ch) [mixed.width, mixed.height] = [cw, ch];
+    const m = mixed.getContext('2d')!;
+    m.globalCompositeOperation = 'copy';
+    m.globalAlpha = 1;
+    m.drawImage(canvas, 0, 0);
+    m.globalCompositeOperation = 'lighter';
+    m.globalAlpha = shown;
+    m.imageSmoothingEnabled = false;
+    // The ring's rows from the picture's top row down, then those from its first row.
+    const top = pools.top;
+    const pieces = [
+      [top, pools.h - top, pools.y0],
+      [0, top, pools.y0 + pools.h - top],
+    ] as const;
+    for (const [from, to] of [
+      [0, 0],
+      [pools.h, half],
+    ] as const) {
+      m.save();
+      m.beginPath();
+      m.rect(0, to, cw, half);
+      m.clip();
+      for (const [row, n, wy] of pieces) if (n > 0) m.drawImage(pc, 0, from + row, pools.w, n, (pools.x0 - x) * fine, to + (wy - y) * fine, pools.w * fine, n * fine);
+      m.restore();
+    }
+    return mixed;
   }
 
   /** `weather` `dt` seconds on toward the battle's: how far it is a storm (a storm or a thunderstorm), and its squall. */
@@ -803,9 +908,10 @@ export class BattleLight {
       });
     }
     const source = this.texture.source[0]!;
-    // Straight onto the texture, with the filter the look wants (a canvas texture's own refresh sets it back to nearest every time).
+    // Straight onto the texture, with the filter the look wants (a canvas texture's own refresh sets it back to nearest every time):
+    // the layer's canvas as it is, or, while a streetlight's pool is lit, the same with the pools laid in.
     const filter = this.look === 'smooth' ? gl.LINEAR : gl.NEAREST;
-    source.glTexture!.update(canvas, canvas.width, canvas.height, source.flipY, gl.CLAMP_TO_EDGE, gl.CLAMP_TO_EDGE, filter, filter, gl.RGBA);
+    source.glTexture!.update(this.pooled(x, y) ?? canvas, canvas.width, canvas.height, source.flipY, gl.CLAMP_TO_EDGE, gl.CLAMP_TO_EDGE, filter, filter, gl.RGBA);
     // The same ground whatever the look: the picture covers the field less the shadows' margin.
     for (const image of this.images) image.setVisible(true).setPosition(x, y).setDisplaySize(this.field.w - 2 * LONGEST_SHADOW, this.field.h - 2 * LONGEST_SHADOW);
   }

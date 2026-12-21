@@ -1470,6 +1470,37 @@ export const LIGHT = {
     spare: 2,
   },
   /**
+   * The streetlights (SPEC §11.5 "The lights" *Streetlights*; the posts: render/streetLamps.ts; the
+   * light: render/light/streets.ts, the pools: render/light/pools.ts). `spacing`: game pixels along a
+   * street from one post to the next, the sides alternating (about seven of the parked car's 9-px
+   * lengths). `alight`: the wasteland's share of its posts that still light (the rest stand dead).
+   *
+   * Each working lamp is a light all round, hung at its post's own height over the road: `color` (a
+   * paler warm than fire and than the headlights), `strength`, `add` of its colour laid over what it
+   * lights, `reach` px, so the road straight under a lamp is about three times as bright as the
+   * moonlit road and midway between two (half `spacing` from each) about a quarter brighter. The
+   * wasteland's alight ones are `sick`: a greenish pale, a little weaker, and they flicker
+   * (`flicker`: each lamp's time cut into spans about `cell` s long; a span holds, or by `dip` of
+   * them dips by `depth` and comes back, or by `stutter` of them goes out one to three times, each
+   * `out` s, `gap` s apart at half, and catches again over `catch` s). The `full` lamps nearest the
+   * hull are full lights through the fade (the rest are cheap pools that look the same on bare
+   * road): they take a shadow after the headlights, and leave `spare` of the layer's held places
+   * free, as the traffic does. A felled lamp goes out over `fall` s. First guesses.
+   */
+  street: {
+    spacing: 64,
+    alight: 1 / 12,
+    color: [1, 0.93, 0.78],
+    strength: 0.4,
+    add: 0.15,
+    reach: 37,
+    sick: { color: [0.8, 1, 0.7], strength: 0.32, add: 0.12 },
+    flicker: { cell: 1.2, dip: 0.25, stutter: 0.15, depth: [0.25, 0.5], out: [0.05, 0.12], gap: [0.06, 0.16], catch: 0.2 },
+    full: 4,
+    spare: 2,
+    fall: 0.2,
+  },
+  /**
    * What burns, as light (SPEC §11.5 "The lights": fire and burning wrecks; render/light/fires.ts):
    * a burning tile (a wood, a hedge, a house, fuel on the ground, a wreck), a burning unit, a
    * burning train car. Fires near one another are gathered: every fire in a square `cell` px on a

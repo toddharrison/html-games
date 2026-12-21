@@ -9,7 +9,10 @@
 // day at a squall's height (`?squall=now`) with three light tanks near, a lightning strike always alight (one more each
 // flash, leaping on through two of the tanks) under the overcast; and section 7's: a night town with its traffic
 // (seed 5's temperate city, the standard bot played to its busiest moment: eleven cars under way, the hull's lamps, the
-// cars' headlights), and the same with a hundred cars under way round the hull. For each: how many lights and lines the layer is handed, how many throw
+// cars' headlights), and the same with a hundred cars under way round the hull; and section 8's: the same night city
+// with its streetlights (its real posts, render/streetLamps.ts, stepped beside the sim, the standard bot driving on so the
+// view moves every frame), the same with the streetlights' lever off, and the same with ten times its posts (each post
+// nine more times along its street, a plain list). For each: how many lights and lines the layer is handed, how many throw
 // shadows at full and at low, and the main thread's time a frame to work out the battle's whole list of lights
 // (`BattleLight.light`, the heights not built, the layer stood in for), the median over many frames. No browser.
 //
@@ -65,6 +68,10 @@ try {
   const { stepWorld } = await server.ssrLoadModule('/src/sim/world.ts');
   const { LINK } = await server.ssrLoadModule('/src/sim/terrain.ts');
   const { CONCEALMENT, CONDITION } = await server.ssrLoadModule('/src/content/tuning.ts');
+  const { StreetPosts } = await server.ssrLoadModule('/src/render/streetLamps.ts');
+
+  /** Section 8's scenes: each world's posts, how it is driven, and the streetlights' lever. */
+  const streets = new WeakMap();
 
   const layout = battleLayout(RESOLUTION, TILE);
   const pilot = { look: 'soft', layer: { render: () => {} } };
@@ -72,6 +79,30 @@ try {
 
   /** Section 3's scene: 500 burning tiles ahead of the hull, twenty across, and four plasma pools beside them; with `heavy`, seven vehicles near the hull. */
   function world(night, heavy) {
+    if (heavy === 'street' || heavy === 'street off' || heavy === 'street ten') {
+      // The night city at section 7's moment, its posts placed beside the sim from the start.
+      const t = createWorld({ frameWidth: 480, fieldRows: 21, seed: 5, behemoth: newRun(5, 'class2').behemoth, recipe: { biome: 'temperate', approach: 'urban' }, condition: 'night' });
+      t.encounter.off = true;
+      t.behemoth.autoEnabled.fill(false);
+      for (let i = 0; i < 2; i++) spawnEnemy(t, 'lightTank', t.behemoth.x + 140, t.behemoth.y - 30 + 60 * i);
+      const posts = new StreetPosts(t.terrain);
+      // Ten times the posts: each nine more times along its own street, 6 px apart (a plain list, made again when the posts change).
+      const ten = { lamps: [], version: -1 };
+      const follow = () => {
+        if (heavy !== 'street ten' || ten.version === posts.version) return;
+        ten.lamps = posts.lamps.flatMap((p) => Array.from({ length: 10 }, (_, k) => ({ ...p, key: `${p.key}#${k}`, x: p.x + 6 * k })));
+        ten.version = posts.version;
+      };
+      const step = () => {
+        stepWorld(t, demoCommand(t));
+        posts.step(t);
+        t.events.length = 0;
+        follow();
+      };
+      while (t.tick < 552) step();
+      streets.set(t, { street: heavy === 'street ten' ? ten : posts, step, off: heavy === 'street off' });
+      return t;
+    }
     if (heavy === 'traffic' || heavy === 'cars') {
       // The night town of tests/render/lamps.test.ts at its busiest (9.2 s in: `npm run lit:lamps`).
       const t = createWorld({ frameWidth: 480, fieldRows: 21, seed: 5, behemoth: newRun(5, 'class2').behemoth, recipe: { biome: 'temperate', approach: 'urban' }, condition: 'night' });
@@ -128,10 +159,17 @@ try {
     const b = w.behemoth;
     const light = new BattleLight(pilot, scene, layout, w);
     light.time = night ? 'night' : 'noon';
-    const [x0, y0] = [-104, Math.floor(viewY(b.x) - 0.75 * layout.height) - 104];
-    const drawn = heavy === true ? { ...NOTHING_DRAWN, beams: beams(b), reactor: { x: b.x - 15, y: b.y } } : NOTHING_DRAWN;
+    const lit = streets.get(w);
+    if (lit?.off) light.lamps.levers.street = 'off';
+    let [x0, y0] = [-104, Math.floor(viewY(b.x) - 0.75 * layout.height) - 104];
+    const drawn = heavy === true ? { ...NOTHING_DRAWN, beams: beams(b), reactor: { x: b.x - 15, y: b.y } } : lit ? { ...NOTHING_DRAWN, street: lit.street } : NOTHING_DRAWN;
     let i = 0;
     const step = () => {
+      // Section 8's: the battle goes on and the view with it.
+      if (lit) {
+        lit.step();
+        y0 = Math.floor(viewY(b.x) - 0.75 * layout.height) - 104;
+      }
       if (heavy === 'storm' && i % Math.round(60 * CONDITION.lightning.flash) === 0) {
         const [e0, e1] = w.enemies;
         light.lights.strike([{ x: b.x + 80, y: b.y - 50 }, { x: e0.x, y: e0.y }, { x: e1.x, y: e1.y }]);
@@ -172,6 +210,9 @@ try {
     ['a thunderstorm squall by day, 3 tanks, a strike always alight', false, 'storm'],
     ['a night town with its traffic (seed 5 at its busiest, 11 cars under way)', true, 'traffic'],
     ['the same with 100 more cars under way round the hull', true, 'cars'],
+    ['the night city with its streetlights (seed 5, its posts, the bot driving on)', true, 'street'],
+    ['the same, the streetlights off', true, 'street off'],
+    ['the same with ten times the posts', true, 'street ten'],
   ]) {
     const full = await play('full', night, heavy, FRAMES);
     const low = await play('low', night, heavy, 120);

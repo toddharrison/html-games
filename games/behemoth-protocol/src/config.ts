@@ -189,7 +189,7 @@ export function qualityFromUrl(p: URLSearchParams = params): Quality {
   return QUALITIES.find((q) => q === p.get('quality')) ?? 'full';
 }
 
-/** A kind of lamp (`LAMP_KINDS`, params.ts): the hull's spotlights, the enemy's headlights, the traffic's. */
+/** A kind of lamp (`LAMP_KINDS`, params.ts): the hull's spotlights, the enemy's headlights, the traffic's, the streetlights. */
 export type LampKind = keyof typeof LAMP_KINDS;
 /** A kind of lamp's lever: as the battle has it (lit by night), on whatever the time and weather, or off. */
 export type LampLever = 'battle' | 'on' | 'off';

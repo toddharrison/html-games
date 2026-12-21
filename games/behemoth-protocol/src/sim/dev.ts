@@ -25,6 +25,7 @@ import { drawLoad, fieldApc, type ApcLoad } from './apc';
 import { commandable, commanders, commandedBy, placeJeep } from './command';
 import { pullOut, standPost } from './objective';
 import { spawnPool } from './pools';
+import { blast } from './trailer';
 import { hashSeed, Rng } from './rng';
 import type { World } from './world';
 
@@ -162,6 +163,25 @@ export function devStrike(w: World, where: 'ahead' | 'hull'): string {
   lt.marks.push({ x, y, lands: w.time + L.warn });
   w.events.push({ type: 'lightningMark', x, y, time: L.warn });
   return `Strike marked ${where === 'ahead' ? `${DEV_STRIKE.ahead} ahead` : 'on the hull'}: it lands in ${L.warn} s`;
+}
+
+const DEV_BLAST = { ahead: 100 };
+
+/**
+ * A blast for looking at (SPEC §11.5 "The lights" *Streetlights*: a lamp post a blast reaches is
+ * knocked flat): the heavy cannon's HE shell's burst (its radius and damage), `DEV_BLAST.ahead`
+ * before the hull's middle on its line, through the sim's own blast as a mine's is (`blast`,
+ * sim/trailer.ts: its `explosion` event, the units and ground it reaches), on any hull and with no
+ * shell fired. Returns what it did, for the console to show.
+ */
+export function devBlast(w: World): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull';
+  const shell = WEAPONS.heavyCannon.projectile as ShellSpec;
+  const [c, s] = [Math.cos(b.heading), Math.sin(b.heading)];
+  const [x, y] = [b.x + DEV_BLAST.ahead * c, b.y + DEV_BLAST.ahead * s];
+  const kills = blast(w, x, y, shell.blastRadius, shell.damage, 'blast');
+  return `A shell's blast ${DEV_BLAST.ahead} ahead (radius ${shell.blastRadius})${kills ? `: ${kills} killed` : ''}`;
 }
 
 /** How long a squall the dev console blows in holds at full strength, in seconds (the middle of `CONDITION.storm.length`). */

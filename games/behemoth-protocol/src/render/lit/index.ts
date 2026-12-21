@@ -11,9 +11,10 @@ import type { LitPicture } from './picture';
  * draws. Each picture is held under the texture key, and on a sheet the frame name, of the old
  * picture it replaces, at the same size and pivot, so a view asks for it by the name it already
  * uses (all but `LIT_ROCKS`, the outcrop's boulders in every biome and look, which the old sheet
- * has too few frames for). The light pilot (render/light/pilot.ts, behind `?light`) puts them in
- * place of the old pictures and lights them. docs/features/12-rendering.md "Lit pictures" says how
- * to add one.
+ * has too few frames for, and `LIT_POSTS`, the street lamps, which no old picture stands behind).
+ * The light pilot (render/light/pilot.ts, at every quality, `?quality=full|low|off`) puts them in
+ * place of the old pictures and lights them (at off, the same lit once).
+ * docs/features/12-rendering.md "Lit pictures" says how to add one.
  *
  * Two kinds of key. A **boot key** is a texture the game makes once at boot (`bh_hull`, `lt_body`):
  * `litPicture`, `makeLitSet`. A **terrain sheet** is made for a biome in a look when a battle first
@@ -23,6 +24,7 @@ import type { LitPicture } from './picture';
 export { BASE_FRAME, type Entry, type LitFamily } from './family';
 export type { LitPicture } from './picture';
 export { LIT_ROCKS, OUTCROP, rockFrame } from './terrain/rock';
+export { LIT_POSTS } from './terrain/posts';
 
 /** Every lit picture under a boot key: by texture key, then by frame name (`BASE_FRAME` for a texture that is one picture). */
 export type LitSet = ReadonlyMap<string, ReadonlyMap<string, LitPicture>>;

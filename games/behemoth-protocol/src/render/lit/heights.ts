@@ -10,6 +10,7 @@ import * as ground from './heights/ground';
 import * as hazards from './heights/hazards';
 import * as lance from './heights/lance';
 import * as monolith from './heights/monolith';
+import * as posts from './heights/posts';
 import * as roads from './heights/roads';
 import * as rock from './heights/rock';
 import * as skimmer from './heights/skimmer';
@@ -50,5 +51,6 @@ export const HEIGHTS = {
   ...buildings,
   ...city,
   ...roads,
+  ...posts,
   ...hazards,
 } as const;

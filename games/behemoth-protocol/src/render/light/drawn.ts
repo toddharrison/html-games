@@ -7,6 +7,7 @@ import { viewX, viewY } from '../../viewTransform';
 import { glowShown, SPUTTER } from '../compositor';
 import { revealed } from '../reveal';
 import { burningParts } from '../statusFx';
+import type { StreetLamps } from '../streetLamps';
 import type { Keyed } from './lights';
 
 /**
@@ -41,10 +42,12 @@ export interface Drawn {
   streams: readonly { slot: string; x: number; y: number; angle: number; reach: number; hot: boolean }[];
   /** The Monolith's wreck while its view burns it: where its flames come from, and the seconds left. */
   wreck: { x0: number; x1: number; y0: number; y1: number; left: number } | null;
+  /** The battle's lamp posts, the picture's only; null where a battle has none to hand, as in the tests. */
+  street: StreetLamps | null;
 }
 
 /** Nothing drawn: a frame with none of it (and the tests that set none). */
-export const NOTHING_DRAWN: Drawn = { beams: [], reactor: null, streams: [], wreck: null };
+export const NOTHING_DRAWN: Drawn = { beams: [], reactor: null, streams: [], wreck: null, street: null };
 
 const rgb = (c: readonly number[]): Rgb => [c[0] ?? 0, c[1] ?? 0, c[2] ?? 0];
 

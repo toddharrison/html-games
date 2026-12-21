@@ -1,10 +1,11 @@
-import { decodeLight, lightHeights, type OpenLight, type Sun } from '@html-games/light/webgl';
+import { decodeLight, LIGHT_MAX, lightHeights, type OpenLight, type Sun } from '@html-games/light/webgl';
 import type Phaser from 'phaser';
 import { battleLayout, RESOLUTION } from '../../src/config';
 import type { BiomeId } from '../../src/content/biomes';
 import { LIGHT } from '../../src/content/tuning';
 import { SMOKE_RAMP } from '../../src/render/flameLayer';
 import { BattleLight, type LightPilot } from '../../src/render/light/pilot';
+import type { Pools } from '../../src/render/light/pools';
 import { sunOf } from '../../src/render/light/lights';
 import { BASE_FRAME, makeLitSet, type LitPicture } from '../../src/render/lit';
 import { LOOKS, lookPalette } from '../../src/render/looks';
@@ -124,6 +125,20 @@ export function lightOn(at: { x: number; y: number }, how: Lighting): { light: C
   return { light: [light[i * 3]!, light[i * 3 + 1]!, light[i * 3 + 2]!], added: [added[i * 3]!, added[i * 3 + 1]!, added[i * 3 + 2]!] };
 }
 
+/**
+ * How bright `colour` is drawn on level open ground at a point of the view (its middle pixel) with
+ * cheap pools of light laid in as the frame lays them (render/light/pools.ts, render/light/pilot.ts
+ * `show`): the light by the CPU twin and the pools' light added to it (a byte each, as the two
+ * pictures are laid together), and what both add, at `share` of the pools (the kind's eased share).
+ */
+export function pooledGroundAt(colour: Colour, at: { x: number; y: number }, how: Lighting, pools: Pools, share = 1): number {
+  const { light, added } = lit(at, how);
+  const i = (WINDOW / 2) * WINDOW + WINDOW / 2;
+  const p = pools.at(at.x, at.y);
+  const c = [0, 1, 2].map((k) => Math.min(1, colour[k]! * Math.min(LIGHT_MAX, light[i * 3 + k]! + p.light[k]! * share) + Math.min(1, added[i * 3 + k]! + p.added[k]! * share))) as unknown as Colour;
+  return luma(c);
+}
+
 /** How bright `colour` is drawn on level open ground at a point of the view (its middle pixel). */
 export function groundAt(colour: Colour, at: { x: number; y: number }, how: Lighting): number {
   const { light, added } = lit(at, how);
@@ -218,3 +233,42 @@ export function nightLights(): { world: World; lamps: OpenLight[]; fires: OpenLi
   return { world, lamps, fires, inLamp, byFire };
 }
 
+/**
+ * A unit standing on level ground under a light that throws shadows, its middle `out` px to the
+ * right of the light's foot: how far its shadow reaches past its own far edge, px, straight on
+ * (where the ground's light is under nine tenths of what it is with nothing standing there), by
+ * the CPU twin, the soft look.
+ */
+export function shadowPast(key: string, lamp: OpenLight, out: number, how: Lighting): number {
+  const pic = pictureOf(key);
+  const [w, h] = [96, 96];
+  const [mx, my] = [Math.round(lamp.x + out), Math.round(lamp.y)];
+  const x0 = mx - w / 2;
+  const y0 = my - h / 2;
+  const top = LIGHT.top;
+  const level = new Float32Array(w * h);
+  const [px, py] = [w / 2 - Math.floor(pic.w / 2), h / 2 - Math.floor(pic.h / 2)];
+  for (let j = 0; j < pic.h; j++) for (let i = 0; i < pic.w; i++) level[(py + j) * w + px + i] = pic.height[j * pic.w + i]!;
+  const run = (with_: boolean) => {
+    const data = new Uint8Array(w * h);
+    const fine = new Uint8Array(w * h);
+    if (with_) {
+      level.forEach((v, i) => {
+        const l = (Math.min(v, top) / top) * 255;
+        data[i] = Math.floor(l);
+        fine[i] = Math.min(255, Math.round((l - Math.floor(l)) * 256));
+      });
+    }
+    return lightHeights({ w, h, data, fine }, { area: { x: x0, y: y0, w, h }, top, sun: how.sun, lights: [{ ...lamp, shadows: true }], casters: 1, least: how.least, steps: LIGHT.steps, shadow: LIGHT.shadow }, 'soft');
+  };
+  const [lit, bare] = [run(true), run(false)];
+  // The unit's far edge along the way (+x), then the ground past it.
+  let edge = 0;
+  for (let j = 0; j < pic.h; j++) for (let i = 0; i < pic.w; i++) if (pic.height[j * pic.w + i]! > 0) edge = Math.max(edge, px + i);
+  let far = edge;
+  for (let x = edge + 1; x < w; x++) {
+    const o = ((h / 2) * w + x) * 4;
+    if (lit[o]! < 0.9 * bare[o]!) far = x;
+  }
+  return far - edge;
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
 import { applyHit, damageComponent, IDLE_COMMAND } from '../../src/sim/behemoth';
 import { TRAILER_MODULES } from '../../src/content/trailer';
-import { devBfr, devCondition, devDrones, devEmp, devExtract, devFire, devLasers, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSmoke, devSpawn, devSquall, devStrike, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
+import { devBfr, devBlast, devCondition, devDrones, devEmp, devExtract, devFire, devLasers, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSmoke, devSpawn, devSquall, devStrike, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
 import { CONDITION, FIRE } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
 import { MATERIALS } from '../../src/content/terrain';
@@ -485,5 +485,33 @@ describe("dev console: a storm's squalls and lightning, for looking at the storm
       const w = condition ? createWorld({ ...OPTS, condition }) : world();
       expect(devSquall(w, 'in')).toBe('No squalls: not a storm');
     }
+  });
+});
+
+describe('dev console: a blast ahead (to fell a lamp post)', () => {
+  it("is the sim's own blast, a heavy cannon HE shell's size, 100 ahead of the hull on its line, with its explosion event, on any hull", () => {
+    const shell = WEAPONS.heavyCannon.projectile as { blastRadius: number; damage: number };
+    for (const chassis of ['class2', 'skimmer', 'strider'] as const) {
+      const w = createWorld({ ...OPTS, behemoth: newRun(1, chassis).behemoth });
+      w.encounter.off = true;
+      const b = w.behemoth;
+      // A tank inside its reach and one outside it.
+      const near = spawnEnemy(w, 'lightTank', b.x + 100 + 6, b.y);
+      const far = spawnEnemy(w, 'lightTank', b.x + 100, b.y + 60);
+      const [nearHp, farHp] = [near.hp, far.hp];
+      w.events.length = 0;
+      expect(devBlast(w)).toMatch(/^A shell's blast 100 ahead/);
+      const ev = w.events.find((e) => e.type === 'explosion');
+      expect(ev).toEqual({ type: 'explosion', x: b.x + 100 * Math.cos(b.heading), y: b.y + 100 * Math.sin(b.heading), radius: shell.blastRadius });
+      expect(near.hp < nearHp || !near.alive).toBe(true);
+      expect(far.hp).toBe(farHp);
+    }
+  });
+
+  it('with no hull says so', () => {
+    const w = world();
+    w.behemoth.destroyed = true;
+    expect(devBlast(w)).toBe('No hull');
+    expect(w.events.some((e) => e.type === 'explosion')).toBe(false);
   });
 });

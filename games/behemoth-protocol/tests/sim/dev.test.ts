@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
 import { applyHit, damageComponent, IDLE_COMMAND } from '../../src/sim/behemoth';
 import { TRAILER_MODULES } from '../../src/content/trailer';
-import { devBfr, devCondition, devDrones, devExtract, devFire, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSpawn, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
+import { devBfr, devCondition, devDrones, devEmp, devExtract, devFire, devLasers, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSpawn, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
 import { FIRE } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
 import { MATERIALS } from '../../src/content/terrain';
@@ -325,5 +325,47 @@ describe('dev console: what burns, for looking at fire and plasma as lights', ()
     expect(p.pool).toEqual(WEAPONS.plasmaThrower.projectile.kind === 'shell' && WEAPONS.plasmaThrower.projectile.pool);
     run(w, 3.1);
     expect(w.pools.length).toBe(0);
+  });
+});
+
+describe("dev console: the battle's own lights, for looking at them", () => {
+  it("the lasers lever fires every working laser fitted once, from its muzzle, spending no power and no reload", () => {
+    const w = world();
+    const b = w.behemoth;
+    const turret = b.hardpoints.find((h) => h.slot.id === 'turret')!;
+    const flank = b.hardpoints.find((h) => h.slot.id === 'flankL')!;
+    turret.weapon = WEAPONS.heavyLaser;
+    flank.weapon = WEAPONS.pulseLaser;
+    const power = b.power.stored;
+    const cooldowns = b.hardpoints.map((h) => h.cooldown);
+    expect(devLasers(w)).toBe('Fired: heavy laser, pulse laser');
+    const beams = w.events.filter((e) => e.type === 'beam');
+    expect(beams.map((e) => e.type === 'beam' && e.slot)).toEqual(['turret', 'flankL']);
+    expect(beams.map((e) => e.type === 'beam' && e.weapon)).toEqual(['heavyLaser', 'pulseLaser']);
+    expect(b.power.stored).toBe(power);
+    expect(b.hardpoints.map((h) => h.cooldown)).toEqual(cooldowns);
+    // A destroyed laser does not fire; with none working it says so.
+    turret.integrity.hp = 0;
+    flank.weapon = null;
+    expect(devLasers(world())).toBe('No working laser fitted');
+  });
+
+  it('the EMP lever fires a pulse from the hull whatever the loadout, through the sim, and from the emitter when one is fitted', () => {
+    const w = world();
+    const b = w.behemoth;
+    const tank = devSpawn(w, 'lightTank', 'near')!;
+    tank.x = b.x + 60;
+    tank.y = b.y;
+    expect(devEmp(w)).toBe("EMP pulse from the hull's middle: 1 vehicles, 0 mines");
+    const ev = w.events.find((e) => e.type === 'emp');
+    expect(ev).toMatchObject({ x: b.x, y: b.y, radius: 130 });
+    expect(tank.stunned).toBeGreaterThan(0);
+    // With an emitter fitted: from its mount.
+    const w2 = world();
+    const spine = w2.behemoth.hardpoints.find((h) => h.slot.id === 'spine')!;
+    spine.weapon = WEAPONS.empEmitter;
+    expect(devEmp(w2)).toMatch(/^EMP pulse from the emitter/);
+    const at = w2.events.find((e) => e.type === 'emp')!;
+    expect(at.type === 'emp' && Math.hypot(at.x - w2.behemoth.x, at.y - w2.behemoth.y)).toBeGreaterThan(5);
   });
 });

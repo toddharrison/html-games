@@ -333,6 +333,10 @@ class LanceView implements HullView {
     return radomeWorld(this.radome, this.at);
   }
 
+  reactorAt(): { x: number; y: number } | null {
+    return this.root.visible ? radomeWorld(this.glow, this.at) : null;
+  }
+
   muzzle(b: BehemothState, slot: string): Muzzle | null {
     return this.guns.muzzle(b, slot);
   }

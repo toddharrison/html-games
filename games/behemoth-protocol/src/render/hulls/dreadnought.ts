@@ -345,6 +345,10 @@ class DreadnoughtView implements HullView {
     return radomeWorld(this.radome, this.at);
   }
 
+  reactorAt(): { x: number; y: number } | null {
+    return this.root.visible ? radomeWorld(this.glow, this.at) : null;
+  }
+
   /** A muzzle flash's place: moved out from under a higher turret, it's centered half a flash further, clear of the turret's edge. */
   muzzle(b: BehemothState, slot: string): Muzzle | null {
     const m = this.guns.muzzle(b, slot);

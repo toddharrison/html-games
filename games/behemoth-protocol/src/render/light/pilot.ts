@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { createOpenLayer, LONGEST_SHADOW, type OpenFrame, type OpenLayer, type OpenLight } from '@html-games/light/webgl';
+import { createOpenLayer, LONGEST_SHADOW, type OpenFrame, type OpenLayer, type OpenLight, type OpenLine } from '@html-games/light/webgl';
 import { sunFromUrl, type BattleLayout, type LightLook, type TimeOfDay } from '../../config';
 import { lightQuality, outsideKey } from '../lightSwitch';
 import { BIOME_IDS, type BiomeId } from '../../content/biomes';
@@ -14,8 +14,10 @@ import { HEIGHTS } from '../lit/heights';
 import { LOOKS, type Look } from '../looks';
 import { TILE } from '../tileFrames';
 import { FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine, type Footing, type HeightField, type HeightPicture } from './heights';
+import { beamLights, flamesOf, NOTHING_DRAWN, reactorLight, type Drawn } from './drawn';
+import { Fade, type Offer } from './fade';
 import { FireLights } from './fires';
-import { BattleLights, beamLines, headlights, lampLights, sunOf, testLights, timeOfDay } from './lights';
+import { BattleLights, beamLines, keyedHeadlights, lampLights, sunOf, testLights, timeOfDay } from './lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth } from './order';
 
 /**
@@ -504,6 +506,8 @@ export class BattleLight {
   readonly lights = new BattleLights();
   /** What burns (fire and plasma), read off the world each frame the light is worked (render/light/fires.ts). */
   readonly fires = new FireLights();
+  /** The one path every light and line goes through to the layer, so none pops (render/light/fade.ts). */
+  readonly fade = new Fade();
   /** Where the sun stands: `?sun=`, or night in a night battle, or drawn from the battle's seed. Switched live by the dev console. */
   time: TimeOfDay;
   /** The dev console's eight test lights, riding round the hull. */
@@ -523,6 +527,8 @@ export class BattleLight {
   private readonly builder: FieldBuild;
   /** What the layer was last handed (for the measuring script). */
   last: OpenFrame | null = null;
+  /** The names of what it was last handed, in the same order (for the tests and the table). */
+  lastKeys: { lights: string[]; lines: string[] } = { lights: [], lines: [] };
   /** The light picture over the field, and over it the colour the lights add. */
   private images: Phaser.GameObjects.Image[] = [];
   private texture: Phaser.Textures.Texture | null = null;
@@ -549,16 +555,17 @@ export class BattleLight {
   }
 
   /**
-   * Once a frame, after every view has drawn: `dt` seconds on for the lights, then the frame's
-   * light. At off nothing of the light is worked and its two pictures are hidden: the lights only
-   * age, and what burns is forgotten (it is lit afresh, coming up from nothing, when the lever
-   * brings the light back), so none is left over.
+   * Once a frame, after every view has drawn (`drawn`: what they drew that the light follows):
+   * `dt` seconds on for the lights, then the frame's light. At off nothing of the light is worked
+   * and its two pictures are hidden: the lights only age, and what burns and what the fade held
+   * are forgotten (each is lit afresh when the lever brings the light back), so none is left over.
    */
-  update(dt: number, world: World): void {
+  update(dt: number, world: World, drawn: Drawn = NOTHING_DRAWN): void {
     this.lights.step(dt);
     if (lightQuality() === 'off') {
       for (const image of this.images) image.setVisible(false);
       this.fires.clear();
+      this.fade.clear();
       return;
     }
     const cam = this.scene.cameras.main;
@@ -567,7 +574,7 @@ export class BattleLight {
     const y = Math.floor(cam.scrollY) - PAD;
     // The picture of heights from everything lit that Phaser is about to draw, and the drawing order put right for the light.
     this.builder.build(this.scene.children.list as unknown as Thing[], x - LONGEST_SHADOW, y - LONGEST_SHADOW);
-    this.light(x - LONGEST_SHADOW, y - LONGEST_SHADOW, world, dt);
+    this.light(x - LONGEST_SHADOW, y - LONGEST_SHADOW, world, dt, drawn);
     this.show(x, y);
   }
 
@@ -590,40 +597,67 @@ export class BattleLight {
   }
 
   /**
-   * The layer works the light for the height picture at (x0, y0), `dt` seconds on for what burns
-   * (public for the tests: `last` is what it was handed).
+   * The layer works the light for the height picture at (x0, y0), `dt` seconds on, with what the
+   * views drew this frame (`drawn`) (public for the tests: `last` is what it was handed).
    *
-   * The lights are handed in this order, which decides who is left out past the layer's 32: the
-   * explosions and muzzle flashes (the strongest first) and the test lights; the hull's
-   * spotlights; what burns, the biggest first (at most `LIGHT.fire.most` of fire and
-   * `LIGHT.plasma.most` of plasma: render/light/fires.ts); the headlights, nearest
-   * the hull first. Shadows are shared in the same order: the flashes, the blasts, the beam, and
-   * the spotlights as they always were; what burns takes what is left of the cap, its biggest
-   * first; the headlights what is left after that.
+   * Every light and line goes through the fade (render/light/fade.ts), named, in this order, which
+   * decides who has a place when there are more than the layer takes: (1) the detonation; (2) the
+   * explosions and muzzle flashes, the strongest first; (3) where each beam lands, the strongest
+   * first; (4) the test lights; (5) the hull's spotlights; (6) the reactor's glow; (7) the EMP's
+   * front; (8) what burns, the biggest first (render/light/fires.ts); (9) what section 3 left
+   * unlit (the flames); (10) the headlights, nearest the hull first. (1) and (2) are flashes (in
+   * at full in their first frame, gone with their source, taking whatever of the 32 is free and
+   * `LIGHT.fade.flashes` of them always); (3) to (10) share the other places in that order, (3),
+   * (8), and (9) coming and going with their source as it eases itself (a beam's landing with its
+   * picture, a fire with its own part), the rest eased in and out by the fade. The lines are the
+   * beams, the strongest first: the laser tower's eased in and out, the others flashes.
+   *
+   * The shadows, in this order of claim: the detonation; then the explosions, the muzzle flashes,
+   * the test lights, the laser tower's beam, and the hull's spotlights, the strongest first (as
+   * the package ranked them before the fade); then what burns, the biggest first; then the other
+   * beams, the strongest first; then the headlights, nearest first. The quality's number of them
+   * (`LIGHT.casters`, low `LIGHT.lowCasters`) throw shadows; the reactor, the EMP, a beam's
+   * landing, and the flames throw none.
    */
-  light(x0: number, y0: number, world: World, dt = 0): void {
+  light(x0: number, y0: number, world: World, dt = 0, drawn: Drawn = NOTHING_DRAWN): void {
     const b = world.behemoth;
     // How many lights throw shadows at the page's quality: low keeps the look and the lights, and lets fewer throw them.
     const casters = lightQuality() === 'low' ? LIGHT.lowCasters : LIGHT.casters;
-    const placed: OpenLight[] = [...this.lights.lights(), ...(this.tests ? testLights(viewX(b.x, b.y), viewY(b.x)) : [])];
-    // Each light's own height is over whatever it stands on (a flash over its barrel), or that would shade it all.
-    for (const l of placed) l.z += this.heightAt(x0, y0, l.x, l.y);
-    const lines = beamLines(world.lanes);
-    // A beam's height is over the ground its tower stands on.
-    for (const l of lines) l.z += this.groundAt(x0, y0, l.x0, l.y0);
-    const throwing = (list: readonly { shadows: boolean }[]) => list.filter((l) => l.shadows).length;
+    const over = (l: OpenLight) => (l.z += this.heightAt(x0, y0, l.x, l.y));
+    const ground = (l: OpenLight) => (l.z += this.groundAt(x0, y0, l.x, l.y));
+    // A claim on a shadow by its strength, among the others of its order (the strongest first).
+    const strongest = (order: number, l: { strength: number }) => order + 1 / (1 + l.strength);
+    const lights: Offer<OpenLight>[] = [];
+    const offer = (key: string, light: OpenLight, flash: boolean, cast?: number, own = false) => lights.push({ key, light, flash, own, ...(cast !== undefined ? { cast } : {}) });
+
+    const bang = this.lights.detonationLight();
+    if (bang) offer(bang.key, (ground(bang.light), bang.light), true, 0);
+    for (const k of this.lights.keyed()) offer(k.key, (over(k.light), k.light), true, strongest(1, k.light));
+    const beams = beamLights(drawn.beams);
+    // Where a beam lands comes and goes with its picture, as a flash does, but takes a place that is not kept for flashes.
+    for (const k of beams.ends.sort((a, c) => c.light.strength - a.light.strength)) offer(k.key, (over(k.light), k.light), false, undefined, true);
+    if (this.tests) testLights(viewX(b.x, b.y), viewY(b.x)).forEach((l, i) => offer(`test:${i}`, (over(l), l), false, strongest(1, l)));
     // The hull's spotlights and the vehicles' headlights, by night: each stands clear of what carries it, over the ground that stands on.
     const lit = this.lamps && this.time === 'night';
     const sight = sightRadius(world);
-    const lamps = lit ? lampLights(b, sight) : [];
-    for (const l of lamps) l.z += this.groundAt(x0, y0, l.x, l.y);
-    // What burns, standing over what it burns on: shadows while the cap has room after the battle's own lights and the spotlights.
+    if (lit) lampLights(b, sight).forEach((l, i) => offer(`lamp:${i}`, (ground(l), l), false, strongest(1, l)));
+    const reactor = reactorLight(b, drawn.reactor, world.time);
+    if (reactor) offer('reactor', (over(reactor), reactor), false);
+    for (const k of this.lights.empLights()) offer(k.key, (ground(k.light), k.light), false);
+    // What burns, standing over what it burns on, and what section 3 left unlit after it.
     const area = { x: x0, y: y0, w: this.field.w, h: this.field.h };
-    const fires = this.fires.lights(dt, world, area, (x, y) => this.heightAt(x0, y0, x, y), (x, y) => this.groundAt(x0, y0, x, y), casters - throwing([...placed, ...lines, ...lamps]));
-    // The headlights throw shadows only while the cap has room after everything else that does.
-    const heads = lit ? headlights(world.enemies, b, sight, casters - throwing([...placed, ...lines, ...lamps, ...fires])) : [];
-    for (const l of heads) l.z += this.groundAt(x0, y0, l.x, l.y);
-    placed.push(...lamps, ...fires, ...heads);
+    for (const l of this.fires.lights(dt, world, area, (x, y) => this.heightAt(x0, y0, x, y), (x, y) => this.groundAt(x0, y0, x, y), Infinity, flamesOf(world, drawn))) offer(`fire:${l.key}`, l, false, l.shadows ? 2 : undefined, true);
+    if (lit) {
+      for (const k of keyedHeadlights(world.enemies, b, sight, Infinity)) offer(k.key, (ground(k.light), k.light), false, 4);
+    }
+    // The lines: the laser tower's beam over the ground its tower stands on, and every other beam over the ground at its muzzle.
+    const lines: Offer<OpenLine>[] = [];
+    const up = (l: OpenLine) => (l.z += this.groundAt(x0, y0, l.x0, l.y0));
+    for (const l of beamLines(world.lanes)) lines.push({ key: l.key, light: (up(l), l), cast: strongest(1, l) });
+    for (const { key, line } of beams.lines) lines.push({ key, light: (up(line), line), flash: true, cast: strongest(3, line) });
+
+    const handed = this.fade.hand(dt, lights, lines, casters);
+    this.lastKeys = handed.keys;
     this.last = {
       heights: this.heights,
       fine: true,
@@ -631,9 +665,9 @@ export class BattleLight {
       top: LIGHT.top,
       margin: LONGEST_SHADOW,
       sun: sunOf(this.time),
-      lights: placed,
-      lines,
-      casters,
+      lights: handed.lights,
+      lines: handed.lines,
+      casters: handed.casters,
       least: LIGHT.least,
       steps: LIGHT.steps,
       shadow: LIGHT.shadow,

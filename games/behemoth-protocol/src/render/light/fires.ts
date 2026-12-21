@@ -5,6 +5,7 @@ import { circleIntersectsBox, closestInBox } from '../../sim/math';
 import { poolUnder } from '../../sim/pools';
 import { hashSeed } from '../../sim/rng';
 import type { World } from '../../sim/world';
+import type { Flame } from './drawn';
 import { viewX, viewY } from '../../viewTransform';
 
 /**
@@ -42,7 +43,12 @@ const WAVES = [
   { rate: 4.7, share: 0.2 },
 ] as const;
 
-type Kind = typeof LIGHT.fire | typeof LIGHT.plasma;
+type Kind = typeof LIGHT.fire | typeof LIGHT.plasma | typeof LIGHT.flames;
+
+/** Fire's numbers, plasma's, or a flame's of what section 3 left unlit (`LIGHT.flames`: each its own colour). */
+const kindOf = (x: { plasma: boolean; flame?: Rgb }): Kind => (x.flame ? LIGHT.flames : x.plasma ? LIGHT.plasma : LIGHT.fire);
+/** Which few a light is counted among: fire, plasma, or the flames. */
+const classOf = (x: { plasma: boolean; flame?: Rgb }): number => (x.flame ? 2 : x.plasma ? 1 : 0);
 
 /** One thing that burns: a tile, a unit, a pool, the treads or the trailer over a pool, a train car. */
 interface Burning {
@@ -54,6 +60,8 @@ interface Burning {
   own: boolean;
   /** It lies on the ground (a pool), or stands as high as what burns there. */
   flat: boolean;
+  /** A flame of what section 3 left unlit (render/light/drawn.ts `flamesOf`), and its colour. */
+  flame?: Rgb;
   /** Its part of a light now, what it is going to, and the most it has been (how fast it comes and goes). */
   part: number;
   goal: number;
@@ -69,6 +77,7 @@ interface Burning {
  */
 interface Group {
   plasma: boolean;
+  flame?: Rgb;
   w: number;
   x: number;
   y: number;
@@ -79,6 +88,7 @@ interface Group {
 /** A light handed on: where it is, how big, and how far into the few it has come. */
 interface Shown {
   plasma: boolean;
+  flame?: Rgb;
   /** 0 to 1: coming in or going out of the few handed on. */
   slot: number;
   x: number;
@@ -128,17 +138,19 @@ export class FireLights {
   /**
    * `dt` seconds on: what burns in the world now, and the lights for the height picture's `area`
    * (view px), the biggest first. `heightAt` and `groundAt` give the height, in px, of what stands at a point
-   * of the view and of the ground there. The first `room` of them throw shadows (what is left of
+   * of the view and of the ground there. `flames` are what section 3 left unlit (`LIGHT.flames`):
+   * each a light of its own, at most `LIGHT.flames.most` of them, after fire's and plasma's, and
+   * never throwing a shadow. The first `room` of the rest throw shadows (what is left of
    * the cap on shadow-throwing lights): which they are follows their size, never their breath.
    */
-  lights(dt: number, w: World, area: { x: number; y: number; w: number; h: number }, heightAt: (x: number, y: number) => number, groundAt: (x: number, y: number) => number, room: number): FireLight[] {
+  lights(dt: number, w: World, area: { x: number; y: number; w: number; h: number }, heightAt: (x: number, y: number) => number, groundAt: (x: number, y: number) => number, room: number, flames: readonly Flame[] = []): FireLight[] {
     const F = LIGHT.fire;
     const P = LIGHT.plasma;
     this.time += dt;
     const frame = ++this.frame;
-    const see = (key: number | string, x: number, y: number, size: number, left: number, plasma: boolean, own: boolean, flat = false) => {
+    const see = (key: number | string, x: number, y: number, size: number, left: number, plasma: boolean, own: boolean, flat = false, flame?: Rgb) => {
       let b = this.burning.get(key);
-      if (!b) this.burning.set(key, (b = { x, y, plasma, own, flat, part: 0, goal: 0, most: 0, seen: frame }));
+      if (!b) this.burning.set(key, (b = { x, y, plasma, own, flat, ...(flame ? { flame } : {}), part: 0, goal: 0, most: 0, seen: frame }));
       b.x = x;
       b.y = y;
       b.goal = size * Math.min(1, left);
@@ -181,13 +193,15 @@ export class FireLights {
         }
       }
     }
+    // What section 3 left unlit: each a light of its own, in its own colour.
+    for (const f of flames) see(f.key, f.x, f.y, f.size, f.left, false, true, false, f.color);
 
     // Each part toward its goal, at its own pace (none outside the area); gathered by the square it lies in.
     const groups = new Map<string, Group>();
     const members: [Burning, Group][] = [];
     const inside = (x: number, y: number) => x >= area.x && y >= area.y && x < area.x + area.w && y < area.y + area.h;
     for (const [key, t] of this.burning) {
-      const k = t.plasma ? P : F;
+      const k = kindOf(t);
       const goal = t.seen === frame && inside(t.x, t.y) ? t.goal : 0;
       t.part = goal > t.part ? Math.min(goal, t.part + (dt * t.most) / k.rise) : Math.max(goal, t.part - (dt * t.most) / k.fall);
       if (t.part <= 0) {
@@ -196,7 +210,7 @@ export class FireLights {
       }
       const name = t.own ? String(key) : `${t.plasma ? 'p' : 'f'}${Math.floor(t.x / F.cell)},${Math.floor(t.y / F.cell)}`;
       let g = groups.get(name);
-      if (!g) groups.set(name, (g = { plasma: t.plasma, w: 0, x: 0, y: 0, off: 0, h2: 0 }));
+      if (!g) groups.set(name, (g = { plasma: t.plasma, ...(t.flame ? { flame: t.flame } : {}), w: 0, x: 0, y: 0, off: 0, h2: 0 }));
       const h = t.flat ? groundAt(t.x, t.y) : heightAt(t.x, t.y);
       g.w += t.part;
       g.x += t.part * t.x;
@@ -207,29 +221,29 @@ export class FireLights {
     for (const g of groups.values()) [g.x, g.y] = [g.x / g.w, g.y / g.w];
     for (const [t, g] of members) g.off += t.part * Math.hypot(t.x - g.x, t.y - g.y);
 
-    // The few handed on: the biggest of fire and of plasma, one already handed holding its place against a newcomer until it is `keep` times bigger.
-    const ranked = [...groups].map(([name, g]) => ({ name, g, size: gathered(g.plasma ? P : F, g.w).strength * (this.shown.has(name) ? F.keep : 1) }));
+    // The few handed on: the biggest of fire, of plasma, and of the flames, one already handed holding its place against a newcomer until it is `keep` times bigger.
+    const ranked = [...groups].map(([name, g]) => ({ name, g, size: gathered(kindOf(g), g.w).strength * (this.shown.has(name) ? F.keep : 1) }));
     ranked.sort((a, c) => c.size - a.size || (a.name < c.name ? -1 : 1));
-    const few = [false, true].flatMap((plasma) => ranked.filter((r) => r.g.plasma === plasma).slice(0, (plasma ? P : F).most));
+    const few = [F, P, LIGHT.flames].flatMap((k, c) => ranked.filter((r) => classOf(r.g) === c).slice(0, k.most));
     const wanted = new Set(few.map((r) => r.name));
-    const held = [0, 0];
+    const held = [0, 0, 0];
     for (const [name, s] of this.shown) {
       if (!wanted.has(name)) s.slot -= dt / F.slot;
       if (s.slot <= 0) this.shown.delete(name);
-      else held[+s.plasma]!++;
+      else held[classOf(s)]!++;
     }
     for (const { name, g } of few) {
       let s = this.shown.get(name);
-      const k = g.plasma ? P : F;
+      const k = kindOf(g);
       const { x, y } = g;
       const z = Math.sqrt(g.h2 / g.w) + k.z;
       if (!s) {
-        if (held[+g.plasma]! >= k.most) continue;
-        held[+g.plasma]!++;
+        if (held[classOf(g)]! >= k.most) continue;
+        held[classOf(g)]!++;
         const h = hashKey(name);
         const rates = WAVES.map((wave, i) => wave.rate * (0.7 + (0.6 * (hashSeed(h, i) & 0xff)) / 255));
         const phases = WAVES.map((_, i) => ((hashSeed(h, i + 3) & 0xffff) / 0xffff) * Math.PI * 2);
-        this.shown.set(name, (s = { plasma: g.plasma, slot: 0, x, y, z, reach: 0, base: 0, color: [0, 0, 0], rates, phases }));
+        this.shown.set(name, (s = { plasma: g.plasma, ...(g.flame ? { flame: g.flame } : {}), slot: 0, x, y, z, reach: 0, base: 0, color: [0, 0, 0], rates, phases }));
       }
       s.slot = Math.min(1, s.slot + dt / F.slot);
       const { strength, t } = gathered(k, g.w);
@@ -238,20 +252,20 @@ export class FireLights {
       s.z += Math.max(-F.climb * dt, Math.min(F.climb * dt, z - s.z));
       s.reach = k.reach + k.grow * Math.sqrt(g.w) + k.spread * (g.off / g.w);
       s.base = strength;
-      // Fire toward amber as it grows; plasma its one violet.
-      const mix = (i: number) => (g.plasma ? P.color[i]! : F.color[i]! + (F.big[i]! - F.color[i]!) * t);
+      // Fire toward amber as it grows; plasma its one violet; a flame its own.
+      const mix = (i: number) => (g.flame ? g.flame[i]! : g.plasma ? P.color[i]! : F.color[i]! + (F.big[i]! - F.color[i]!) * t);
       s.color = [mix(0), mix(1), mix(2)];
     }
 
-    // The biggest first, by their size alone, so which throw shadows never follows a breath.
+    // The biggest first, by their size alone, so which throw shadows never follows a breath; the flames after fire and plasma.
     const out = [...this.shown]
       .map(([key, s]) => ({ key, s, rank: s.base * s.slot }))
       .filter((l) => l.rank > 0)
-      .sort((a, c) => c.rank - a.rank || (a.key < c.key ? -1 : 1));
+      .sort((a, c) => +!!a.s.flame - +!!c.s.flame || c.rank - a.rank || (a.key < c.key ? -1 : 1));
     return out.map(({ key, s, rank }, i): FireLight => {
-      const k = s.plasma ? P : F;
+      const k = kindOf(s);
       const wave = WAVES.reduce((sum, wv, j) => sum + wv.share * Math.sin(this.time * k.pace * s.rates[j]! + s.phases[j]!), 0);
-      return { key, x: s.x, y: s.y, z: s.z, color: s.color, strength: rank * (1 + k.breath * wave), add: k.add, reach: s.reach, shadows: i < room };
+      return { key, x: s.x, y: s.y, z: s.z, color: s.color, strength: rank * (1 + k.breath * wave), add: k.add, reach: s.reach, shadows: !s.flame && i < room };
     });
   }
 }

@@ -25,7 +25,7 @@ import { lightPilot, lightQuality, setLightQuality } from '../render/lightSwitch
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devApc, devBfr, devJeep, devRegiment, devDrones, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devMobilePost, devMonolith, devPlasma, devRadar, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
+import { devApc, devBfr, devJeep, devRegiment, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -651,7 +651,7 @@ export class DevConsole {
     );
   }
 
-  /** The light's levers (SPEC §11.5): its quality (full, low, off, live), the time of day, the look, eight test lights, the lamps by night (the hull's spotlights, the vehicles' headlights), and something set burning ahead to see fire and plasma as lights. Its numbers are the Tweaks' `LIGHT` table. */
+  /** The light's levers (SPEC §11.5): its quality (full, low, off, live), the time of day, the look, eight test lights, the lamps by night (the hull's spotlights, the vehicles' headlights), something set burning ahead to see fire and plasma as lights, and the hull's lasers and an EMP pulse for their light. Its numbers are the Tweaks' `LIGHT` table. */
   private lightSection(): HTMLElement {
     // The quality, live, all three: off puts the pictures lit once in the battle's textures and stops working the light; full or
     // low from off brings it back (making its layer, on a page that began at off). Without WebGL2 the page stays at off.
@@ -669,7 +669,9 @@ export class DevConsole {
     const lamps = checkbox('Spotlights and headlights', (on) => this.act((d) => d.light && (d.light.lamps = on))());
     // What burns as light: a fire, a burning wreck, and a plasma pool set ahead of the hull (`?fire=`), as the sim would.
     const fireLine = h('span', { class: 'hint' });
-    const alight = (label: string, set: (w: World) => string, tip: string) => button(label, this.act((_, w) => void (fireLine.textContent = set(w))), tip);
+    const alight = (label: string, set: (w: World) => string, tip: string, line = fireLine) => button(label, this.act((_, w) => void (line.textContent = set(w))), tip);
+    // The battle's own lights the console has no other lever for: a beam from the hull and an EMP pulse.
+    const shineLine = h('span', { class: 'hint' });
     const state = h('div', { class: 'hint' });
     this.syncs.push(() => {
       const light = this.battle()?.light;
@@ -679,7 +681,7 @@ export class DevConsole {
       if (light) tests.box.checked = light.tests;
       if (light) lamps.box.checked = light.lamps;
       state.textContent = lightQuality() !== 'off'
-        ? `Full, low, and off change at once (low: no more than ${TUNING.LIGHT.lowCasters} lights throw shadows, for ${TUNING.LIGHT.casters}; off: no light worked, every picture lit once by a fixed light from the upper left, the veil, the haze, and the lightning's white sheet as before the light). The sun's arc (how high it stands at noon, and how far along it each time of day is), what each of the battle's lights adds of its own colour, the spotlights' and the headlights' reach, spread, strength, and colour (lamps, headlights), what burns (fire and plasma: how many lights at most, how they gather, their strength, reach, colour, and breath), steps, shadow, and the least light are LIGHT in Tweaks below: they show as you change them. Soft is the game's look; stepped and smooth are for comparison.`
+        ? `Full, low, and off change at once (low: no more than ${TUNING.LIGHT.lowCasters} lights throw shadows, for ${TUNING.LIGHT.casters}; off: no light worked, every picture lit once by a fixed light from the upper left, the veil, the haze, and the lightning's white sheet as before the light). The sun's arc (how high it stands at noon, and how far along it each time of day is), what each of the battle's lights adds of its own colour, the spotlights' and the headlights' reach, spread, strength, and colour (lamps, headlights), what burns (fire and plasma: how many lights at most, how they gather, their strength, reach, colour, and breath), the beams' light by kind (beams), the reactor's glow (reactor), the EMP's (emp), the detonation's and its white sheet (detonation), the flames on damaged vehicles, the hull, a flamethrower's stream, and the Monolith's wreck (flames), the fade's length and the places kept for flashes (fade), steps, shadow, and the least light are LIGHT in Tweaks below: they show as you change them. Soft is the game's look; stepped and smooth are for comparison.`
         : !lightPilot()?.layer && (qualityFromUrl() !== 'off' || refused)
           ? 'Off: this browser has no WebGL2, so the light cannot be worked. Every picture is lit once by a fixed light from the upper left.'
           : 'Off: no light worked a frame; every picture lit once by a fixed light from the upper left (LIGHT.once in Tweaks, for what is lit after a change), the veil, the haze, and the white sheet as before the light. Full or low bring the light back at once.';
@@ -700,6 +702,13 @@ export class DevConsole {
           alight('Plasma pool', devPlasma, "The plasma thrower's pool on the hull's line 80 ahead, burning 3 s: the hull drives into it (each press adds one)"),
           fireLine,
         ),
+        row(
+          'Shine',
+          alight('Lasers once', devLasers, "Every working laser fitted fires one shot where its mount points (no power or reload spent): a beam's light; with none fitted, says so", shineLine),
+          alight('EMP pulse', devEmp, "An EMP pulse from the emitter, or from the hull's middle without one, whatever the loadout: its light rolls out with the ring (it stuns and kills mines as in play)", shineLine),
+          shineLine,
+        ),
+        h('div', { class: 'hint' }, "The other new lights have levers already: the detonation is Behemoth's Reactor critical (or Immobilize, then the self-destruct key); an enemy's beam is Enemies' Laser tower, and a spider walker's point defence a spawned spider walker; the reactor's glow follows its charge (Rearm fills it), its damage (Damage on reactor), and its fuse."),
         state,
       ),
     );

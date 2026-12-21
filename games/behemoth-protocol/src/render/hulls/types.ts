@@ -56,6 +56,8 @@ export interface HullView {
   ground(b: BehemothState, dt: number, ground: Ground): void;
   /** Sim position of the ECM radome as last drawn; null without one. */
   radomeAt(): { x: number; y: number } | null;
+  /** Sim position of the reactor's glow as last drawn (its light, render/light/drawn.ts); null while the hull is not drawn (destroyed). */
+  reactorAt(): { x: number; y: number } | null;
   /** The muzzle of the turret gun in `slot` at the sim's pose (muzzle flashes); null if `slot` isn't on a ring. */
   muzzle(b: BehemothState, slot: string): Muzzle | null;
   /** The muzzle of the weapon in `slot` as last drawn (beams stay on the barrel between sim steps). */

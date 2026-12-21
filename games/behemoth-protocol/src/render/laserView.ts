@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { WeaponDef } from '../content/weapons';
 import type { Effects } from './effects';
+import type { DrawnBeam } from './light/drawn';
 import type { Muzzle } from './hulls/types';
 import { hex, PAL } from './palette';
 import { viewX, viewY } from '../viewTransform';
@@ -58,6 +59,8 @@ interface Beam {
 export class LaserView {
   private readonly g: Phaser.GameObjects.Graphics;
   private readonly beams = new Map<string, Beam>();
+  /** The beams drawn this frame, from the muzzle as drawn to where each ends, at the strength drawn (sim coordinates): what the light reads (render/light/drawn.ts). */
+  readonly drawn: DrawnBeam[] = [];
 
   constructor(
     scene: Phaser.Scene,
@@ -76,6 +79,7 @@ export class LaserView {
   /** Redraw every live beam from its muzzle as drawn this frame (`muzzle`: null once the mount is gone), to where it struck. */
   update(dt: number, muzzle: (slot: string) => Muzzle | null): void {
     this.g.clear();
+    this.drawn.length = 0;
     for (const [slot, beam] of this.beams) {
       beam.age += dt;
       const { hold, fade, lines } = beam.look;
@@ -89,6 +93,7 @@ export class LaserView {
       const len = Math.max(0, beam.len - (m.covered ?? 0));
       const x1 = m.x + Math.cos(m.angle) * len;
       const y1 = m.y + Math.sin(m.angle) * len;
+      this.drawn.push({ key: `laser:${slot}`, kind: beam.look === LOOKS.S ? 'pulse' : beam.look === LOOKS.L ? 'heavy' : 'beam', x0: m.x, y0: m.y, x1, y1, strength });
       for (const l of lines) {
         this.g.lineStyle(l.width, hex(l.color), l.alpha * strength);
         this.g.lineBetween(viewX(m.x, m.y), viewY(m.x), viewX(x1, y1), viewY(x1));

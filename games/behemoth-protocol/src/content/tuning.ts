@@ -1504,6 +1504,91 @@ export const LIGHT = {
     pace: 1,
     size: { pool: 0.05, tread: 0.5 },
   },
+  /**
+   * What section 3 left unlit, as small warm lights (render/light/drawn.ts `flamesOf`, fires.ts): an
+   * enemy vehicle burning at critical damage, each of the hull's own parts that burns (a part, the
+   * trailer's included, at critical, at each place on it its flames come from), a flamethrower's
+   * stream (the hull's, and the enemy's in its blue, `hot`) for as long as it is drawn, and the
+   * Monolith's wreck along its face while its view burns it. Each is a light of its own, never
+   * gathered; at most `most` of them are handed on (apart from fire's and plasma's few, and after
+   * them), none throws a shadow. The numbers mean what `fire`'s do; `size` by what burns. Their
+   * colour is the flames' (`fire.color`), the enemy's stream the blue flame's (`HOT_RAMP` at heat
+   * 142, render/flameField.ts). First guesses.
+   */
+  flames: {
+    most: 4,
+    color: [0.949, 0.475, 0.165],
+    hot: [0.322, 0.722, 1],
+    strength: 0.4,
+    gather: 0.8,
+    add: 0.6,
+    reach: 16,
+    grow: 10,
+    spread: 0,
+    z: 6,
+    rise: 0.4,
+    fall: 0.6,
+    breath: 0.18,
+    pace: 1.3,
+    size: { vehicle: 0.35, part: 0.3, stream: 0.7, wreck: 0.8 },
+  },
+  /**
+   * Every laser and energy beam as a line of light along it, for as long as it is drawn, its
+   * strength the picture's own as it holds and fades (render/light/drawn.ts `beamLights`): the
+   * hull's lasers by size (`pulse` S, `beam` M, `heavy` L), point defence by laser (`pd`: the
+   * hull's, a sentinel drone's, a spider walker's), and the arc weapons' bolts along their legs
+   * (`arc` the arc projector, `tesla` the tesla coil). Each kind its `color` (as its picture is
+   * drawn: render/palette.ts `glow`, or `glowHot` for the beam laser and point defence), `reach` px
+   * to either side (narrow: about a tile), `strength`, and `add`. The line starts `clear` px out
+   * from the muzzle as drawn and stands `z` px over the ground there. Where it lands a light of its
+   * own, `end`: its reach and strength times the line's, `z` px over what it lands on, so the beam is
+   * brightest there and lights a little wider. The laser tower's beam is `beam` above, as passed.
+   * First guesses.
+   */
+  beams: {
+    clear: 3,
+    z: 8,
+    end: { reach: 1.6, strength: 0.8, z: 3 },
+    pulse: { color: [0.373, 0.949, 1], reach: 14, strength: 0.4, add: 1 },
+    beam: { color: [0.878, 1, 1], reach: 16, strength: 0.45, add: 0.9 },
+    heavy: { color: [0.373, 0.949, 1], reach: 20, strength: 0.55, add: 1 },
+    pd: { color: [0.878, 1, 1], reach: 12, strength: 0.35, add: 0.9 },
+    arc: { color: [0.373, 0.949, 1], reach: 18, strength: 0.5, add: 1 },
+    tesla: { color: [0.373, 0.949, 1], reach: 12, strength: 0.35, add: 1 },
+  },
+  /**
+   * The reactor's glow as a light on the hull, where its glow is drawn, in its cyan (`glow`):
+   * `strength` times what the picture shows (its charge and slow pulse; render/compositor.ts
+   * `glowShown`), `reach` px round, `z` px over the deck; while the fuse burns, at full and `blaze`
+   * times as far. No shadow. Small: by night the deck and a little ground, by day hardly seen.
+   */
+  reactor: { color: [0.373, 0.949, 1], strength: 0.35, add: 0.8, reach: 22, z: 2, blaze: 2 },
+  /**
+   * The EMP's pulse as light rolling out with its ring's front (render/effects.ts `empRing`):
+   * `lights` lights round the front, in the ring's cyan (`glow`), each `reach` times the gap
+   * between two of them (at least `min` px), `z` px over the ground; at full while the front
+   * crosses, then going down with the edge it leaves. No shadows.
+   */
+  emp: { lights: 8, color: [0.373, 0.949, 1], strength: 0.5, add: 1, reach: 0.75, min: 24, z: 4 },
+  /**
+   * The reactor's detonation, the biggest light in the game: at the hull's last place, `z` px up,
+   * reaching `reach` px (the whole view and more), first among the lights and first for shadows,
+   * so everything on screen throws a long hard shadow away from it (as long as the light package's
+   * 96 px cut lets it). `strength` (past the noon sun's 0.72) for `hold` seconds, white-hot, then
+   * down over `fall` seconds as it cools through the fireball's colours (`FLAME_RAMP`,
+   * render/flameField.ts). `sheet`: how strong the white sheet over the whole screen starts with the
+   * light worked (it is 1 at off, as before the light).
+   */
+  detonation: { strength: 1.6, add: 0.4, reach: 480, z: 18, hold: 0.12, fall: 1.5, sheet: 0.25 },
+  /**
+   * No light pops (render/light/fade.ts): every light handed to the layer eases its place (its
+   * share of its strength) and its shadow toward what the ranking wants by no more than a frame's
+   * share of `seconds`. Of the layer's 32 places `flashes` are kept for flashes (a blast, a muzzle
+   * flash, the detonation), so one going off never pushes another out at once. A
+   * line already handed keeps its place against a stronger beam until that one is `keep` times
+   * stronger.
+   */
+  fade: { seconds: 0.2, flashes: 8, keep: 1.25 },
 };
 
 // ── Run and depot ───────────────────────────────────────────────────────────────────────────────

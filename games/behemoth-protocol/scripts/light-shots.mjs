@@ -176,8 +176,8 @@ const PAGE = `window.__pilot = (() => {
     to(tick) { const s = scene(); while (s.world.tick < tick) p.step(); return s.world.tick; },
     /** Steps until test(scene) holds, or gives up at a sim step. */
     until(test, limit) { const s = scene(); while (!test(s) && s.world.tick < limit) p.step(); return test(s) ? s.world.tick : -1; },
-    /** The light again, with nothing moved on (after a lever is pulled). */
-    relight() { const s = scene(); s.light.update(0, s.world); },
+    /** The light again, with nothing moved on (after a lever is pulled): the fade forgotten, so every light stands at once where it is wanted (with no time on, the fade would leave a newcomer dark), with what the views drew. */
+    relight() { const s = scene(); s.light.fade.clear(); s.light.update(0, s.world, s.drawn()); },
     /** The hull's spotlights lit or put out (the dev console's lever), and the light again. */
     lamps(on) { const s = scene(); s.light.lamps = on; p.relight(); },
     /** The nearest infantry squad the sim shows within the turret lamp's reach of the hull by night, not behind it; or nothing. */

@@ -87,6 +87,8 @@ export interface Muzzle {
 
 export class FireView {
   private readonly jets = new Map<string, Jet>();
+  /** The flamethrowers' streams drawn this frame, each from its nozzle as drawn (sim coordinates): what the light reads (render/light/drawn.ts). */
+  readonly streams: { slot: string; x: number; y: number; angle: number; reach: number; hot: boolean }[] = [];
   /** Tiles alight last frame (their key, and whether they burn themselves), to catch fires starting and going out. */
   private seen = new Map<number, { x: number; y: number; own: boolean }>();
   private readonly smolders: { x: number; y: number; left: number }[] = [];
@@ -108,6 +110,7 @@ export class FireView {
     // Only what's near the screen: the frame, and a little either end.
     const near = (x: number) => x > w.frame.left - 2 * ts && x < frameRight(w.frame) + 2 * ts;
 
+    this.streams.length = 0;
     for (const [slot, j] of this.jets) {
       j.left -= dt;
       if (j.left <= 0) {
@@ -116,6 +119,7 @@ export class FireView {
       }
       const m = muzzle(slot) ?? j;
       flames.spray(m.x, m.y, m.angle, j.reach, j.cone, dt, j.hot);
+      this.streams.push({ slot, x: m.x, y: m.y, angle: m.angle, reach: j.reach, hot: j.hot });
     }
 
     const seen = new Map<number, { x: number; y: number; own: boolean }>();

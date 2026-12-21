@@ -1,4 +1,4 @@
-import { DETONATION, TRAILER_MINE } from '../content/tuning';
+import { DETONATION, LIGHT, TRAILER_MINE } from '../content/tuning';
 import { frameSteps } from '@html-games/core/platform';
 import Phaser from 'phaser';
 import { TRAIN_CARS } from '../content/trainCars';
@@ -67,7 +67,8 @@ import { RadarTraces } from '../render/radarView';
 import { CommandView } from '../render/commandView';
 import { LaserLanes } from '../render/laserLanes';
 import type { BattleLight } from '../render/light/pilot';
-import { lightPilot } from '../render/lightSwitch';
+import { lightPilot, lightQuality } from '../render/lightSwitch';
+import type { Drawn } from '../render/light/drawn';
 import { BarrageViews } from '../render/barrageView';
 import { MineRings } from '../render/mineView';
 import { ChargeViews } from '../render/sapperView';
@@ -471,7 +472,7 @@ export class TopDownBattleScene extends Phaser.Scene {
 
     this.syncCamera();
     this.render(0);
-    this.light?.update(0, this.world);
+    this.light?.update(0, this.world, this.drawn());
   }
 
   private onBlur(): void {
@@ -662,7 +663,7 @@ export class TopDownBattleScene extends Phaser.Scene {
       this.carry = 0;
     }
     // After every view has drawn, and while paused too (the console's levers show at once): the frame's light.
-    this.light?.update(this.paused && !stepOnce ? 0 : dt, this.world);
+    this.light?.update(this.paused && !stepOnce ? 0 : dt, this.world, this.drawn());
 
     const hud = this.hud!;
     hud.update(this.world, this.paused ? 0 : dt, this.salvage.inFlight());
@@ -734,7 +735,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.syncCamera();
     this.handleEvents();
     this.render(dt);
-    this.light?.update(dt, this.world);
+    this.light?.update(dt, this.world, this.drawn());
     const before = this.demoLeft;
     this.demoLeft -= dt;
     // An extraction ends the clip early (the line would scroll by into empty ground); a detonation
@@ -1513,6 +1514,11 @@ export class TopDownBattleScene extends Phaser.Scene {
             const d = ev.radius * 0.85 * Math.sqrt(Math.random()) * (i < 20 ? 0.35 : 1);
             this.units.addDecal('scorch', ev.x + Math.cos(a) * d, ev.y + Math.sin(a) * d, Math.random() * Math.PI * 2, 1.5, i < 20 ? 2 : 1);
           }
+          // The white sheet: with the light worked, as strong as `LIGHT.detonation.sheet` (the detonation's light does the work); at off as before.
+          if (lightQuality() !== 'off') {
+            cam.flashEffect.alpha = LIGHT.detonation.sheet;
+            cam.once(Phaser.Cameras.Scene2D.Events.FLASH_COMPLETE, () => (cam.flashEffect.alpha = 1));
+          }
           cam.flash(250, 255, 255, 255);
           this.shake(900, 14);
           break;
@@ -1784,6 +1790,17 @@ export class TopDownBattleScene extends Phaser.Scene {
       this.objectiveShown = { at: w.time, text: 'The Monolith has you\nSpeed up to break free' };
     }
     this.wasCaught = caught;
+  }
+
+  /** What the views drew this frame that the light follows (render/light/drawn.ts): the beams, the reactor's glow, the flamethrowers' streams, the Monolith's burning wreck. */
+  private drawn(): Drawn {
+    const m = this.world.monolith;
+    return {
+      beams: [...this.lasers.drawn, ...this.pinned.drawn],
+      reactor: this.behemothView.reactorAt(),
+      streams: this.fires.streams,
+      wreck: m && this.monolithView ? this.monolithView.burningAt(m, this.world.time) : null,
+    };
   }
 
   /**

@@ -271,6 +271,16 @@ export class MonolithView {
     }
   }
 
+  /**
+   * The wreck's fire as its view burns it (`burn`), for its light (render/light/drawn.ts): where on
+   * its face and deck its flames come from (sim coordinates) and the seconds of burning left; null
+   * while it stands, and once it only smolders.
+   */
+  burningAt(m: MonolithState, time: number): { x0: number; x1: number; y0: number; y1: number; left: number } | null {
+    if (this.diedAt === null || time - this.diedAt >= WRECK.burn) return null;
+    return { x0: m.x - 70, x1: m.x, y0: this.left, y1: this.left + MONO.w, left: WRECK.burn - (time - this.diedAt) };
+  }
+
   destroy(): void {
     this.body.destroy();
     for (const t of this.treads) {

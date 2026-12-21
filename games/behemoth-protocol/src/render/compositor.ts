@@ -93,15 +93,29 @@ export class Plate {
   }
 }
 
+/** The reactor's glow sputters: a frame in `chance` drops to `alpha` while the reactor is badly hurt or the capacitor runs dry. */
+export const SPUTTER = { chance: 0.15, alpha: 0.2 };
+
+/**
+ * What the reactor's glow shows from the sim's state: its alpha with the capacitor's charge and a
+ * slow pulse, whether it sputters (badly hurt, or the capacitor near dry), and the blaze while the
+ * reactor's fuse burns. Shared by the picture (`pulseGlow`, which rolls the sputter and the blaze's
+ * swell) and its light (render/light/drawn.ts `reactorLight`, which takes neither roll).
+ */
+export function glowShown(b: BehemothState, time: number): { alpha: number; sputters: boolean; blaze: boolean } {
+  const charge = b.power.max > 0 ? b.power.stored / b.power.max : 0;
+  return { alpha: 0.35 + 0.35 * charge + 0.15 * Math.sin(time * 2.5), sputters: fraction(b.reactor) < 0.3 || charge < 0.1, blaze: b.reactorFuse !== null };
+}
+
 /**
  * The reactor's glow: pulses with the capacitor's charge, flickers when the reactor is badly hurt
  * or the capacitor runs dry, blazes when it's going.
  */
 export function pulseGlow(glow: Phaser.GameObjects.Image, b: BehemothState, time: number): void {
-  const charge = b.power.max > 0 ? b.power.stored / b.power.max : 0;
-  const sputter = (fraction(b.reactor) < 0.3 || charge < 0.1) && Math.random() < 0.15;
-  if (b.reactorFuse !== null) glow.setScale(1.5 + Math.random()).setAlpha(1);
-  else glow.setScale(1).setAlpha(sputter ? 0.2 : 0.35 + 0.35 * charge + 0.15 * Math.sin(time * 2.5));
+  const g = glowShown(b, time);
+  const sputter = g.sputters && Math.random() < SPUTTER.chance;
+  if (g.blaze) glow.setScale(1.5 + Math.random()).setAlpha(1);
+  else glow.setScale(1).setAlpha(sputter ? SPUTTER.alpha : g.alpha);
 }
 
 /** Sim position of the ECM radome sprite (hull space) for the pose last drawn; null without either. */

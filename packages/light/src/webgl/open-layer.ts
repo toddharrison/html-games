@@ -5,7 +5,7 @@
 // at each pixel with its shadow traced through the heights (shaders in open-shaders.ts; what is pure in open.ts).
 
 import { compile } from './layer.ts';
-import { lightSize, MAX_LIGHTS, MAX_LINES, type OpenScene, shadowCasters, spotCone } from './open.ts';
+import { type LightUniforms, lightSize, MAX_LIGHTS, MAX_LINES, type OpenScene, packLights } from './open.ts';
 import { OPEN } from './open-shaders.ts';
 
 /** A picture the layer reads: anything with a size that WebGL can upload. */
@@ -113,14 +113,16 @@ export function createOpenLayer(canvas: HTMLCanvasElement): OpenLayer | null {
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
   };
-  const lightAt = new Float32Array(MAX_LIGHTS * 4);
-  const lightColor = new Float32Array(MAX_LIGHTS * 4);
-  const lightAdd = new Float32Array(MAX_LIGHTS * 4);
-  const lightSpot = new Float32Array(MAX_LIGHTS * 4);
-  const lineAdd = new Float32Array(MAX_LINES * 4);
-  const lineEnds = new Float32Array(MAX_LINES * 4);
-  const lineMore = new Float32Array(MAX_LINES * 4);
-  const lineColor = new Float32Array(MAX_LINES * 3);
+  const packed: LightUniforms = {
+    lightAt: new Float32Array(MAX_LIGHTS * 4),
+    lightColor: new Float32Array(MAX_LIGHTS * 4),
+    lightAdd: new Float32Array(MAX_LIGHTS * 4),
+    lightSpot: new Float32Array(MAX_LIGHTS * 4),
+    lineEnds: new Float32Array(MAX_LINES * 4),
+    lineMore: new Float32Array(MAX_LINES * 4),
+    lineColor: new Float32Array(MAX_LINES * 3),
+    lineAdd: new Float32Array(MAX_LINES * 4),
+  };
 
   return {
     render(f) {
@@ -163,21 +165,7 @@ export function createOpenLayer(canvas: HTMLCanvasElement): OpenLayer | null {
         gl.bindTexture(gl.TEXTURE_2D, colorTex);
       }
 
-      const lights = (f.lights ?? []).slice(0, MAX_LIGHTS);
-      const lines = (f.lines ?? []).slice(0, MAX_LINES);
-      const throws = shadowCasters([...lights, ...lines], f.casters);
-      lights.forEach((l, i) => {
-        lightAt.set([l.x / s, l.y / s, l.z / s, l.reach / s], i * 4);
-        lightColor.set([l.color[0] * l.strength, l.color[1] * l.strength, l.color[2] * l.strength, throws[i] ? 1 : 0], i * 4);
-        lightAdd.set([l.color[0], l.color[1], l.color[2], (l.add ?? 0) * l.strength], i * 4);
-        lightSpot.set(l.spot ? spotCone(l.spot) : [0, 0, -2, -2], i * 4);
-      });
-      lines.forEach((l, i) => {
-        lineEnds.set([l.x0 / s, l.y0 / s, l.x1 / s, l.y1 / s], i * 4);
-        lineMore.set([l.z / s, l.reach / s, throws[lights.length + i] ? 1 : 0, 0], i * 4);
-        lineColor.set([l.color[0] * l.strength, l.color[1] * l.strength, l.color[2] * l.strength], i * 3);
-        lineAdd.set([l.color[0], l.color[1], l.color[2], (l.add ?? 0) * l.strength], i * 4);
-      });
+      const [lightCount, lineCount] = packLights(f, s, packed);
       const sun = f.sun;
       const ce = Math.cos(sun.elevation);
       const toSun = [Math.sin(sun.bearing) * ce, -Math.cos(sun.bearing) * ce, Math.sin(sun.elevation)] as const;
@@ -204,16 +192,16 @@ export function createOpenLayer(canvas: HTMLCanvasElement): OpenLayer | null {
       gl.uniform1i(u('uSunUp'), sun.elevation > 0 ? 1 : 0);
       gl.uniform3f(u('uSunColor'), sun.color[0] * sun.strength, sun.color[1] * sun.strength, sun.color[2] * sun.strength);
       gl.uniform3f(u('uSky'), sun.sky[0], sun.sky[1], sun.sky[2]);
-      gl.uniform4fv(u('uLights[0]'), lightAt);
-      gl.uniform4fv(u('uLightColor[0]'), lightColor);
-      gl.uniform4fv(u('uLightAdd[0]'), lightAdd);
-      gl.uniform4fv(u('uLightSpot[0]'), lightSpot);
-      gl.uniform1i(u('uLightCount'), lights.length);
-      gl.uniform4fv(u('uLineEnds[0]'), lineEnds);
-      gl.uniform4fv(u('uLineMore[0]'), lineMore);
-      gl.uniform3fv(u('uLineColor[0]'), lineColor);
-      gl.uniform4fv(u('uLineAdd[0]'), lineAdd);
-      gl.uniform1i(u('uLineCount'), lines.length);
+      gl.uniform4fv(u('uLights[0]'), packed.lightAt);
+      gl.uniform4fv(u('uLightColor[0]'), packed.lightColor);
+      gl.uniform4fv(u('uLightAdd[0]'), packed.lightAdd);
+      gl.uniform4fv(u('uLightSpot[0]'), packed.lightSpot);
+      gl.uniform1i(u('uLightCount'), lightCount);
+      gl.uniform4fv(u('uLineEnds[0]'), packed.lineEnds);
+      gl.uniform4fv(u('uLineMore[0]'), packed.lineMore);
+      gl.uniform3fv(u('uLineColor[0]'), packed.lineColor);
+      gl.uniform4fv(u('uLineAdd[0]'), packed.lineAdd);
+      gl.uniform1i(u('uLineCount'), lineCount);
       gl.uniform1f(u('uLeast'), f.least);
       gl.uniform1f(u('uSteps'), f.steps);
       gl.uniform1f(u('uShadow'), f.shadow);

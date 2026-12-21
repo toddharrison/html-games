@@ -3,7 +3,7 @@ import { ENEMIES, type EnemyDef, type EnemyId, type WaveSide } from '../content/
 import { MATERIALS } from '../content/terrain';
 import { FIRE, SPAWNER } from '../content/tuning';
 import { WEAPONS, type ShellSpec } from '../content/weapons';
-import { baySites, hullBox, hullToWorld, mapArcs, towedFootprint, type ComponentId, type Integrity } from './behemoth';
+import { baySites, hullBox, hullToWorld, mapArcs, mountPosition, mountWorldAngle, towedFootprint, type ComponentId, type Integrity } from './behemoth';
 import { createCondition } from './conditions';
 import { launchDrones } from './drones';
 import { arrival } from './encounter';
@@ -18,7 +18,8 @@ import { destroyMonolith } from './monolith';
 import { componentAt, goAboard, layCharge, sapperTargetKind, setCharge, startClimb } from './sappers';
 import { entryPoint, openSpot } from './spawner';
 import { lineToHull, parkSpots, placeRadar, radarGround, stepRadars } from './radar';
-import { light, spawnProjectile } from './weapons';
+import { light, shootBeam, spawnProjectile } from './weapons';
+import { firePulse } from './emp';
 import { sidePoint } from './ai/carrier';
 import { drawLoad, fieldApc, type ApcLoad } from './apc';
 import { commandable, commanders, commandedBy, placeJeep } from './command';
@@ -577,4 +578,44 @@ export function devPlasma(w: World): string {
     if (w.pools.length > before) return `Plasma pool ahead (${spec.pool.duration} s)`;
   }
   return 'No dry ground ahead for a plasma pool';
+}
+
+/**
+ * The hull's lasers fired once, for looking at their light (SPEC §6, §11.5): every working laser
+ * fitted (a pulse laser, a beam laser, a heavy laser) fires one shot from its muzzle along the way
+ * its mount points now, through the sim's own `shootBeam` (the beam hits what it hits, as in play),
+ * with no power spent and no reload (`spend` is not called), so the loadout's own fire goes on as
+ * before. Returns what it did, for the console to show.
+ */
+export function devLasers(w: World): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull';
+  const fired: string[] = [];
+  for (const h of b.hardpoints) {
+    const weapon = h.weapon;
+    if (!weapon || weapon.projectile.kind !== 'beam' || h.integrity.hp <= 0) continue;
+    const p = mountPosition(b, h);
+    const angle = mountWorldAngle(b, h);
+    shootBeam(w, weapon, p.x + Math.cos(angle) * weapon.muzzle, p.y + Math.sin(angle) * weapon.muzzle, angle, { slot: h.slot.id });
+    fired.push(weapon.name.toLowerCase());
+  }
+  return fired.length ? `Fired: ${fired.join(', ')}` : 'No working laser fitted';
+}
+
+/**
+ * An EMP pulse for looking at (SPEC §6 "EMP emitter"), whatever the loadout: the emitter's own
+ * (`WEAPONS.empEmitter`), fired through the sim's `firePulse` from the emitter's mount if one is
+ * fitted and working, else from the hull's middle. It stuns, kills mines, and frees the hull as in
+ * play; the emitter's own reload and power are untouched. Returns what it did.
+ */
+export function devEmp(w: World): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull';
+  const h = b.hardpoints.find((hp) => hp.weapon?.id === 'empEmitter' && hp.integrity.hp > 0);
+  const p = h ? mountPosition(b, h) : { x: b.x, y: b.y };
+  const from = w.events.length;
+  firePulse(w, WEAPONS.empEmitter, p.x, p.y, h?.slot.id ?? '');
+  const ev = w.events.slice(from).find((e) => e.type === 'emp');
+  const caught = ev?.type === 'emp' ? `${ev.caught} vehicles, ${ev.mines} mines` : '';
+  return `EMP pulse from ${h ? 'the emitter' : "the hull's middle"}: ${caught}`;
 }

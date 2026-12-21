@@ -47,6 +47,14 @@ export interface OpenLight {
   add?: number;
   /** Whether it throws shadows (if under the cap: `shadowCasters`). */
   shadows: boolean;
+  /**
+   * How much of its shadow it throws, 0 to 1 (left out, 1): where it is shaded, the light taken away is the frame's
+   * `shadow` × `shade` of it. 1 is its whole shadow, as before; 0 none, drawn as if it threw none; between, a shadow
+   * that deep, so a shadow can fade in or out over a few frames. Held to 0 to 1. It counts only for a light that
+   * throws shadows (`shadows`, and among the frame's casters: `shadowCasters`, which it does not enter); what the
+   * light adds is shaded by it alike.
+   */
+  shade?: number;
   /** A spotlight: its light thrown one way only (left out, all round). */
   spot?: Spot;
 }
@@ -102,6 +110,14 @@ export interface OpenLine {
    */
   add?: number;
   shadows: boolean;
+  /**
+   * How much of its shadow it throws, 0 to 1 (left out, 1): where it is shaded, the light taken away is the frame's
+   * `shadow` × `shade` of it. 1 is its whole shadow, as before; 0 none, drawn as if it threw none; between, a shadow
+   * that deep, so a shadow can fade in or out over a few frames. Held to 0 to 1. It counts only for a light that
+   * throws shadows (`shadows`, and among the frame's casters: `shadowCasters`, which it does not enter); what the
+   * light adds is shaded by it alike.
+   */
+  shade?: number;
 }
 
 /** All of a frame but its pictures: what the light is. */
@@ -168,6 +184,50 @@ export function shadowCasters(list: readonly { strength: number; shadows: boolea
     .slice(0, Math.max(0, cap))
     .forEach((i) => (out[i] = true));
   return out;
+}
+
+/** How deep a light's shadow is drawn: its `shade` held to 0 to 1 (left out, 1) if it throws one (`casts`), else 0. */
+function shadeOf(l: { shade?: number }, casts: boolean): number {
+  if (!casts) return 0;
+  const v = l.shade ?? 1;
+  return v > 0 ? Math.min(v, 1) : 0;
+}
+
+/** What the open layer hands its shader of the placed lights and lines (open-shaders.ts's uniforms of those names). */
+export interface LightUniforms {
+  lightAt: Float32Array;
+  lightColor: Float32Array;
+  lightAdd: Float32Array;
+  lightSpot: Float32Array;
+  lineEnds: Float32Array;
+  lineMore: Float32Array;
+  lineColor: Float32Array;
+  lineAdd: Float32Array;
+}
+
+/**
+ * A frame's placed lights and lines packed into the layer's uniforms, in texels of `s` world units, and how many of
+ * each: the first `MAX_LIGHTS` and `MAX_LINES`, written from the start of each array (what lies past them is left as
+ * it was, and never read). The fourth number of a light's colour and the third of a line's `lineMore` is how deep its
+ * shadow is drawn: 1 for a caster that says nothing of `shade`, 0 for a light that throws none.
+ */
+export function packLights(scene: Pick<OpenScene, 'lights' | 'lines' | 'casters'>, s: number, into: LightUniforms): [number, number] {
+  const lights = (scene.lights ?? []).slice(0, MAX_LIGHTS);
+  const lines = (scene.lines ?? []).slice(0, MAX_LINES);
+  const throws = shadowCasters([...lights, ...lines], scene.casters);
+  lights.forEach((l, i) => {
+    into.lightAt.set([l.x / s, l.y / s, l.z / s, l.reach / s], i * 4);
+    into.lightColor.set([l.color[0] * l.strength, l.color[1] * l.strength, l.color[2] * l.strength, shadeOf(l, throws[i]!)], i * 4);
+    into.lightAdd.set([l.color[0], l.color[1], l.color[2], (l.add ?? 0) * l.strength], i * 4);
+    into.lightSpot.set(l.spot ? spotCone(l.spot) : [0, 0, -2, -2], i * 4);
+  });
+  lines.forEach((l, i) => {
+    into.lineEnds.set([l.x0 / s, l.y0 / s, l.x1 / s, l.y1 / s], i * 4);
+    into.lineMore.set([l.z / s, l.reach / s, shadeOf(l, throws[lights.length + i]!), 0], i * 4);
+    into.lineColor.set([l.color[0] * l.strength, l.color[1] * l.strength, l.color[2] * l.strength], i * 3);
+    into.lineAdd.set([l.color[0], l.color[1], l.color[2], (l.add ?? 0) * l.strength], i * 4);
+  });
+  return [lights.length, lines.length];
 }
 
 /** How long a shadow a thing `height` tall throws under a sun `elevation` radians high (before `LONGEST_SHADOW` cuts it). */
@@ -293,6 +353,7 @@ export function lightHeights(heights: Heights, scene: OpenScene, look: 'stepped'
   const lights = (scene.lights ?? []).slice(0, MAX_LIGHTS);
   const lines = (scene.lines ?? []).slice(0, MAX_LINES);
   const throws = shadowCasters([...lights, ...lines], scene.casters);
+  const shades = [...lights, ...lines].map((l, i) => shadeOf(l, throws[i]!));
   const cones = lights.map((l) => (l.spot ? spotCone(l.spot) : undefined));
   const sun = scene.sun;
   const ce = Math.cos(sun.elevation);
@@ -391,7 +452,7 @@ export function lightHeights(heights: Heights, scene: OpenScene, look: 'stepped'
         add(sun.color, sun.strength * slope(toSun) * (1 - scene.shadow * (1 - lit)));
       }
       /** A light at (lx, ly, lz) in texels, its reach in texels. */
-      const point = (lx: number, ly: number, lz: number, reach: number, l: OpenLight | OpenLine, casts: boolean, cone?: readonly number[]) => {
+      const point = (lx: number, ly: number, lz: number, reach: number, l: OpenLight | OpenLine, shade: number, cone?: readonly number[]) => {
         const vx = lx - px;
         const vy = ly - py;
         const d = Math.hypot(vx, vy);
@@ -401,16 +462,16 @@ export function lightHeights(heights: Heights, scene: OpenScene, look: 'stepped'
         const f = 1 - (d * d) / (reach * reach);
         const vz = lz - z0;
         const vl = Math.hypot(vx, vy, vz) || 1;
-        const lit = !casts || d < 1 ? 1 : reaches(px, py, z0, vx / d, vy / d, vz / d, d);
-        let share = f * f * slope([vx / vl, vy / vl, vz / vl]) * (1 - scene.shadow * (1 - lit));
+        const lit = shade <= 0 || d < 1 ? 1 : reaches(px, py, z0, vx / d, vy / d, vz / d, d);
+        let share = f * f * slope([vx / vl, vy / vl, vz / vl]) * (1 - scene.shadow * shade * (1 - lit));
         if (cone) share *= aim;
         add(l.color, l.strength * share);
         if (l.add) addedOf(l.color, l.add * l.strength * share).forEach((v, c) => (added[c]! += v));
       };
-      lights.forEach((l, i) => point(l.x / s, l.y / s, l.z / s, l.reach / s, l, throws[i]!, cones[i]));
+      lights.forEach((l, i) => point(l.x / s, l.y / s, l.z / s, l.reach / s, l, shades[i]!, cones[i]));
       lines.forEach((l, i) => {
         const [cx, cy] = nearestOnLine(l.x0 / s, l.y0 / s, l.x1 / s, l.y1 / s, px, py);
-        point(cx, cy, l.z / s, l.reach / s, l, throws[lights.length + i]!);
+        point(cx, cy, l.z / s, l.reach / s, l, shades[lights.length + i]!);
       });
       const light = stepped(sum);
       const glow = stepped(added);

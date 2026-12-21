@@ -70,7 +70,7 @@ export class Effects implements StatusEmitter {
   private readonly arcs: Emitter;
   private readonly column: Emitter;
 
-  /** @param lights under the light pilot (`?light`), what is told of each explosion and muzzle flash, to light the field by it */
+  /** @param lights what is told of each explosion, muzzle flash, EMP pulse, and the detonation, to light the field by it (render/light/lights.ts) */
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly flames: FlameLayer,
@@ -294,6 +294,7 @@ export class Effects implements StatusEmitter {
   detonation(x: number, y: number, radius: number): void {
     const vx = viewX(x, y);
     const vy = viewY(x);
+    this.lights?.detonation(x, y);
     this.flames.burst(x, y, radius * 0.45, 1.1);
     this.fire.explode(60, vx, vy);
     this.debris.explode(60, vx, vy);
@@ -725,6 +726,8 @@ export class Effects implements StatusEmitter {
     const { scene } = this;
     const ADD = Phaser.BlendModes.ADD;
     const { sweep, linger } = EMP_FX;
+    // Its light rolls out with the front and goes with the edge it leaves (lit at 0.8 of the sweep, fading from 120 ms after over `linger`).
+    this.lights?.emp(x, y, radius, sweep / 1000, (linger + 120 - 0.2 * sweep) / 1000);
 
     // The wash: on the ground, under the units, spreading with the front and fading after it.
     const wash = scene.add.circle(cx, cy, radius, hex(PAL.glow), 0.36).setDepth(EMP_FX.groundDepth).setBlendMode(ADD).setScale(0.05);

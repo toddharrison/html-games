@@ -26,6 +26,7 @@
     "lit:pictures": "node scripts/lit-pictures.mjs",
     "lit:cost": "node scripts/lit-once-cost.mjs",
     "lit:fires": "node scripts/fire-light-cost.mjs",
+    "lit:battle": "node scripts/battle-light-cost.mjs",
     "light:shots": "node scripts/light-shots.mjs",
     "desk:pictures": "node scripts/picture-desk.mjs"
   },

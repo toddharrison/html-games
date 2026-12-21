@@ -171,6 +171,24 @@ export function hullToSim(at: Pose, p: Point): Point {
   return { x: at.x + p.x * c - p.y * s, y: at.y + p.x * s + p.y * c };
 }
 
+/**
+ * Where the hull's own parts burn, for their light (render/light/drawn.ts `flamesOf`): each part
+ * the drawing shows at critical (a destroyed core part, which stays on and burns, included), with
+ * every place on it its flames come from (`anchors`, not the emissions' random jitter), in sim
+ * coordinates by the sim's pose of the hull, or of the trailer for its parts. None once the hull is
+ * destroyed, as the drawing shows none.
+ */
+export function burningParts(b: BehemothState): { id: ComponentId; at: Point[] }[] {
+  if (b.destroyed) return [];
+  const t = b.trailer;
+  return statusComponents(b)
+    .filter((c) => visualLevel(fraction(c.integrity), c.core) === 'critical' && (!c.onTrailer || t))
+    .map((c) => {
+      const frame = c.onTrailer ? t! : b;
+      return { id: c.id, at: c.anchors.map((a) => hullToSim({ x: frame.x, y: frame.y, heading: frame.heading, turret: 0 }, a)) };
+    });
+}
+
 /** What the component effects draw with (implemented by `Effects`). Sim coordinates. */
 export interface StatusEmitter {
   sparks(x: number, y: number): void;

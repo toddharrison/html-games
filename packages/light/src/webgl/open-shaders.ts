@@ -28,12 +28,12 @@ uniform int uSunUp;
 uniform vec3 uSunColor;       // colour × strength
 uniform vec3 uSky;
 uniform vec4 uLights[${MAX_LIGHTS}];     // x, y, z, reach (texels)
-uniform vec4 uLightColor[${MAX_LIGHTS}]; // colour × strength, and 1 if it throws shadows
+uniform vec4 uLightColor[${MAX_LIGHTS}]; // colour × strength, and how deep its shadow is (open.ts \`packLights\`: 1 a whole shadow, 0 none)
 uniform vec4 uLightAdd[${MAX_LIGHTS}];   // colour, and add × strength: what it lays over the surface
 uniform vec4 uLightSpot[${MAX_LIGHTS}];  // a spotlight: its way over the ground, the cosines off it where its light ends and is full; z -2, all round
 uniform int uLightCount;
 uniform vec4 uLineEnds[${MAX_LINES}];    // x0, y0, x1, y1 (texels)
-uniform vec4 uLineMore[${MAX_LINES}];    // z, reach (texels), 1 if it throws shadows
+uniform vec4 uLineMore[${MAX_LINES}];    // z, reach (texels), how deep its shadow is
 uniform vec3 uLineColor[${MAX_LINES}];
 uniform vec4 uLineAdd[${MAX_LINES}];
 uniform int uLineCount;
@@ -162,8 +162,8 @@ float clearTo(vec2 p, float z0, vec2 d, float rise, float far) {
 /** A light's share by the slope it falls on: 1 on level ground, more on a face turned to it, none on one turned away. */
 float slopeOf(vec3 n, vec3 l) { return clamp(dot(n, l) / max(l.z, 0.25), 0.0, SLOPE_MOST); }
 
-/** A light's share at p (its colour × strength times this is its light there): the fall, the slope, the shadow. */
-float shareOf(vec2 p, float z0, vec3 n, vec3 at, float reach, float casts) {
+/** A light's share at p (its colour × strength times this is its light there): the fall, the slope, the shadow, \`shade\` deep. */
+float shareOf(vec2 p, float z0, vec3 n, vec3 at, float reach, float shade) {
   vec2 v = at.xy - p;
   float d = length(v);
   if (d >= reach) return 0.0;
@@ -171,8 +171,8 @@ float shareOf(vec2 p, float z0, vec3 n, vec3 at, float reach, float casts) {
   float vz = at.z - z0;
   float vl = length(vec3(v, vz));
   vec3 l = vl > 0.0 ? vec3(v, vz) / vl : vec3(0.0);
-  float lit = casts > 0.5 && d >= 1.0 ? clearTo(p, z0, v / d, vz / d, d) : 1.0;
-  return f * f * slopeOf(n, l) * (1.0 - uShadow * (1.0 - lit));
+  float lit = shade > 0.0 && d >= 1.0 ? clearTo(p, z0, v / d, vz / d, d) : 1.0;
+  return f * f * slopeOf(n, l) * (1.0 - uShadow * shade * (1.0 - lit));
 }
 /** What a light lays over the surface (open.ts \`addedOf\`): its colour, toward white where k is over 1. */
 vec3 addedOf(vec3 c, float k) { return c * k + max(k - 1.0, 0.0) * (1.0 - c); }

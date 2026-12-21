@@ -25,7 +25,7 @@ import { lightPilot, lightQuality, setLightQuality } from '../render/lightSwitch
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devApc, devBfr, devJeep, devRegiment, devDrones, devExtract, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devMobilePost, devMonolith, devRadar, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, setInvulnerable, type DevSide } from '../sim/dev';
+import { devApc, devBfr, devJeep, devRegiment, devDrones, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devMobilePost, devMonolith, devPlasma, devRadar, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -651,7 +651,7 @@ export class DevConsole {
     );
   }
 
-  /** The light's levers (SPEC §11.5): its quality (full, low, off, live), the time of day, the look, eight test lights, and the lamps by night (the hull's spotlights, the vehicles' headlights). Its numbers are the Tweaks' `LIGHT` table. */
+  /** The light's levers (SPEC §11.5): its quality (full, low, off, live), the time of day, the look, eight test lights, the lamps by night (the hull's spotlights, the vehicles' headlights), and something set burning ahead to see fire and plasma as lights. Its numbers are the Tweaks' `LIGHT` table. */
   private lightSection(): HTMLElement {
     // The quality, live, all three: off puts the pictures lit once in the battle's textures and stops working the light; full or
     // low from off brings it back (making its layer, on a page that began at off). Without WebGL2 the page stays at off.
@@ -667,6 +667,9 @@ export class DevConsole {
     const looks = LIGHT_LOOKS.map((look) => button(look, this.act((d) => d.light && (d.light.look = look))));
     const tests = checkbox('Eight test lights', (on) => this.act((d) => d.light && (d.light.tests = on))());
     const lamps = checkbox('Spotlights and headlights', (on) => this.act((d) => d.light && (d.light.lamps = on))());
+    // What burns as light: a fire, a burning wreck, and a plasma pool set ahead of the hull (`?fire=`), as the sim would.
+    const fireLine = h('span', { class: 'hint' });
+    const alight = (label: string, set: (w: World) => string, tip: string) => button(label, this.act((_, w) => void (fireLine.textContent = set(w))), tip);
     const state = h('div', { class: 'hint' });
     this.syncs.push(() => {
       const light = this.battle()?.light;
@@ -676,7 +679,7 @@ export class DevConsole {
       if (light) tests.box.checked = light.tests;
       if (light) lamps.box.checked = light.lamps;
       state.textContent = lightQuality() !== 'off'
-        ? `Full, low, and off change at once (low: no more than ${TUNING.LIGHT.lowCasters} lights throw shadows, for ${TUNING.LIGHT.casters}; off: no light worked, every picture lit once by a fixed light from the upper left, the veil, the haze, and the lightning's white sheet as before the light). The sun's arc (how high it stands at noon, and how far along it each time of day is), what each of the battle's lights adds of its own colour, the spotlights' and the headlights' reach, spread, strength, and colour (lamps, headlights), steps, shadow, and the least light are LIGHT in Tweaks below: they show as you change them. Soft is the game's look; stepped and smooth are for comparison.`
+        ? `Full, low, and off change at once (low: no more than ${TUNING.LIGHT.lowCasters} lights throw shadows, for ${TUNING.LIGHT.casters}; off: no light worked, every picture lit once by a fixed light from the upper left, the veil, the haze, and the lightning's white sheet as before the light). The sun's arc (how high it stands at noon, and how far along it each time of day is), what each of the battle's lights adds of its own colour, the spotlights' and the headlights' reach, spread, strength, and colour (lamps, headlights), what burns (fire and plasma: how many lights at most, how they gather, their strength, reach, colour, and breath), steps, shadow, and the least light are LIGHT in Tweaks below: they show as you change them. Soft is the game's look; stepped and smooth are for comparison.`
         : !lightPilot()?.layer && (qualityFromUrl() !== 'off' || refused)
           ? 'Off: this browser has no WebGL2, so the light cannot be worked. Every picture is lit once by a fixed light from the upper left.'
           : 'Off: no light worked a frame; every picture lit once by a fixed light from the upper left (LIGHT.once in Tweaks, for what is lit after a change), the veil, the haze, and the white sheet as before the light. Full or low bring the light back at once.';
@@ -684,7 +687,21 @@ export class DevConsole {
     return section(
       'Light (live)',
       true,
-      this.battleFields(row('Quality', ...qualities), row('Time of day', ...times), row('Look', ...looks), row(tests.el, 'round the hull, each throwing shadows'), row(lamps.el, "the hull's three and each vehicle's pair, by night"), state),
+      this.battleFields(
+        row('Quality', ...qualities),
+        row('Time of day', ...times),
+        row('Look', ...looks),
+        row(tests.el, 'round the hull, each throwing shadows'),
+        row(lamps.el, "the hull's three and each vehicle's pair, by night"),
+        row(
+          'Alight',
+          alight('Fire ahead', devFire, 'What burns round the house, wood, or hedge nearest a point 150 ahead of the hull catches, and other ground there burns a few seconds (each press sets more)'),
+          alight('Burning wreck', devWreck, 'A light tank brewed up on open ground ahead, off the hull\'s line: its wreck burns 7 s (each press adds one)'),
+          alight('Plasma pool', devPlasma, "The plasma thrower's pool on the hull's line 80 ahead, burning 3 s: the hull drives into it (each press adds one)"),
+          fireLine,
+        ),
+        state,
+      ),
     );
   }
 

@@ -1,6 +1,7 @@
 import type { ConditionId } from '../content/conditions';
 import { ENEMIES, type EnemyDef, type EnemyId, type WaveSide } from '../content/enemies';
-import { SPAWNER } from '../content/tuning';
+import { MATERIALS } from '../content/terrain';
+import { FIRE, SPAWNER } from '../content/tuning';
 import { WEAPONS, type ShellSpec } from '../content/weapons';
 import { baySites, hullBox, hullToWorld, mapArcs, towedFootprint, type ComponentId, type Integrity } from './behemoth';
 import { createCondition } from './conditions';
@@ -9,6 +10,7 @@ import { arrival } from './encounter';
 import { planStretch } from './endless';
 import { destroyEnemy, spawnEnemy } from './enemies';
 import { aloft, type Enemy } from './entities';
+import { fireKey, splashFuel } from './fire';
 import { frameRight, inFrame } from './frame';
 import { holdJump, nearest } from './jumpTroops';
 import { endLastStand } from './lastStand';
@@ -21,6 +23,7 @@ import { sidePoint } from './ai/carrier';
 import { drawLoad, fieldApc, type ApcLoad } from './apc';
 import { commandable, commanders, commandedBy, placeJeep } from './command';
 import { pullOut, standPost } from './objective';
+import { spawnPool } from './pools';
 import { hashSeed, Rng } from './rng';
 import type { World } from './world';
 
@@ -481,4 +484,97 @@ export function devMobilePost(w: World, order: 'here' | 'run'): string {
   e.heading = Math.PI;
   e.vx = 0;
   return 'Mobile command post, parked ahead (not an objective)';
+}
+
+/** Where the fire levers put what they set: this far ahead of the hull's middle, and how far round there the fire catches. */
+const DEV_FIRE = { ahead: 150, reach: 48, wreck: { ahead: 110, out: 40 }, pool: { ahead: 80 } };
+
+/**
+ * A fire for looking at (SPEC §6 "Fire"): what burns round the burning thing nearest a point
+ * `DEV_FIRE.ahead` before the hull, in the frame (a house, a wood, a hedge), or round the point
+ * itself on open ground, is set alight as burning fuel lands (`splashFuel`): what burns catches and
+ * burns as it would, and other ground (a field, a road) burns for `FIRE.fuel.burst` seconds. The
+ * sim's own fire from then on (it spreads, smokes, and burns out); `FIRE.maxTiles` still holds.
+ * Returns what it did, for the console to show.
+ */
+export function devFire(w: World): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull';
+  const ts = w.terrain.tileSize;
+  const ahead = b.x + DEV_FIRE.ahead;
+  w.terrain.ensure(frameRight(w.frame), ahead + DEV_FIRE.ahead);
+  // The nearest thing that burns, standing, between the hull's nose and the frame's leading edge.
+  let at = { x: ahead, y: b.y };
+  let best = Infinity;
+  const last = Math.min(Math.floor(frameRight(w.frame) / ts), Math.floor((ahead + DEV_FIRE.ahead) / ts));
+  for (let c = Math.floor((b.x + b.chassis.length) / ts); c <= last; c++) {
+    for (let r = 0; r < w.terrain.rows; r++) {
+      const t = w.terrain.tile(c, r);
+      if (!t || !MATERIALS[t.mat].burns || (t.state !== 'intact' && t.state !== 'damaged')) continue;
+      const [x, y] = [(c + 0.5) * ts, (r + 0.5) * ts];
+      const d = Math.hypot(x - ahead, y - b.y);
+      if (d < best) [best, at] = [d, { x, y }];
+    }
+  }
+  const counts = { buildings: 0, woods: 0, other: 0, ground: 0 };
+  for (let c = Math.floor((at.x - DEV_FIRE.reach) / ts); c <= Math.floor((at.x + DEV_FIRE.reach) / ts); c++) {
+    for (let r = Math.max(0, Math.floor((at.y - DEV_FIRE.reach) / ts)); r <= Math.min(w.terrain.rows - 1, Math.floor((at.y + DEV_FIRE.reach) / ts)); r++) {
+      if (Math.hypot((c + 0.5) * ts - at.x, (r + 0.5) * ts - at.y) > DEV_FIRE.reach) continue;
+      splashFuel(w, c, r, FIRE.fuel.burst);
+      const f = w.fires.get(fireKey(c, r));
+      const mat = w.terrain.tile(c, r)?.mat;
+      if (!f) continue;
+      if (f.fuel !== undefined) counts.ground++;
+      else if (mat === 'building') counts.buildings++;
+      else if (mat === 'forest' || mat === 'hedgerow') counts.woods++;
+      else counts.other++;
+    }
+  }
+  const n = counts.buildings + counts.woods + counts.other + counts.ground;
+  if (n === 0) return 'Nothing ahead would burn';
+  const where = Number.isFinite(best) ? '' : ' (nothing standing burns there: the ground)';
+  return `Alight ahead${where}: ${counts.buildings} buildings, ${counts.woods} woods and hedges, ${counts.other} other, ${counts.ground} ground`;
+}
+
+/**
+ * A burning wreck for looking at (SPEC §6 "Fire"): a light tank put down on open ground ahead of the
+ * hull, off its line, and destroyed there as by a shot, so it brews up as in play (`destroyEnemy`,
+ * `burnWreck`: its wreck burns `FIRE.fuel.wreck` seconds; the kill is counted and its salvage paid,
+ * as *Kill all*'s are). Returns what it did, for the console to show.
+ */
+export function devWreck(w: World): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull';
+  const def = ENEMIES.lightTank;
+  const { ahead, out } = DEV_FIRE.wreck;
+  w.terrain.ensure(frameRight(w.frame), b.x + ahead + 4 * w.terrain.tileSize);
+  for (let k = 0; k < 24; k++) {
+    const x = b.x + ahead + Math.floor(k / 4) * w.terrain.tileSize;
+    const y = b.y + (k % 2 === 0 ? 1 : -1) * out * (1 + (k % 4 >> 1));
+    if (!radarGround(w, def, x, y) || w.terrain.blocksShotAt(x, y)) continue;
+    const e = spawnEnemy(w, def.id, x, y);
+    destroyEnemy(w, e, 'shot');
+    return w.fires.has(fireKey(Math.floor(x / w.terrain.tileSize), Math.floor(y / w.terrain.tileSize))) ? `Burning wreck ahead (${FIRE.fuel.wreck} s)` : 'Wreck ahead, but its ground would not burn';
+  }
+  return 'No open ground for a wreck';
+}
+
+/**
+ * A plasma pool for looking at (SPEC §6): the plasma thrower's own (`WEAPONS.plasmaThrower`: 13 px,
+ * burning 3 s) laid on dry ground `DEV_FIRE.pool.ahead` before the hull, on its line, so the hull
+ * drives into it as it burns out. Returns what it did, for the console to show.
+ */
+export function devPlasma(w: World): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull';
+  const spec = WEAPONS.plasmaThrower.projectile;
+  if (spec.kind !== 'shell' || !spec.pool) return 'No plasma pool in the plasma thrower';
+  const ts = w.terrain.tileSize;
+  w.terrain.ensure(frameRight(w.frame), b.x + DEV_FIRE.pool.ahead + 8 * ts);
+  for (let k = 0; k < 8; k++) {
+    const before = w.pools.length;
+    spawnPool(w, b.x + DEV_FIRE.pool.ahead + k * ts, b.y, spec, spec.pool);
+    if (w.pools.length > before) return `Plasma pool ahead (${spec.pool.duration} s)`;
+  }
+  return 'No dry ground ahead for a plasma pool';
 }

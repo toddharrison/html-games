@@ -20,6 +20,7 @@ import {
   laserFromUrl,
   apcFromUrl,
   regimentFromUrl,
+  fireFromUrl,
   jeepFromUrl,
   immobilizeAtFromUrl,
   jumpTroopsFromUrl,
@@ -104,7 +105,7 @@ import { demoCommand } from '../input/demoBot';
 import { BotPace, botDriving, botLine, botLog, commandFor } from '../input/botSwitch';
 import type { ConditionId } from '../content/conditions';
 import { COMMENDATION_IDS, type CommendationId } from '../content/commendations';
-import { devApc, devJeep, devRegiment, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devSpawn, setInvulnerable } from '../sim/dev';
+import { devApc, devFire, devJeep, devPlasma, devRegiment, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devSpawn, devWreck, setInvulnerable } from '../sim/dev';
 import { announceLines, trialLines } from '../sim/record';
 import { fitCamera } from './screen';
 import { BattleRecord, battleSetting, countsAsReal, realFor, runAuthorized, runEarned } from './recordHooks';
@@ -127,7 +128,7 @@ export interface BattleDev {
   restart(): void;
   /** Puts a commendation's call on the banner, in its turn (`callQueue`), as if it had just been earned. */
   announce(id: CommendationId): void;
-  /** The light pilot's live levers (`?light`): the time of day, the look, the eight test lights, and the lamps by night (the hull's spotlights and the vehicles' headlights); null without it. */
+  /** The light's live levers (at every quality: the light's battle is made at off too): the time of day, the look, the eight test lights, and the lamps by night (the hull's spotlights and the vehicles' headlights); null on a page without the light's pilot. */
   readonly light: Pick<BattleLight, 'time' | 'look' | 'tests' | 'lamps'> | null;
 }
 
@@ -767,6 +768,8 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (regiment) devRegiment(w, regiment);
     const jeep = jeepFromUrl();
     if (jeep) devJeep(w, jeep);
+    const alight = { ahead: devFire, wreck: devWreck, plasma: devPlasma };
+    for (const a of fireFromUrl()) alight[a](w);
     if (!DEV_ENABLED) return;
     const dev = devSwitchesFromUrl();
     // Only what's asked for: a readout or speed set from the console carries on into the next battle.

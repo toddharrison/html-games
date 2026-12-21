@@ -1281,8 +1281,8 @@ export const CAMERA = {
 // ── Light (drawing only) ────────────────────────────────────────────────────────────────────────
 
 /**
- * The light's drawing numbers (SPEC §11.5), read only by the drawing (render/light/, behind `?light`):
- * nothing in the sim reads them, and a battle plays the same whatever they are. Light is a multiplier
+ * The light's drawing numbers (SPEC §11.5), read only by the drawing (render/light/; worked at quality
+ * full and low, `?quality`): nothing in the sim reads them, and a battle plays the same whatever they are. Light is a multiplier
  * on a surface's own colour: 1 is the colour as painted, 2 the most the picture can hold. Read live,
  * so the dev console's Tweaks change the picture as you look.
  */
@@ -1430,6 +1430,79 @@ export const LIGHT = {
       // The armored train's engine drives with its lamps on: a pair on its plow, ahead of its nose's sides. The cars behind it have none.
       trainEngine: { forward: 24, side: 3, z: 4.4 },
     },
+  },
+  /**
+   * What burns, as light (SPEC §11.5 "The lights": fire and burning wrecks; render/light/fires.ts):
+   * a burning tile (a wood, a hedge, a house, fuel on the ground, a wreck), a burning unit, a
+   * burning train car. Fires near one another are gathered: every fire in a square `cell` px on a
+   * side (fixed to the ground) is one light at their middle, so a burning district is a few big
+   * lights; a unit and a train car, which move, are each a light of their own. However many burn,
+   * the layer is handed at most `most` fire lights (and `plasma.most` of plasma), the biggest; one
+   * that comes into or leaves those few eases in or out over `slot` seconds, and one already among
+   * them holds its place against another until that one is `keep` times bigger.
+   *
+   * A light's size is the sum of what burns in it (`size`, by what it is: a building 1, a hedge a
+   * third of that, as the drawn flames are; a unit by its radius in px). Its `strength` grows
+   * with that sum toward `strength` and no further (`gather`: the sum at which it has come about
+   * two thirds of the way), so more fires together are brighter than one and never white; its
+   * colour goes from `color` (the flames' orange) toward `big` (their amber) the same way. It
+   * reaches `reach` px, `grow` px more for each square root of its size, and `spread` times how
+   * far its fires lie from its middle, so it lights what burns in it and a street's width round.
+   * It stands `z` px over what burns (over the roofs it burns on, so its own block does not shade
+   * it), climbing or sinking no faster than `climb` px a second. A fire's part comes up over
+   * `rise` seconds as it catches and goes down over `fall` as it dies (fuel and a wreck over
+   * their last `fall` seconds). It breathes: its strength wanders by up to `breath` of itself,
+   * slowly and unevenly, never in step with another's (`pace` 1 is the speed as made; 2 twice it).
+   * First guesses.
+   */
+  fire: {
+    most: 8,
+    cell: 64,
+    slot: 0.8,
+    keep: 1.25,
+    // FLAME_RAMP's orange and amber bands (render/flameField.ts), as the flames are drawn.
+    color: [0.949, 0.475, 0.165],
+    big: [1, 0.69, 0.227],
+    strength: 0.55,
+    gather: 1.6,
+    add: 0.6,
+    reach: 24,
+    grow: 10,
+    spread: 0.5,
+    z: 8,
+    climb: 30,
+    rise: 1,
+    fall: 1.2,
+    breath: 0.18,
+    pace: 1,
+    size: { building: 1, forest: 0.7, hedgerow: 0.35, car: 0.3, fuelTank: 1.3, fuelStation: 1.2, derrick: 1.2, fuel: 0.45, wreck: 0.6, train: 0.9, unit: 0.07 },
+  },
+  /**
+   * Plasma as light (SPEC §11.5 "The lights": plasma, burning and pooled): a pool on the ground,
+   * and the plasma burning on the hull's treads or the trailer while they are over one. Its own
+   * violet (`color`: the pools' as drawn, render/palette.ts `plasma`), and steadier than fire
+   * (`breath`). Pools near one another are gathered as fires are (never with them), at most
+   * `most` of them handed on (apart from fire's, so a burning town never leaves a pool dark); what
+   * burns on the hull moves with it and is a light of its own. The numbers
+   * mean what `fire`'s do: `size.pool` a px of a pool's radius (the plasma thrower's, 13 px, is
+   * 0.65), `size.tread` the treads or the trailer over a pool. A pool's light goes down as its
+   * picture fades. First guesses.
+   */
+  plasma: {
+    most: 3,
+    color: [0.706, 0.361, 1],
+    strength: 0.45,
+    gather: 1,
+    add: 0.8,
+    reach: 18,
+    grow: 12,
+    spread: 0.5,
+    z: 4,
+    rise: 0.4,
+    fall: 0.6,
+    breath: 0.05,
+    pace: 1,
+    size: { pool: 0.05, tread: 0.5 },
   },
 };
 

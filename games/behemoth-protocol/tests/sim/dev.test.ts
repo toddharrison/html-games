@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
 import { applyHit, damageComponent, IDLE_COMMAND } from '../../src/sim/behemoth';
 import { TRAILER_MODULES } from '../../src/content/trailer';
-import { devBfr, devCondition, devDrones, devExtract, devKillAll, devMissileSalvo, devMonolith, devRearm, devRepair, devSpawn, devWave, setInvulnerable } from '../../src/sim/dev';
+import { devBfr, devCondition, devDrones, devExtract, devFire, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSpawn, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
+import { FIRE } from '../../src/content/tuning';
+import { WEAPONS } from '../../src/content/weapons';
+import { MATERIALS } from '../../src/content/terrain';
+import { battleWorldOptions } from '../../src/sim/battleSetup';
 import { pursuitLead } from '../../src/sim/monolith';
 import { newRun } from '../../src/sim/run';
 import { frameRight } from '../../src/sim/frame';
@@ -254,5 +258,72 @@ describe('dev console: the Monolith', () => {
     const w = world();
     for (const order of ['up', 'back', 'kill'] as const) expect(devMonolith(w, order)).toBe(false);
     expect(w.events.some((e) => e.type === 'monolithDestroyed')).toBe(false);
+  });
+});
+
+describe('dev console: what burns, for looking at fire and plasma as lights', () => {
+  /** The practice battle the playtest links name: seed 37 on temperate ground, a village ahead. */
+  const village = () => {
+    const w = createWorld(battleWorldOptions(newRun(37, 'class2'), 324, 21, { recipe: { biome: 'temperate', approach: null } }));
+    w.encounter.off = true;
+    return w;
+  };
+
+  it('the fire lever sets alight what burns ahead of the hull, in the frame, and says what', () => {
+    const w = village();
+    const b = w.behemoth;
+    const said = devFire(w);
+    const fires = [...w.fires.values()];
+    const own = fires.filter((f) => f.fuel === undefined);
+    expect(said).toMatch(/^Alight ahead: \d+ buildings/);
+    expect(Number(/(\d+) buildings/.exec(said)![1])).toBe(own.filter((f) => w.terrain.tile(f.col, f.row)!.mat === 'building').length);
+    // Houses catch and burn as they do in play; the ground round them burns a few seconds.
+    expect(own.length).toBeGreaterThan(3);
+    for (const f of own) expect(MATERIALS[w.terrain.tile(f.col, f.row)!.mat].burns).toBeDefined();
+    for (const f of fires.filter((f) => f.fuel !== undefined)) expect(f.fuel).toBe(FIRE.fuel.burst);
+    // Ahead of the hull's nose, in the frame.
+    for (const f of fires) {
+      expect(f.col * 16).toBeGreaterThan(b.x);
+      expect(f.col * 16).toBeLessThan(frameRight(w.frame));
+    }
+    // The sim's own fire from there: it burns on.
+    run(w, 2);
+    expect([...w.fires.values()].filter((f) => f.fuel === undefined).length).toBeGreaterThan(0);
+  });
+
+  it('on open ground with nothing standing that burns, the ground burns', () => {
+    const w = world();
+    // Nothing that burns anywhere ahead.
+    for (let c = 0; c < 400; c++) for (let r = 0; r < w.terrain.rows; r++) {
+      const t = w.terrain.tile(c, r);
+      if (t && MATERIALS[t.mat].burns) t.mat = 'ground';
+    }
+    expect(devFire(w)).toMatch(/nothing standing burns there/);
+    expect([...w.fires.values()].every((f) => f.fuel !== undefined)).toBe(true);
+    expect(w.fires.size).toBeGreaterThan(0);
+  });
+
+  it('the wreck lever leaves a burning wreck ahead (a light tank brewed up)', () => {
+    const w = world();
+    const b = w.behemoth;
+    expect(devWreck(w)).toBe(`Burning wreck ahead (${FIRE.fuel.wreck} s)`);
+    const tank = w.enemies.find((e) => e.def.id === 'lightTank')!;
+    expect(tank.alive).toBe(false);
+    expect(tank.x).toBeGreaterThan(b.x);
+    const f = w.fires.get(Math.floor(tank.x / 16) * 4096 + Math.floor(tank.y / 16))!;
+    expect(f).toMatchObject({ fuel: FIRE.fuel.wreck, smokes: true });
+  });
+
+  it("the plasma lever lays the plasma thrower's pool ahead, on the hull's line", () => {
+    const w = world();
+    const b = w.behemoth;
+    expect(devPlasma(w)).toBe('Plasma pool ahead (3 s)');
+    expect(w.pools.length).toBe(1);
+    const p = w.pools[0]!;
+    expect(p.x).toBeGreaterThan(b.x + 60);
+    expect(p.y).toBe(b.y);
+    expect(p.pool).toEqual(WEAPONS.plasmaThrower.projectile.kind === 'shell' && WEAPONS.plasmaThrower.projectile.pool);
+    run(w, 3.1);
+    expect(w.pools.length).toBe(0);
   });
 });

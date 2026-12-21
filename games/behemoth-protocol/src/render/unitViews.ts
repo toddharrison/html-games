@@ -25,9 +25,10 @@ const RIDER_DEPTH = 3.2;
 const TALL_SHADOW_ALPHA = 0.5;
 
 /**
- * How a tall emplacement is stood up the screen (`EnemyArt.tall`). Under the light pilot (`?light`)
- * it isn't: the tower is drawn from straight above, its head on its base, with no column and no
- * painted shadow (the light throws its shadow), so this is undefined.
+ * How a tall emplacement is stood up the screen (`EnemyArt.tall`). With the lit pictures in (every
+ * quality since stage 3; `lightPilot()`) it isn't: the tower is drawn from straight above, its head
+ * on its base, with no column and no painted shadow (the light throws its shadow at full and low;
+ * at off the picture lit once shades it), so this is undefined.
  */
 const tallOf = (art: EnemyArt): EnemyArt['tall'] => (lightPilot() ? undefined : art.tall);
 

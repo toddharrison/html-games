@@ -11,8 +11,9 @@
 //          slant and the hull's turret swung, close; the main gun swung square to the shadows, by morning, at
 //          noon, and by night under its own lamp; the vehicles' headlights by night; the tower's beam, an explosion by day and by night, and a muzzle
 //          flash as lights; two frames a few screen pixels of scroll apart, and whether still ground kept its
-//          light between them (the shimmer check, in each look); that a page at `?quality=off` asks for none
-//          of the pilot's files; the same battle in a browser with no WebGL2 (by itself at off); a night
+//          light between them (the shimmer check, in each look); that a page at `?quality=off` makes no light
+//          layer and hands it nothing (it does fetch the pilot's files: off draws their pictures lit once);
+//          the same battle in a browser with no WebGL2 (by itself at off); a night
 //          battle with the hull's spotlights and with them out, whole and close on a squad and on the
 //          command jeep in a beam; the jeep's rank mark among the units it commands, with the light off and
 //          on; and every storm the game has, in its biome, between squalls and in one, the light off beside on.
@@ -331,9 +332,14 @@ if (wanted('shots')) {
     await close('tower-old.png', await tower(), 0, TOWER);
     const off = await js(b, `p.to(${HELD}); return p.hash().hash;`);
     await shot('noon-off.png');
+    // Since stage 3's second section a page at off fetches the pilot's files (off draws the lit pictures, lit once by a
+    // fixed light) and makes no light layer: no light is worked a frame, so the layer is handed nothing.
     const offFiles = pilotFiles();
-    console.log(`at ?quality=off the page asked for ${offFiles} of the pilot's files (its code, the lit pictures, the light package); noon-off.png is the game as it is without the light, which since Dec 20 differs from the game before wherever a command jeep is on screen: the jeep carries its rank mark (two chevrons under a pip), a feature of the game itself, drawn with the light off or on`);
-    if (offFiles > 0) fail("a page at ?quality=off fetched the pilot's code");
+    const offLight = await js(b, `return { layer: !!s.light && !!s.light.pilot.layer, handed: !!s.light && !!s.light.last };`);
+    console.log(`at ?quality=off the page fetched ${offFiles} of the pilot's files (its code, the lit pictures, the light package), made ${offLight.layer ? 'a' : 'no'} light layer, and handed it ${offLight.handed ? 'a frame' : 'nothing'}; noon-off.png is the battle at off: the pictures lit once, no light worked a frame`);
+    if (offFiles === 0) fail("a page at ?quality=off fetched none of the pilot's files, which off draws its pictures from");
+    if (offLight.layer) fail('a page at ?quality=off made a light layer');
+    if (offLight.handed) fail('a page at ?quality=off handed the light layer a frame');
     // On until an outcrop of rock is in view, for the old rock.
     // The widest first: an outcrop of twenty tiles or more in the nine by five round its middle, else of twelve, else any.
     let rock = null;
@@ -350,7 +356,7 @@ if (wanted('shots')) {
 
     // The pilot, with nobody at the controls (the turret swung by the pointer, as a player's would be). No quality param: full, in the game's look.
     await open(`${PILOT}&god&sun=noon`);
-    if (pilotFiles() === 0) fail("the check that a page at ?quality=off leaves the pilot's files alone saw none asked for at full either");
+    if (!(await js(b, `return !!s.light.pilot.layer;`))) fail('the page at full made no light layer, so the check that a page at ?quality=off makes none proves nothing');
     const look = await js(b, `return s.light.look;`);
     console.log(`the page with no light param gives the ${look} look`);
     if (look !== 'soft') fail('the page with no light param did not give the soft look');

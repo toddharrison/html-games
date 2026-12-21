@@ -548,6 +548,18 @@ export function laserFromUrl(p: URLSearchParams = params): 'near' | 'far' | 'wal
   return s === 'near' || s === 'far' || s === 'wall' ? s : null;
 }
 
+/** What `?fire=` can set burning at the start (`devFire`, `devWreck`, `devPlasma`). */
+const ALIGHT = ['ahead', 'wreck', 'plasma'] as const;
+
+/**
+ * Playtest shortcut: something burning at the start, to look at fire and plasma as lights (SPEC
+ * §11.5): `?fire=ahead,wreck,plasma`, any of them, by commas; what it does not know is ignored.
+ */
+export function fireFromUrl(p: URLSearchParams = params): (typeof ALIGHT)[number][] {
+  const asked = (p.get('fire') ?? '').split(',').map((s) => s.trim());
+  return ALIGHT.filter((a) => asked.includes(a));
+}
+
 /** Playtest shortcut: a command jeep at the start (SPEC §7.13; `devJeep`): `?jeep=guns`, `regiment`, or `alone`. Null for anything else. */
 export function jeepFromUrl(p: URLSearchParams = params): 'guns' | 'regiment' | 'alone' | null {
   const s = p.get('jeep');

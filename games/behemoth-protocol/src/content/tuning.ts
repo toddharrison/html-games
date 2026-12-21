@@ -1409,6 +1409,8 @@ export const LIGHT = {
       gunTruck: { forward: 6, side: 2, z: 8.7 },
       bombTruck: { forward: 7.5, side: 2.5, z: 6.8 },
       hovercraft: { forward: 6, side: 2.5, z: 2.9 },
+      // The armored train's engine drives with its lamps on: a pair on its plow, ahead of its nose's sides. The cars behind it have none.
+      trainEngine: { forward: 24, side: 3, z: 4.4 },
     },
   },
 };

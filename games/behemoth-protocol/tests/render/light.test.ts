@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LIGHT } from '../../src/content/tuning';
+import { TRAIN_CARS } from '../../src/content/trainCars';
 import { BLOCK, FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine, type HeightField, type HeightPicture } from '../../src/render/light/heights';
 import { FieldBuild, type Thing } from '../../src/render/light/pilot';
 import { BattleLights, beamLines, DAY_TIMES, headlights, lampLights, onArc, sunOf, testLights, timeOfDay } from '../../src/render/light/lights';
@@ -441,6 +442,7 @@ describe("a battle's picture of heights, frame by frame (FieldBuild)", () => {
     vary: () => undefined,
     stillOf: (o: object) => stills.get(o),
     rideOf: (o: object) => rides.get(o) ?? 0,
+    coversOf: () => false,
     groundOf: (said: { heights?: Float32Array; width?: number }) => (said.heights && said.width ? { w: said.width, h: said.heights.length / said.width, levels: levelsOf(said.heights, LIGHT.top) } : undefined),
   } as unknown as ConstructorParameters<typeof FieldBuild>[0];
   /** A frame of a texture whose lit picture is `w` × `h` and `px` game pixels high all over. */
@@ -906,7 +908,7 @@ describe("the vehicles' headlights (headlights)", () => {
   };
 
   /** Every vehicle the enemy drives that has a lit picture: the two of stage 1 and the vehicles family's (render/lit/vehicles.ts). */
-  const VEHICLES = ['lightTank', 'commandJeep', 'heavyTank', 'apc', 'missileLauncher', 'mobileRadar', 'siegeTank', 'twinSiegeTank', 'barrageTank', 'mobilePost', 'hauler', 'mineLayer', 'gunTruck', 'bombTruck', 'hovercraft', 'spiderWalker'] as const;
+  const VEHICLES = ['lightTank', 'commandJeep', 'heavyTank', 'apc', 'missileLauncher', 'mobileRadar', 'siegeTank', 'twinSiegeTank', 'barrageTank', 'mobilePost', 'hauler', 'mineLayer', 'gunTruck', 'bombTruck', 'hovercraft', 'trainEngine', 'spiderWalker'] as const;
   /** The ones given no lamps: the walker walks on its legs, a carapace with no front to carry a pair. */
   const DARK = ['spiderWalker'];
 
@@ -963,6 +965,21 @@ describe("the vehicles' headlights (headlights)", () => {
       expect(at.z, `${id}: over what is in its beams`).toBeGreaterThan(over);
       expect(at.z - over, `${id}: and not far over it`).toBeLessThanOrEqual(2);
     }
+  });
+
+  it("the armored train's engine has a pair, on its plow ahead of its nose's sides and over the plow there, and no car behind it has any", () => {
+    const engine = H.kinds.trainEngine;
+    const body = litPicture(ENEMY_ART.trainEngine.body)!;
+    // The nose on the lamp's row (the plow tapers to a point, so the middle of the engine reaches further).
+    const row = Math.floor(body.h / 2 + engine.side);
+    let nose = -Infinity;
+    for (let x = 0; x < body.w; x++) if (body.rgba[(row * body.w + x) * 4 + 3]! > 0) nose = x + 0.5 - body.w / 2;
+    expect(engine.forward).toBeGreaterThanOrEqual(nose);
+    expect(engine.forward).toBeLessThan(body.w / 2 + 1);
+    // Over the plow where the lamp is, and over nothing of the picture it could shade (the stack is behind it).
+    const here = body.height[row * body.w + Math.floor(body.w / 2 + engine.forward)]!;
+    expect(engine.z).toBeGreaterThan(here);
+    for (const car of Object.values(TRAIN_CARS)) if (!car.engine) expect(Object.keys(H.kinds), car.enemy).not.toContain(car.enemy);
   });
 
   it('a soldier and the laser tower have none', () => {

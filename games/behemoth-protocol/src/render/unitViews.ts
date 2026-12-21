@@ -10,6 +10,7 @@ import { pose, type Interp } from './interp';
 import { JUMP_LOOK, jumpLook } from './jumpView';
 import { lightPilot } from './lightSwitch';
 import { jumpTrooper } from './lit/heights/troops';
+import { trainRide } from './lit/heights/trains';
 import { apc, pdRide } from './lit/heights/vehicles';
 import { dishTurn } from './radarView';
 import { boarderRide, sapperLook } from './sapperView';
@@ -30,14 +31,20 @@ const TALL_SHADOW_ALPHA = 0.5;
  */
 const tallOf = (art: EnemyArt): EnemyArt['tall'] => (lightPilot() ? undefined : art.tall);
 
+/** How high the roof is that troops riding a train stand on: that of the car whose riders they are (0 if it is not found). */
+function roofOf(e: Enemy, w: World): number {
+  const car = w.train?.vehicles.find((v) => v.riders?.includes(e.id))?.car.id;
+  return (trainRide as Readonly<Record<string, number>>)[car ?? ''] ?? 0;
+}
+
 /**
  * Under the light pilot, how much higher than its picture says a unit stands (render/light/pilot.ts
- * `rides`; docs/features/12-rendering.md "A thing that rides"): troops riding an APC's deck; a
+ * `rides`; docs/features/12-rendering.md "A thing that rides"): troops riding an APC's deck or a train car's roof; a
  * sapper team climbing the hull's side or on its deck, by the hull it is on (`boarderRide`); a jump
  * trooper in the air, whose picture stands at the top of a leap, lowered by how far short of it he is.
  */
 function rideOf(e: Enemy, w: World, deck: boolean): number {
-  const on = deck ? apc.deck : 0;
+  const on = deck ? apc.deck : e.ai.riding ? roofOf(e, w) : 0;
   if (e.def.sappers) return boarderRide(e.ai.sap, w.behemoth.chassis.id) ?? on;
   if (e.def.jump && aloft(e)) return on + jumpTrooper.air * (clamp(altitude(e), 0, 1) - 1);
   return on;
@@ -136,6 +143,7 @@ class EnemyView {
     if (e.ai.riding) {
       this.nest ??= this.body.scene.add.image(0, 0, 'rider_nest').setDepth(RIDER_DEPTH - 0.05);
       this.nest.setPosition(x, y).setRotation(viewAngle(at.heading)).setVisible(!e.ai.under && !e.hidden);
+      lightPilot()?.rides(this.nest, roofOf(e, w));
     } else if (this.nest) {
       this.nest.destroy();
       this.nest = null;

@@ -111,6 +111,19 @@ export interface Placing {
   sink?: number;
   /** Only the field's pixels from (x0, y0) up to, not including, (x1, y1). */
   clip?: readonly [x0: number, y0: number, x1: number, y1: number];
+  /**
+   * It covers what is there: where it has a pixel, the field's pixel is its alone (its top, and its
+   * underside over nothing), whatever stood there before and however tall. What is placed after it
+   * stacks on it as ever.
+   */
+  cover?: boolean;
+  /**
+   * It is tiled (a tile sprite): `m` places an area `w` × `h`, and each pixel of the area shows the
+   * picture's pixel at `at` of it (the area's pixels to the picture's, as the tile sprite's
+   * position, scale, and turn put it), wrapped round the picture's edges, so the picture repeats
+   * across the area and moves as the tiling does.
+   */
+  tile?: { w: number; h: number; at: Affine };
 }
 
 /** A pixel's top, in 256ths of a level. */
@@ -127,10 +140,13 @@ export function place(field: HeightField, pic: HeightPicture, m: Affine, how: Pl
   const [a, b, c, d, e, f] = m;
   const det = a * d - b * c;
   if (det === 0) return 0;
-  const { on, sink, clip } = how;
+  const { on, sink, clip, cover, tile } = how;
   const ride = how.ride ?? 0;
-  const xs = [e, a * pic.w + e, c * pic.h + e, a * pic.w + c * pic.h + e];
-  const ys = [f, b * pic.w + f, d * pic.h + f, b * pic.w + d * pic.h + f];
+  // The area it covers: the picture, or the tiled area.
+  const w = tile ? tile.w : pic.w;
+  const h = tile ? tile.h : pic.h;
+  const xs = [e, a * w + e, c * h + e, a * w + c * h + e];
+  const ys = [f, b * w + f, d * h + f, b * w + d * h + f];
   const x0 = Math.max(clip ? clip[0] : 0, Math.floor(Math.min(...xs)));
   const x1 = Math.min((clip ? clip[2] : field.w) - 1, Math.ceil(Math.max(...xs)));
   const y0 = Math.max(clip ? clip[1] : 0, Math.floor(Math.min(...ys)));
@@ -146,8 +162,8 @@ export function place(field: HeightField, pic: HeightPicture, m: Affine, how: Pl
     let at = y * field.w + x0;
     const gy = on ? y + on.y : 0;
     for (let x = x0; x <= x1; x++, u += ua, v += va, at++) {
-      if (u < 0 || v < 0 || u >= pic.w || v >= pic.h) continue;
-      const i = Math.floor(v) * pic.w + Math.floor(u);
+      if (u < 0 || v < 0 || u >= w || v >= h) continue;
+      const i = tile ? tiled(pic, tile.at, u, v) : Math.floor(v) * pic.w + Math.floor(u);
       const level = pic.levels[i]!;
       if (level === 0) continue;
       let top = level + ride;
@@ -166,6 +182,11 @@ export function place(field: HeightField, pic: HeightPicture, m: Affine, how: Pl
       top = top < 1 ? 1 : top > FULL ? FULL : top;
       // An underside is a whole level, and never over its own top.
       const u8 = under > 0 ? Math.min((under + LEVEL / 2) >> 8, top >> 8) : 0;
+      if (cover) {
+        // As `stackHeight` stands it on nothing: its top, its underside, and nothing beneath.
+        data[at] = (((top & 0xff) << 24) | (u8 << 8) | (top >> 8)) >>> 0;
+        continue;
+      }
       const there = data[at]!;
       if (sink !== undefined) {
         // An overlay lies on something solid: its top replaces that thing's, and nothing else of the pixel.
@@ -184,6 +205,13 @@ export function place(field: HeightField, pic: HeightPicture, m: Affine, how: Pl
     }
   }
   return (x1 - x0 + 1) * (y1 - y0 + 1);
+}
+
+/** The picture's pixel a tiled area's point (u, v) shows: `at` of it, wrapped round the picture's edges. */
+function tiled(pic: HeightPicture, at: Affine, u: number, v: number): number {
+  const x = Math.floor(at[0] * u + at[2] * v + at[4]) % pic.w;
+  const y = Math.floor(at[1] * u + at[3] * v + at[5]) % pic.h;
+  return (y < 0 ? y + pic.h : y) * pic.w + (x < 0 ? x + pic.w : x);
 }
 
 /** What kind of thing never moves: the painted `ground`; a `floor` lying on it, which things stand on; or a thing `standing` on it. */

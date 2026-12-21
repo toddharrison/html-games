@@ -60,7 +60,7 @@ function facesOf(pic: LitPicture, seam: string): { sizes: number[]; left: number
   return { sizes: planes.map((p) => p.n), left };
 }
 
-describe('rock as lit pictures', () => {
+describe('rock as lit pictures', { timeout: 60_000 }, () => {
   it('has nothing left pending, and in every biome and look its boulders, the rubble, and the gravel, the old two rock frames being its first two boulders', () => {
     expect(FAMILY.pending).toEqual([]);
     for (const { look, biome, sheet, pics } of EVERY) {

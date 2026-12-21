@@ -86,6 +86,14 @@ export interface Thing {
   flipY?: boolean;
   displayOriginX?: number;
   displayOriginY?: number;
+  /** A tile sprite's area, and how its picture is tiled across it. */
+  width?: number;
+  height?: number;
+  tilePositionX?: number;
+  tilePositionY?: number;
+  tileScaleX?: number;
+  tileScaleY?: number;
+  tileRotation?: number;
 }
 
 /** The pilot for this page: the light layer, the look, and the lit pictures. One, made before the game is. */
@@ -95,6 +103,7 @@ export class LightPilot {
   private readonly standing = new WeakMap<Phaser.Textures.Frame, Standing>();
   private readonly stills = new WeakMap<object, Declared>();
   private readonly riding = new WeakMap<object, number>();
+  private readonly covering = new WeakSet<object>();
   private blends: { light: number; added: number } | null = null;
 
   constructor(
@@ -221,6 +230,23 @@ export class LightPilot {
     else this.riding.delete(o);
   }
 
+  /**
+   * A view says that `o` covers whatever it is drawn over (the Monolith over the ground it razes,
+   * the units under its prow, and a hull it has caught): where it has a pixel, its heights are the
+   * only ones there, and they stand over the lowest the ground goes, not on the ground under it, so
+   * nothing under it lifts it or shows through it (its view says how high its foot is, with
+   * `rides`). What is drawn over it stands on it as ever. Once, when it is made; a container's parts
+   * cover with it.
+   */
+  covers(o: object): void {
+    this.covering.add(o);
+  }
+
+  /** Whether `o` covers what it is drawn over. */
+  coversOf(o: object): boolean {
+    return this.covering.has(o);
+  }
+
   /** What the terrain said of `o`, if it is a picture that never moves. */
   stillOf(o: object): Declared | undefined {
     return this.stills.get(o);
@@ -263,7 +289,7 @@ export function makeLight(look: LightLook): LightPilot | null {
 }
 
 /** What the pilot tells a frame's build of a thing Phaser draws. */
-type Reader = Pick<LightPilot, 'heightsOf' | 'vary' | 'stillOf' | 'rideOf' | 'groundOf'>;
+type Reader = Pick<LightPilot, 'heightsOf' | 'vary' | 'stillOf' | 'rideOf' | 'groundOf' | 'coversOf'>;
 
 /** What a still picture was when its heights were last set: while it is the same, nothing is worked. */
 interface Kept {
@@ -284,12 +310,24 @@ interface Kept {
 /** Whether Phaser draws `o` as a surface: what isn't drawn throws no shadow (a unit out of sight must not be given away by one), and a glow is no surface. */
 const shown = (o: Thing): boolean => o.visible !== false && (o.alpha ?? 1) >= 0.5 && o.blendMode !== Phaser.BlendModes.ADD;
 
-/** A picture's pixels to its parent's, as Phaser places an image: about its origin, a flipped one mirrored in place. */
-function placing(parent: Affine, o: Thing, s: HeightPicture): Affine {
+/** A picture's pixels (or a tile sprite's area, `w` × `h`) to its parent's, as Phaser places an image: about its origin, a flipped one mirrored in place. */
+function placing(parent: Affine, o: Thing, w: number, h: number): Affine {
   const m = within(parent, o.x, o.y, o.rotation, o.scaleX * (o.flipX ? -1 : 1), o.scaleY * (o.flipY ? -1 : 1));
   const ox = o.displayOriginX ?? 0;
   const oy = o.displayOriginY ?? 0;
-  return within(m, o.flipX ? ox - s.w : -ox, o.flipY ? oy - s.h : -oy, 0, 1, 1);
+  return within(m, o.flipX ? ox - w : -ox, o.flipY ? oy - h : -oy, 0, 1, 1);
+}
+
+/**
+ * A tile sprite's area to its picture's pixels, as Phaser's tiling reads its texture: turned back by
+ * `tileRotation`, shrunk by `tileScale`, and moved on by `tilePosition` (the picture repeats, so it is
+ * read wrapped).
+ */
+function tiling(o: Thing): Affine {
+  const turn = o.tileRotation ?? 0;
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  const [sx, sy] = [o.tileScaleX ?? 1, o.tileScaleY ?? 1];
+  return [cos / sx, -sin / sy, sin / sx, cos / sy, o.tilePositionX ?? 0, o.tilePositionY ?? 0];
 }
 
 const WORLD: Affine = [1, 0, 0, 1, 0, 0];
@@ -329,6 +367,7 @@ export class FieldBuild {
     this.turn++;
     this.movers.length = 0;
     let seen = 0;
+    let covers = false;
     for (const o of list) {
       if (typeof o.depth !== 'number') continue;
       const depth = litDepth({ type: o.type, depth: o.depth, glows: o.blendMode === Phaser.BlendModes.ADD });
@@ -336,8 +375,10 @@ export class FieldBuild {
       this.lit.vary(o);
       if (!(depth < LIGHT_DEPTH && o.scrollFactorX === 1)) continue;
       const said = this.lit.stillOf(o);
-      if (!said) this.movers.push(o);
-      else {
+      if (!said) {
+        this.movers.push(o);
+        covers ||= this.lit.coversOf(o);
+      } else {
         this.keep(o, said);
         seen++;
       }
@@ -353,7 +394,9 @@ export class FieldBuild {
     const on = (this.footing = this.still.frame(this.field, x0, y0));
     this.moved = 0;
     const world: Affine = [1, 0, 0, 1, -x0, -y0];
-    for (const o of this.movers) this.stand(o, world, 0, on);
+    // What covers takes only what was placed before it: so all of it goes in the order it is drawn (a stable sort, and a frame with nothing covering is placed as it comes).
+    if (covers) this.movers.sort((a, b) => a.depth! - b.depth!);
+    for (const o of this.movers) this.stand(o, world, 0, on, false);
   }
 
   /** A still picture: set again only if it is not as it was when last looked at. */
@@ -365,24 +408,32 @@ export class FieldBuild {
       return;
     }
     const s = !show ? undefined : said.heights ? this.lit.groundOf(said) : o.frame && this.lit.heightsOf(o.frame);
-    this.still.set(o, s ? { pic: s, m: placing(WORLD, o, s), kind: said.heights ? 'ground' : said.floor ? 'floor' : 'standing' } : undefined);
+    this.still.set(o, s ? { pic: s, m: placing(WORLD, o, s.w, s.h), kind: said.heights ? 'ground' : said.floor ? 'floor' : 'standing' } : undefined);
     this.kept.set(o, { frame: o.frame, x: o.x, y: o.y, rotation: o.rotation, scaleX: o.scaleX, scaleY: o.scaleY, flipX: o.flipX, flipY: o.flipY, shown: show, floor: said.floor, heights: said.heights, turn: this.turn });
   }
 
-  /** Places what `o` stands in the field: its own picture's heights, or a container's parts in the order they are drawn, each `ride` game pixels higher than its picture says. */
-  private stand(o: Thing, parent: Affine, ride: number, on: Footing): void {
+  /**
+   * Places what `o` stands in the field: its own picture's heights (tiled across a tile sprite's
+   * area), or a container's parts in the order they are drawn, each `ride` game pixels higher than
+   * its picture says; covering what is under it if it or its container `covers`.
+   */
+  private stand(o: Thing, parent: Affine, ride: number, on: Footing, covers: boolean): void {
     if (!shown(o)) return;
     ride += this.lit.rideOf(o);
+    covers ||= this.lit.coversOf(o);
     if (o.list) {
       const m = within(parent, o.x, o.y, o.rotation, o.scaleX, o.scaleY);
-      for (const part of o.list) this.stand(part, m, ride, on);
+      for (const part of o.list) this.stand(part, m, ride, on, covers);
       return;
     }
     const s = o.frame && this.lit.heightsOf(o.frame);
     if (!s) return;
     this.moved++;
-    place(this.field, s, placing(parent, o, s), {
-      on,
+    const tile = o.type === 'TileSprite' ? { w: o.width!, h: o.height!, at: tiling(o) } : undefined;
+    place(this.field, s, placing(parent, o, tile ? tile.w : s.w, tile ? tile.h : s.h), {
+      on: covers ? undefined : on,
+      cover: covers,
+      tile,
       ride: Math.round((ride / LIGHT.top) * FULL),
       // A wear sheet's dent is lower than its plate: kept, unless what is there stands more than a dent and a level over it.
       ...(s.overlay ? { sink: Math.ceil((HEIGHTS.behemoth.dent / LIGHT.top) * FULL) + LEVEL } : {}),

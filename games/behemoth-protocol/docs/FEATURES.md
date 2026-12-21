@@ -28,10 +28,10 @@ Behemoth movement · Eased steering · Mass and tread capacity · Overload eases
 Terrain chunks · Rock outcrops and ridges · Rock can't box a hull in · Rivers (terrain type 6) · Biome × approach recipes · Common terrain features · Biome terrain · Ground looks (seasons) · Run-over woods leave wreckage · Woods, hedges, crops, and lawns under the light · The ground under the light · Roads, walls, bridges, and cars under the light
 
 ## [3. Terrain: settlements, roads, the way forward, the city, civilian traffic](features/03-towns-and-cities.md)
-Settlements, roads, cars, and footbridges · Round craters, bridge edges, and painted dunes and drifts · The way forward: a wider lane, wider gaps, a ford on the lane, crossings that lead to it · The city: one district to a chunk, a boulevard down the lane, new buildings, rail lines · The city, second pass: planting, gravel and cross rails, gun cars on sidings, a boulevard bridge, explosive buildings · The city's look, cleaned up · Low, open, and holed buildings let rounds by · Civilian traffic · The buildings under the light
+Settlements, roads, cars, and footbridges · Round craters, bridge edges, and painted dunes and drifts · The way forward: a wider lane, wider gaps, a ford on the lane, crossings that lead to it · The city: one district to a chunk, a boulevard down the lane, new buildings, rail lines · The city, second pass: planting, gravel and cross rails, gun cars on sidings, a boulevard bridge, explosive buildings · The city's look, cleaned up · Low, open, and holed buildings let rounds by · Civilian traffic · The buildings under the light · The city under the light
 
 ## [3. Terrain: the rail line, hazards, mine rings](features/03-rail-and-hazards.md)
-Rail line (an armored train's track, station, and bridges) · Terrain hazards · Swept mines pulse a warning ring
+Rail line (an armored train's track, station, and bridges) · Terrain hazards · Swept mines pulse a warning ring · The rail line and hazards under the light
 
 ## [4. Collisions](features/04-collisions.md)
 Crush and plow · Trees and hedges cost nothing; rubble is easier on the treads · Trailer crush · The trailer meets rock, trains, bridges, and ice · Deflect off rock · Meeting the armored train · Ground box · Turned hit box
@@ -91,13 +91,13 @@ Field trials
 No extraction · No extraction scores salvage
 
 ## [9. Run loop and saves: the armored train, its cars, the railway gun, the rework](features/09-train.md)
-Armored train (the Intercept mode) · Armored train: armed cars and building a train · Armored train: the railway gun · Armored train rework: longer, faster, wrecks and pileups, more guns
+Armored train (the Intercept mode) · Armored train: armed cars and building a train · Armored train: the railway gun · Armored train rework: longer, faster, wrecks and pileups, more guns · The armored trains under the light
 
 ## [9. Run loop and saves: trains at close quarters, the blue flame, attack trains, the Gauntlet](features/09-train-attack.md)
 Trains at close quarters: engine flamethrowers, troops on car roofs, ambush cars, plowing wrecks, an engine against the hull · Blue flame: the fire that burns the hull · Attack trains, the Gauntlet mode, bigger wrecks, a shield car · Attack trains: twice the hull's speed, then staying with it; mostly one at a time, now and then a pair
 
 ## [9. Run loop and saves: the Monolith and Pursuit](features/09-pursuit.md)
-The Monolith and Pursuit · The Monolith's batteries and bays · The Monolith's entrance and its heavy rocket · The Monolith on screen: the prow, the lead, the banners · The Monolith on the map: Decapitation's last objective
+The Monolith and Pursuit · The Monolith's batteries and bays · The Monolith's entrance and its heavy rocket · The Monolith on screen: the prow, the lead, the banners · The Monolith on the map: Decapitation's last objective · The Monolith under the light
 
 ## [9. Run loop and saves: the sector map, events, callsigns](features/09-sector-map.md)
 Sector map · Events · Events reworked: after battles only, nothing useless, upgrades past the limit, pay for driving on · Sector map art · Callsigns

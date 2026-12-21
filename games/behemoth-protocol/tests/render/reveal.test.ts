@@ -2,7 +2,8 @@ import type Phaser from 'phaser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fnv1a } from '@html-games/core';
 import { battleLayout, RESOLUTION } from '../../src/config';
-import { LIGHT } from '../../src/content/tuning';
+import type { ConditionId } from '../../src/content/conditions';
+import { CONDITION, LIGHT } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
 import { demoCommand } from '../../src/input/demoBot';
 import { CommandView } from '../../src/render/commandView';
@@ -12,12 +13,14 @@ import { markerAlpha } from '../../src/render/jumpView';
 import { BattleLight, type LightPilot } from '../../src/render/light/pilot';
 import { startLight } from '../../src/render/lightSwitch';
 import { LockViews } from '../../src/render/lockView';
-import { byNight, onBeat, revealed, stepReveal } from '../../src/render/reveal';
+import { byNight, COVER_FADE, onBeat, onFade, revealed, stepReveal } from '../../src/render/reveal';
 import { UnitFx, type StatusEmitter } from '../../src/render/statusFx';
 import { ThreatIndicators } from '../../src/render/threatIndicators';
 import { TILE } from '../../src/render/tileFrames';
 import { UnitViews } from '../../src/render/unitViews';
-import { sightRadius } from '../../src/sim/conditions';
+import { IDLE_COMMAND } from '../../src/sim/behemoth';
+import { hiddenNow } from '../../src/sim/concealment';
+import { createCondition, sightRadius } from '../../src/sim/conditions';
 import { spawnEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import { frameRight } from '../../src/sim/frame';
@@ -145,7 +148,7 @@ function picturesOf(views: UnitViews): Map<number, Map<string, Picture>> {
 /** A glint is a telegraph: it comes and goes with the shot it tells of, as strong as its unit is drawn. */
 const isGlint = (name: string) => name.endsWith('glint');
 
-function world(condition?: 'night'): World {
+function world(condition?: ConditionId): World {
   const w = createWorld({ frameWidth: 324, fieldRows: 21, seed: 3, behemoth: newRun(3, 'class2').behemoth, ...(condition ? { condition } : {}) });
   w.encounter.off = true;
   w.behemoth.autoEnabled.fill(false);
@@ -162,20 +165,45 @@ function nightBattle(): World {
   return w;
 }
 
-/** One frame of a unit as drawn: whether the sim hides it, its share, and how strongly each of its pictures is drawn. */
+/** A storm battle on the same ground, a squall building from its first second, with the same units out past the squall's sight at its height, its standard bot driving. */
+function stormBattle(): World {
+  const w = createWorld({ frameWidth: 324, fieldRows: 21, seed: 11, behemoth: newRun(11, 'class2').behemoth, recipe: { biome: 'temperate', approach: null }, condition: 'storm' });
+  const c = (w.condition = createCondition('storm', 11, 1))!;
+  c.squall = 1;
+  const far = sightRadius(w)! + 30;
+  c.squall = 0;
+  const b = w.behemoth;
+  const kinds = ['lightTank', 'infantry', 'jumpTroops', 'siegeTank', 'commandJeep', 'spiderWalker', 'apc', 'weaponsTeam', 'lightTank', 'infantry'] as const;
+  kinds.forEach((id, i) => spawnEnemy(w, id, b.x + far + 12 * i, b.y - 70 + 16 * i));
+  return w;
+}
+
+/** A battle in `id` with a squall at its height from the start (and nothing scheduled to strike), its world not stepped: the sim's sight is the squall's. */
+function inSquall(id: 'storm' | 'thunderstorm' = 'storm'): World {
+  const w = world(id);
+  const c = (w.condition = createCondition(id, 3, -CONDITION.storm.ramp))!;
+  c.squall = 1;
+  if (c.lightning) c.lightning.next = Infinity;
+  return w;
+}
+
+/** One frame of a unit as drawn: whether the sim hides it, its share, whether it is on the fade, its hit points, whether its body is white, and how strongly each of its pictures is drawn. */
 interface Seen {
   hidden: boolean;
   share: number;
+  fade: boolean;
+  hp: number;
+  white: boolean;
   pics: Record<string, number>;
 }
 
 /**
- * The night battle played `frames` frames at `quality`, one sim step a frame, its units drawn each
- * frame: what was drawn of each, and a hash of the sim's state at the end.
+ * The night battle (or `battle`) played `frames` frames at `quality`, one sim step a frame, its units
+ * drawn each frame: what was drawn of each, and a hash of the sim's state at the end.
  */
-async function played(quality: 'full' | 'low' | 'off', frames = 1500): Promise<{ seen: Map<number, Seen>[]; hash: string }> {
+async function played(quality: 'full' | 'low' | 'off', frames = 1500, battle = nightBattle): Promise<{ seen: Map<number, Seen>[]; hash: string }> {
   await at(quality);
-  const w = nightBattle();
+  const w = battle();
   const views = new UnitViews(fakeScene());
   const ip = new Interp();
   const seen: Map<number, Seen>[] = [];
@@ -188,7 +216,7 @@ async function played(quality: 'full' | 'low' | 'off', frames = 1500): Promise<{
     for (const e of w.enemies) {
       if (!e.alive) continue;
       const p = pics.get(e.id)!;
-      now.set(e.id, { hidden: e.hidden, share: revealed(e), pics: Object.fromEntries([...p].map(([name, pic]) => [name, pic.drawn])) });
+      now.set(e.id, { hidden: e.hidden, share: revealed(e), fade: onFade(e), hp: e.hp, white: p.get('body')!.white, pics: Object.fromEntries([...p].map(([name, pic]) => [name, pic.drawn])) });
     }
     seen.push(now);
   }
@@ -315,15 +343,15 @@ describe('a night battle as drawn', () => {
 
 describe('the white flash', () => {
   /** A tank drawn frame by frame as the sim hides it and shows it: whether its body is tinted white, and how strongly it is drawn. */
-  async function tank(condition: 'night' | undefined, script: (e: Enemy, i: number) => void, frames: number): Promise<{ white: boolean; drawn: number }[]> {
+  async function tank(make: () => World, script: (e: Enemy, i: number, w: World) => void, frames: number): Promise<{ white: boolean; drawn: number }[]> {
     await at('full');
-    const w = world(condition);
+    const w = make();
     const e = spawnEnemy(w, 'lightTank', w.behemoth.x + 60, w.behemoth.y);
     e.hidden = true;
     const views = new UnitViews(fakeScene());
     const out: { white: boolean; drawn: number }[] = [];
     for (let i = 0; i < frames; i++) {
-      script(e, i);
+      script(e, i, w);
       stepReveal(w, DT);
       views.update(w, new Interp(), DT, -Infinity);
       const body = picturesOf(views).get(e.id)!.get('body')!;
@@ -333,7 +361,7 @@ describe('the white flash', () => {
   }
 
   it('by night a unit coming into sight gives none; one hit still does', async () => {
-    const f = await tank('night', (e, i) => {
+    const f = await tank(() => world('night'), (e, i) => {
       if (i === 5) e.hidden = false;
       if (i === 40) e.hp -= 1;
     }, 50);
@@ -341,23 +369,43 @@ describe('the white flash', () => {
     expect(f[40]!.white).toBe(true);
   });
 
-  it('by day a unit leaving a wood draws exactly as before: the 0.12 s reveal with its flash, the 0.5 s fade out; a hit flashes', async () => {
-    const f = await tank(undefined, (e, i) => {
-      if (i === 5) e.hidden = false;
-      if (i === 30) e.hidden = true;
-      if (i === 70) e.hp -= 1;
-    }, 72);
-    // Before: hidden from the start, never drawn.
-    expect(f.slice(0, 5).every((x) => x.drawn === 0 && !x.white)).toBe(true);
-    // Spotted: white at once, up by a frame's share of 0.12 s.
-    expect(f[5]!.white).toBe(true);
-    for (let i = 5; i < 30; i++) expect(f[i]!.drawn, `frame ${i}`).toBeCloseTo(Math.min(1, ((i - 4) * DT) / 0.12), 9);
-    // The flash lasts 0.06 s.
-    expect(f.slice(5, 30).filter((x) => x.white).length).toBe(Math.floor(0.06 / DT));
-    // Hidden again: down by a frame's share of 0.5 s, with no flash.
-    for (let i = 30; i < 60; i++) expect(f[i]!.drawn, `frame ${i}`).toBeCloseTo(Math.max(0, 1 - ((i - 29) * DT) / 0.5), 9);
-    expect(f.slice(30, 70).some((x) => x.white)).toBe(false);
-    expect(f[70]!.white).toBe(true);
+  it('by day a unit leaving a wood draws exactly as before, in a clear battle and inside a squall\'s sight: the 0.12 s reveal with its flash, the 0.5 s fade out; a hit flashes', async () => {
+    for (const make of [() => world(), () => inSquall()]) {
+      const f = await tank(make, (e, i) => {
+        if (i === 5) e.hidden = false;
+        if (i === 30) e.hidden = true;
+        if (i === 70) e.hp -= 1;
+      }, 72);
+      // Before: hidden from the start, never drawn.
+      expect(f.slice(0, 5).every((x) => x.drawn === 0 && !x.white)).toBe(true);
+      // Spotted: white at once, up by a frame's share of 0.12 s.
+      expect(f[5]!.white).toBe(true);
+      for (let i = 5; i < 30; i++) expect(f[i]!.drawn, `frame ${i}`).toBeCloseTo(Math.min(1, ((i - 4) * DT) / 0.12), 9);
+      // The flash lasts 0.06 s.
+      expect(f.slice(5, 30).filter((x) => x.white).length).toBe(Math.floor(0.06 / DT));
+      // Hidden again: down by a frame's share of 0.5 s, with no flash.
+      for (let i = 30; i < 60; i++) expect(f[i]!.drawn, `frame ${i}`).toBeCloseTo(Math.max(0, 1 - ((i - 29) * DT) / 0.5), 9);
+      expect(f.slice(30, 70).some((x) => x.white)).toBe(false);
+      expect(f[70]!.white).toBe(true);
+    }
+  });
+
+  it('in a squall a unit coming inside its sight gives none, and none going out; one hit still does', async () => {
+    const f = await tank(inSquall, (e, i, w) => {
+      const b = w.behemoth;
+      const sight = sightRadius(w)!;
+      if (i === 0) e.x = b.x + sight + 30;
+      if (i === 5) e.x = b.x + 60;
+      if (i === 30) e.x = b.x + sight + 30;
+      if (i === 60) e.x = b.x + 60;
+      if (i === 90) e.hp -= 1;
+      e.hidden = hiddenNow(w, e);
+    }, 95);
+    expect(f.slice(0, 90).some((x) => x.white)).toBe(false);
+    // Up and out on the fade, never in one frame.
+    expect(f[5]!.drawn).toBeCloseTo(STEP, 12);
+    expect(f[30]!.drawn).toBeCloseTo(1 - STEP, 12);
+    expect(f[90]!.white).toBe(true);
   });
 });
 
@@ -375,18 +423,23 @@ describe('everything drawn with a unit comes and goes with it', () => {
     expect(Math.max(...values), what).toBeCloseTo(full, 9);
   }
 
-  it('a commanding jeep\'s ring and rank, and the chevron over what it commands; a team\'s lock (its ring, its line, the brackets on the hull); an off-screen arrow; a lock bracket on a soldier and in the air: at full, low, and off', async () => {
+  it('a commanding jeep\'s ring and rank, and the chevron over what it commands; a team\'s lock (its ring, its line, the brackets on the hull); an off-screen arrow; a lock bracket on a soldier and in the air: at full, low, and off, by night and in a squall', async () => {
+    for (const where of ['night', 'squall'] as const)
     for (const quality of ['full', 'low', 'off'] as const) {
       await at(quality);
-      const w = world('night');
+      const w = where === 'night' ? world('night') : inSquall();
       const b = w.behemoth;
-      const jeep = spawnEnemy(w, 'commandJeep', b.x + 70, b.y + 20);
-      const commanded = spawnEnemy(w, 'lightTank', b.x + 80, b.y + 30);
-      const team = spawnEnemy(w, 'weaponsTeam', b.x + 90, b.y - 40);
-      team.windup = team.def.aimTime / 2;
+      // In a squall, out past its sight (shown by hand there, as a unit giving itself away is).
+      const ahead = where === 'night' ? 0 : sightRadius(w)!;
+      const jeep = spawnEnemy(w, 'commandJeep', b.x + ahead + 70, b.y + 20);
+      const commanded = spawnEnemy(w, 'lightTank', b.x + ahead + 80, b.y + 30);
+      const team = spawnEnemy(w, 'weaponsTeam', b.x + ahead + 90, b.y - 40);
+      // In a squall the sim shows a unit that lines up a shot, so the team aims only while shown: its lock comes up with it, and has ended when it is lost.
+      const aim = (hidden: boolean) => (team.windup = where === 'squall' && hidden ? 0 : team.def.aimTime / 2);
       // Past the frame's leading edge: its arrow.
       spawnEnemy(w, 'lightTank', frameRight(w.frame) + 60, b.y);
-      const flier = spawnEnemy(w, 'jumpTroops', b.x + 60, b.y - 20);
+      const flier = spawnEnemy(w, 'jumpTroops', b.x + ahead + 60, b.y - 20);
+      const what = `${where} at ${quality}`;
       const units = [...w.enemies];
       const scene = fakeScene();
       const command = new CommandView(scene);
@@ -397,6 +450,7 @@ describe('everything drawn with a unit comes and goes with it', () => {
       const rows = { ring: [] as number[], marks: [] as number[], lock: [] as number[], arrow: [] as number[], bracket: [] as number[], shares: [] as number[] };
       for (let i = 0; i < 85; i++) {
         for (const e of units) e.hidden = script(i);
+        aim(script(i));
         stepReveal(w, DT);
         // Time held still, so the marks' own pulses hold too and only the share moves them.
         command.update(w, ip, 0);
@@ -411,11 +465,15 @@ describe('everything drawn with a unit comes and goes with it', () => {
         rows.arrow.push(arrows[0]?.drawn ?? 0);
         rows.bracket.push(markerAlpha(commanded));
       }
-      follows(rows.marks, rows.shares, 1, `${quality}: chevron and rank`);
-      follows(rows.ring, rows.shares, rows.ring[30]!, `${quality}: the ring`);
-      follows(rows.lock, rows.shares, rows.lock[30]!, `${quality}: the lock`);
-      follows(rows.arrow, rows.shares, rows.arrow[30]!, `${quality}: the arrow`);
-      follows(rows.bracket, rows.shares, 1, `${quality}: a lock bracket`);
+      follows(rows.marks, rows.shares, 1, `${what}: chevron and rank`);
+      follows(rows.ring, rows.shares, rows.ring[30]!, `${what}: the ring`);
+      if (where === 'night') follows(rows.lock, rows.shares, rows.lock[30]!, `${what}: the lock`);
+      else {
+        follows(rows.lock.slice(0, 45), rows.shares.slice(0, 45), rows.lock[30]!, `${what}: the lock`);
+        expect(rows.lock.slice(45).every((a) => a === 0), `${what}: the lock`).toBe(true);
+      }
+      follows(rows.arrow, rows.shares, rows.arrow[30]!, `${what}: the arrow`);
+      follows(rows.bracket, rows.shares, 1, `${what}: a lock bracket`);
       // In the air, dimmed as before, by the same share.
       flier.air = 0.4;
       expect(markerAlpha(flier)).toBeCloseTo(markerAlpha({ air: 0.4 } as Enemy) * revealed(flier), 12);
@@ -457,12 +515,14 @@ describe('everything drawn with a unit comes and goes with it', () => {
     expect(ratio).toBeLessThan(0.6);
   });
 
-  it('the hull of a unit and every picture of it (its turret, its guns, its point defence, its nest, a jump trooper\'s shadow at off) at full, low, and off', async () => {
+  it('the hull of a unit and every picture of it (its turret, its guns, its point defence, its nest, a jump trooper\'s shadow at off) at full, low, and off, by night and past a squall\'s sight', async () => {
+    for (const where of ['night', 'squall'] as const)
     for (const quality of ['full', 'low', 'off'] as const) {
       await at(quality);
-      const w = world('night');
+      const w = where === 'night' ? world('night') : inSquall();
       const b = w.behemoth;
-      (['lightTank', 'siegeTank', 'spiderWalker', 'jumpTroops', 'infantry', 'apc'] as const).forEach((id, i) => spawnEnemy(w, id, b.x + 60 + 10 * i, b.y - 50 + 20 * i));
+      const ahead = where === 'night' ? 0 : sightRadius(w)!;
+      (['lightTank', 'siegeTank', 'spiderWalker', 'jumpTroops', 'infantry', 'apc'] as const).forEach((id, i) => spawnEnemy(w, id, b.x + ahead + 60 + 10 * i, b.y - 50 + 20 * i));
       // Every unit there (a jump squad is two soldiers).
       const units = [...w.enemies];
       const views = new UnitViews(fakeScene());
@@ -477,7 +537,7 @@ describe('everything drawn with a unit comes and goes with it', () => {
         for (const [id, pics] of picturesOf(views)) for (const [name, p] of pics) if (!isGlint(name)) (rows.get(`${id} ${name}`) ?? rows.set(`${id} ${name}`, []).get(`${id} ${name}`)!).push(p.drawn);
       }
       expect(rows.size).toBeGreaterThan(units.length);
-      for (const [what, values] of rows) if (Math.max(...values) > 0) follows(values, shares, Math.max(...values), `${quality}: ${what}`);
+      for (const [what, values] of rows) if (Math.max(...values) > 0) follows(values, shares, Math.max(...values), `${where} at ${quality}: ${what}`);
     }
   });
 });
@@ -547,9 +607,9 @@ describe("a train engine's stack smoke by night (onBeat, as the battle scene giv
 
 describe('a train going under the ground in a tunnel', () => {
   /** A vehicle drawn frame by frame as it goes under the ground at frame 10 and comes out at 50 (the sim's `ai.under`, as a train's vehicles have it): how strongly its body is drawn. */
-  async function tunnel(condition: 'night' | undefined): Promise<number[]> {
+  async function tunnel(make: () => World): Promise<number[]> {
     await at('full');
-    const w = world(condition);
+    const w = make();
     const e = spawnEnemy(w, 'lightTank', w.behemoth.x + 60, w.behemoth.y);
     const views = new UnitViews(fakeScene());
     const out: number[] = [];
@@ -563,16 +623,18 @@ describe('a train going under the ground in a tunnel', () => {
     return out;
   }
 
-  it('by night goes under and comes out with its share, a step a frame; by day as before, gone and back at once', async () => {
-    const night = await tunnel('night');
+  it('by night goes under and comes out with its share, a step a frame; by day and in a squall as before, gone and back at once', async () => {
+    const night = await tunnel(() => world('night'));
     night.forEach((d, i) => i > 0 && expect(Math.abs(d - night[i - 1]!), `frame ${i}`).toBeLessThanOrEqual(STEP + EPS));
     expect(night[10]).toBeCloseTo(1 - STEP, 12);
     expect(night[49]).toBe(0);
     expect(night[50]).toBeCloseTo(STEP, 12);
     expect(night.at(-1)).toBe(1);
-    const day = await tunnel(undefined);
-    expect(day.slice(10, 50).every((d) => d === 0)).toBe(true);
-    expect([day[9], day[50]]).toEqual([1, 1]);
+    for (const make of [() => world(), () => inSquall()]) {
+      const day = await tunnel(make);
+      expect(day.slice(10, 50).every((d) => d === 0)).toBe(true);
+      expect([day[9], day[50]]).toEqual([1, 1]);
+    }
   });
 });
 
@@ -606,11 +668,12 @@ describe("a unit's lights come and go with it", () => {
     }
   }
 
+  for (const where of ['night', 'squall'] as const)
   for (const quality of ['full', 'low'] as const) {
-    it(`its headlights, its fire's light, and its critical flames' light, as handed to the layer at ${quality}: never in one frame, as strong as it is drawn, gone with it`, async () => {
+    it(`its headlights, its fire's light, and its critical flames' light, as handed to the layer at ${quality} ${where === 'night' ? 'by night' : 'in a squall (under `?sun=night`, so its lamps are on)'}: never in one frame, as strong as it is drawn, gone with it`, async () => {
       await at(quality);
       standInImageData();
-      const w = world('night');
+      const w = where === 'night' ? world('night') : inSquall();
       const b = w.behemoth;
       const lit = spawnEnemy(w, 'lightTank', b.x + 60, b.y - 30);
       const burning = spawnEnemy(w, 'lightTank', b.x + 70, b.y + 20);
@@ -618,6 +681,10 @@ describe("a unit's lights come and go with it", () => {
       const critical = spawnEnemy(w, 'heavyTank', b.x + 80, b.y);
       critical.hp = critical.def.hp * 0.1;
       const units = [lit, burning, critical];
+      // In a squall each comes inside its sight as it is shown and goes out past it as it is hidden (a vehicle's headlights are none past sight).
+      const home = units.map((e) => e.x);
+      const sight = sightRadius(w);
+      const place = (hidden: boolean) => where === 'squall' && units.forEach((e, k) => (e.x = hidden ? b.x + sight! + 20 + 10 * k : home[k]!));
       const light = new BattleLight({ look: 'soft', layer: { render: () => {} } } as unknown as LightPilot, { textures: { exists: () => false } } as unknown as Phaser.Scene, LAYOUT, w);
       light.time = 'night';
       const keys = { head: `head:${lit.id}:1`, fire: `fire:u${burning.id}`, flame: `fire:vehicle:${critical.id}` };
@@ -625,6 +692,7 @@ describe("a unit's lights come and go with it", () => {
       still(() => {
         for (let i = 0; i < 85; i++) {
           for (const e of units) e.hidden = i < 5 || i >= 45;
+          place(i < 5 || i >= 45);
           stepReveal(w, DT);
           light.light(-104, Math.floor(-b.x - 0.75 * LAYOUT.height) - 104, w, DT);
           const handed = new Map(light.lastKeys.lights.map((k, j) => [k, light.last!.lights![j]!.strength]));
@@ -654,6 +722,229 @@ describe("a unit's lights come and go with it", () => {
       }
     });
   }
+});
+
+describe('the share in a storm (what a squall hid)', () => {
+  it("a unit past the squall's sight that comes inside it rises by a frame's share of the night's fade, never in one frame; as the squall closes on it, down the same way; it holds while paused", () => {
+    const w = inSquall();
+    const b = w.behemoth;
+    const sight = sightRadius(w)!;
+    const tank = spawnEnemy(w, 'lightTank', b.x + sight + 30, b.y);
+    expect(tank.hidden).toBe(true);
+    stepReveal(w, DT);
+    expect([revealed(tank), onFade(tank)]).toEqual([0, true]);
+    // Inside sight (the hull closing on it, or the squall opening out: the same to the share).
+    tank.x = b.x + 60;
+    tank.hidden = hiddenNow(w, tank);
+    const up: number[] = [];
+    for (let i = 0; i < 30; i++) {
+      stepReveal(w, DT);
+      up.push(revealed(tank));
+    }
+    expect(up[0]).toBeLessThan(1);
+    up.forEach((s, i) => expect(s).toBeCloseTo(Math.min(1, (i + 1) * STEP), 12));
+    expect(up.findIndex((s) => s === 1)).toBe(Math.ceil(LIGHT.reveal.seconds / DT - EPS) - 1);
+    tank.x = b.x + sight + 30;
+    tank.hidden = hiddenNow(w, tank);
+    stepReveal(w, DT);
+    expect(revealed(tank)).toBeCloseTo(1 - STEP, 12);
+    for (let i = 0; i < 10; i++) stepReveal(w, 0);
+    expect(revealed(tank)).toBeCloseTo(1 - STEP, 12);
+    for (let i = 0; i < 30; i++) stepReveal(w, DT);
+    expect(revealed(tank)).toBe(0);
+  });
+
+  it('given away past sight by firing or by lining up a shot: up on the fade, and down on it once it is lost again', () => {
+    const w = inSquall();
+    const b = w.behemoth;
+    const tank = spawnEnemy(w, 'lightTank', b.x + sightRadius(w)! + 30, b.y);
+    stepReveal(w, DT);
+    for (const give of [(e: Enemy) => (e.exposed = 2.5), (e: Enemy) => (e.windup = e.def.aimTime / 2)]) {
+      give(tank);
+      tank.hidden = hiddenNow(w, tank);
+      expect(tank.hidden).toBe(false);
+      stepReveal(w, DT);
+      expect([revealed(tank), onFade(tank)]).toEqual([STEP, true]);
+      for (let i = 0; i < 30; i++) stepReveal(w, DT);
+      tank.exposed = tank.windup = 0;
+      tank.hidden = hiddenNow(w, tank);
+      stepReveal(w, DT);
+      expect(revealed(tank)).toBeCloseTo(1 - STEP, 12);
+      for (let i = 0; i < 30; i++) stepReveal(w, DT);
+      expect(revealed(tank)).toBe(0);
+    }
+  });
+
+  it("a unit only cover hides inside the squall's sight (a wood, smoke, its own concealment) is as by day: what the sim says, at once, off the fade", () => {
+    const w = inSquall();
+    const squad = spawnEnemy(w, 'infantry', w.behemoth.x + 60, w.behemoth.y);
+    for (const hidden of [true, false, true, false]) {
+      squad.hidden = hidden;
+      stepReveal(w, DT);
+      expect([revealed(squad), onFade(squad)]).toEqual([hidden ? 0 : 1, false]);
+    }
+  });
+
+  it("hidden by a wood and the squall at once: the squall's while it is past sight (given away there, it comes and goes on the fade); inside sight and still in the trees, cover's again", () => {
+    const w = inSquall();
+    const b = w.behemoth;
+    const sight = sightRadius(w)!;
+    // In a wood past sight (the sim's `hidden` set by hand: cover hides it wherever it stands).
+    const squad = spawnEnemy(w, 'infantry', b.x + sight + 30, b.y);
+    squad.hidden = true;
+    stepReveal(w, DT);
+    expect(onFade(squad)).toBe(true);
+    squad.exposed = 1.5;
+    squad.hidden = false;
+    stepReveal(w, DT);
+    expect(revealed(squad)).toBeCloseTo(STEP, 12);
+    squad.exposed = 0;
+    squad.hidden = true;
+    stepReveal(w, DT);
+    expect([revealed(squad), onFade(squad)]).toEqual([0, true]);
+    // The squall opens out past it, the trees still over it: when it leaves them it is spotted as by day.
+    squad.x = b.x + 60;
+    stepReveal(w, DT);
+    expect(onFade(squad)).toBe(false);
+    squad.hidden = false;
+    stepReveal(w, DT);
+    expect([revealed(squad), onFade(squad)]).toEqual([1, false]);
+  });
+
+  it('a unit in view when it is first counted in a storm (the battle\'s start, one made in plain sight) is drawn at once, and one past sight then is not drawn at all; a clear battle keeps none', () => {
+    const w = inSquall();
+    const b = w.behemoth;
+    const near = spawnEnemy(w, 'lightTank', b.x + 60, b.y);
+    const far = spawnEnemy(w, 'lightTank', b.x + sightRadius(w)! + 40, b.y);
+    stepReveal(w, DT);
+    expect([revealed(near), revealed(far)]).toEqual([1, 0]);
+    // The weather lever clears it: what the sim says, off the fade.
+    w.condition = null;
+    stepReveal(w, DT);
+    expect([revealed(far), onFade(far)]).toEqual([0, false]);
+  });
+});
+
+describe('a lightning flash', () => {
+  /**
+   * How far up a unit glimpsed only for a lightning flash gets, at 60 frames a second: shown by the
+   * sim for `CONDITION.lightning.flash` (0.3 s), so about that share of the fade's 0.33 s.
+   */
+  const GLIMPSE = 0.9090909090909;
+
+  it('a unit past sight glimpsed only by a flash (a thunderstorm, the real strike and sight) rises on the fade while the sim shows it and falls after, never fully drawn; how far up it gets is pinned', () => {
+    const w = inSquall('thunderstorm');
+    const b = w.behemoth;
+    const tank = spawnEnemy(w, 'lightTank', b.x + sightRadius(w)! + 80, b.y);
+    tank.cooldown = 1e9;
+    expect(tank.x).toBeLessThanOrEqual(frameRight(w.frame));
+    // A strike on open ground behind the hull, marked ten frames ahead as the sim marks one.
+    w.condition!.lightning!.marks.push({ x: b.x - 40, y: b.y + 40, lands: w.time + 10 * DT });
+    const rows: { hidden: boolean; share: number }[] = [];
+    for (let i = 0; i < 80; i++) {
+      stepWorld(w, { ...IDLE_COMMAND, aimX: b.x + 200, aimY: b.y });
+      w.events.length = 0;
+      stepReveal(w, DT);
+      rows.push({ hidden: tank.hidden, share: revealed(tank) });
+    }
+    const shown = rows.filter((r) => !r.hidden).length;
+    expect(shown).toBe(Math.round(CONDITION.lightning.flash / DT));
+    const first = rows.findIndex((r) => !r.hidden);
+    expect(rows.slice(0, first).every((r) => r.share === 0)).toBe(true);
+    rows.forEach((r, i) => i > 0 && expect(Math.abs(r.share - rows[i - 1]!.share), `frame ${i}`).toBeLessThanOrEqual(STEP + EPS));
+    const most = Math.max(...rows.map((r) => r.share));
+    expect(most).toBeLessThan(1);
+    expect(most).toBeCloseTo(GLIMPSE, 9);
+    expect(most).toBeCloseTo(shown * STEP, 9);
+    expect(rows.at(-1)!.share).toBe(0);
+  });
+
+  it("a squad a wood hid inside the squall's sight, shown by a flash, comes and goes on the fade too (the flash is the storm's); spotted there by its own fire, as by day", () => {
+    const w = inSquall('thunderstorm');
+    const lt = w.condition!.lightning!;
+    const squad = spawnEnemy(w, 'infantry', w.behemoth.x + 60, w.behemoth.y);
+    squad.hidden = true;
+    stepReveal(w, DT);
+    expect(onFade(squad)).toBe(false);
+    // A strike marked, then landing: every unit in the frame shown for the flash.
+    lt.marks.push({ x: 0, y: 0, lands: w.time + 1 });
+    stepReveal(w, DT);
+    lt.marks = [];
+    squad.exposed = CONDITION.lightning.flash;
+    squad.hidden = false;
+    stepReveal(w, DT);
+    expect([revealed(squad), onFade(squad)]).toEqual([STEP, true]);
+    for (let i = 0; i < 17; i++) stepReveal(w, DT);
+    squad.exposed = 0;
+    squad.hidden = true;
+    stepReveal(w, DT);
+    expect(revealed(squad)).toBeCloseTo(17 * STEP, 9);
+    for (let i = 0; i < 30; i++) stepReveal(w, DT);
+    expect(revealed(squad)).toBe(0);
+    // Out of the picture, the trees over it: cover's again. Its own shot gives it away as by day.
+    stepReveal(w, DT);
+    squad.exposed = 2.5;
+    squad.hidden = false;
+    stepReveal(w, DT);
+    expect([revealed(squad), onFade(squad)]).toEqual([1, false]);
+  });
+});
+
+describe('a storm battle as drawn', () => {
+  it("at full, low, and off, a squall building from the start: the same units drawn frame for frame; none the sim hides but one fading out from the step it was hidden, for no longer than its fade; one the squall hid never fully drawn in its first frame, with no white flash, everything drawn with it by no more than a step a frame", async () => {
+    const runs = { full: await played('full', 1500, stormBattle), low: await played('low', 1500, stormBattle), off: await played('off', 1500, stormBattle) };
+    expect(drawnSets(runs.low.seen)).toEqual(drawnSets(runs.full.seen));
+    expect(drawnSets(runs.off.seen)).toEqual(drawnSets(runs.full.seen));
+    for (const { seen } of Object.values(runs)) {
+      let ins = 0;
+      let outs = 0;
+      const hiddenSince = new Map<number, number>();
+      const hitAt = new Map<number, number>();
+      seen.forEach((now, i) => {
+        for (const [id, s] of now) {
+          const was = seen[i - 1]?.get(id);
+          if (was && s.hp < was.hp) hitAt.set(id, i);
+          if (s.hidden && !(was?.hidden ?? true)) hiddenSince.set(id, i);
+          if (!s.hidden) hiddenSince.delete(id);
+          // Hidden: nothing of it, or fading out from the step it was hidden for no longer than its fade (the squall's, or a wood's 0.5 s).
+          if (s.hidden && s.pics.body! > 0) expect(i - hiddenSince.get(id)!, `unit ${id}, frame ${i}`).toBeLessThan((s.fade ? LIGHT.reveal.seconds : COVER_FADE.out) / DT + 1);
+          if (!s.fade || !was) continue;
+          if (s.share === 0) for (const [name, d] of Object.entries(s.pics)) if (!(s.hidden && isGlint(name))) expect(d, `unit ${id} ${name}, frame ${i}`).toBe(0);
+          expect(s.pics.body, `unit ${id}, frame ${i}`).toBeCloseTo(s.share, 12);
+          for (const [name, d] of Object.entries(s.pics)) if (!(s.hidden && isGlint(name))) expect(d, `unit ${id} ${name}, frame ${i}`).toBeLessThanOrEqual(s.share + EPS);
+          if (was.share === 0 && s.share > 0) {
+            ins++;
+            expect(s.pics.body, `unit ${id} in its first frame, ${i}`).toBeLessThan(1);
+            if (i - (hitAt.get(id) ?? -Infinity) > 4) expect(s.white, `unit ${id} in its first frame, ${i}`).toBe(false);
+          }
+          if (was.share === 1 && s.share < 1) outs++;
+          for (const [name, d] of Object.entries(s.pics)) if (!isGlint(name)) expect(Math.abs(d - (was.pics[name] ?? 0)), `unit ${id} ${name}, frame ${i}`).toBeLessThanOrEqual(STEP + EPS);
+        }
+      });
+      // The squall hid units and showed them again.
+      expect(ins).toBeGreaterThanOrEqual(3);
+      expect(outs).toBeGreaterThanOrEqual(3);
+    }
+  }, 60_000);
+
+  it('the same storm battle, stepped twice, draws the same shares frame for frame', async () => {
+    const one = await played('full', 400, stormBattle);
+    const two = await played('full', 400, stormBattle);
+    expect(JSON.stringify(two.seen.map((f) => [...f]))).toBe(JSON.stringify(one.seen.map((f) => [...f])));
+  }, 30_000);
+
+  it('the sim is untouched: the same state hash at full, low, and off, and with the fade set very short', async () => {
+    const full = (await played('full', 600, stormBattle)).hash;
+    expect((await played('low', 600, stormBattle)).hash).toBe(full);
+    expect((await played('off', 600, stormBattle)).hash).toBe(full);
+    const was = LIGHT.reveal.seconds;
+    try {
+      (LIGHT.reveal as { seconds: number }).seconds = 0.001;
+      expect((await played('full', 600, stormBattle)).hash).toBe(full);
+    } finally {
+      (LIGHT.reveal as { seconds: number }).seconds = was;
+    }
+  }, 60_000);
 });
 
 describe('what it costs', () => {

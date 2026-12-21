@@ -7,7 +7,7 @@ import { sightRadius } from '../sim/conditions';
 import type { SimEvent } from '../sim/events';
 import type { World } from '../sim/world';
 import { pose, type Interp } from './interp';
-import { lightQuality } from './lightSwitch';
+import { lightQuality, litSky, type LitSky } from './lightSwitch';
 import { viewX, viewY } from '../viewTransform';
 
 /**
@@ -20,13 +20,16 @@ import { viewX, viewY } from '../viewTransform';
  * is drawn only if `LIGHT.veil` is raised in the Tweaks (it is 0): at 0 nothing of it is drawn or
  * worked a frame. At off it is drawn as before the light. A storm's haze is drawn at every quality. A storm also
  * blows particles across the column (rain, snow, sand, or ash) that thicken in a squall. In a
- * thunderstorm, a glow builds where lightning is about to strike, and a strike whitens the column
- * and lifts the haze for a moment.
+ * thunderstorm, a glow builds where lightning is about to strike, and a strike lifts the haze for a
+ * moment and, at off, whitens the column. **In a storm with the light worked** the haze is
+ * `LIGHT.storm.haze` as thick as at off (1: the same), the strike's white sheet is not drawn (the
+ * strike is a light: render/light/lights.ts `BattleLights.strike`), and the motes take the light
+ * the battle was last worked under (`moteColor`). The lightning's mark is drawn as it is at every quality.
  */
 
-/** What the veil and the particles look like per biome (storm) and for the night. */
+/** What the veil and the particles look like per biome (storm) and for the night. A storm's `color` is its own colour, which its overcast leans toward too (render/light/pilot.ts). */
 const NIGHT = { color: 0x04060d, alpha: 0.8 };
-const STORM: Record<BiomeId, { color: number; haze: number; squall: number; particle: number; kind: 'rain' | 'snow' | 'sand' | 'ash' }> = {
+export const STORM: Record<BiomeId, { color: number; haze: number; squall: number; particle: number; kind: 'rain' | 'snow' | 'sand' | 'ash' }> = {
   temperate: { color: 0x2a333c, haze: 0.12, squall: 0.55, particle: 0x9fb4c8, kind: 'rain' },
   industrial: { color: 0x2b2a2a, haze: 0.14, squall: 0.55, particle: 0x9ca3a8, kind: 'rain' },
   arctic: { color: 0xdfe7ef, haze: 0.1, squall: 0.7, particle: 0xffffff, kind: 'snow' },
@@ -62,7 +65,7 @@ export class WeatherView {
   private readonly glows: Glow[] = [];
   private readonly motes: Mote[] = [];
   private readonly g: Phaser.GameObjects.Graphics | null;
-  /** A lightning strike's white flash over the column (thunderstorm only). */
+  /** A lightning strike's white flash over the column (thunderstorm only; drawn at off only). */
   private readonly flashRect: Phaser.GameObjects.Rectangle | null;
   /** Seconds left of the haze lifting after a strike. */
   private flashLeft = 0;
@@ -100,12 +103,14 @@ export class WeatherView {
     for (const img of this.lights) img.destroy();
   }
 
-  /** Flashes and blasts light the dark for a moment. */
+  /** Flashes and blasts light the dark for a moment; a strike lifts the haze. */
   handle(events: readonly SimEvent[]): void {
     if (this.flashRect) {
       for (const ev of events) {
         if (ev.type !== 'lightning') continue;
         this.flashLeft = CONDITION.lightning.flash;
+        // With the light worked the strike is a light, and no sheet is drawn.
+        if (lightQuality() !== 'off') continue;
         // A double flicker, as real lightning does.
         const r = this.flashRect;
         this.scene.tweens.killTweensOf(r);
@@ -192,7 +197,7 @@ export class WeatherView {
       // A strike lifts the haze for a moment: the glimpse of what the squall was hiding.
       this.flashLeft = Math.max(0, this.flashLeft - dt);
       const lift = 1 - this.flashLeft / CONDITION.lightning.flash;
-      rt.fill(look.color, (look.haze + look.squall * c.squall) * lift);
+      rt.fill(look.color, (look.haze + look.squall * c.squall) * lift * (lightQuality() !== 'off' ? LIGHT.storm.haze : 1));
       if (sight !== null && !b.destroyed) lights.push({ ...local(bp.x, bp.y), r: sight * 1.3, a: 1 });
     }
 
@@ -209,7 +214,7 @@ export class WeatherView {
     rt.render();
 
     if (this.g) {
-      this.drawMotes(c.squall, dt);
+      this.drawMotes(c.squall, dt, cam);
       if (c.lightning) this.drawMarks(c.lightning.marks, w.time, local);
     }
   }
@@ -239,11 +244,14 @@ export class WeatherView {
     }
   }
 
-  /** The storm blowing across the column: more, faster, and longer in a squall. */
-  private drawMotes(squall: number, dt: number): void {
+  /** The storm blowing across the column: more, faster, and longer in a squall; with the light worked, each in the light where it is. */
+  private drawMotes(squall: number, dt: number, cam: Phaser.Cameras.Scene2D.Camera): void {
     const g = this.g!;
     const look = STORM[this.biome];
     const { fieldW, height } = this.layout;
+    const sky = litSky();
+    // A mote's place in the view (as the lights are placed), from its place on the column.
+    const [ox, oy] = [this.layout.fieldX + cam.scrollX, cam.scrollY];
     g.clear();
     this.wind += (Math.random() - 0.5) * dt * 2;
     this.wind = Math.max(-1, Math.min(1, this.wind));
@@ -260,7 +268,7 @@ export class WeatherView {
       m.x = (m.x + vx * dt + fieldW) % fieldW;
       m.y = (m.y + vy * dt + height) % height;
       const alpha = (0.25 + 0.5 * m.k) * (0.5 + 0.5 * squall);
-      g.fillStyle(look.particle, alpha);
+      g.fillStyle(sky ? moteColor(look.particle, sky, m.x + ox, m.y + oy) : look.particle, alpha);
       if (look.kind === 'snow' || look.kind === 'ash') g.fillRect(this.layout.fieldX + Math.round(m.x), Math.round(m.y), m.k > 0.6 ? 2 : 1, m.k > 0.8 ? 2 : 1);
       else {
         // A streak along its travel, longer when it's blowing harder.
@@ -270,6 +278,50 @@ export class WeatherView {
       }
     }
   }
+}
+
+/**
+ * A storm's mote (`particle`, its own colour) at (x, y) of the view, in the light the battle was
+ * last worked under (`sky`): lit as level open ground is by the sun and the sky (never under the
+ * least light), so away from every light it is no brighter than the ground beside it is lit, and
+ * by night dim; and near each light and line handed to the layer brighter by it and taking its
+ * colour as the ground there does, the nearer the more (by their reach and fall, a spotlight only
+ * in its beam; no shadow and no slope: tinted, not lit). Pure.
+ */
+export function moteColor(particle: number, sky: LitSky, x: number, y: number): number {
+  const { sun, least } = sky;
+  const day = sun.elevation > 0 ? sun.strength : 0;
+  const light = [0, 1, 2].map((c) => Math.max(least, sun.sky[c]! + sun.color[c]! * day));
+  const added = [0, 0, 0];
+  const by = (dx: number, dy: number, l: { color: readonly number[]; strength: number; add?: number; reach: number }, aim = 1) => {
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= l.reach * l.reach) return;
+    const f = 1 - d2 / (l.reach * l.reach);
+    const k = f * f * aim * l.strength;
+    for (let c = 0; c < 3; c++) {
+      light[c]! += l.color[c]! * k;
+      added[c]! += l.color[c]! * k * (l.add ?? 0);
+    }
+  };
+  for (const l of sky.lights ?? []) {
+    const [dx, dy] = [x - l.x, y - l.y];
+    if (!l.spot) by(dx, dy, l);
+    else {
+      // In the beam's wedge, its edge soft.
+      const d = Math.hypot(dx, dy) || 1;
+      const off = Math.acos(Math.max(-1, Math.min(1, (dx * Math.sin(l.spot.bearing) - dy * Math.cos(l.spot.bearing)) / d)));
+      const t = Math.max(0, Math.min(1, ((l.spot.spread + l.spot.edge) / 2 - off) / Math.max(l.spot.edge, 1e-6)));
+      if (t > 0) by(dx, dy, l, t * t * (3 - 2 * t));
+    }
+  }
+  for (const l of sky.lines ?? []) {
+    const [ex, ey] = [l.x1 - l.x0, l.y1 - l.y0];
+    const ee = ex * ex + ey * ey;
+    const u = ee > 0 ? Math.max(0, Math.min(1, ((x - l.x0) * ex + (y - l.y0) * ey) / ee)) : 0;
+    by(x - (l.x0 + ex * u), y - (l.y0 + ey * u), l);
+  }
+  const ch = (c: number, shift: number) => Math.round(Math.min(1, (((particle >> shift) & 0xff) / 255) * light[c]! + added[c]!) * 255);
+  return (ch(0, 16) << 16) | (ch(1, 8) << 8) | ch(2, 0);
 }
 
 /** How dark the night's veil is drawn: at off as before the light; with the light worked, `LIGHT.veil` (0: none). */

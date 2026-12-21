@@ -13,7 +13,7 @@ import { jumpTrooper } from './lit/heights/troops';
 import { trainRide } from './lit/heights/trains';
 import { apc, pdRide } from './lit/heights/vehicles';
 import { dishTurn } from './radarView';
-import { byNight, revealed } from './reveal';
+import { byNight, COVER_FADE, onFade, revealed } from './reveal';
 import { boarderRide, sapperLook } from './sapperView';
 import { ENEMY_ART, INFANTRY, JUMP_TROOPER, PD_MOUNT, type EnemyArt } from './placeholder';
 import { viewAngle, viewX, viewY } from '../viewTransform';
@@ -77,15 +77,13 @@ class EnemyView {
   heading: number;
   /** A mobile radar's dish (sim radians): the view turns it, the sim has no aim for it (render/radarView.ts). */
   private dish: number;
-  private static readonly HIDE_SECONDS = 0.5;
-  private static readonly REVEAL_SECONDS = 0.12;
   private lastHp: number;
   private flash = 0;
   /** Seconds this view has run, for a charging bomb truck's strobe. */
   private clock = 0;
   /** World units walked, for a walker's leg frames. */
   private walked = 0;
-  /** 0 = hidden, 1 = fully visible: by day it fades between the two by its own times, by night it is the unit's share (render/reveal.ts). */
+  /** 0 = hidden, 1 = fully visible: for a unit cover hid it fades between the two by its own times, for one on the fade (by night, what a squall hid) it is the unit's share (render/reveal.ts). */
   private visibility: number;
   private wasHidden: boolean;
 
@@ -119,11 +117,11 @@ class EnemyView {
 
   update(e: Enemy, w: World, ip: Interp, dt: number): void {
     const at = pose(ip, e, e.turret);
-    const night = byNight(w);
-    // How much of it is drawn (render/reveal.ts): by night eased, by day as the sim says. What goes with it (its nest, its glints) follows it.
+    // How much of it is drawn (render/reveal.ts): on the fade (by night, what a squall hid) eased, else as the sim says. What goes with it (its nest, its glints) follows it.
     const shown = revealed(e);
-    // A train's vehicle in a tunnel is under the ground: by day gone at once, by night gone with its share.
-    const buried = !!e.ai.under && !night;
+    const eased = onFade(e);
+    // A train's vehicle in a tunnel is under the ground: by day and in a storm gone at once, by night gone with its share.
+    const buried = !!e.ai.under && !byNight(w);
     // A warning is never taken away: a unit the sim hides while it lines up a shot (a rider on a hidden carrier) shows its glint whole, as before; one coming into sight brings its glint up with it.
     const tell = e.hidden ? 1 : shown;
     const x = viewX(at.x, at.y);
@@ -222,8 +220,8 @@ class EnemyView {
       v.img.setPosition(viewX(p.x, p.y), viewY(p.x)).setRotation(viewAngle(g.turret));
       showGlint(v.glint, g, g.def.aimTime, p.x, p.y, g.turret, tell);
     });
-    // Being hit flashes white, and by day so does being spotted (by night what the dark hid fades in, with no snap of white).
-    if (e.hp < this.lastHp || (!night && this.wasHidden && !e.hidden)) this.flash = 0.06;
+    // Being hit flashes white, and so does being spotted out of cover (what the dark or a squall hid fades in, with no snap of white).
+    if (e.hp < this.lastHp || (!eased && this.wasHidden && !e.hidden)) this.flash = 0.06;
     this.lastHp = e.hp;
     this.wasHidden = e.hidden;
     this.flash = Math.max(0, this.flash - dt);
@@ -232,9 +230,9 @@ class EnemyView {
     // in the last stretch.
     // A train's vehicle abandoned behind a wreck strobes the same way while its scuttling charge counts down (SPEC §7.3).
     const strobe = (!!e.def.bomb || !!e.train) && !!e.ai.charging && Math.floor(this.clock * (e.ai.close ? 20 : 8)) % 2 === 0;
-    // By day concealed units melt into the trees, and pop out quickly when spotted; by night they come and go with their share.
-    const fade = e.hidden ? -dt / EnemyView.HIDE_SECONDS : dt / EnemyView.REVEAL_SECONDS;
-    this.visibility = night ? shown : Phaser.Math.Clamp(this.visibility + fade, 0, 1);
+    // Concealed units melt into the trees, and pop out quickly when spotted; by night, and out of a squall, they come and go with their share.
+    const fade = e.hidden ? -dt / COVER_FADE.out : dt / COVER_FADE.in;
+    this.visibility = eased ? shown : Phaser.Math.Clamp(this.visibility + fade, 0, 1);
     for (const img of [this.body, ...(this.turret ? [this.turret] : []), ...(this.column ? [this.column] : []), ...(this.pd ? [this.pd] : []), ...this.extra.map((v) => v.img)]) {
       if (this.flash > 0 || strobe) img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
       else img.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);

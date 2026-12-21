@@ -1,6 +1,6 @@
 import type { OpenLight, OpenLine, Rgb, Sun } from '@html-games/light/webgl';
 import type { TimeOfDay } from '../../config';
-import { LIGHT } from '../../content/tuning';
+import { CONDITION, LIGHT } from '../../content/tuning';
 import { hullToWorld, type BehemothState } from '../../sim/behemoth';
 import type { Enemy, LaserLane } from '../../sim/entities';
 import { hashSeed } from '../../sim/rng';
@@ -51,6 +51,40 @@ export function sunOf(time: TimeOfDay): Sun {
   return { bearing: at.bearing * RAD, elevation: at.height * RAD, color: rgb(s.color), strength: s.strength, sky: rgb(s.sky) };
 }
 
+const luma = (c: Rgb) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+
+/**
+ * A storm's light (SPEC §11.5 "Storms"; `LIGHT.storm`): `sun` and `least`, the battle's own time of
+ * day's, dimmed and flattened by how stormy it is. `storm` is how far the battle is lit as a storm
+ * (0 clear, 1 a storm: eased by the battle's light when the weather is switched live), `squall` how
+ * hard it blows (0 between squalls, 1 at a squall's height). The sun keeps `sun` of its strength,
+ * the sky is raised by the sun's light the cloud scatters (in the sun's colour, so the light keeps
+ * the time of day's) until open ground takes `open` of the clear light (never lowered), the sun is
+ * lifted `high` of the way to overhead (shorter shadows), the least light is `least` times its
+ * own, and the sun's and the sky's colour lean `tint` of the way toward `haze` (the storm's own
+ * colour, at their own brightness), each number between `LIGHT.storm.calm`'s and `squall`'s by
+ * `squall`, and between the clear day's and that by `storm`. At `storm` 0, `sun` and `least` as
+ * they are. Pure.
+ */
+export function overcast(sun: Sun, least: number, storm: number, squall: number, haze: Rgb): { sun: Sun; least: number } {
+  if (storm <= 0) return { sun, least };
+  const { calm, squall: height } = LIGHT.storm;
+  /** A number of the storm's light, from the clear day's (`clear`) by how stormy it is. */
+  const at = (k: keyof typeof calm, clear: number) => clear + (calm[k] + (height[k] - calm[k]) * squall - clear) * storm;
+  const strength = sun.strength * at('sun', 1);
+  const lc = luma(sun.color);
+  const ls = luma(sun.sky);
+  // What the cloud scatters of the sun into the sky, in the sun's colour, so the light keeps the time of day's: enough to bring open ground (the sky and the sun on level ground) to `open` of the clear light's.
+  const fill = Math.max(0, (at('open', 1) * (ls + sun.strength * lc) - ls - strength * lc) / Math.max(lc, 1e-6));
+  const t = at('tint', 0);
+  const lean = (c: Rgb): Rgb => {
+    const k = luma(c) / Math.max(luma(haze), 1e-6);
+    return rgb([0, 1, 2].map((i) => c[i]! + (haze[i]! * k - c[i]!) * t));
+  };
+  const elevation = sun.elevation + (Math.PI / 2 - sun.elevation) * at('high', 0);
+  return { sun: { bearing: sun.bearing, elevation, color: lean(sun.color), strength, sky: lean(rgb(sun.sky.map((c, i) => c + sun.color[i]! * fill))) }, least: least * at('least', 1) };
+}
+
 interface Lit {
   /** Its name from frame to frame (render/light/fade.ts). */
   key: string;
@@ -94,6 +128,8 @@ export class BattleLights {
   private readonly lit: Lit[] = [];
   private readonly pulses: Pulse[] = [];
   private bang: { x: number; y: number; age: number } | null = null;
+  /** The lightning strikes alight: where each came down, the legs it leapt along (view coordinates), and its age. */
+  private strikes: { n: number; points: { x: number; y: number }[]; age: number }[] = [];
   private made = 0;
 
   /** An explosion of this blast radius, its fireball swelling for `seconds`. */
@@ -120,6 +156,11 @@ export class BattleLights {
     this.bang = { x: viewX(x, y), y: viewY(x), age: 0 };
   }
 
+  /** A lightning strike (sim coordinates): it came down at the first of `points`, and leapt on through the rest. */
+  strike(points: readonly { x: number; y: number }[]): void {
+    if (points.length > 0) this.strikes.push({ n: this.made++, points: points.map((p) => ({ x: viewX(p.x, p.y), y: viewY(p.x) })), age: 0 });
+  }
+
   /** `dt` seconds on: what has had its time goes out. */
   step(dt: number): void {
     for (let i = this.lit.length - 1; i >= 0; i--) {
@@ -132,6 +173,8 @@ export class BattleLights {
       p.age += dt;
       if (p.age >= p.sweep + p.linger) this.pulses.splice(i, 1);
     }
+    for (const k of this.strikes) k.age += dt;
+    this.strikes = this.strikes.filter((k) => k.age < CONDITION.lightning.flash);
     if (this.bang) {
       this.bang.age += dt;
       if (this.bang.age >= LIGHT.detonation.hold + LIGHT.detonation.fall) this.bang = null;
@@ -173,6 +216,28 @@ export class BattleLights {
   }
 
   /**
+   * The lightning strikes' light (SPEC §11.5 "Storms"; `LIGHT.strike`): each a white light with a
+   * little blue `z` px over where it came down, throwing shadows, and each leg it leapt along a line
+   * of light (`leap`, none); all as `strikeShare` has it, for the sim's flash and no longer.
+   */
+  strikeLights(): { lights: Keyed[]; lines: (OpenLine & { key: string })[] } {
+    const S = LIGHT.strike;
+    const lights: Keyed[] = [];
+    const lines: (OpenLine & { key: string })[] = [];
+    for (const k of this.strikes) {
+      const share = strikeShare(k.age);
+      const at = k.points[0]!;
+      lights.push({ key: `strike:${k.n}`, light: { x: at.x, y: at.y, z: S.z, color: rgb(S.color), strength: S.strength * share, add: S.add, reach: S.reach, shadows: true } });
+      const L = S.leap;
+      for (let i = 1; i < k.points.length; i++) {
+        const [a, b] = [k.points[i - 1]!, k.points[i]!];
+        lines.push({ key: `strike:${k.n}:${i}`, x0: a.x, y0: a.y, x1: b.x, y1: b.y, z: L.z, color: rgb(S.color), strength: L.strength * share, add: L.add, reach: L.reach, shadows: false });
+      }
+    }
+    return { lights, lines };
+  }
+
+  /**
    * The detonation's light (`LIGHT.detonation`): white-hot at `strength` for `hold` seconds, then
    * down over `fall` (a smooth ease, never a strobe) as it cools through the fireball's
    * colours from white to its dark red; null when it is out.
@@ -184,6 +249,23 @@ export class BattleLights {
     const heat = 255 - (255 - FLAME_RAMP[1]!.heat) * u;
     return { key: 'detonation', light: { x: this.bang.x, y: this.bang.y, z: D.z, color: rampColor(heat), strength: D.strength * (1 - u * u * (3 - 2 * u)), add: D.add, reach: D.reach, shadows: true } };
   }
+}
+
+/**
+ * How much of a strike's light is left `age` seconds after it came down (`LIGHT.strike`): full for
+ * `hold`, down to `dip` by `dipAt`, back up to `again` by `againAt` (one softer flicker), then down
+ * to nothing, easing out, at the sim's flash's end (`CONDITION.lightning.flash`).
+ */
+export function strikeShare(age: number): number {
+  const S = LIGHT.strike;
+  const end = CONDITION.lightning.flash;
+  const between = (t0: number, t1: number, a: number, b: number) => a + (b - a) * Math.min(1, Math.max(0, (age - t0) / Math.max(t1 - t0, 1e-6)));
+  if (age < 0 || age >= end) return 0;
+  if (age <= S.hold) return 1;
+  if (age <= S.dipAt) return between(S.hold, S.dipAt, 1, S.dip);
+  if (age <= S.againAt) return between(S.dipAt, S.againAt, S.dip, S.again);
+  const u = (age - S.againAt) / Math.max(end - S.againAt, 1e-6);
+  return S.again * (1 - u) * (1 - u);
 }
 
 /** The heavy laser towers' beams as lights along their length: each from its emitter to where it touches the ground now, while it burns. */

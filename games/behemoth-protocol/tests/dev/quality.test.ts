@@ -245,12 +245,13 @@ describe('the page at its quality (startLight, as main.ts starts it)', () => {
     expect(veilDrawn(fired())).toEqual({ fills: [0.8], holes: 2 });
   }, 20_000);
 
-  it("a storm's haze and its sight hole are drawn the same at full, low, and off", async () => {
+  it("a storm's haze and its sight hole are drawn the same at full, low, and off with LIGHT.storm.haze at its start, and thinner at full and low when it is lowered", async () => {
     const storm = () => {
       const w = createWorld({ frameWidth: 324, fieldRows: 21, seed: 11, behemoth: newRun(11, 'class2').behemoth, recipe: { biome: 'temperate', approach: null }, condition: 'storm' });
       w.condition!.squall = 0.7;
       return w;
     };
+    expect(LIGHT.storm.haze).toBe(1);
     await withPilot('full');
     const full = veilDrawn(storm());
     expect(full.fills[0]).toBeGreaterThan(0);
@@ -260,6 +261,19 @@ describe('the page at its quality (startLight, as main.ts starts it)', () => {
     vi.stubGlobal('document', { createElement: () => ({}) });
     await startLight('off', load);
     expect(veilDrawn(storm())).toEqual(full);
+    // Thinned in the Tweaks: thinner where the light is worked, its sight hole still cut; at off as before.
+    try {
+      (LIGHT.storm as { haze: number }).haze = 0.5;
+      expect(veilDrawn(storm())).toEqual(full);
+      for (const quality of ['full', 'low'] as const) {
+        await withPilot(quality);
+        const thin = veilDrawn(storm());
+        expect(thin.fills[0]).toBeCloseTo(full.fills[0]! * 0.5, 9);
+        expect(thin.holes).toBe(1);
+      }
+    } finally {
+      (LIGHT.storm as { haze: number }).haze = 1;
+    }
   }, 20_000);
 
   it("the dev console's lever moves full, low, and off live; off and back puts the other pictures in", async () => {
@@ -390,6 +404,43 @@ describe('the sim is untouched by the quality', () => {
     expect(full.most).toBeGreaterThan(3);
     expect(full.hash).toBe(off.hash);
     expect((await played('low')).hash).toBe(off.hash);
+  }, 60_000);
+
+  /**
+   * A thunderstorm battle (seed 11, temperate, the Class II, the demo bot, two light tanks and three infantry close) played
+   * 60 s, through two squalls and four strikes, with the light worked every step at `quality` (none at off) and each
+   * strike handed to it as the battle scene hands it: a hash of what the sim holds, and how many strikes the light was handed.
+   */
+  async function stormPlayed(quality: 'full' | 'low' | 'off'): Promise<{ hash: string; strikes: number }> {
+    if (quality === 'off') {
+      vi.stubGlobal('document', { createElement: () => ({}) });
+      await startLight('off', load);
+    } else await withPilot(quality);
+    const w = createWorld({ frameWidth: 324, fieldRows: 21, seed: 11, behemoth: newRun(11, 'class2').behemoth, recipe: { biome: 'temperate', approach: null }, condition: 'thunderstorm' });
+    const b = w.behemoth;
+    for (let i = 0; i < 2; i++) spawnEnemy(w, 'lightTank', b.x + 110, b.y - 30 + 60 * i);
+    for (let i = 0; i < 3; i++) spawnEnemy(w, 'infantry', b.x + 90, b.y - 40 + 40 * i);
+    const light = quality === 'off' ? null : battleLight(w, 'noon');
+    let strikes = 0;
+    for (let i = 0; i < 60 * 60; i++) {
+      stepWorld(w, demoCommand(w));
+      for (const ev of w.events) if (ev.type === 'lightning') (light?.lights.strike(ev.points), strikes++);
+      w.events.length = 0;
+      light?.lights.step(1 / 60);
+      light?.light(0, 0, w, 1 / 60);
+    }
+    const hash = fnv1a(JSON.stringify([w.tick, w.stats, b.x, b.y, b.heading, b.vx, b.vy, b.reactor, b.hardpoints.map((h) => h.integrity), w.enemies.map((e) => [e.def.id, e.alive, e.x, e.y, e.hp, e.heading]), w.projectiles.length]));
+    return { hash, strikes };
+  }
+
+  it('a thunderstorm battle gives the same state hash at full, low, and off, the one it gave before storms were made of light', async () => {
+    // Written down before section 6's first edit to src/ (Dec 21), with no lever pulled and no ?squall.
+    const BEFORE = 'e5a1abb0';
+    const off = await stormPlayed('off');
+    expect(off.strikes).toBe(4);
+    expect(off.hash).toBe(BEFORE);
+    expect((await stormPlayed('full')).hash).toBe(BEFORE);
+    expect((await stormPlayed('low')).hash).toBe(BEFORE);
   }, 60_000);
 
   it('a night battle with fires and thick smoke gives the same state hash at full, low, and off', async () => {

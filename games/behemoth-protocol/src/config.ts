@@ -168,6 +168,11 @@ export function conditionFromUrl(p: URLSearchParams = params): ConditionId | nul
   return c && c in CONDITIONS ? (c as ConditionId) : undefined;
 }
 
+/** Playtest shortcut: a storm battle opened in a squall at its height (`?squall=now`; `devSquall`). False for anything else. */
+export function squallFromUrl(p: URLSearchParams = params): boolean {
+  return p.get('squall') === 'now';
+}
+
 /** One of the light's looks (`LIGHT_LOOKS`, params.ts): soft is the game's; the dev console switches to the other two to compare. */
 export type LightLook = (typeof LIGHT_LOOKS)[number];
 

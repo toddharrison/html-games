@@ -547,8 +547,8 @@ if (wanted('shots')) {
       await inBeam('jeep', there);
     }
 
-    // The weather under the light, as it is: nothing in how weather draws is changed. Each storm in its biome,
-    // between squalls and in one, the light off and on at the same sim step.
+    // The weather under the light (stage 3's section 6: the overcast, the motes in the light, the haze at LIGHT.storm.haze),
+    // and at off as before the light. Each storm in its biome, between squalls and in one, the light off and on at the same sim step.
     for (const [name, query] of WEATHER) {
       await open(`seed=11&${query}&spawn=lightTank:2,infantry:3&god&quality=off`);
       const calm = await js(b, `p.to(${HELD}); return { world: p.hash().hash, squall: s.world.condition.squall };`);

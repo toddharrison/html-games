@@ -55,6 +55,8 @@ export interface Lighting {
   lights?: readonly OpenLight[];
   /** The point is in the shadow of a tall wall standing toward the sun (a building's, a wood's). */
   shadowed?: boolean;
+  /** How far from the point the wall's near face stands, px (default 14): nearer, for a sun so high its shadows are short (a storm's). */
+  wallAt?: number;
 }
 
 /** Noon, and the moon by night, as the battle hands them to the layer. */
@@ -78,13 +80,14 @@ function lit(at: { x: number; y: number }, how: Lighting, pic?: LitPicture): { l
     for (let j = 0; j < pic.h; j++) for (let i = 0; i < pic.w; i++) level[(py + j) * WINDOW + px + i] = pic.height[j * pic.w + i]!;
   }
   if (how.shadowed) {
-    // A wall across the way to the sun, 14 to 22 px from the middle: the middle and what stands there are in its shadow.
+    // A wall across the way to the sun, 14 (or `wallAt`) to 8 px past that from the middle: the middle and what stands there are in its shadow.
+    const near = how.wallAt ?? 14;
     const [sx, sy] = [Math.sin(how.sun.bearing), -Math.cos(how.sun.bearing)];
     for (let j = 0; j < WINDOW; j++) {
       for (let i = 0; i < WINDOW; i++) {
         const [dx, dy] = [i + 0.5 - WINDOW / 2, j + 0.5 - WINDOW / 2];
         const along = dx * sx + dy * sy;
-        if (along >= 14 && along <= 22 && Math.abs(dx * -sy + dy * sx) <= 24) level[j * WINDOW + i] = WALL;
+        if (along >= near && along <= near + 8 && Math.abs(dx * -sy + dy * sx) <= 24) level[j * WINDOW + i] = WALL;
       }
     }
   }

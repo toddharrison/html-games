@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
 import { applyHit, damageComponent, IDLE_COMMAND } from '../../src/sim/behemoth';
 import { TRAILER_MODULES } from '../../src/content/trailer';
-import { devBfr, devCondition, devDrones, devEmp, devExtract, devFire, devLasers, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSmoke, devSpawn, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
-import { FIRE } from '../../src/content/tuning';
+import { devBfr, devCondition, devDrones, devEmp, devExtract, devFire, devLasers, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSmoke, devSpawn, devSquall, devStrike, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
+import { CONDITION, FIRE } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
 import { MATERIALS } from '../../src/content/terrain';
 import { battleWorldOptions } from '../../src/sim/battleSetup';
 import { pursuitLead } from '../../src/sim/monolith';
 import { newRun } from '../../src/sim/run';
 import { concealed } from '../../src/sim/concealment';
+import { sightRadius } from '../../src/sim/conditions';
 import { spawnEnemy } from '../../src/sim/enemies';
 import { smoky } from '../../src/sim/fire';
 import { frameRight } from '../../src/sim/frame';
@@ -390,5 +391,99 @@ describe("dev console: the battle's own lights, for looking at them", () => {
     expect(devEmp(w2)).toMatch(/^EMP pulse from the emitter/);
     const at = w2.events.find((e) => e.type === 'emp')!;
     expect(at.type === 'emp' && Math.hypot(at.x - w2.behemoth.x, at.y - w2.behemoth.y)).toBeGreaterThan(5);
+  });
+});
+
+describe("dev console: a storm's squalls and lightning, for looking at the storm's light", () => {
+  const storm = (condition: 'storm' | 'thunderstorm') => {
+    const w = createWorld({ ...OPTS, condition });
+    w.encounter.off = true;
+    w.behemoth.autoEnabled.fill(false);
+    return w;
+  };
+  /** The squall each step for `seconds`, and the most it moved in one. */
+  const squalls = (w: World, seconds: number) => {
+    const seen: number[] = [];
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      stepWorld(w, IDLE_COMMAND);
+      seen.push(w.condition!.squall);
+    }
+    return { seen, step: Math.max(0, ...seen.slice(1).map((v, i) => Math.abs(v - seen[i]!))) };
+  };
+  const RAMP_STEP = 1 / 60 / CONDITION.storm.ramp + 1e-9;
+
+  it('a squall blown in builds on its own ramp to full and holds; one stopped dies on the ramp from where it stands; nothing steps', () => {
+    const w = storm('storm');
+    run(w, 1);
+    expect(w.condition!.squall).toBe(0);
+    expect(devSquall(w, 'in')).toBe('A squall blows in');
+    const up = squalls(w, CONDITION.storm.ramp + 1);
+    expect(up.seen.at(-1)).toBe(1);
+    expect(up.step).toBeLessThanOrEqual(RAMP_STEP);
+    expect(devSquall(w, 'in')).toBe('A squall is blowing already');
+    expect(devSquall(w, 'out')).toBe('The squall dies away');
+    const down = squalls(w, CONDITION.storm.ramp + 0.5);
+    expect(down.seen.at(-1)).toBe(0);
+    expect(down.step).toBeLessThanOrEqual(RAMP_STEP);
+    expect(devSquall(w, 'out')).toBe('No squall blowing');
+    // Stopped while it builds, and blown in again while it dies: from where it stands, both ways.
+    devSquall(w, 'in');
+    const a = squalls(w, 1);
+    devSquall(w, 'out');
+    const b = squalls(w, 0.5);
+    devSquall(w, 'in');
+    const c = squalls(w, 3);
+    const all = [...a.seen, ...b.seen, ...c.seen];
+    expect(Math.max(...all.slice(1).map((v, i) => Math.abs(v - all[i]!)))).toBeLessThanOrEqual(RAMP_STEP);
+    expect(c.seen.at(-1)).toBe(1);
+    // The storm's own schedule after it: the next squall comes.
+    const later = squalls(w, 15 + CONDITION.storm.gap[1] + CONDITION.storm.length[1] + 2 * CONDITION.storm.ramp);
+    expect(later.seen.some((v) => v === 0)).toBe(true);
+    expect(later.seen.slice(later.seen.indexOf(0)).some((v) => v > 0)).toBe(true);
+  });
+
+  it('?squall=now: a storm battle opened with it is in a squall at its height from its first frame, its sight closed', () => {
+    const w = storm('thunderstorm');
+    expect(devSquall(w, 'now')).toBe('A squall at full');
+    expect(w.condition!.squall).toBe(1);
+    expect(w.events).toContainEqual({ type: 'squall', rising: true });
+    stepWorld(w, IDLE_COMMAND);
+    expect(w.condition!.squall).toBe(1);
+    expect(sightRadius(w)).toBeLessThanOrEqual(CONDITION.storm.sight * 1.5);
+  });
+
+  it('a strike thrown ahead and on the hull shows its warning and lands as the sim\'s own, on the ground ahead and on the hull', () => {
+    for (const where of ['ahead', 'hull'] as const) {
+      const w = storm('thunderstorm');
+      expect(devStrike(w, where)).toMatch(/^Strike marked/);
+      expect(w.condition!.lightning!.marks).toHaveLength(1);
+      expect(w.events.some((e) => e.type === 'lightningMark')).toBe(true);
+      w.events.length = 0;
+      let landed: { points: { x: number; y: number }[]; hit: boolean } | null = null;
+      for (let t = 0; t < CONDITION.lightning.warn + 0.1 && !landed; t += 1 / 60) {
+        stepWorld(w, IDLE_COMMAND);
+        const ev = w.events.find((e) => e.type === 'lightning');
+        if (ev && ev.type === 'lightning') landed = ev;
+        w.events.length = 0;
+      }
+      expect(landed, where).not.toBeNull();
+      expect(w.condition!.lightning!.marks).toHaveLength(0);
+      expect(landed!.hit, where).toBe(where === 'hull');
+      if (where === 'ahead') expect(landed!.points[0]!.x).toBeGreaterThan(w.behemoth.x + 100);
+    }
+  });
+
+  it('outside a thunderstorm the strike lever says so and changes nothing; outside a storm the squall lever does', () => {
+    for (const condition of [undefined, 'storm', 'night'] as const) {
+      const w = condition ? createWorld({ ...OPTS, condition }) : world();
+      const before = JSON.stringify(w.condition);
+      expect(devStrike(w, 'ahead')).toBe('No lightning: not a thunderstorm');
+      expect(JSON.stringify(w.condition)).toBe(before);
+      expect(w.events.some((e) => e.type === 'lightningMark')).toBe(false);
+    }
+    for (const condition of [undefined, 'night'] as const) {
+      const w = condition ? createWorld({ ...OPTS, condition }) : world();
+      expect(devSquall(w, 'in')).toBe('No squalls: not a storm');
+    }
   });
 });

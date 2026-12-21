@@ -1,7 +1,7 @@
-import type { ConditionId } from '../content/conditions';
+import { stormy, type ConditionId } from '../content/conditions';
 import { ENEMIES, type EnemyDef, type EnemyId, type WaveSide } from '../content/enemies';
 import { MATERIALS } from '../content/terrain';
-import { FIRE, SPAWNER } from '../content/tuning';
+import { CONDITION, FIRE, SPAWNER } from '../content/tuning';
 import { WEAPONS, type ShellSpec } from '../content/weapons';
 import { baySites, hullBox, hullToWorld, mapArcs, mountPosition, mountWorldAngle, towedFootprint, type ComponentId, type Integrity } from './behemoth';
 import { createCondition } from './conditions';
@@ -138,6 +138,68 @@ export function devSupplyLine(w: World): void {
 /** Switches the battle's condition (SPEC §4.6) mid-battle; a new storm squalls soon. */
 export function devCondition(w: World, id: ConditionId | null): void {
   w.condition = createCondition(id, w.seed, w.time + STORM_SOON);
+}
+
+/** Where *Strike ahead* marks its strike: this far before where the hull's middle will be when it lands, on its line. */
+const DEV_STRIKE = { ahead: 120 };
+
+/**
+ * A lightning strike for looking at (SPEC §4.6, §11.5 "Storms"), in a thunderstorm only: a mark put
+ * down as the sim's own lightning puts one (`sim/lightning.ts`), `ahead` `DEV_STRIKE.ahead` before
+ * the hull on its line, or on the hull, each where the hull will be when it lands (its middle,
+ * carried on by its velocity), so it shows its warning for `CONDITION.lightning.warn`
+ * seconds and then lands as any strike does: on the nearest unit within reach of the mark, or the
+ * ground, leaping on, with its flash. Its own schedule and stream are untouched, so the squall's own
+ * strikes come as they would. Returns what it did, for the console to show.
+ */
+export function devStrike(w: World, where: 'ahead' | 'hull'): string {
+  const lt = w.condition?.lightning;
+  if (!lt) return 'No lightning: not a thunderstorm';
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull';
+  const L = CONDITION.lightning;
+  const [x, y] = [b.x + b.vx * L.warn + (where === 'ahead' ? DEV_STRIKE.ahead : 0), b.y + b.vy * L.warn];
+  lt.marks.push({ x, y, lands: w.time + L.warn });
+  w.events.push({ type: 'lightningMark', x, y, time: L.warn });
+  return `Strike marked ${where === 'ahead' ? `${DEV_STRIKE.ahead} ahead` : 'on the hull'}: it lands in ${L.warn} s`;
+}
+
+/** How long a squall the dev console blows in holds at full strength, in seconds (the middle of `CONDITION.storm.length`). */
+const DEV_SQUALL_HOLD = (CONDITION.storm.length[0] + CONDITION.storm.length[1]) / 2;
+
+/**
+ * A storm's squall moved on its own schedule (SPEC §4.6 "Storm"; `ConditionState.gust`), in a storm
+ * or a thunderstorm only: `in` blows one in now, building from where it stands on the squall's own
+ * ramp (`CONDITION.storm.ramp`) to full and holding `DEV_SQUALL_HOLD` s; `out` has the one blowing
+ * die away now from where it stands, on the same ramp; `now` (for `?squall=`, at a battle's start)
+ * has one at full from this step. The sim's own stepping does the rest, so `squall` never steps
+ * (but for `now`), and the next squall is drawn as usual once this one has died. Returns what it
+ * did, for the console to show.
+ */
+export function devSquall(w: World, how: 'in' | 'out' | 'now'): string {
+  const c = w.condition;
+  if (!c || !stormy(c.id)) return 'No squalls: not a storm';
+  const { ramp } = CONDITION.storm;
+  const t = w.time;
+  const blowing = c.gust !== null && t >= c.gust.start && t < c.gust.end;
+  if (how === 'out') {
+    if (!blowing || c.squall <= 0) return 'No squall blowing';
+    // Dying away from where it stands: the die-away's start set so its ramp is at `squall` now.
+    const ease = t - (1 - c.squall) * ramp;
+    c.gust = { start: ease - ramp, full: ease, ease, end: ease + ramp };
+    return 'The squall dies away';
+  }
+  if (how === 'in' && blowing && t < c.gust!.ease) return 'A squall is blowing already';
+  // Building from where it stands (from nothing between squalls; from what is left of one dying away), or at full now.
+  const start = how === 'now' ? t - ramp : t - c.squall * ramp;
+  const full = start + ramp;
+  c.gust = { start, full, ease: full + DEV_SQUALL_HOLD, end: full + DEV_SQUALL_HOLD + ramp };
+  if (how === 'now') {
+    // At full from this step, told as the sim tells a squall rising (its banner).
+    c.squall = 1;
+    w.events.push({ type: 'squall', rising: true });
+  }
+  return how === 'now' ? 'A squall at full' : 'A squall blows in';
 }
 
 /**

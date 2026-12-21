@@ -25,7 +25,7 @@ import { lightPilot, lightQuality, setLightQuality } from '../render/lightSwitch
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devApc, devBfr, devJeep, devRegiment, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
+import { devApc, devBfr, devJeep, devRegiment, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -644,10 +644,29 @@ export class DevConsole {
       const id = this.world?.condition?.id ?? 'clear';
       buttons.forEach((btn) => btn.classList.toggle('on', btn.textContent === id));
     });
+    // A storm's squalls and lightning on the sim's own schedule and lightning (`devSquall`, `devStrike`), to see its light come and go.
+    const said = h('span', { class: 'hint' });
+    const storm = (label: string, set: (w: World) => string, tip: string) => button(label, this.act((_, w) => void (said.textContent = set(w))), tip);
     return section(
       'Weather (live)',
       true,
-      this.battleFields(row(...buttons), h('div', { class: 'hint' }, 'Terrain, biome, mode, and doctrine need a new battle: see below.')),
+      this.battleFields(
+        row(...buttons),
+        row(
+          'Storm',
+          storm('Squall in', (w) => devSquall(w, 'in'), 'A squall blows in now, building on its own ramp from where the storm stands and holding about 10 s (a storm or a thunderstorm only)'),
+          storm('Squall out', (w) => devSquall(w, 'out'), 'The squall blowing dies away now on its own ramp, from where it stands'),
+          storm('Strike ahead', (w) => devStrike(w, 'ahead'), "Lightning marks the ground 120 ahead of where the hull will be, on its line, and lands 2 s later as any strike does (a thunderstorm only)"),
+          storm('Strike hull', (w) => devStrike(w, 'hull'), 'Lightning marks the hull where it will be, and lands on it 2 s later (a thunderstorm only)'),
+          said,
+        ),
+        h(
+          'div',
+          { class: 'hint' },
+          "With the light worked a storm is overcast: the sun fades and shadows go faint and short as a squall blows in, and come back as it dies (LIGHT.storm: calm is between squalls, squall its height; sun, open, least, high, tint; ease, how long switching the weather here takes to reach the storm's light). The haze over it is LIGHT.storm.haze (1: as before the light; lower it in Tweaks to thin it). A strike is a light where it lands, throwing shadows, and no white sheet is drawn (LIGHT.strike: strength, reach, z, colour, its flicker, and leap, the light along each leg it leaps); at off the sheet is back. ?squall=now opens a storm battle in a squall.",
+        ),
+        h('div', { class: 'hint' }, 'Terrain, biome, mode, and doctrine need a new battle: see below.'),
+      ),
     );
   }
 

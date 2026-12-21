@@ -17,7 +17,7 @@ import { WEAPONS, type WeaponId } from '../../src/content/weapons';
 import { JUGGERNAUT, PIECES } from '../../src/audio/music/scores';
 import { LOOKS } from '../../src/render/looks';
 import { BOT_STYLE_IDS, BOT_STYLES } from '../../src/content/botStyles';
-import { apcFromUrl, attractFromUrl, botFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, laserFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, postFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl, trialFromUrl } from '../../src/config';
+import { apcFromUrl, attractFromUrl, botFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, laserFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, postFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl, squallFromUrl, trialFromUrl } from '../../src/config';
 import { TRIAL_IDS } from '../../src/content/trials';
 import { PARAM_DEFS, PRACTICE_KEYS, paramDef } from '../../src/params';
 import { ALL_UNITS, BOLT_ONS, loadoutOf, MIX_UNITS, MODULE_IDS, partRows, slotRows, toQuery, TRAILERS, trailerOf, wearPartsFor, writeLoadout } from '../../src/dev/scenario';
@@ -376,5 +376,15 @@ describe('the new params', () => {
     expect(summaryFromUrl(new URLSearchParams('summary=destroyed'))).toBe('destroyed');
     expect(summaryFromUrl(new URLSearchParams('summary'))).toBe('won');
     expect(paramDef('summary')!.help).toContain('endless');
+  });
+});
+
+describe('?squall=', () => {
+  it('now opens a storm battle in a squall; anything else is nothing; a practice param', () => {
+    expect(squallFromUrl(new URLSearchParams('squall=now'))).toBe(true);
+    expect(squallFromUrl(new URLSearchParams('squall=1'))).toBe(false);
+    expect(squallFromUrl(new URLSearchParams(''))).toBe(false);
+    expect(options('squall')).toEqual(['now']);
+    expect(PRACTICE_KEYS).toContain('squall');
   });
 });

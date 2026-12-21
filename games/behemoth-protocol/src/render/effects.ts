@@ -196,14 +196,16 @@ export class Effects implements StatusEmitter {
       // With the flame layer's smoke: over the enemy's units, never over the Behemoth and its trailer.
       .setDepth(4.3);
 
-    // By night with the light worked, what is drawn over the light and neither glows nor warns (smoke and dust, debris,
-    // leaves, spray) goes just under it, lit by the moon and by what is alight, so none of it reads as daylit in the
-    // dark; by day and at off, where it was. The column and the missiles' trails are under the light already.
+    // By night and in a storm with the light worked, what is drawn over the light and neither glows nor warns (smoke
+    // and dust, debris, leaves, spray) goes just under it, lit by the moon or the storm's overcast and by what is alight,
+    // so none of it reads as lit by a clear day; on a clear day and at off, where it was. The column and the missiles'
+    // trails are under the light already.
     const byNight = [this.smoke, this.blackSmoke, this.debris, this.dust, this.leaves, this.spray].map((e) => ({ e, day: e.depth }));
     const sit = () => {
-      const night = litSky()?.time === 'night';
+      const sky = litSky();
+      const under = sky?.time === 'night' || (sky?.storm ?? 0) > 0;
       for (const { e, day } of byNight) {
-        const depth = night ? underLight(day) : day;
+        const depth = under ? underLight(day) : day;
         if (e.depth !== depth) e.setDepth(depth);
       }
     };

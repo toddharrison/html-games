@@ -1627,6 +1627,53 @@ export const LIGHT = {
    * from a fire it is a dark shape; over one it takes the fire's light. First guesses.
    */
   smoke: { shade: 0.25, wisp: 40, thick: 140, lean: 4, night: 0.55 },
+  /**
+   * A storm's overcast (SPEC §11.5 "Storms"; render/light/lights.ts `overcast`): the battle's own
+   * time of day dimmed and flattened, by how hard the storm blows. `calm` is the light between
+   * squalls, `squall` at a squall's height; between them it follows the squall's own build and
+   * decay. In each: `sun`, the share of the clear sun's strength left (its shadows as deep as it is
+   * strong); `open`, how bright open ground is as a share of the same time's clear light, made up
+   * by raising the sky's light (never lowered); `least`, the least light times this; `high`, how
+   * far the sun is lifted toward straight overhead, so shadows are short; `tint`, how far the sun's
+   * and the sky's colour lean toward the storm's own (the haze's, render/weatherView.ts `STORM`),
+   * its brightness kept. `ease`: seconds the light takes to come into a storm or out of it when the
+   * dev console switches the weather (a squall's own ramp is slower than this and is followed
+   * exactly). `haze`: how thick the storm's haze is drawn over the light, as a share of how the
+   * weather drew it before the light (1); thinner below 1. At off the haze is drawn whole whatever
+   * this is. First guesses.
+   */
+  storm: {
+    // Between squalls a thin overcast: the sun plainly there, its shadows a little fainter and shorter.
+    calm: { sun: 0.8, open: 0.88, least: 1.1, high: 0.1, tint: 0.05 },
+    // At a squall's height flat light: the ground in a shadow within a tenth of the open ground beside it, three fifths of a clear day.
+    squall: { sun: 0.12, open: 0.6, least: 1.4, high: 0.6, tint: 0.15 },
+    ease: 2,
+    haze: 1,
+  },
+  /**
+   * A lightning strike's light (SPEC §11.5 "Storms"; render/light/lights.ts `BattleLights.strike`):
+   * a white with a little blue where the bolt came down, `z` px over the ground or the unit it
+   * struck, low so that what stands near throws a shadow away from it along the ground, reaching
+   * `reach` px (about half the field's width and more). The strongest light there is but the
+   * detonation's, and first for shadows after it. For the sim's flash
+   * (`CONDITION.lightning.flash`) and no longer: at full `strength` for `hold` seconds, down to
+   * `dip` of it by `dipAt`, a softer second flicker back up to `again` by `againAt`, then down to
+   * nothing at the flash's end. `leap`: each leg of the bolt from unit to unit, a line of light
+   * (`reach` px either side, `z` px up, no shadow) that flickers with it.
+   */
+  strike: {
+    color: [0.86, 0.92, 1],
+    strength: 1.2,
+    add: 0.5,
+    reach: 300,
+    z: 16,
+    hold: 0.04,
+    dip: 0.3,
+    dipAt: 0.09,
+    again: 0.6,
+    againAt: 0.13,
+    leap: { reach: 16, strength: 0.6, add: 1, z: 8 },
+  },
 };
 
 // ── Run and depot ───────────────────────────────────────────────────────────────────────────────

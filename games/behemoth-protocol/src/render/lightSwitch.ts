@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import type { Sun } from '@html-games/light/webgl';
+import type { OpenLight, OpenLine, Sun } from '@html-games/light/webgl';
 import type { Quality, TimeOfDay } from '../config';
 import type { LightPilot } from './light/pilot';
 
@@ -35,11 +35,18 @@ export function lightQuality(): Quality {
   return pilot?.layer ? asked : 'off';
 }
 
-/** The sky a battle's light was last worked under: its time of day, its sun (or moon), and the least light handed with it. */
+/**
+ * The sky a battle's light was last worked under: its time of day, its sun (or moon) and the least
+ * light handed with it (in a storm, under its overcast), how far it was lit as a storm (`storm`, 0
+ * clear to 1; left out, clear), and the lights and lines handed with it (left out, none).
+ */
 export interface LitSky {
   time: TimeOfDay;
   sun: Sun;
   least: number;
+  storm?: number;
+  lights?: readonly OpenLight[];
+  lines?: readonly OpenLine[];
 }
 
 let sky: LitSky | null = null;
@@ -47,7 +54,7 @@ let sky: LitSky | null = null;
 /**
  * The sky the battle's light is worked under this frame (`BattleLight.light` keeps it current, so
  * the console's live switch of the time is followed), for what is drawn beside the light and must
- * follow it (the smoke, the effects by night); null where the light is not worked (off).
+ * follow it (the smoke, the effects by night and in a storm, a storm's motes); null where the light is not worked (off).
  */
 export function litSky(): LitSky | null {
   return lightQuality() === 'off' ? null : sky;

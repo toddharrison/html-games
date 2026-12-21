@@ -21,6 +21,7 @@ import {
   apcFromUrl,
   regimentFromUrl,
   fireFromUrl,
+  squallFromUrl,
   jeepFromUrl,
   immobilizeAtFromUrl,
   jumpTroopsFromUrl,
@@ -107,7 +108,7 @@ import { demoCommand } from '../input/demoBot';
 import { BotPace, botDriving, botLine, botLog, commandFor } from '../input/botSwitch';
 import type { ConditionId } from '../content/conditions';
 import { COMMENDATION_IDS, type CommendationId } from '../content/commendations';
-import { devApc, devFire, devJeep, devPlasma, devRegiment, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devSpawn, devWreck, setInvulnerable } from '../sim/dev';
+import { devApc, devFire, devJeep, devPlasma, devRegiment, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devSpawn, devSquall, devWreck, setInvulnerable } from '../sim/dev';
 import { announceLines, trialLines } from '../sim/record';
 import { fitCamera } from './screen';
 import { BattleRecord, battleSetting, countsAsReal, realFor, runAuthorized, runEarned } from './recordHooks';
@@ -774,6 +775,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (jeep) devJeep(w, jeep);
     const alight = { ahead: devFire, wreck: devWreck, plasma: devPlasma };
     for (const a of fireFromUrl()) alight[a](w);
+    if (squallFromUrl()) devSquall(w, 'now');
     if (!DEV_ENABLED) return;
     const dev = devSwitchesFromUrl();
     // Only what's asked for: a readout or speed set from the console carries on into the next battle.
@@ -1339,6 +1341,8 @@ export class TopDownBattleScene extends Phaser.Scene {
           const at = ev.points[0]!;
           const sky = { x: Math.max(at.x, -cam.scrollY + 2), y: at.y + (Math.random() - 0.5) * 60 };
           this.pinned.bolt([sky, ...ev.points], true, true);
+          // With the light worked, a light where it came down and along its leaps (none at off: nothing is worked).
+          this.light?.lights.strike(ev.points);
           if (!ev.hit) this.units.addDecal('scorch', at.x, at.y, Math.random() * Math.PI * 2, 1.5, 0.6);
           this.shake(140, 1.5);
           break;

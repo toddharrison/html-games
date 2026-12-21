@@ -3,6 +3,7 @@ import { createOpenLayer, LONGEST_SHADOW, type OpenFrame, type OpenLayer, type O
 import { sunFromUrl, type BattleLayout, type LightLook, type TimeOfDay } from '../../config';
 import { lightQuality, outsideKey, setLitSky } from '../lightSwitch';
 import { BIOME_IDS, type BiomeId } from '../../content/biomes';
+import { stormy } from '../../content/conditions';
 import { CONCEALMENT, LIGHT } from '../../content/tuning';
 import { sightRadius } from '../../sim/conditions';
 import type { World } from '../../sim/world';
@@ -17,8 +18,9 @@ import { FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine, type 
 import { beamLights, flamesOf, NOTHING_DRAWN, reactorLight, type Drawn } from './drawn';
 import { Fade, type Offer } from './fade';
 import { FireLights } from './fires';
-import { BattleLights, beamLines, keyedHeadlights, lampLights, sunOf, testLights, timeOfDay } from './lights';
+import { BattleLights, beamLines, keyedHeadlights, lampLights, overcast, sunOf, testLights, timeOfDay } from './lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth } from './order';
+import { STORM } from '../weatherView';
 
 /**
  * The dynamic light (SPEC §11.5; docs/features/12-rendering.md "The light pilot"), on by default
@@ -544,6 +546,14 @@ export class BattleLight {
   private readonly heights: ImageData;
   private readonly field: HeightField;
   private readonly builder: FieldBuild;
+  /**
+   * How the light shows the weather now (`overcast`, render/light/lights.ts): how far it is lit as a
+   * storm, and how hard the squall it shows blows (the sim's, 0 to 1). Each follows the battle's by
+   * no more than a frame's share of `LIGHT.storm.ease`, so the dev console switching the weather
+   * eases the light in and out; the squall's own ramp is slower than that, and is followed exactly.
+   * Null before the first frame worked (it starts where the battle is).
+   */
+  private weather: { storm: number; squall: number } | null = null;
   /** What the layer was last handed (for the measuring script). */
   last: OpenFrame | null = null;
   /** The names of what it was last handed, in the same order (for the tests and the table). */
@@ -585,6 +595,7 @@ export class BattleLight {
       for (const image of this.images) image.setVisible(false);
       this.fires.clear();
       this.fade.clear();
+      this.weather = null;
       return;
     }
     const cam = this.scene.cameras.main;
@@ -639,6 +650,12 @@ export class BattleLight {
    * (`LIGHT.casters`, low `LIGHT.lowCasters`) throw shadows; the reactor, the EMP, a beam's
    * landing, the flames, and a unit given away by firing throw none. By night the least light handed is
    * `LIGHT.nightLeast`; the sky it is worked under is said to `setLitSky` (render/lightSwitch.ts).
+   *
+   * A lightning strike (`BattleLights.strikeLights`) is a flash offered straight after the detonation
+   * and before the explosions, its claim on a shadow between theirs, and the legs it leapt along are
+   * flashes among the lines, with no shadow. In a storm the sun, sky, and least light are the time
+   * of day's under the storm's overcast (`overcast`, by `weather`), and what is handed is said to
+   * `setLitSky` with it.
    */
   light(x0: number, y0: number, world: World, dt = 0, drawn: Drawn = NOTHING_DRAWN): void {
     const b = world.behemoth;
@@ -653,6 +670,8 @@ export class BattleLight {
 
     const bang = this.lights.detonationLight();
     if (bang) offer(bang.key, (ground(bang.light), bang.light), true, 0);
+    const strikes = this.lights.strikeLights();
+    for (const k of strikes.lights) offer(k.key, (over(k.light), k.light), true, 0.5);
     for (const k of this.lights.keyed()) offer(k.key, (over(k.light), k.light), true, strongest(1, k.light));
     const beams = beamLights(drawn.beams);
     // Where a beam lands comes and goes with its picture, as a flash does, but takes a place that is not kept for flashes.
@@ -686,13 +705,16 @@ export class BattleLight {
     const up = (l: OpenLine) => (l.z += this.groundAt(x0, y0, l.x0, l.y0));
     for (const l of beamLines(world.lanes)) lines.push({ key: l.key, light: (up(l), l), cast: strongest(1, l) });
     for (const { key, line } of beams.lines) lines.push({ key, light: (up(line), line), flash: true, cast: strongest(3, line) });
+    for (const l of strikes.lines) lines.push({ key: l.key, light: (up(l), l), flash: true });
 
     const handed = this.fade.hand(dt, lights, lines, casters);
     this.lastKeys = handed.keys;
-    const sun = sunOf(this.time);
-    // By night the least light is the night's, under the moon's own sky, so the moon's shadows stay its own.
-    const least = night ? LIGHT.nightLeast : LIGHT.least;
-    setLitSky({ time: this.time, sun, least });
+    // By night the least light is the night's, under the moon's own sky, so the moon's shadows stay its own; in a storm, under its overcast.
+    const weather = this.stormLight(world, dt);
+    const squall = weather.squall * weather.squall * (3 - 2 * weather.squall);
+    const haze = STORM[world.terrain.recipe.biome].color;
+    const { sun, least } = overcast(sunOf(this.time), night ? LIGHT.nightLeast : LIGHT.least, weather.storm, squall, [((haze >> 16) & 0xff) / 255, ((haze >> 8) & 0xff) / 255, (haze & 0xff) / 255]);
+    setLitSky({ time: this.time, sun, least, storm: weather.storm, lights: handed.lights, lines: handed.lines });
     this.last = {
       heights: this.heights,
       fine: true,
@@ -710,6 +732,19 @@ export class BattleLight {
       added: true,
     };
     this.pilot.layer?.render(this.last);
+  }
+
+  /** `weather` `dt` seconds on toward the battle's: how far it is a storm (a storm or a thunderstorm), and its squall. */
+  private stormLight(world: World, dt: number): { storm: number; squall: number } {
+    const c = world.condition;
+    const goal = { storm: c && stormy(c.id) ? 1 : 0, squall: c?.squall ?? 0 };
+    const w = this.weather;
+    if (!w) return (this.weather = goal);
+    const step = dt / LIGHT.storm.ease;
+    const toward = (v: number, to: number) => (to > v ? Math.min(to, v + step) : Math.max(to, v - step));
+    w.storm = toward(w.storm, goal.storm);
+    w.squall = toward(w.squall, goal.squall);
+    return w;
   }
 
   /** The layer's canvas into Phaser, and its two halves laid over the field with their corner at (x, y) of the world. */

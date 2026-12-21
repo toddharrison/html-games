@@ -32,15 +32,15 @@ const ruin = (dead: boolean) => (dead ? HEIGHTS.vehicleWreck.ruin : 1);
 /** Heights scaled by `k` (a wreck's slump). */
 const at = (z: Z, k: number): Z => (typeof z === 'number' ? z * k : (x: number, y: number) => z(x, y) * k);
 
-/** A painter that lays every height `k` times as high (a wreck's slump), so one drawing serves the body and its wreck. */
-function slumped(p: LitPainter, k: number) {
+/** A painter that lays every height `k` times as high (a wreck's slump), so one drawing serves the body and its wreck (a train car and its hulk too: render/lit/trains.ts). */
+export function slumped(p: LitPainter, k: number) {
   return {
     rect: (x: number, y: number, w: number, h: number, c: string, z: Z) => p.rect(x, y, w, h, c, at(z, k)),
     px: (x: number, y: number, c: string, z: Z) => p.px(x, y, c, at(z, k)),
     disc: (cx: number, cy: number, r: number, c: string, z: Z) => p.disc(cx, cy, r, c, at(z, k)),
   };
 }
-type Brush = ReturnType<typeof slumped>;
+export type Brush = ReturnType<typeof slumped>;
 
 /** A run of track `rows` deep along a side: the outline round it at `z - 0.4`, the tread inside at `z`, links on its outer row (and its inner, if `both`) a little proud. */
 function track(b: Brush, x0: number, y0: number, len: number, rows: number, c: Tones, z: number, links: number[]): void {
@@ -54,7 +54,7 @@ const deck = (top: number, camber: number, mid: number, half: number, x0 = Infin
   (x >= x0 ? top + ((nose - top) * (x - x0 + 1)) / (x1 - x0 + 1) : top) - (camber * Math.abs(y + 0.5 - mid)) / half;
 
 /** A domed round turret's height at (x, y): `foot` at its rim `r` from (cx, cy), `top` over its middle. */
-const domed = (cx: number, cy: number, r: number, foot: number, top: number) => (x: number, y: number) => foot + (top - foot) * dome(1 - Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / r);
+export const domed = (cx: number, cy: number, r: number, foot: number, top: number) => (x: number, y: number) => foot + (top - foot) * dome(1 - Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / r);
 
 /** Embers on a wreck. */
 function embers(p: LitPainter, where: readonly (readonly [number, number])[]): void {

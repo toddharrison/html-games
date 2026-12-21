@@ -6,6 +6,7 @@ import { BEND_W, BENDS, CLUMP, frameName, TILE, TILE_FRAMES, type TileFrame } fr
 import type { LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { dome, paint, type LitPainter, type LitPicture } from '../picture';
+import { scorch } from './woods';
 
 /**
  * Roads and what stands along them, as lit pictures (SPEC §11.5), in every biome and look: every
@@ -242,24 +243,6 @@ function plainWall(damaged: boolean, pal: Pal, rng: Rng): LitPicture {
       p.rect(rng.int(1, 12), rng.int(7, 10), 2, 2, pal.hole, W.hole);
     }
   });
-}
-
-/**
- * A ragged blot on the ground (as the old `scorch`), level: solid out to about `r`, wobbling by
- * angle, then flecks thinning to the tile's edge; see-through round it.
- */
-function scorch(p: LitPainter, rng: Rng, r: number, core: readonly string[], flecks: readonly string[]): void {
-  const c = TILE / 2;
-  const [a, b] = [rng.range(0, Math.PI * 2), rng.range(0, Math.PI * 2)];
-  for (let y = 0; y < TILE; y++) {
-    for (let x = 0; x < TILE; x++) {
-      const d = Math.hypot(x + 0.5 - c, y + 0.5 - c);
-      const th = Math.atan2(y + 0.5 - c, x + 0.5 - c);
-      const edge = r + 1.2 * Math.sin(3 * th + a) + 0.8 * Math.sin(5 * th + b);
-      if (d < edge) p.px(x, y, rng.chance(0.6) ? core[0]! : rng.pick(core), 0);
-      else if (d < c && rng.chance(0.45 * (1 - (d - edge) / (c - edge)))) p.px(x, y, rng.pick(flecks), 0);
-    }
-  }
 }
 
 /** A wall blown open (`wall_destroyed`): churned earth with five slabs of concrete lying tipped in it, each rising outward from the blast. */

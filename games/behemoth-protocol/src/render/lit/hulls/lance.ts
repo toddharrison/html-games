@@ -2,7 +2,7 @@ import { Rng } from '../../../sim/rng';
 import { CASEMATE, FRONT, halfW, HULL, OUTER, PROW, STERN, TREAD } from '../../hulls/lance';
 import { PAL } from '../../palette';
 import { BH, TURRET_BARREL } from '../../placeholder';
-import { behemothPictures, stub, treadFrame } from '../behemoth';
+import { behemothPictures, heat, stub, treadFrame } from '../behemoth';
 import type { Entry, LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { derive, dome, inset, paint, rgbaOf, type LitPicture } from '../picture';
@@ -208,11 +208,6 @@ function casemate(): LitPicture {
 }
 
 // ── The guns on mounts of their own ──────────────────────────────────────────────────────────
-
-/** A barrel's heat glow (as the old `makeHeatMask`): its shape in white from `fromX` on, brightest at the muzzle, at its heights. */
-function heat(src: LitPicture, fromX: number): LitPicture {
-  return derive(src, (x, _y, _c, z) => (x < fromX ? null : [[255, 255, 255, Math.round(255 * (0.35 + (0.65 * (x - fromX)) / Math.max(1, src.w - 1 - fromX)))], z]));
-}
 
 /**
  * Every main gun on a mount of its own (the casemate), as the old art makes it: the turret's barrel

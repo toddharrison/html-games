@@ -6,6 +6,7 @@ import { frameName, TILE } from '../../tileFrames';
 import type { LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { paint, type LitPainter, type LitPicture } from '../picture';
+import { ac, apron, away, cut, damage, flatRoof, scatter, snowOn, sphere, tank, vent, type Draw } from './buildings';
 
 /**
  * The city's big buildings and the works as lit pictures (SPEC §11.5): midrise, tower, capitol,
@@ -22,52 +23,9 @@ const S = HEIGHTS.skyline;
 const L = HEIGHTS.lowCity;
 const W = HEIGHTS.works;
 const H = HEIGHTS.hall;
-const F = HEIGHTS.flats;
 const B = HEIGHTS.building;
 const R = HEIGHTS.ruin;
 const CAR = HEIGHTS.parkedCar;
-
-// Small helpers the country buildings' module (terrain/buildings.ts) keeps to itself.
-
-const away = (x: number, y: number, cx: number, cy: number) => Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
-
-/** A round roof's height: `base` at its edge, `base + rise` at its middle. */
-const sphere = (cx: number, cy: number, r: number, base: number, rise: number) => (x: number, y: number) => base + rise * Math.sqrt(Math.max(0, 1 - (away(x, y, cx, cy) / r) ** 2));
-
-/** A flat roof behind a parapet: the roof, and its rim standing over it as a coping course. */
-function flatRoof(p: LitPainter, x: number, y: number, w: number, h: number, color: string, z: number, parapet: number = S.parapet): void {
-  p.rect(x, y, w, h, color, z);
-  const coping = shadeOf(color, 12);
-  for (let i = 0; i < w; i++) for (const j of [0, h - 1]) p.px(x + i, y + j, coping, z + parapet);
-  for (let j = 0; j < h; j++) for (const i of [0, w - 1]) p.px(x + i, y + j, coping, z + parapet);
-}
-
-/** Paving round a building: its plot. */
-function apron(p: LitPainter, rng: Rng, pal: Pal, w: number, h: number): void {
-  p.rect(0, 0, w, h, pal.rubble, 0);
-  p.speckle(rng, 0, 0, w, h, (w * h) / 24, pal.rubbleDark);
-}
-
-function ac(p: LitPainter, pal: Pal, x: number, y: number, roof: number): void {
-  p.rect(x, y, 3, 2, pal.concrete, roof + F.ac);
-  p.px(x + 1, y, pal.steelDark, roof + F.ac);
-}
-function vent(p: LitPainter, pal: Pal, x: number, y: number, roof: number): void {
-  p.rect(x, y, 2, 2, pal.steelDark, roof + F.vent);
-  p.px(x, y, pal.steelMid, roof + F.vent);
-}
-function tank(p: LitPainter, pal: Pal, cx: number, cy: number, r: number, roof: number): void {
-  p.disc(cx, cy, r, pal.steelMid, roof + F.tank);
-  p.disc(cx, cy, r / 2, pal.steelDark, roof + F.tank + 0.4);
-}
-
-function scatter(rng: Rng, x: number, y: number, w: number, h: number, n: number, put: (x: number, y: number) => void): void {
-  for (let i = 0; i < n; i++) put(x + rng.int(0, w - 1), y + rng.int(0, h - 1));
-}
-
-const snowOn = (p: LitPainter, rng: Rng, pal: Pal, snow: boolean, x: number, y: number, w: number, h: number, n: number) => {
-  if (snow) p.speckle(rng, x, y, w, h, n, pal.snowHi);
-};
 
 /** A glass roof: a dark edge course standing over it, panes between mullions (no sky reflected in it). */
 function glass(p: LitPainter, pal: Pal, x: number, y: number, w: number, h: number, z: number): void {
@@ -95,29 +53,6 @@ function helipad(p: LitPainter, pal: Pal, cx: number, cy: number, r: number, z: 
   p.rect(cx - 1, cy, 2, 1, pal.paint, z);
 }
 
-/**
- * Blown-in roof, scorch, and debris over a damaged building's tile at (`ox`, `oy`), from the same
- * stream as the old `damageTile` (the same dice in the same order, so a hole lies where the old one
- * did): the roof fallen in to `floor`, holes through it, soot, and debris lying on what is left. It
- * stays off the tile's edge rows and columns, so the tiles still join along their cuts.
- */
-function damage(p: LitPainter, rng: Rng, pal: Pal, floor: number, ox: number, oy: number): void {
-  const low = (x: number, y: number) => Math.min(p.z(x, y), floor);
-  const hx = ox + rng.int(2, 9);
-  const hy = oy + rng.int(2, 9);
-  const [w, h] = [rng.int(3, 5), rng.int(3, 4)];
-  for (let j = hy; j < hy + h; j++) for (let i = hx; i < hx + w; i++) p.px(i, j, pal.rubbleDark, p.opaque(i, j) ? low(i, j) : 0);
-  for (let j = hy - 1; j < hy + 1; j++) for (let i = hx - 1; i < hx + 1; i++) p.px(i, j, pal.rubbleDark, p.z(i, j) + B.debris);
-  scatter(rng, ox + 1, oy + 1, 14, 14, 10, (i, j) => {
-    if (p.opaque(i, j) && p.z(i, j) > floor) p.px(i, j, pal.hole, floor);
-  });
-  scatter(rng, ox + 1, oy + 1, 14, 14, 8, (i, j) => (p.opaque(i, j) ? p.mark(i, j, pal.ash) : p.px(i, j, pal.ash, 0)));
-  scatter(rng, ox + 1, oy + 1, 14, 14, 4, (i, j) => p.px(i, j, pal.rubble, p.z(i, j) + B.debris));
-}
-
-/** What draws one kind whole: its style, its size in pixels, the palette, its seeded stream, and whether it is snowed on (the arctic). */
-type Draw = (p: LitPainter, style: number, w: number, h: number, pal: Pal, rng: Rng, snow: boolean) => void;
-
 /** Open air under a rect of what is painted (the painter was `hollow(0)`ed first, which made the array): up to `under`, never over a pixel less than its height. */
 function air(p: LitPainter, x: number, y: number, w: number, h: number, under: number): void {
   const u = p.picture().under!;
@@ -129,9 +64,9 @@ const DRAW: Partial<Record<StructureId, Draw>> = {
     const M = S.midrise;
     apron(p, rng, pal, w, h);
     const color = style === 0 ? pal.concrete : pal.roofA;
-    flatRoof(p, 2, 2, 42, 42, color, M.roof);
+    flatRoof(p, 2, 2, 42, 42, color, M.roof, S.parapet);
     // A setback penthouse, and the machine room on it.
-    flatRoof(p, 8, 8, 20, 16, color, M.penthouse);
+    flatRoof(p, 8, 8, 20, 16, color, M.penthouse, S.parapet);
     p.rect(12, 11, 8, 6, pal.concrete, M.machine);
     p.markRect(14, 13, 3, 2, pal.hole);
     if (style === 1) {
@@ -155,15 +90,15 @@ const DRAW: Partial<Record<StructureId, Draw>> = {
     if (style === 0) {
       // Glass curtain walls, a concrete crown with the helipad.
       glass(p, pal, 3, 3, 54, 54, T.glass);
-      flatRoof(p, 16, 16, 28, 28, pal.concrete, T.crown);
+      flatRoof(p, 16, 16, 28, 28, pal.concrete, T.crown, S.parapet);
       helipad(p, pal, 30, 30, 9, T.crown);
       vent(p, pal, 18, 18, T.crown);
       vent(p, pal, 40, 41, T.crown);
     } else if (style === 1) {
       // A stepped tower: three setbacks and a spire.
-      flatRoof(p, 3, 3, 54, 54, pal.concrete, T.step1);
-      flatRoof(p, 11, 11, 38, 38, pal.concrete, T.step2);
-      flatRoof(p, 19, 19, 22, 22, pal.roofB, T.step3);
+      flatRoof(p, 3, 3, 54, 54, pal.concrete, T.step1, S.parapet);
+      flatRoof(p, 11, 11, 38, 38, pal.concrete, T.step2, S.parapet);
+      flatRoof(p, 19, 19, 22, 22, pal.roofB, T.step3, S.parapet);
       domeRoof(p, 30, 30, 5, pal.roofB, pal.roofBDark, T.step3, T.spire);
       for (const [x, y] of [[6, 6], [50, 6], [6, 50], [50, 50]] as const) ac(p, pal, x, y, T.step1);
       for (let k = 0; k < 4; k++) vent(p, pal, 14 + k * 9, 44, T.step2);
@@ -190,8 +125,8 @@ const DRAW: Partial<Record<StructureId, Draw>> = {
     p.rect(0, 50, 64, 4, pal.rubble, 0);
     p.disc(10, 52, 3, pal.rubble, 0);
     p.disc(54, 52, 3, pal.rubble, 0);
-    flatRoof(p, 4, 20, 56, 22, pal.marble, C.wing);
-    flatRoof(p, 20, 8, 24, 44, pal.marble, C.nave);
+    flatRoof(p, 4, 20, 56, 22, pal.marble, C.wing, S.parapet);
+    flatRoof(p, 20, 8, 24, 44, pal.marble, C.nave, S.parapet);
     // The portico: its roof on columns, and the steps below it.
     p.rect(22, 3, 20, 1, pal.marble, C.step);
     p.rect(22, 4, 20, 4, pal.marbleDark, C.portico);
@@ -207,15 +142,15 @@ const DRAW: Partial<Record<StructureId, Draw>> = {
     apron(p, rng, pal, w, h);
     if (style === 0) {
       glass(p, pal, 2, 2, 27, 43, O.slab);
-      flatRoof(p, 9, 16, 12, 14, pal.concrete, O.core);
+      flatRoof(p, 9, 16, 12, 14, pal.concrete, O.core, S.parapet);
       p.markRect(12, 20, 4, 3, pal.hole);
       ac(p, pal, 11, 6, O.slab);
       ac(p, pal, 17, 6, O.slab);
       vent(p, pal, 12, 36, O.slab);
     } else {
       // Two wings of concrete floors round a glass atrium.
-      flatRoof(p, 2, 2, 27, 14, pal.concrete, O.wing);
-      flatRoof(p, 2, 31, 27, 14, pal.concrete, O.wing);
+      flatRoof(p, 2, 2, 27, 14, pal.concrete, O.wing, S.parapet);
+      flatRoof(p, 2, 31, 27, 14, pal.concrete, O.wing, S.parapet);
       glass(p, pal, 7, 15, 17, 17, O.atrium);
       ac(p, pal, 5, 5, O.wing);
       ac(p, pal, 21, 5, O.wing);
@@ -227,7 +162,7 @@ const DRAW: Partial<Record<StructureId, Draw>> = {
   garage: (p, _style, _w, _h, pal, rng, snow) => {
     // A parking deck: the top floor open to the sky, bays painted either side of the aisle, a ramp down.
     const G = L.garage;
-    flatRoof(p, 1, 1, 28, 28, pal.concrete, G.deck);
+    flatRoof(p, 1, 1, 28, 28, pal.concrete, G.deck, S.parapet);
     p.rect(3, 13, 24, 5, pal.asphalt, G.aisle);
     for (let k = 0; k < 6; k++) {
       p.markRect(4 + k * 4, 4, 1, 8, pal.paintDim);
@@ -246,7 +181,7 @@ const DRAW: Partial<Record<StructureId, Draw>> = {
   shops: (p, style, _w, _h, pal, rng, snow) => {
     // A row of shopfronts (32 across, 16 along): flat roofs, and striped awnings over the pavement (solid to it).
     const Sh = L.shops;
-    flatRoof(p, 1, 1, 30, 10, style === 0 ? pal.roofA : pal.roofC, Sh.roof);
+    flatRoof(p, 1, 1, 30, 10, style === 0 ? pal.roofA : pal.roofC, Sh.roof, S.parapet);
     for (let k = 0; k < 4; k++) {
       const x = 2 + k * 7;
       p.rect(x, 11, 6, 3, k % 2 === 0 ? pal.carD : pal.carA, Sh.awning);
@@ -283,7 +218,7 @@ const DRAW: Partial<Record<StructureId, Draw>> = {
     p.hollow(0); // makes the array that `air` fills
     p.rect(0, 0, w, h, pal.asphalt, 0);
     p.speckle(rng, 0, 0, w, h, 20, pal.asphaltHi);
-    flatRoof(p, 2, 2, 12, 9, pal.roofC, G.kiosk);
+    flatRoof(p, 2, 2, 12, 9, pal.roofC, G.kiosk, S.parapet);
     p.markRect(4, 4, 3, 2, pal.hole);
     p.rect(4, 15, 24, 13, pal.concrete, G.canopy);
     p.markRect(5, 16, 22, 2, pal.warn);
@@ -414,23 +349,6 @@ function factory(name: string, pal: Pal, rng: Rng): LitPicture {
       scatter(rng, 0, 0, TILE, TILE, 8, (x, y) => p.px(x, y, pal.hole, H.floor));
     }
   });
-}
-
-/** One tile (at `x`, `y`) cut from a whole picture; open air under a pixel is never taller than the pixel allows. */
-function cut(src: LitPicture, x0: number, y0: number): LitPicture {
-  const rgba = new Uint8ClampedArray(TILE * TILE * 4);
-  const height = new Float32Array(TILE * TILE);
-  const under = src.under && new Float32Array(TILE * TILE);
-  for (let y = 0; y < TILE; y++) {
-    for (let x = 0; x < TILE; x++) {
-      const i = (y0 + y) * src.w + x0 + x;
-      const o = y * TILE + x;
-      rgba.set(src.rgba.subarray(i * 4, i * 4 + 4), o * 4);
-      height[o] = src.height[i]!;
-      if (under) under[o] = Math.max(0, Math.min(src.under![i]!, height[o]! - 1));
-    }
-  }
-  return { w: TILE, h: TILE, rgba, height, ...(under ? { under } : {}) };
 }
 
 const FACTORY = ['factory_intact0', 'factory_intact1', 'factory_damaged', 'factory_destroyed'];

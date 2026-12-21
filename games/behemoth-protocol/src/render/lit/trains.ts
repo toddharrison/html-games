@@ -1,8 +1,9 @@
 import { TRAIN_ART } from '../placeholder';
 import { PAL } from '../palette';
 import { HEIGHTS } from './heights';
-import { dome, inset, paint, type LitPainter, type LitPicture, type Z } from './picture';
+import { inset, paint, type LitPainter, type LitPicture } from './picture';
 import type { Entry, LitFamily } from './family';
+import { domed, slumped, type Brush } from './vehicles';
 
 /**
  * The armored trains as lit pictures (SPEC §11.5): the engine, every car, each one's hulk, their
@@ -21,24 +22,8 @@ import type { Entry, LitFamily } from './family';
 const OUT = PAL.outline;
 const H = HEIGHTS;
 
-/** Heights scaled by `k` (a hulk's slump). */
-const at = (z: Z, k: number): Z => (typeof z === 'number' ? z * k : (x: number, y: number) => z(x, y) * k);
-
-/** A painter that lays every height `k` times as high, so one drawing serves a car and its hulk. */
-function slumped(p: LitPainter, k: number) {
-  return {
-    rect: (x: number, y: number, w: number, h: number, c: string, z: Z) => p.rect(x, y, w, h, c, at(z, k)),
-    px: (x: number, y: number, c: string, z: Z) => p.px(x, y, c, at(z, k)),
-    disc: (cx: number, cy: number, r: number, c: string, z: Z) => p.disc(cx, cy, r, c, at(z, k)),
-  };
-}
-type Brush = ReturnType<typeof slumped>;
-
 /** A flat top falling `camber` to either side of row `mid` over `half` rows. */
 const crown = (top: number, camber: number, mid: number, half: number) => (_x: number, y: number) => top - (camber * Math.abs(y + 0.5 - mid)) / half;
-
-/** A round top's height at (x, y): `foot` at its rim `r` from (cx, cy), `top` over its middle. */
-const domed = (cx: number, cy: number, r: number, foot: number, top: number) => (x: number, y: number) => foot + (top - foot) * dome(1 - Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / r);
 
 /** The colours of a living car or a hulk: `t(live, ash)`. */
 const tones = (dead: boolean) => (live: string, ash: string) => (dead ? ash : live);

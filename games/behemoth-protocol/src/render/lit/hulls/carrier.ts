@@ -5,7 +5,7 @@ import { stub } from '../behemoth';
 import type { Entry, LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { derive, dome, inset, paint, type LitPicture } from '../picture';
-import { wear } from './dreadnought';
+import { wearSheet } from './shared';
 
 /**
  * The Carrier as lit pictures (SPEC §11.5): every texture its own art paints
@@ -108,9 +108,9 @@ function hullParts(): Entry[] {
     ['cv_plate_frontLeft', cut((x, y) => front(x, y) && leftHalf(y))],
     ['cv_plate_frontRight', cut((x, y) => front(x, y) && !leftHalf(y))],
     ['cv_plate_rear', cut(rear)],
-    ['cv_wear_frontLeft', wear(body, (x, y) => frontFace(x, y) && leftHalf(y), 3, 91)],
-    ['cv_wear_frontRight', wear(body, (x, y) => frontFace(x, y) && !leftHalf(y), 3, 94)],
-    ['cv_wear_rear', wear(body, (x, y) => face(x, y) && x < seamX(SIZE.seams[0], y) - 1, 3, 92)],
+    ['cv_wear_frontLeft', wearSheet(body, (x, y) => frontFace(x, y) && leftHalf(y), 3, 91)],
+    ['cv_wear_frontRight', wearSheet(body, (x, y) => frontFace(x, y) && !leftHalf(y), 3, 94)],
+    ['cv_wear_rear', wearSheet(body, (x, y) => face(x, y) && x < seamX(SIZE.seams[0], y) - 1, 3, 92)],
   ];
 }
 

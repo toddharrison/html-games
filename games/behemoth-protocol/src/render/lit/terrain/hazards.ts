@@ -5,6 +5,7 @@ import { BEND_W, BENDS, CLUMP, CLUMP_FRAMES, CRATER_SIZES, CRATER_VARIANTS, fram
 import type { LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { dome, paint, type LitPainter, type LitPicture } from '../picture';
+import { scorch } from './woods';
 
 /**
  * The rail line and the field's hazards as lit pictures (SPEC §11.5), in every biome and look: rail
@@ -45,25 +46,6 @@ const D = HEIGHTS.derrick;
 const T = TILE;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
-/**
- * A ragged blot on the ground (as the old `scorch`): solid out to about `r`, wobbling by angle, then
- * flecks thinning to the tile's edge; see-through round it. Its core lies `z` over the ground, its
- * flecks level. (The woods' and the roads' own are not exported: this is a third copy.)
- */
-function scorch(p: LitPainter, rng: Rng, r: number, core: readonly string[], flecks: readonly string[], z = 0): void {
-  const c = T / 2;
-  const [a, b] = [rng.range(0, Math.PI * 2), rng.range(0, Math.PI * 2)];
-  for (let y = 0; y < T; y++) {
-    for (let x = 0; x < T; x++) {
-      const d = Math.hypot(x + 0.5 - c, y + 0.5 - c);
-      const th = Math.atan2(y + 0.5 - c, x + 0.5 - c);
-      const edge = r + 1.2 * Math.sin(3 * th + a) + 0.8 * Math.sin(5 * th + b);
-      if (d < edge) p.px(x, y, rng.chance(0.6) ? core[0]! : rng.pick(core), z);
-      else if (d < c && rng.chance(0.45 * (1 - (d - edge) / (c - edge)))) p.px(x, y, rng.pick(flecks), 0);
-    }
-  }
-}
 
 /**
  * `n` flecks of `color` in a rect from the old speckle's rolls: on what stands there the colour

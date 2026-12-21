@@ -5,8 +5,9 @@ import { HEIGHTS } from '../heights';
 import { paint, type LitPicture } from '../picture';
 
 /**
- * What the hulls' own families (the Lance, the Strider, the Skimmer) draw the same way: the wear on
- * a plate. The Class II's (render/lit/behemoth.ts) is the same painter, not exported there.
+ * What every hull's family draws the same way: the wear on a plate (the Class II's, render/lit/behemoth.ts,
+ * as each other hull's). The tread pods every tracked hull shares are the Class II's (`treadFrame`,
+ * `treadWreck`), on its own pod's heights.
  */
 
 /** Burnt metal: soot, as the old art's scorch (render/placeholder.ts `CHAR`). */

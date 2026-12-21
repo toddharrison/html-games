@@ -307,7 +307,7 @@ function trailerParts(): Entry[] {
     const b = bed(def);
     // The burnt-out bed is left lying on the ground where it blew, the treads gone from under it.
     const burnt = derive(stub(b, 54, Infinity, 0.3), (_x, _y, c, z) => [c, z - T.track]);
-    out.push([art.body, b], [`${art.body}_stub`, burnt], [art.tread, Array.from({ length: BH.tread.frames }, (_, f) => treadFrame(f, art.treadW, TR.tread.h, T.track))]);
+    out.push([art.body, b], [`${art.body}_stub`, burnt], [art.tread, Array.from({ length: BH.tread.frames }, (_, f) => treadFrame(f, art.treadW, TR.tread.h, { ...S, track: T.track }))]);
   }
   out.push([
     'tr_bar',

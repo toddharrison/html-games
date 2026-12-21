@@ -35,7 +35,7 @@ With `?light` the Lance is drawn wholly from lit pictures (family `hull-lance`, 
 - **Riding:** the view hands `GunRig` the Lance's `deck` (4), so the shared mounts and the casemate gun ride 4 px down from the Class II's; the panels, radome, hitch, and sponson housing ride the same (`lightPilot()?.rides`). Without the light nothing differs.
 - **Spotlights:** the Class II's places would hang the lamps in the air off the faces' point, so the family says its own (`hullLamps.lance`): 12 px back from the prow's tip, 4.5 out, 8.4 up, over the blade's shoulders. It has no turret lamp.
 - **Exempt:** `wpn_ballisticMissile_heat` (empty in the old art too).
-- **Gotcha:** `src/render/lit/hulls/shared.ts` holds what the three hulls' families share (wear sheets, plate faces); it is the Class II's painter copied because behemoth.ts does not export it.
-- **Gotcha:** the pod's wreck is shaped by the same marks as the old one but is not pixel for pixel (it is made from the pod's frame, not the Class II's wreck painter, which is not exported).
+- **Gotcha:** `src/render/lit/hulls/shared.ts` holds the wear painter every hull's family uses, the Class II's included (`wearSheet`; one since stage 2's close), and the plate faces; the heat mask is the Class II's (`heat`, behemoth.ts).
+- **Gotcha:** the pod's wreck is shaped by the same marks as the old one but is not pixel for pixel (it is made from the pod's frame, not the Class II's wreck painter, which it predates; that painter is exported since stage 2's close, and using it would change the Lance's pictures).
 - **Limits:** sappers and the hull charge still ride the Class II's deck (`behemoth.deck`) on this hull. Not seen in a running battle (no headless browser, the user's word, Dec 20).
 - Tests: `tests/render/lit/lance.test.ts`.

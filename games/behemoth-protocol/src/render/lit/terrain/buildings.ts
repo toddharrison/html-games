@@ -58,13 +58,13 @@ function chimney(p: LitPainter, pal: Pal, x: number, y: number, top: number = B.
 }
 
 /** The distance from a pixel's centre to (cx, cy). */
-const away = (x: number, y: number, cx: number, cy: number) => Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+export const away = (x: number, y: number, cx: number, cy: number) => Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
 
 /** A round roof's height: `base` at its edge, `base + rise` at its middle, as a sphere stands (a hemisphere when `rise` is its radius). */
-const sphere = (cx: number, cy: number, r: number, base: number, rise: number) => (x: number, y: number) => base + rise * Math.sqrt(Math.max(0, 1 - (away(x, y, cx, cy) / r) ** 2));
+export const sphere = (cx: number, cy: number, r: number, base: number, rise: number) => (x: number, y: number) => base + rise * Math.sqrt(Math.max(0, 1 - (away(x, y, cx, cy) / r) ** 2));
 
 /** A flat roof behind a parapet: the roof, and its rim standing over it as a coping course. */
-function flatRoof(p: LitPainter, x: number, y: number, w: number, h: number, color: string, z: number, parapet: number = F.parapet): void {
+export function flatRoof(p: LitPainter, x: number, y: number, w: number, h: number, color: string, z: number, parapet: number = F.parapet): void {
   p.rect(x, y, w, h, color, z);
   const coping = shadeOf(color, 12);
   for (let i = 0; i < w; i++) for (const j of [0, h - 1]) p.px(x + i, y + j, coping, z + parapet);
@@ -72,54 +72,55 @@ function flatRoof(p: LitPainter, x: number, y: number, w: number, h: number, col
 }
 
 /** Paving round a building: its plot, as the old `apron`. */
-function apron(p: LitPainter, rng: Rng, pal: Pal, w: number, h: number): void {
+export function apron(p: LitPainter, rng: Rng, pal: Pal, w: number, h: number): void {
   p.rect(0, 0, w, h, pal.rubble, 0);
   p.speckle(rng, 0, 0, w, h, (w * h) / 24, pal.rubbleDark);
 }
 
 /** An air-conditioning unit, a vent, and a tank on a roof of height `roof`. */
-function ac(p: LitPainter, pal: Pal, x: number, y: number, roof: number): void {
+export function ac(p: LitPainter, pal: Pal, x: number, y: number, roof: number): void {
   p.rect(x, y, 3, 2, pal.concrete, roof + F.ac);
   p.px(x + 1, y, pal.steelDark, roof + F.ac);
 }
-function vent(p: LitPainter, pal: Pal, x: number, y: number, roof: number): void {
+export function vent(p: LitPainter, pal: Pal, x: number, y: number, roof: number): void {
   p.rect(x, y, 2, 2, pal.steelDark, roof + F.vent);
   p.px(x, y, pal.steelMid, roof + F.vent);
 }
-function tank(p: LitPainter, pal: Pal, cx: number, cy: number, r: number, roof: number): void {
+export function tank(p: LitPainter, pal: Pal, cx: number, cy: number, r: number, roof: number): void {
   p.disc(cx, cy, r, pal.steelMid, roof + F.tank);
   p.disc(cx, cy, r / 2, pal.steelDark, roof + F.tank + 0.4);
 }
 
 /** `n` pixels in a rect from a seeded stream (as the old `speckle`), each handed to `put`. */
-function scatter(rng: Rng, x: number, y: number, w: number, h: number, n: number, put: (x: number, y: number) => void): void {
+export function scatter(rng: Rng, x: number, y: number, w: number, h: number, n: number, put: (x: number, y: number) => void): void {
   for (let i = 0; i < n; i++) put(x + rng.int(0, w - 1), y + rng.int(0, h - 1));
 }
 
 /**
  * Blown-in roof, scorch, and debris over a damaged building's tile at (`ox`, `oy`), from the same
- * stream as the old `damageTile`: the roof fallen in to the floor, holes through it, soot, and
- * debris lying on what is left (or on the ground beside it). It stays off the tile's edge columns
- * and rows, so the tiles still join along their cuts.
+ * stream as the old `damageTile` (the same dice in the same order, so a hole lies where the old one
+ * did): the roof fallen in to `floor`, holes through it, soot, and debris lying on what is left (or
+ * on the ground beside it). It stays off the tile's edge columns and rows, so the tiles still join
+ * along their cuts. The city's buildings (terrain/city.ts) are damaged by it too.
  */
-function damage(p: LitPainter, rng: Rng, pal: Pal, ox = 0, oy = 0): void {
-  const low = (x: number, y: number) => Math.min(p.z(x, y), B.floor);
+export function damage(p: LitPainter, rng: Rng, pal: Pal, floor: number, ox: number, oy: number): void {
+  const low = (x: number, y: number) => Math.min(p.z(x, y), floor);
   const hx = ox + rng.int(2, 9);
   const hy = oy + rng.int(2, 9);
   const [w, h] = [rng.int(3, 5), rng.int(3, 4)];
   for (let j = hy; j < hy + h; j++) for (let i = hx; i < hx + w; i++) p.px(i, j, pal.rubbleDark, p.opaque(i, j) ? low(i, j) : 0);
   for (let j = hy - 1; j < hy + 1; j++) for (let i = hx - 1; i < hx + 1; i++) p.px(i, j, pal.rubbleDark, p.z(i, j) + B.debris);
   scatter(rng, ox + 1, oy + 1, 14, 14, 10, (i, j) => {
-    if (p.opaque(i, j) && p.z(i, j) > B.floor) p.px(i, j, pal.hole, B.floor);
+    if (p.opaque(i, j) && p.z(i, j) > floor) p.px(i, j, pal.hole, floor);
   });
   scatter(rng, ox + 1, oy + 1, 14, 14, 8, (i, j) => (p.opaque(i, j) ? p.mark(i, j, pal.ash) : p.px(i, j, pal.ash, 0)));
   scatter(rng, ox + 1, oy + 1, 14, 14, 4, (i, j) => p.px(i, j, pal.rubble, p.z(i, j) + B.debris));
 }
 
 /** What draws one kind whole: its style, its size in pixels, the palette, its seeded stream, and whether it is snowed on (the arctic). */
-type Draw = (p: LitPainter, style: number, w: number, h: number, pal: Pal, rng: Rng, snow: boolean) => void;
+export type Draw = (p: LitPainter, style: number, w: number, h: number, pal: Pal, rng: Rng, snow: boolean) => void;
 
-const snowOn = (p: LitPainter, rng: Rng, pal: Pal, snow: boolean, x: number, y: number, w: number, h: number, n: number) => {
+export const snowOn = (p: LitPainter, rng: Rng, pal: Pal, snow: boolean, x: number, y: number, w: number, h: number, n: number) => {
   if (snow) p.speckle(rng, x, y, w, h, n, pal.snowHi);
 };
 
@@ -346,7 +347,7 @@ const DRAW: Partial<Record<StructureId, Draw>> = {
 };
 
 /** One tile (at `x`, `y`) cut from a whole picture; open air under a pixel is never taller than the pixel allows. */
-function cut(src: LitPicture, x0: number, y0: number): LitPicture {
+export function cut(src: LitPicture, x0: number, y0: number): LitPicture {
   const rgba = new Uint8ClampedArray(TILE * TILE * 4);
   const height = new Float32Array(TILE * TILE);
   const under = src.under && new Float32Array(TILE * TILE);
@@ -428,7 +429,7 @@ export const FAMILY: LitFamily = {
             draw(p, style, w, h, pal, new Rng(seed), biome === 'arctic');
             if (!d) return;
             const rng = new Rng(seed + 1);
-            for (let ty = 0; ty < h; ty += TILE) for (let tx = 0; tx < w; tx += TILE) damage(p, rng, pal, tx, ty);
+            for (let ty = 0; ty < h; ty += TILE) for (let tx = 0; tx < w; tx += TILE) damage(p, rng, pal, B.floor, tx, ty);
           });
           // Screen x is the row, y counts down from the front (as the old sheet cuts it).
           for (let dc = 0; dc < def.cols; dc++) for (let dr = 0; dr < def.rows; dr++) tiles.set(frameName.structure(id, style, dc, dr, d), cut(whole, dr * TILE, (def.cols - 1 - dc) * TILE));

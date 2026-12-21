@@ -17,7 +17,7 @@ import { sheetFrameNames } from '../../src/render/tileFrames';
  * - **exempt**: left as it is on purpose, with the reason said (a family's `exempt`, or `EXEMPT` in
  *   render/lit/exempt.ts for what belongs to no family);
  * - **pending**: a family's `pending` names it, which passes only while `STAGE_OPEN`
- *   (render/lit/families.ts).
+ *   (render/lit/families.ts). Stage 2 closed it: no picture may wait, and any `pending` fails.
  *
  * It prints the count by family. Under a coding agent Vitest hides a passing test's output:
  * `npx vitest run tests/render/litProof.test.ts --reporter=default` shows it.
@@ -135,6 +135,12 @@ describe('the proof that nothing old is left in a lit battle', { timeout: 60_000
     // The first forty, if there are more: one missing owner can be many pictures.
     expect(faults.length, `\n${faults.slice(0, 40).join('\n')}${faults.length > 40 ? `\n… and ${faults.length - 40} more` : ''}\n`).toBe(0);
     expect(total.lit + total.pending + total.exempt).toBe(pictures + frames);
+  });
+
+  it('holds the stage closed: no picture may wait, and no family holds a pending pattern', () => {
+    expect(STAGE_OPEN).toBe(false);
+    expect(FAMILIES.filter((f) => f.pending.length).map((f) => `${f.id}: ${f.pending.join(', ')}`)).toEqual([]);
+    expect([...result.counts.values()].reduce((n, c) => n + c.pending, 0)).toBe(0);
   });
 
   it('gives a reason with every exemption', () => {

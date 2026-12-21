@@ -51,6 +51,7 @@ export const FAMILIES: readonly LitFamily[] = [
 /**
  * Whether the redrawing is still under way. While it is, an old picture with no lit one passes the
  * proof (tests/render/litProof.test.ts) if a family's `pending` names it; once this is false, any
- * `pending` at all fails it.
+ * `pending` at all fails it. Stage 2 closed it (every picture a battle can draw is lit or exempt
+ * with its reason); a later stage that adds pictures to redraw opens it again on purpose.
  */
-export const STAGE_OPEN: boolean = true;
+export const STAGE_OPEN: boolean = false;

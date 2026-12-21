@@ -1,11 +1,10 @@
-import { Rng } from '../../../sim/rng';
 import { BH } from '../../placeholder';
 import { PAL } from '../../palette';
-import { ARMOR_STAGES } from '../../statusFx';
-import { stub } from '../behemoth';
+import { stub, treadFrame, treadWreck, type PodWreckHeights } from '../behemoth';
 import type { Entry, LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
-import { derive, dome, inset, paint, type LitPainter, type LitPicture } from '../picture';
+import { derive, dome, inset, paint, type LitPicture } from '../picture';
+import { wearSheet } from './shared';
 
 /**
  * The Dreadnought as lit pictures (SPEC §11.5): every texture its own art paints
@@ -21,8 +20,8 @@ import { derive, dome, inset, paint, type LitPainter, type LitPicture } from '..
 const D = HEIGHTS.dreadnought;
 const S = HEIGHTS.behemoth;
 const STEEL: string = PAL.steelMid;
-
-const CHAR = ['#0c0a09', '#1d1916', '#2b2521', '#3d342e'] as const;
+/** A wrecked pod's hanging links, bare road wheels, and stripped idler (render/lit/behemoth.ts `PodWreckHeights`), on the taller pod; here for the reason the Class II's are in its module. */
+const WRECK: PodWreckHeights = { hang: 5, hangStep: 0.6, wheel: 1.8, wheelRise: 3, idler: 4.5 };
 
 const SIZE = {
   hull: { w: 84, h: 40 },
@@ -102,42 +101,6 @@ function hull(): LitPicture {
   });
 }
 
-/**
- * A sheet of `ARMOR_STAGES` frames of wear on `surface` inside `region`, each adding to the last
- * (the old art's `makeWear`, the same marks from the same seed, as the Class II's in
- * render/lit/behemoth.ts): a blotch of soot, or a dent, the surface's own pixel set lower.
- */
-export function wear(surface: LitPicture, region: (x: number, y: number) => boolean, perStage: number, seed: number): LitPicture[] {
-  const { w, h } = surface;
-  const rng = new Rng(seed);
-  const cells: [number, number][] = [];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (region(x, y)) cells.push([x, y]);
-  const marks = Array.from({ length: perStage * ARMOR_STAGES }, () => {
-    const [x, y] = rng.pick(cells);
-    return { x, y, scorch: rng.chance(0.55), spread: rng.int(0, 15) };
-  });
-  const z = (x: number, y: number) => surface.height[y * w + x]!;
-  return Array.from({ length: ARMOR_STAGES }, (_, f) =>
-    paint(w, h, (p) => {
-      const dot = (x: number, y: number, c: string) => {
-        if (region(x, y)) p.px(x, y, c, z(x, y));
-      };
-      for (const m of marks.slice(0, (f + 1) * perStage)) {
-        if (m.scorch) {
-          dot(m.x, m.y, CHAR[1]);
-          ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).forEach(([dx, dy], i) => {
-            if (m.spread & (1 << i)) dot(m.x + dx, m.y + dy, CHAR[2]);
-          });
-        } else {
-          const i = m.y * w + m.x;
-          p.px(m.x, m.y, PAL.outline, z(m.x, m.y) - S.dent);
-          p.rgba.set(surface.rgba.subarray(i * 4, i * 4 + 4), i * 4);
-        }
-      }
-    }),
-  );
-}
-
 function hullParts(): Entry[] {
   const { w, h } = SIZE.hull;
   const body = hull();
@@ -153,84 +116,18 @@ function hullParts(): Entry[] {
     ['dn_plate_frontLeft', cut((x, y) => front(x, y) && leftHalf(y))],
     ['dn_plate_frontRight', cut((x, y) => front(x, y) && !leftHalf(y))],
     ['dn_plate_rear', cut(rear)],
-    ['dn_wear_frontLeft', wear(body, (x, y) => frontFace(x, y) && leftHalf(y), 3, 71)],
-    ['dn_wear_frontRight', wear(body, (x, y) => frontFace(x, y) && !leftHalf(y), 3, 74)],
-    ['dn_wear_rear', wear(body, (x, y) => face(x, y) && x < seamX(SIZE.seams[0], y) - 1, 3, 72)],
+    ['dn_wear_frontLeft', wearSheet(body, (x, y) => frontFace(x, y) && leftHalf(y), 3, 71)],
+    ['dn_wear_frontRight', wearSheet(body, (x, y) => frontFace(x, y) && !leftHalf(y), 3, 74)],
+    ['dn_wear_rear', wearSheet(body, (x, y) => face(x, y) && x < seamX(SIZE.seams[0], y) - 1, 3, 72)],
   ];
 }
 
 // ── The tread pods ───────────────────────────────────────────────────────────────────────────
 
-/** The track's height `e` px in from a pod's end: it wraps down round the sprocket and the idler. */
-const trackZ = (e: number) => D.track * (0.55 + 0.45 * Math.min(1, Math.max(0, e - 1) / 3));
-
-/** A link's grouser bar (two pixels in four, running with the frame) standing proud of the track. */
-function link(p: LitPainter, f: number, x: number, y0: number, y1: number, z: number): void {
-  if ((((x - f) % 4) + 4) % 4 < 2) p.rect(x, y0, 1, y1 - y0, PAL.treadLink, z + D.link);
-}
-
-/** The skirt plate over a pod's inner rows, with its panel seams. */
-function skirt(p: LitPainter, w: number, h: number): void {
-  p.rect(5, 4, w - 10, h - 5, STEEL, D.skirt);
-  for (let x = 16; x < w - 8; x += 12) {
-    for (let y = 5; y < h - 2; y++) {
-      p.mark(x, y, PAL.steelDark);
-      p.lift(x, y, D.skirt - S.seam);
-    }
-  }
-}
-
-/** One frame of a pod `w`×`h`, the Class II's pod (render/lit/behemoth.ts `treadFrame`) on the Dreadnought's taller track and skirt. */
-function treadFrame(f: number, w: number, h: number): LitPicture {
-  return paint(w, h, (p) => {
-    const end = (x: number) => Math.min(x, w - 1 - x);
-    p.rect(0, 0, w, h, PAL.outline, (x) => trackZ(end(x)) - 1);
-    p.rect(1, 1, w - 2, h - 2, PAL.tread, (x) => trackZ(end(x)));
-    for (let x = 1; x < w - 1; x++) link(p, f, x, 1, 4, trackZ(end(x)));
-    skirt(p, w, h);
-    for (let x = 1; x < 5; x++) link(p, f, x, 4, h - 1, trackZ(end(x)));
-    for (let x = w - 5; x < w - 1; x++) link(p, f, x, 4, h - 1, trackZ(end(x)));
-    for (const [x, y] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]] as const) p.clear(x, y);
-  });
-}
-
-/** A wrecked pod `w`×`h` (as render/lit/behemoth.ts `treadWreck`): the track snapped and run off most of the outer edge, bare road wheels, the skirt torn open and scorched. */
-function treadWreck(w: number, h: number): LitPicture {
-  const rng = new Rng(w * 31 + h);
-  const keep = w - 22;
-  return paint(w, h, (p) => {
-    const end = (x: number) => Math.min(x, w - 1 - x);
-    p.rect(0, 4, w, h - 4, PAL.outline, 2);
-    p.rect(keep, 0, w - keep, h, PAL.outline, (x) => trackZ(end(x)) - 1);
-    p.rect(keep, 1, w - keep - 1, h - 2, PAL.tread, (x) => trackZ(end(x)));
-    for (let x = keep; x < w - 1; x++) link(p, 0, x, 1, 4, trackZ(end(x)));
-    for (let x = w - 5; x < w - 1; x++) link(p, 0, x, 4, h - 1, trackZ(end(x)));
-    ([[keep - 1, 2], [keep - 2, 3], [keep - 3, 3], [keep - 4, 4]] as const).forEach(([x, y], i) => {
-      p.rect(x, y - 1, 1, 3, PAL.outline, 4.5 - i * 0.6);
-      p.px(x, y, PAL.treadLink, 5 - i * 0.6);
-    });
-    for (let x = 3; x + 5 < keep - 4; x += 8) {
-      const wheel = (i: number) => 1.8 + 3 * dome(1 - Math.abs(i + 0.5 - (x + 2.5)) / 2.5);
-      p.rect(x, 0, 5, 5, PAL.outline, (i) => wheel(i) - 0.4);
-      p.rect(x + 1, 1, 3, 3, PAL.steelDark, wheel);
-    }
-    p.rect(1, 4, 4, h - 5, PAL.steelDark, 4.5);
-    skirt(p, w, h);
-    const tear = Math.floor(w * 0.3);
-    for (let x = tear; x < tear + 9; x++) {
-      const deep = Math.min(h - 2, 4 + Math.round(Math.min(x - tear, tear + 8 - x) * 0.9 + rng.next()));
-      p.rect(x, 4, 1, deep - 4, PAL.tread, 2);
-      p.px(x, deep, STEEL, D.skirt + 0.7);
-    }
-    p.speckle(rng, 5, 4, w - 10, h - 5, Math.round(w * 0.35), CHAR[1]);
-    p.speckle(rng, tear - 4, 4, 17, h - 5, 10, CHAR[2]);
-  });
-}
-
 function treadParts(): Entry[] {
   const { pod, outer } = SIZE;
   const { frames } = BH.tread;
-  const sheet = Array.from({ length: frames }, (_, f) => treadFrame(f, pod.w, pod.h));
+  const sheet = Array.from({ length: frames }, (_, f) => treadFrame(f, pod.w, pod.h, D));
   // The wear on a flank's two skirts (the rows outside the hull) lies over both pods: the aft one
   // at the sheet's left, the fore one from x 46, as the old art's `dn_wear_side`.
   const span = 2 * (pod.x + pod.w / 2);
@@ -250,10 +147,10 @@ function treadParts(): Entry[] {
   const foreStart = span - pod.w + 5;
   return [
     ['dn_tread', sheet],
-    ['dn_tread_wreck', treadWreck(pod.w, pod.h)],
-    ['dn_tread_outer', Array.from({ length: frames }, (_, f) => treadFrame(f, outer.w, outer.h))],
-    ['dn_tread_outer_wreck', treadWreck(outer.w, outer.h)],
-    ['dn_wear_side', wear(side, (x, y) => ((x >= 5 && x < aftEnd) || (x >= foreStart && x < span - 5)) && y >= 4 && y <= 6, 5, 73)],
+    ['dn_tread_wreck', treadWreck(pod.w, pod.h, D, WRECK)],
+    ['dn_tread_outer', Array.from({ length: frames }, (_, f) => treadFrame(f, outer.w, outer.h, D))],
+    ['dn_tread_outer_wreck', treadWreck(outer.w, outer.h, D, WRECK)],
+    ['dn_wear_side', wearSheet(side, (x, y) => ((x >= 5 && x < aftEnd) || (x >= foreStart && x < span - 5)) && y >= 4 && y <= 6, 5, 73)],
   ];
 }
 

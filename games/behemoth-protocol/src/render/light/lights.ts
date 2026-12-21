@@ -5,6 +5,7 @@ import { hullToWorld, type BehemothState } from '../../sim/behemoth';
 import type { Enemy, LaserLane } from '../../sim/entities';
 import { hashSeed } from '../../sim/rng';
 import { viewX, viewY } from '../../viewTransform';
+import { hullLampsOf } from '../lit';
 
 /**
  * The battle's lights (SPEC §11.5 "The lights"), for the drawing only: the sun on its arc by the
@@ -125,10 +126,16 @@ export function testLights(x: number, y: number): OpenLight[] {
  * reactor dead: no power), the turret's with the turret (its ring's main slot destroyed, when the
  * turret is drawn a charred stub). No beam carries further than `sight` (how far the sim lets the
  * player see, from the hull's middle; null for no limit): the picture shows nothing the sim hides.
+ *
+ * Where the lamps sit is `LIGHT.lamps`' (the Class II's), but for a hull whose lit pictures say
+ * its own places (`hullLampsOf`, render/lit/family.ts `hullLamps`): those go over `LIGHT.lamps`'.
  */
 export function lampLights(b: BehemothState, sight: number | null): OpenLight[] {
   if (b.destroyed || b.reactor.hp <= 0) return [];
-  const { color, strength, add, prow, turret } = LIGHT.lamps;
+  const { color, strength, add } = LIGHT.lamps;
+  const own = hullLampsOf(b.chassis.id);
+  const prow = { ...LIGHT.lamps.prow, ...own?.prow };
+  const turret = { ...LIGHT.lamps.turret, ...own?.turret };
   // A lamp at a point of the hull (x forward, y to the right), its beam `turn` radians clockwise of the hull's heading.
   const lamp = (at: { x: number; y: number }, turn: number, l: typeof prow | typeof turret): OpenLight => {
     const p = hullToWorld(b, at);

@@ -1,0 +1,160 @@
+import { describe, expect, it, vi } from 'vitest';
+import { BIOME_IDS } from '../../src/content/biomes';
+import { EXEMPT, MADE_ELSEWHERE } from '../../src/render/lit/exempt';
+import { FAMILIES, STAGE_OPEN } from '../../src/render/lit/families';
+import { BASE_FRAME, matches } from '../../src/render/lit/family';
+import { litPicture } from '../../src/render/lit';
+import { oldArt } from '../../src/render/lit/old';
+import { LOOKS, lookPalette } from '../../src/render/looks';
+import { sheetFrameNames } from '../../src/render/tileFrames';
+
+/**
+ * The proof that nothing old is left in a lit battle (SPEC §11.5): every picture a battle can draw
+ * is listed (every texture the boot makes, frame by frame, and every frame of both terrain sheets in
+ * every biome and look), and each must be one of three things:
+ *
+ * - **lit**: a family holds a lit picture for it;
+ * - **exempt**: left as it is on purpose, with the reason said (a family's `exempt`, or `EXEMPT` in
+ *   render/lit/exempt.ts for what belongs to no family);
+ * - **pending**: a family's `pending` names it, which passes only while `STAGE_OPEN`
+ *   (render/lit/families.ts).
+ *
+ * It prints the count by family. Under a coding agent Vitest hides a passing test's output:
+ * `npx vitest run tests/render/litProof.test.ts --reporter=default` shows it.
+ */
+
+// The old art (listed through render/lit/old.ts) is Phaser code; nothing here draws.
+vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
+
+/** Who holds what no family does. */
+const NOBODY = '(no family)';
+
+/** A pattern someone wrote, and how many pictures it named: all of them, and those with no lit picture. */
+interface Claim {
+  owner: string;
+  kind: 'pending' | 'exempt';
+  pattern: string;
+  named: number;
+  unlit: number;
+}
+
+function census() {
+  const claims: Claim[] = [
+    ...FAMILIES.flatMap((f) => [
+      ...f.pending.map((pattern): Claim => ({ owner: f.id, kind: 'pending', pattern, named: 0, unlit: 0 })),
+      ...Object.keys(f.exempt).map((pattern): Claim => ({ owner: f.id, kind: 'exempt', pattern, named: 0, unlit: 0 })),
+    ]),
+    ...Object.keys(EXEMPT).map((pattern): Claim => ({ owner: NOBODY, kind: 'exempt', pattern, named: 0, unlit: 0 })),
+  ];
+  const counts = new Map([...FAMILIES.map((f) => f.id), NOBODY].map((id) => [id, { lit: 0, pending: 0, exempt: 0 }]));
+  /** What is wrong, each with where (a biome and look) if it is a sheet's frame: the same fault in fifteen looks is said once. */
+  const faults = new Map<string, string[]>();
+  const fault = (what: string, where?: string) => faults.set(what, [...(faults.get(what) ?? []), ...(where ? [where] : [])]);
+
+  /** One old picture: who has lit it (a family's id), if anyone. */
+  const judge = (key: string, frame: string | undefined, litBy: string | undefined, where?: string) => {
+    const name = frame === undefined ? key : `${key}#${frame}`;
+    const named = claims.filter((c) => matches(c.pattern, key, frame));
+    for (const c of named) {
+      c.named++;
+      if (!litBy) c.unlit++;
+    }
+    if (litBy) {
+      counts.get(litBy)!.lit++;
+      for (const c of named) {
+        if (c.kind === 'exempt') fault(`${name}: ${litBy} has lit it, and ${c.owner} exempts it ('${c.pattern}'): one or the other`, where);
+        else if (c.owner !== litBy) fault(`${name}: ${litBy} has lit it, and ${c.owner}'s pending names it ('${c.pattern}'): whose is it?`, where);
+      }
+      return;
+    }
+    const owners = [...new Set(named.map((c) => `${c.owner} ${c.kind}`))];
+    if (owners.length === 0) fault(`${name}: no lit picture, no exemption, and no family's pending names it. Give it to a family (its \`pending\`, then a picture) or exempt it with a reason (the family's \`exempt\`, or render/lit/exempt.ts)`, where);
+    else if (owners.length > 1) fault(`${name}: named more than once (${named.map((c) => `${c.owner}'s ${c.kind} '${c.pattern}'`).join(', ')}): one owner, one fate`, where);
+    else counts.get(named[0]!.owner)![named[0]!.kind]++;
+  };
+
+  // Every texture the boot makes, frame by frame.
+  const boot = new Map<string, string>();
+  for (const family of FAMILIES) for (const [key] of family.pictures?.() ?? []) boot.set(key, family.id);
+  let pictures = 0;
+  for (const [key, tex] of oldArt()) {
+    for (const frame of tex.frames.size ? [...tex.frames.keys()] : [undefined]) {
+      judge(key, frame, litPicture(key, frame ?? BASE_FRAME) ? boot.get(key) : undefined);
+      pictures++;
+    }
+  }
+  // Every frame of both terrain sheets, in every biome and look.
+  let frames = 0;
+  for (const biome of BIOME_IDS) {
+    const names = sheetFrameNames(biome);
+    for (const look of LOOKS[biome]) {
+      const pal = lookPalette(biome, look);
+      const lit = { tiles: new Map<string, string>(), clumps: new Map<string, string>() };
+      for (const family of FAMILIES) {
+        const given = family.sheets?.(biome, look, pal);
+        for (const part of ['tiles', 'clumps'] as const) for (const name of given?.[part]?.keys() ?? []) lit[part].set(name, family.id);
+      }
+      for (const part of ['tiles', 'clumps'] as const) {
+        for (const name of names[part]) {
+          judge(part, name, lit[part].get(name), `${biome} ${look.id}`);
+          frames++;
+        }
+      }
+    }
+  }
+
+  for (const c of claims) {
+    if (c.named === 0) fault(`${c.owner}'s ${c.kind} pattern '${c.pattern}' names no old picture: take it out, or put it right`);
+    else if (c.kind === 'pending' && c.unlit === 0) fault(`${c.owner}'s pending pattern '${c.pattern}': every picture it names is lit. Take it out`);
+  }
+  if (!STAGE_OPEN) for (const f of FAMILIES) if (f.pending.length) fault(`${f.id} still has pending patterns, and the stage is closed (STAGE_OPEN): ${f.pending.join(', ')}`);
+  return { counts, faults: [...faults].map(([what, where]) => (where.length ? `${what} [in ${where.length} of the looks: ${where.slice(0, 3).join(', ')}${where.length > 3 ? ', …' : ''}]` : what)), pictures, frames };
+}
+
+describe('the proof that nothing old is left in a lit battle', { timeout: 60_000 }, () => {
+  const result = census();
+
+  it('finds every picture a battle can draw lit, exempt with its reason, or (while the stage is open) pending with a family', () => {
+    const { counts, faults, pictures, frames } = result;
+    const total = { lit: 0, pending: 0, exempt: 0 };
+    const rows = [...counts].map(([id, n]) => {
+      for (const k of ['lit', 'pending', 'exempt'] as const) total[k] += n[k];
+      return `  ${id.padEnd(18)}${String(n.lit).padStart(7)}${String(n.pending).padStart(9)}${String(n.exempt).padStart(8)}`;
+    });
+    console.log(
+      [
+        `Lit pictures, by family (${pictures} boot pictures; ${frames} terrain frames over every biome and look; the stage is ${STAGE_OPEN ? 'open' : 'closed'}):`,
+        `  ${'family'.padEnd(18)}${'lit'.padStart(7)}${'pending'.padStart(9)}${'exempt'.padStart(8)}`,
+        ...rows,
+        `  ${'all'.padEnd(18)}${String(total.lit).padStart(7)}${String(total.pending).padStart(9)}${String(total.exempt).padStart(8)}`,
+        'Exempt, and why:',
+        ...FAMILIES.flatMap((f) => Object.entries(f.exempt).map(([pattern, why]) => `  ${pattern} (${f.id}): ${why}`)),
+        ...Object.entries(EXEMPT).map(([pattern, why]) => `  ${pattern}: ${why}`),
+      ].join('\n'),
+    );
+    // The first forty, if there are more: one missing owner can be many pictures.
+    expect(faults.length, `\n${faults.slice(0, 40).join('\n')}${faults.length > 40 ? `\n… and ${faults.length - 40} more` : ''}\n`).toBe(0);
+    expect(total.lit + total.pending + total.exempt).toBe(pictures + frames);
+  });
+
+  it('gives a reason with every exemption', () => {
+    for (const [pattern, why] of [...FAMILIES.flatMap((f) => Object.entries(f.exempt)), ...Object.entries(EXEMPT)]) expect(why.trim().length, pattern).toBeGreaterThan(10);
+  });
+
+  it('holds no key of the terrain sheets’ two names among the boot’s textures (a pattern’s `tiles#` and `clumps#` are the sheets’)', () => {
+    expect(oldArt().has('tiles') || oldArt().has('clumps')).toBe(false);
+  });
+
+  it('names by hand every other file that makes a texture, with who handles it', () => {
+    const sources = import.meta.glob<string>('../../src/**/*.ts', { query: '?raw', import: 'default', eager: true });
+    const makes = /\.createCanvas\(|\bcanvasTexture\(|\.renderTexture\(|\btextures\.create\(|\.generateTexture\(|\.addDynamicTexture\(/;
+    // The old art's own: everything these make is in `oldArt()` or `oldSheets()`, and so in the census above.
+    const oldArtFiles = (file: string) => ['render/painter.ts', 'render/placeholder.ts', 'render/monolithArt.ts', 'render/tileArt.ts'].includes(file) || file.startsWith('render/hulls/');
+    const found = Object.entries(sources)
+      .map(([path, text]) => [path.slice(path.indexOf('/src/') + '/src/'.length), text] as const)
+      .filter(([file, text]) => makes.test(text) && !oldArtFiles(file))
+      .map(([file]) => file);
+    expect(found.sort()).toEqual(Object.keys(MADE_ELSEWHERE).sort());
+    for (const [file, { makes: what, why }] of Object.entries(MADE_ELSEWHERE)) expect(what.length > 10 && why.length > 5, file).toBe(true);
+  });
+});

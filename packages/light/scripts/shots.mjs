@@ -10,6 +10,8 @@
 // density), the lights adding their own colour (by day and by night, a beam, the light alone with the added picture
 // below it), a head on legs with open air under it, against the same built solid, by a low sun and by a low blast,
 // and a vehicle's spotlights by night (ahead, its turret's swung, adding).
+// Then the picture desk's page (demo/desk.html) into renders/shots/desk/: a picture large by a low sun, a family at
+// the game's scale, and the lamp dragged beside the head on legs by night.
 // Each checks that no pixel of its light falls under the least light; stepped and soft, how far the shader's light and
 // added light are from the CPU's (`lightHeights`), and how far the game's way of laying them over the colours (a 2×
 // multiply, then an add) is from the layer's own scene lit; the moved shots check that every pixel the two light
@@ -154,6 +156,38 @@ try {
     if (!ok) failed = true;
     console.log(`${ok ? 'ok  ' : 'FAIL'} open/${name} moved ${dx}, ${dy}: ${r.shared - r.differ}/${r.shared} shared pixels identical (the light and the added light)`);
   }
+
+  // The picture desk (demo/desk.html): one picture large in its four views by a low sun, a whole family at the
+  // game's scale, and the lamp dragged (by the mouse, as a hand would) close beside the head on legs by night.
+  const deskOut = resolve(out, 'desk');
+  mkdirSync(deskOut, { recursive: true });
+  await b.goto(new URL('desk.html', url).href);
+  await b.waitFor('window.lightDesk && true');
+  if (!(await b.evaluate('window.lightDesk.ready'))) throw new Error('no WebGL2 in the headless browser (desk page)');
+  const deskShot = async (name, set, drag) => {
+    await b.evaluate(`window.lightDesk.set(${JSON.stringify({ lamp: null, look: 'soft', ...set })})`);
+    let said = '';
+    if (drag) {
+      const [from, to] = [await b.evaluate(`window.lightDesk.where(${drag[0]})`), await b.evaluate(`window.lightDesk.where(${drag[1]})`)];
+      const mouse = (type, [x, y], buttons) => b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+      await mouse('mousePressed', from, 1);
+      for (let k = 1; k <= 4; k++) await mouse('mouseMoved', [from[0] + ((to[0] - from[0]) * k) / 4, from[1] + ((to[1] - from[1]) * k) / 4], 1);
+      await mouse('mouseReleased', to, 0);
+      const lamp = await b.evaluate('JSON.stringify(window.lightDesk.state.lamp)');
+      const want = JSON.stringify({ x: Number(drag[1].split(',')[0]), y: Number(drag[1].split(',')[1]) });
+      if (lamp !== want) {
+        failed = true;
+        said = ` FAIL: the lamp dragged to ${lamp}, not ${want}`;
+      } else said = `; the lamp dragged to ${lamp}`;
+    }
+    await sleep(80);
+    const file = resolve(deskOut, `${name}.png`);
+    writeFileSync(file, await b.screenshot());
+    console.log(`${said.includes('FAIL') ? 'FAIL' : 'ok  '} desk/${name}${said}  ${file}`);
+  };
+  await deskShot('picture-morning', { view: 'picture', family: 'buildings', picture: 'house', time: 'morning' });
+  await deskShot('family-afternoon', { view: 'family', family: 'buildings', time: 'afternoon' });
+  await deskShot('lamp-legs-night', { view: 'picture', family: 'machines', picture: 'head on legs', time: 'night', lampZ: 10 }, ['-14,6', '-4,6']);
   if (b.errors.length) {
     failed = true;
     console.log('page errors:\n' + b.errors.join('\n'));

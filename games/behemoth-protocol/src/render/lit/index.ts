@@ -1,42 +1,45 @@
-import { behemothPictures } from './behemoth';
-import { enemyPictures } from './enemies';
+import type { BiomeId } from '../../content/biomes';
+import type { ChassisId } from '../../content/chassis';
+import { lookPalette, type Look } from '../looks';
+import { FAMILIES } from './families';
+import { BASE_FRAME, type HullLamps } from './family';
 import type { LitPicture } from './picture';
-import { terrainPictures } from './terrain';
 
 /**
  * The lit pictures (SPEC §11.5): the second set of pictures, each a colour and a height with no
- * light drawn into it, for a sample of the game (the stock Class II, four enemy kinds, the temperate
- * ground's woods, rock, and two buildings). Each is held under the texture key, and on a sheet the
- * frame name, of the old picture it replaces, at the same size and pivot, so a view asks for it by
- * the name it already uses (all but `LIT_ROCKS`, the outcrop's stones, which the old sheet has too
- * few frames for). The light pilot (render/light/pilot.ts, behind `?light`) puts them in
- * place of the old pictures and lights them. docs/features/12-rendering.md "Lit pictures" says how to add one.
+ * light drawn into it, made by families (render/lit/families.ts), each one kind of thing a battle
+ * draws. Each picture is held under the texture key, and on a sheet the frame name, of the old
+ * picture it replaces, at the same size and pivot, so a view asks for it by the name it already
+ * uses (all but `LIT_ROCKS`, the outcrop's stones, which the old sheet has too few frames for). The
+ * light pilot (render/light/pilot.ts, behind `?light`) puts them in place of the old pictures and
+ * lights them. docs/features/12-rendering.md "Lit pictures" says how to add one.
+ *
+ * Two kinds of key. A **boot key** is a texture the game makes once at boot (`bh_hull`, `lt_body`):
+ * `litPicture`, `makeLitSet`. A **terrain sheet** is made for a biome in a look when a battle first
+ * needs it (`tiles_<biome>_<look>`, `clumps_<biome>_<look>`): `litSheet`.
  */
 
+export { BASE_FRAME, type Entry, type LitFamily } from './family';
 export type { LitPicture } from './picture';
-export { LIT_ROCKS, LIT_SHEETS, LIT_TERRAIN } from './terrain';
+export { LIT_ROCKS } from './terrain/rock';
 
-/**
- * The keys that are wear laid over the part they belong to. A dent in one stands lower than the part
- * under it, so where it lies on its part its height is the one kept, not the taller (render/light/heights.ts `place`).
- */
-export const LIT_OVERLAYS: ReadonlySet<string> = new Set(['bh_wear_frontLeft', 'bh_wear_frontRight', 'bh_wear_rear', 'bh_wear_side']);
-
-/** The frame name a texture's own picture is held under, as Phaser names a texture's whole image. */
-export const BASE_FRAME = '__BASE';
-
-/** A key and what it holds: one picture, a sheet of numbered frames (`0`, `1`, …), or named frames. */
-export type Entry = readonly [key: string, pictures: LitPicture | readonly LitPicture[] | ReadonlyMap<string, LitPicture>];
-
-/** Every lit picture: by texture key, then by frame name (`BASE_FRAME` for a texture that is one picture). */
+/** Every lit picture under a boot key: by texture key, then by frame name (`BASE_FRAME` for a texture that is one picture). */
 export type LitSet = ReadonlyMap<string, ReadonlyMap<string, LitPicture>>;
 
-/** Makes the whole set afresh (the same bytes every time). */
+/** The lit frames of one biome and look's two terrain sheets, by the old sheets' frame names. */
+export interface LitSheet {
+  readonly tiles: ReadonlyMap<string, LitPicture>;
+  readonly clumps: ReadonlyMap<string, LitPicture>;
+}
+
+/** Makes every picture under a boot key afresh (the same bytes every time). */
 export function makeLitSet(): LitSet {
   const set = new Map<string, ReadonlyMap<string, LitPicture>>();
-  for (const [key, pictures] of [...behemothPictures(), ...enemyPictures(), ...terrainPictures()]) {
-    if (set.has(key)) throw new Error(`two lit entries for ${key}`);
-    set.set(key, pictures instanceof Map ? pictures : Array.isArray(pictures) ? new Map(pictures.map((pic, i) => [String(i), pic])) : new Map([[BASE_FRAME, pictures as LitPicture]]));
+  for (const family of FAMILIES) {
+    for (const [key, pictures] of family.pictures?.() ?? []) {
+      if (set.has(key)) throw new Error(`two lit entries for ${key} (the second is ${family.id}'s)`);
+      set.set(key, pictures instanceof Map ? pictures : Array.isArray(pictures) ? new Map(pictures.map((pic, i) => [String(i), pic])) : new Map([[BASE_FRAME, pictures as LitPicture]]));
+    }
   }
   return set;
 }
@@ -44,12 +47,54 @@ export function makeLitSet(): LitSet {
 let made: LitSet | null = null;
 const set = () => (made ??= makeLitSet());
 
-/** The lit picture for a texture key (and frame, on a sheet), or undefined if that picture hasn't been redrawn. */
+/** The lit picture for a boot texture key (and frame, on a sheet), or undefined if that picture hasn't been redrawn. */
 export function litPicture(key: string, frame: string | number = BASE_FRAME): LitPicture | undefined {
   return set().get(key)?.get(String(frame));
 }
 
-/** Every texture key the set holds a picture for. */
+/** Every boot texture key the set holds a picture for. */
 export function litKeys(): readonly string[] {
   return [...set().keys()];
+}
+
+/** Makes the lit frames of a biome and look's two terrain sheets afresh, every family's together (the same bytes every time). */
+export function makeLitSheet(biome: BiomeId, look: Look): LitSheet {
+  const pal = lookPalette(biome, look);
+  const sheet = { tiles: new Map<string, LitPicture>(), clumps: new Map<string, LitPicture>() };
+  for (const family of FAMILIES) {
+    const frames = family.sheets?.(biome, look, pal);
+    for (const part of ['tiles', 'clumps'] as const) {
+      for (const [name, pic] of frames?.[part] ?? []) {
+        if (sheet[part].has(name)) throw new Error(`two lit frames for ${part} ${name} (the second is ${family.id}'s)`);
+        sheet[part].set(name, pic);
+      }
+    }
+  }
+  return sheet;
+}
+
+const sheets = new Map<string, LitSheet>();
+
+/**
+ * The lit frames of a biome and look's two terrain sheets: all of them made the first time they
+ * are asked for, and kept. Both maps are empty for a biome and look no family has drawn yet.
+ */
+export function litSheet(biome: BiomeId, look: Look): LitSheet {
+  const id = `${biome}_${look.id}`;
+  let sheet = sheets.get(id);
+  if (!sheet) sheets.set(id, (sheet = makeLitSheet(biome, look)));
+  return sheet;
+}
+
+let overlays: ReadonlySet<string> | null = null;
+
+/** The boot keys that are wear laid over the part they belong to (`LitFamily.overlays`). */
+export function litOverlays(): ReadonlySet<string> {
+  return (overlays ??= new Set(FAMILIES.flatMap((family) => family.overlays ?? [])));
+}
+
+/** Where a hull's spotlights sit, where its family says they differ from `LIGHT.lamps`' places; undefined for a hull that says nothing. */
+export function hullLampsOf(chassis: ChassisId): HullLamps | undefined {
+  for (const family of FAMILIES) if (family.hullLamps?.[chassis]) return family.hullLamps[chassis];
+  return undefined;
 }

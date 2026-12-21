@@ -1,13 +1,15 @@
 import Phaser from 'phaser';
 import { createOpenLayer, LONGEST_SHADOW, type OpenFrame, type OpenLayer, type OpenLight } from '@html-games/light/webgl';
 import { sunFromUrl, type BattleLayout, type LightLook, type TimeOfDay } from '../../config';
+import { BIOME_IDS } from '../../content/biomes';
 import { LIGHT } from '../../content/tuning';
 import { sightRadius } from '../../sim/conditions';
 import type { World } from '../../sim/world';
 import { viewX, viewY } from '../../viewTransform';
 import { hashSeed } from '../../sim/rng';
-import { LIT_OVERLAYS, LIT_ROCKS, LIT_SHEETS, makeLitSet, type LitPicture } from '../lit';
+import { LIT_ROCKS, litOverlays, litSheet, makeLitSet, type LitPicture } from '../lit';
 import { HEIGHTS } from '../lit/heights';
+import { LOOKS } from '../looks';
 import { levelsOf, place, within, type Affine, type HeightField } from './heights';
 import { BattleLights, beamLines, headlights, lampLights, sunOf, testLights, timeOfDay } from './lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth } from './order';
@@ -97,25 +99,39 @@ export class LightPilot {
 
   /**
    * Puts the lit pictures in place of the old ones, under the old keys and frames, for every
-   * texture that has been made and not yet done (the terrain's sheets are made with the first
-   * battle that needs them). A picture the lit set lacks stays as it is, and lies flat under the light.
+   * texture that has been made and not yet done: the boot's, and the two terrain sheets of each
+   * biome and look, which are made with the first battle that needs them (and whose lit frames are
+   * made then, all at once: `litSheet`). A picture no family has redrawn stays as it is, and lies
+   * flat under the light.
    */
   swap(textures: Phaser.Textures.TextureManager): void {
-    for (const [key, frames] of this.set) {
-      if (!textures.exists(key)) continue;
-      const tex = textures.get(key);
-      if (this.swapped.has(tex) || !(tex instanceof Phaser.Textures.CanvasTexture)) continue;
-      this.swapped.add(tex);
-      for (const [name, pic] of frames) {
-        if (!tex.has(name)) continue;
-        const frame = tex.get(name);
-        if (frame.cutWidth !== pic.w || frame.cutHeight !== pic.h) continue;
-        tex.getContext().putImageData(new ImageData(pic.rgba as Uint8ClampedArray<ArrayBuffer>, pic.w, pic.h), frame.cutX, frame.cutY);
-        this.standing.set(frame, standing(pic, LIT_OVERLAYS.has(key)));
+    for (const [key, frames] of this.set) this.put(textures, key, frames, litOverlays().has(key));
+    for (const biome of BIOME_IDS) {
+      for (const look of LOOKS[biome]) {
+        // As `lookSheets` names them (render/tileArt.ts).
+        for (const part of ['tiles', 'clumps'] as const) {
+          const key = `${part}_${biome}_${look.id}`;
+          if (textures.exists(key) && !this.swapped.has(textures.get(key))) this.put(textures, key, litSheet(biome, look)[part], false);
+        }
       }
-      tex.refresh();
     }
     this.rocks(textures);
+  }
+
+  /** Lit pictures over the frames of one texture that has been made, each where the old frame of its name and size is. */
+  private put(textures: Phaser.Textures.TextureManager, key: string, frames: ReadonlyMap<string, LitPicture>, overlay: boolean): void {
+    if (!textures.exists(key)) return;
+    const tex = textures.get(key);
+    if (this.swapped.has(tex) || !(tex instanceof Phaser.Textures.CanvasTexture)) return;
+    this.swapped.add(tex);
+    for (const [name, pic] of frames) {
+      if (!tex.has(name)) continue;
+      const frame = tex.get(name);
+      if (frame.cutWidth !== pic.w || frame.cutHeight !== pic.h) continue;
+      tex.getContext().putImageData(new ImageData(pic.rgba as Uint8ClampedArray<ArrayBuffer>, pic.w, pic.h), frame.cutX, frame.cutY);
+      this.standing.set(frame, standing(pic, overlay));
+    }
+    tex.refresh();
   }
 
   /** The outcrop's stones as a sheet of their own, made once: one frame a picture, side by side. */
@@ -134,13 +150,16 @@ export class LightPilot {
   }
 
   /**
-   * A rock tile's picture, as the terrain made it (one of the old sheet's two frames), given one of
-   * the outcrop's stones by where it stands, and turned over or not: the stones lean no way, so
-   * either way up is right, and an outcrop of many tiles shows no repeat. Once for each: it is then
-   * no longer the old frame.
+   * A rock tile's picture, as the terrain made it (one of the old sheet's two frames, where that
+   * frame is a lit one), given one of the outcrop's stones by where it stands, and turned over or
+   * not: the stones lean no way, so either way up is right, and an outcrop of many tiles shows no
+   * repeat. Once for each: it is then no longer the old frame. The stones' sheet is in one look's
+   * colours (the temperate spring's), whichever look the tile's own sheet is in.
    */
   vary(o: Thing): void {
-    if (o.frame?.texture.key !== LIT_SHEETS.clumps || !o.frame.name.startsWith('boulder')) return;
+    // A sheet's numbered frames are named by numbers: only a terrain overlay sheet's names are read.
+    const frame = o.frame;
+    if (!frame?.texture.key.startsWith('clumps_') || !frame.name.startsWith('boulder') || !this.standing.has(frame)) return;
     const n = this.set.get(LIT_ROCKS)?.size ?? 0;
     if (n === 0 || !o.setTexture || !o.setFlipY) return;
     const h = hashSeed(o.x, o.y, 0x70c);

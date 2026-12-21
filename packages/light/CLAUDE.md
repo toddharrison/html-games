@@ -8,11 +8,12 @@ This is a workspace in the html-games monorepo. The repo-wide rules are in the r
 1. [docs/TODO.md](docs/TODO.md): the hand-off and what is open.
 2. The [docs/FEATURES.md](docs/FEATURES.md) entries for what you touch.
 
-## Two entries
+## Three entries
 | Import | Holds | Where it may run |
 |---|---|---|
 | `@html-games/light` (`src/`) | The grid, `fieldOfView`, `visibleFrom`, `canSee`, `lightField`, `lightAt`, `bounceOf`, `inBeam`, `falloff` | Anywhere, a game's `sim/` included: pure, whole numbers, under core's determinism rules (`tests/light.test.ts` scans it) |
 | `@html-games/light/webgl` (`src/webgl/`) | For a tile game: `createLightLayer`, `checkAgreement`, and what a game builds for it: `rockField` (the rock's outline), `makeRelief` (the ground's shape), `flickerOf`; and `lightSprite`, a small picture of something standing in the world lit by the same lights on the CPU. For an open scene: `createOpenLayer` (its frame `OpenFrame`: heights, a `Sun`, `OpenLight`s (a `Spot` for a spotlight), `OpenLine`s; looks `'stepped'`, `'soft'`, `'smooth'`), `shadowCasters`, `shadowLength`, `stepOf`, `encodeLight`/`decodeLight`, `addedOf`, `stackHeight` (one thing's heights stamped over another's), and `lightHeights`, its stepped and soft looks on the CPU. All but the two layers is tested in Node | A game's page (`lightSprite` and `lightHeights` run in Node too, but not in a sim) |
+| `@html-games/light/desk` (`src/desk/`) | The picture desk: `openPictureDesk(parent, content)`, a page for judging a game's pictures (a colour and a height a pixel) under the open layer's light, one large or a whole family at the game's scale, by a sun swung by hand and a dragged lamp; `DeskContent` (what a game hands it: families of `DeskEntry`s, each a `DeskPicture` and its old picture, and the look's numbers); `sceneOf`, `layFamily`, `sunOf` (pure, tested in Node). Names no game; imports only the package's `src/` | A game's dev page |
 
 ## Rules
 - **The root entry is held to core's determinism rules** (no `Math.random`, transcendental `Math`, `**`, `Date`, browser APIs, classes, `Set`, or `Map`), and imports nothing outside `src/`. Typed arrays inside, plain numbers out.
@@ -26,8 +27,8 @@ This is a workspace in the html-games monorepo. The repo-wide rules are in the r
 
 ## Commands
 - `npm test -w @html-games/light`, `npm run typecheck -w @html-games/light` (both in the root's).
-- `npm run demo -w @html-games/light`: the demo page (a gallery, a flowstone bend, a chamber with columns, a pool, glow-worms, a crystal; torch, lantern, hood, bullseye, candles; F changes the chamber's air: clear, fog, smoke, gas; K checks agreement), and `/open.html` beside it for the open layer (open country by morning, noon, evening, and moonlight, a blast, a beam, many lights, a vehicle's spotlights; the lights adding their colour; a head on legs, open under or solid; stepped, soft, or smooth; the light alone and the added light).
-- `npm run shots -w @html-games/light`: screenshots of the demo into `renders/shots/` through `openBrowser` (SwiftShader WebGL2), each with the agreement check, then the open page's into `renders/shots/open/`, each checked against the least light, the CPU's `lightHeights`, and a game's way of laying the light and the added light over the colours, and moved frames checked pixel for pixel; exits non-zero on a page error, no WebGL2, a mismatch, or a failed check.
+- `npm run demo -w @html-games/light`: the demo page (a gallery, a flowstone bend, a chamber with columns, a pool, glow-worms, a crystal; torch, lantern, hood, bullseye, candles; F changes the chamber's air: clear, fog, smoke, gas; K checks agreement), and `/open.html` beside it for the open layer (open country by morning, noon, evening, and moonlight, a blast, a beam, many lights, a vehicle's spotlights; the lights adding their colour; a head on legs, open under or solid; stepped, soft, or smooth; the light alone and the added light), and `/desk.html`, the picture desk on the open page's things in three families (FEATURES 7).
+- `npm run shots -w @html-games/light`: screenshots of the demo into `renders/shots/` through `openBrowser` (SwiftShader WebGL2), each with the agreement check, then the open page's into `renders/shots/open/`, each checked against the least light, the CPU's `lightHeights`, and a game's way of laying the light and the added light over the colours, and moved frames checked pixel for pixel; then three of the desk's into `renders/shots/desk/` (one picture large, a family at its scale, the lamp dragged by the mouse); exits non-zero on a page error, no WebGL2, a mismatch, or a failed check.
 
 ## Task tracking
 As in the games: [docs/TODO.md](docs/TODO.md) holds open work and the hand-off; [docs/FEATURES.md](docs/FEATURES.md) what is built, with gotchas.

@@ -3,7 +3,7 @@ import { LIGHT } from '../../src/content/tuning';
 import { levelsOf, place, within, type Affine, type HeightField } from '../../src/render/light/heights';
 import { BattleLights, beamLines, DAY_TIMES, headlights, lampLights, onArc, sunOf, testLights, timeOfDay } from '../../src/render/light/lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth, overLight } from '../../src/render/light/order';
-import { LIT_OVERLAYS, makeLitSet } from '../../src/render/lit';
+import { litOverlays, makeLitSet } from '../../src/render/lit';
 import { HEIGHTS } from '../../src/render/lit/heights';
 import { VEIL_DEPTH } from '../../src/render/weatherView';
 import { ENEMIES } from '../../src/content/enemies';
@@ -171,8 +171,8 @@ describe('the picture of heights', () => {
 
   it("the hull's wear sheets are named as overlays, by keys the lit set has", () => {
     const set = makeLitSet();
-    expect(LIT_OVERLAYS.size).toBeGreaterThan(0);
-    for (const key of LIT_OVERLAYS) expect(set.has(key), key).toBe(true);
+    expect(litOverlays().size).toBeGreaterThan(0);
+    for (const key of litOverlays()) expect(set.has(key), key).toBe(true);
   });
 
   it('the top clears the tallest thing in the lit set with little to spare, and a light tank and a soldier are many levels', () => {

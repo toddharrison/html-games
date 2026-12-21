@@ -1,12 +1,20 @@
 // Lit pictures' contact sheets (src/render/lit/, docs/features/12-rendering.md "Lit pictures"): every
-// picture in the set, enlarged with hard pixels, three ways side by side: its colours; its heights as a
-// grey ramp (the tallest height in the set white, transparent pixels dark blue); and the old picture it
-// replaces, drawn by the old generators into a stand-in canvas in Node. The laser tower large, on its
-// own, old and new. No browser.
+// picture of a family, enlarged with hard pixels, three ways side by side: its colours; its heights as a
+// grey ramp (`LIGHT.top` white, transparent pixels dark blue); and the old picture it replaces, as the
+// old generators draw it (src/render/lit/old.ts). The families are the registry's
+// (src/render/lit/families.ts): a family added there needs nothing here. The laser tower large, on
+// its own, old and new, with the `enemies` family. No browser.
 //
-//   npm run lit:pictures [-- --out DIR]
+//   npm run lit:pictures [-- <family id> ...] [--biome <id>] [--look <id>] [--out DIR]
 //
-//   --out   where the PNGs go (default renders/lit-pictures/); their paths are printed
+//   <family id>  the families to show (all of them with none): behemoth, addons, hull-lance, …, woods, rock, …
+//   --biome      the biome a terrain family's frames are shown in (default temperate)
+//   --look       its look (default the biome's first: spring)
+//   --out        where the PNGs go (default renders/lit-pictures/); their paths are printed
+//
+// A family's sheet is renders/lit-pictures/<family id>.png, in pages (<family id>-1.png, -2.png, …) when
+// it is too long for one; a terrain family's in another biome or look than temperate spring is
+// <family id>-<biome>-<look>.png, so a run a biome leaves them side by side.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -15,103 +23,26 @@ import { createServer } from 'vite';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
-const outAt = args.indexOf('--out');
-const out = resolve(root, outAt >= 0 ? args[outAt + 1] : 'renders/lit-pictures');
-
-// ── A stand-in 2D canvas: what the old generators draw with (fillRect, clearRect, image data) ──────
-
-function parseColor(s) {
-  if (s.startsWith('#')) {
-    const h = s.length === 4 ? [...s.slice(1)].map((c) => c + c).join('') : s.slice(1);
-    const n = parseInt(h, 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 1];
-  }
-  const m = s.match(/rgba?\(([^)]+)\)/);
-  if (!m) throw new Error(`colour not understood: ${s}`);
-  const [r, g, b, a = 1] = m[1].split(',').map(Number);
-  return [r, g, b, a];
+/** An option's value, taken out of `args`; what is left are the family ids. */
+function option(name) {
+  const at = args.indexOf(name);
+  if (at < 0) return undefined;
+  const [, value] = args.splice(at, 2);
+  if (value === undefined) throw new Error(`${name} needs a value`);
+  return value;
 }
+const out = resolve(root, option('--out') ?? 'renders/lit-pictures');
+const biomeArg = option('--biome');
+const lookArg = option('--look');
 
-class Ctx {
-  constructor(w, h) {
-    this.w = w;
-    this.h = h;
-    this.data = new Uint8ClampedArray(w * h * 4);
-    this.fillStyle = '#000000';
-  }
-  fillRect(x, y, w, h) {
-    const [r, g, b, a] = parseColor(String(this.fillStyle));
-    for (let j = Math.max(0, Math.round(y)); j < Math.min(this.h, Math.round(y + h)); j++) {
-      for (let i = Math.max(0, Math.round(x)); i < Math.min(this.w, Math.round(x + w)); i++) {
-        const k = (j * this.w + i) * 4;
-        const da = this.data[k + 3] / 255;
-        const oa = a + da * (1 - a);
-        if (oa === 0) continue;
-        this.data[k] = (r * a + this.data[k] * da * (1 - a)) / oa;
-        this.data[k + 1] = (g * a + this.data[k + 1] * da * (1 - a)) / oa;
-        this.data[k + 2] = (b * a + this.data[k + 2] * da * (1 - a)) / oa;
-        this.data[k + 3] = oa * 255;
-      }
-    }
-  }
-  clearRect(x, y, w, h) {
-    for (let j = Math.max(0, Math.round(y)); j < Math.min(this.h, Math.round(y + h)); j++) {
-      for (let i = Math.max(0, Math.round(x)); i < Math.min(this.w, Math.round(x + w)); i++) this.data.fill(0, (j * this.w + i) * 4, (j * this.w + i) * 4 + 4);
-    }
-  }
-  createImageData(w, h) {
-    return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
-  }
-  getImageData(x, y, w, h) {
-    const img = this.createImageData(w, h);
-    for (let j = 0; j < h; j++) img.data.set(this.data.subarray(((y + j) * this.w + x) * 4, ((y + j) * this.w + x + w) * 4), j * w * 4);
-    return img;
-  }
-  putImageData(img, x, y) {
-    for (let j = 0; j < img.height; j++) this.data.set(img.data.subarray(j * img.width * 4, (j + 1) * img.width * 4), ((y + j) * this.w + x) * 4);
-  }
-}
-
-class CanvasTexture {
-  constructor(key, w, h) {
-    this.key = key;
-    this.width = w;
-    this.height = h;
-    this.ctx = new Ctx(w, h);
-    this.frames = new Map();
-  }
-  getContext() {
-    return this.ctx;
-  }
-  refresh() {}
-  add(name, _source, x, y, w, h) {
-    this.frames.set(String(name), { x, y, w, h });
-  }
-}
-globalThis.__litCanvasTexture = CanvasTexture;
-
-const textures = new Map();
-const scene = {
-  textures: {
-    exists: (k) => textures.has(k),
-    remove: (k) => textures.delete(k),
-    get: (k) => textures.get(k),
-    createCanvas: (k, w, h) => {
-      const t = new CanvasTexture(k, w, h);
-      textures.set(k, t);
-      return t;
-    },
-  },
-};
-
-/** Phaser for the old generators in Node: its constants, and the stand-in canvas texture for their `instanceof`. */
+/** Phaser for the old generators in Node: its constants, and a class for their `instanceof` (old.ts makes its stand-in canvases of it). */
 const phaserStub = {
   name: 'phaser-stub',
   enforce: 'pre',
   resolveId: (id) => (id === 'phaser' ? '\0phaser-stub' : null),
   load: (id) =>
     id === '\0phaser-stub'
-      ? 'export default { Textures: { CanvasTexture: globalThis.__litCanvasTexture }, BlendModes: { ADD: 1, NORMAL: 0, MULTIPLY: 2, SCREEN: 3 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} };'
+      ? 'export default { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1, NORMAL: 0, MULTIPLY: 2, SCREEN: 3 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} };'
       : null,
 };
 
@@ -183,81 +114,111 @@ class Sheet {
   }
 }
 
-const GROUND = [74, 107, 44, 255]; // spring's ground tone, under the colours and the old pictures
 const VOID = [16, 32, 48, 255]; // under the heights: transparent, so 0 high still shows black
 const PAGE = [28, 30, 34, 255];
+const LABEL = [150, 170, 190, 255];
 
-const colours = (pic) => (i) => {
+/** A page is at most this big; a family with more pictures than fit goes on to another. */
+const PAGE_W = 1900;
+const PAGE_H = 2300;
+
+const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).concat(255);
+/** A picture's colours over the ground it is shown on. */
+const colours = (pic, ground) => (i) => {
   const a = pic.rgba[i * 4 + 3] / 255;
   if (a === 0) return null;
-  return [0, 1, 2].map((c) => Math.round(pic.rgba[i * 4 + c] * a + GROUND[c] * (1 - a))).concat(255);
+  return [0, 1, 2].map((c) => Math.round(pic.rgba[i * 4 + c] * a + ground[c] * (1 - a))).concat(255);
 };
-const heights = (pic, tallest) => (i) => (pic.rgba[i * 4 + 3] === 0 ? null : ((g) => [g, g, g, 255])(Math.round((255 * pic.height[i]) / tallest)));
+const heights = (pic, white) => (i) => (pic.rgba[i * 4 + 3] === 0 ? null : ((g) => [g, g, g, 255])(Math.round((255 * Math.min(white, pic.height[i])) / white)));
+
+/**
+ * A family's contact sheet: each picture a cell (its name over its three views), the cells flowed
+ * along rows and the rows down pages. Returns the paths written.
+ */
+function contactSheets(file, title, items, ground, white) {
+  const s = Math.max(1, Math.min(6, Math.floor(240 / Math.max(...items.map(({ pic }) => pic.w)))));
+  const [gap, label, pad] = [6, 14, 12];
+  const cells = items.map((item) => ({ ...item, w: Math.max(item.pic.w * s * 3 + gap * 2, item.name.length * 8) + pad, h: label + item.pic.h * s + pad }));
+  // Rows, then pages of rows.
+  const pages = [[]];
+  let [x, y, rowH] = [pad, 40, 0];
+  for (const cell of cells) {
+    if (x > pad && x + cell.w > PAGE_W) [x, y, rowH] = [pad, y + rowH, 0];
+    if (y > 40 && y + cell.h > PAGE_H) {
+      pages.push([]);
+      [x, y, rowH] = [pad, 40, 0];
+    }
+    pages.at(-1).push({ ...cell, x, y });
+    x += cell.w;
+    rowH = Math.max(rowH, cell.h);
+  }
+  return pages.map((page, n) => {
+    const sheet = new Sheet(Math.max(900, ...page.map((c) => c.x + c.w)), Math.max(...page.map((c) => c.y + c.h)), PAGE);
+    sheet.text(pad, 10, 2, `${title}${pages.length > 1 ? ` (${n + 1} of ${pages.length})` : ''}: colour, height (white ${white} px), old`);
+    for (const { name, pic, old, x, y } of page) {
+      sheet.text(x, y, 2, name, LABEL);
+      const step = pic.w * s + gap;
+      sheet.image(x, y + label, pic.w, pic.h, s, colours(pic, ground), ground);
+      sheet.image(x + step, y + label, pic.w, pic.h, s, heights(pic, white), VOID);
+      if (old) sheet.image(x + step * 2, y + label, old.w, old.h, s, colours(old, ground), ground);
+    }
+    return sheet.write(`${file}${pages.length > 1 ? `-${n + 1}` : ''}.png`);
+  });
+}
 
 // ── Run ─────────────────────────────────────────────────────────────────────────────────────
 
 const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [phaserStub], ssr: { noExternal: ['phaser'] } });
 try {
   const lit = await server.ssrLoadModule('/src/render/lit/index.ts');
-  const set = lit.makeLitSet();
-  const all = [...set].flatMap(([key, frames]) => [...frames].map(([frame, pic]) => ({ key, frame, pic })));
-  const tallest = Math.max(...all.map(({ pic }) => pic.height.reduce((a, b) => Math.max(a, b), 0)));
+  const { FAMILIES } = await server.ssrLoadModule('/src/render/lit/families.ts');
+  const { oldArt, oldSheets, oldPicture } = await server.ssrLoadModule('/src/render/lit/old.ts');
+  const { LOOKS, lookPalette } = await server.ssrLoadModule('/src/render/looks.ts');
+  const { LIGHT } = await server.ssrLoadModule('/src/content/tuning.ts');
 
-  // The old pictures, drawn by the old generators into the stand-in canvas.
-  let oldNote = '';
-  try {
-    const { generatePlaceholderArt } = await server.ssrLoadModule('/src/render/placeholder.ts');
-    const { hullArt } = await server.ssrLoadModule('/src/render/hulls/index.ts');
-    const { lookSheets } = await server.ssrLoadModule('/src/render/tileArt.ts');
-    const { LOOKS } = await server.ssrLoadModule('/src/render/looks.ts');
-    generatePlaceholderArt(scene);
-    hullArt('class2').textures(scene);
-    lookSheets(scene, lit.LIT_TERRAIN.biome, LOOKS[lit.LIT_TERRAIN.biome].find((l) => l.id === lit.LIT_TERRAIN.look));
-  } catch (e) {
-    oldNote = ` (the old pictures stopped drawing: ${e.message})`;
-  }
-  const old = (key, frame) => {
-    const t = textures.get(key);
-    if (!t) return null;
-    const f = frame === lit.BASE_FRAME ? { x: 0, y: 0, w: t.width, h: t.height } : t.frames.get(frame);
-    if (!f) return null;
-    const img = t.ctx.getImageData(f.x, f.y, f.w, f.h);
-    return { w: f.w, h: f.h, rgba: img.data };
-  };
+  const families = args.length ? args.map((id) => FAMILIES.find((f) => f.id === id) ?? id) : FAMILIES;
+  const unknown = families.filter((f) => typeof f === 'string');
+  if (unknown.length) throw new Error(`no such family: ${unknown.join(', ')} (there are: ${FAMILIES.map((f) => f.id).join(', ')})`);
+  const biome = biomeArg ?? 'temperate';
+  if (!LOOKS[biome]) throw new Error(`no such biome: ${biome} (there are: ${Object.keys(LOOKS).join(', ')})`);
+  const look = lookArg ? LOOKS[biome].find((l) => l.id === lookArg) : LOOKS[biome][0];
+  if (!look) throw new Error(`${biome} has no look ${lookArg} (it has: ${LOOKS[biome].map((l) => l.id).join(', ')})`);
+  /** The first biome's first look, whose sheets carry no suffix and whose ground is under every boot picture. */
+  const home = LOOKS.temperate[0];
+  const away = biome !== 'temperate' || look !== home;
 
   mkdirSync(out, { recursive: true });
   const written = [];
-  const groups = [
-    ['behemoth', (k) => k.startsWith('bh_') || k.startsWith('wpn_'), 4],
-    ['enemies', (k) => /^(lt_|inf_|jeep_|laser_)/.test(k), 6],
-    ['terrain', (k) => k === lit.LIT_SHEETS.tiles || k === lit.LIT_SHEETS.clumps, 5],
-  ];
-  for (const [name, has, s] of groups) {
-    const items = all.filter(({ key }) => has(key));
-    const label = 7 * 2;
-    const colW = Math.max(...items.map(({ pic }) => pic.w)) * s + 12;
-    const rowH = (pic) => Math.max(pic.h * s, label) + 10;
-    const W = 12 + colW * 3;
-    const H = 40 + items.reduce((a, { pic }) => a + rowH(pic) + label, 0);
-    const sheet = new Sheet(W, H, PAGE);
-    sheet.text(12, 10, 2, `${name}: colour, height (white ${tallest.toFixed(1)} px), old`);
-    let y = 40;
-    for (const { key, frame, pic } of items) {
-      sheet.text(12, y, 2, frame === lit.BASE_FRAME ? key : `${key} ${frame}`, [150, 170, 190, 255]);
-      y += label;
-      sheet.image(12, y, pic.w, pic.h, s, colours(pic), GROUND);
-      sheet.image(12 + colW, y, pic.w, pic.h, s, heights(pic, tallest), VOID);
-      const was = old(key, frame);
-      if (was) sheet.image(12 + colW * 2, y, was.w, was.h, s, colours(was), GROUND);
-      y += rowH(pic);
+  let shown = 0;
+  for (const family of families) {
+    // Its pictures under boot keys, on the home look's ground.
+    const boot = (family.pictures?.() ?? []).flatMap(([key, pictures]) => {
+      const tex = oldArt().get(key);
+      const frames = pictures instanceof Map ? [...pictures] : Array.isArray(pictures) ? pictures.map((pic, i) => [String(i), pic]) : [[undefined, pictures]];
+      return frames.map(([frame, pic]) => ({ name: frame === undefined ? key : `${key} ${frame}`, pic, old: tex && oldPicture(tex, frame) }));
+    });
+    // Its frames on the two terrain sheets of the biome and look asked for.
+    const frames = family.sheets?.(biome, look, lookPalette(biome, look)) ?? {};
+    const old = family.sheets && oldSheets(biome, look);
+    const terrain = ['tiles', 'clumps'].flatMap((part) => [...(frames[part] ?? [])].map(([name, pic]) => ({ name, pic, old: oldPicture(old[part], name) })));
+    const where = family.sheets ? `${biome} ${look.id}` : '';
+    if (boot.length + terrain.length === 0) {
+      console.log(`${family.id}: no lit pictures yet${where ? ` in ${where}` : ''}`);
+      continue;
     }
-    written.push(sheet.write(`${name}.png`));
+    shown += boot.length + terrain.length;
+    const file = `${family.id}${family.sheets && away ? `-${biome}-${look.id}` : ''}`;
+    const title = `${family.title}${where ? ` (${where})` : ''}`;
+    written.push(...contactSheets(file, title, [...boot, ...terrain], rgbOf(terrain.length ? look.tones[0][0] : home.tones[0][0]), LIGHT.top));
   }
 
-  // The laser tower large: the new one composed as it stands (the head over the base's middle),
-  // colours and heights; the old one as its view draws it facing +x (the shadow, the base, the pylon
-  // up the screen, the head on top).
-  {
+  // The laser tower large, with its family: the new one composed as it stands (the head over the
+  // base's middle), colours and heights; the old one as its view draws it facing +x (the shadow, the
+  // base, the pylon up the screen, the head on top).
+  if (families.some((f) => f.id === 'enemies')) {
+    const GROUND = rgbOf(home.tones[0][0]);
+    const tallest = LIGHT.top;
+    const old = (key) => oldArt().get(key);
     const s = 12;
     const L = lit.litPicture('laser_body');
     const head = lit.litPicture('laser_turret');
@@ -282,10 +243,10 @@ try {
       }
     }
     // The old: a canvas big enough for the shadow and the lifted head.
-    const ob = old('laser_body', lit.BASE_FRAME);
-    const oc = old('laser_column', lit.BASE_FRAME);
-    const osh = old('laser_shadow', lit.BASE_FRAME);
-    const ot = old('laser_turret', lit.BASE_FRAME);
+    const ob = old('laser_body');
+    const oc = old('laser_column');
+    const osh = old('laser_shadow');
+    const ot = old('laser_turret');
     const lift = oc ? oc.h : 26;
     const OW = 64;
     const OH = 80;
@@ -317,13 +278,13 @@ try {
     const H = 50 + Math.max(n * s, OH * 6) + 12;
     const sheet = new Sheet(W, H, PAGE);
     sheet.text(12, 10, 2, 'heavy laser tower: new colour, new height, old (as its view draws it, at half the scale)');
-    sheet.image(12, 40, span, n, s, colours(wide), GROUND);
+    sheet.image(12, 40, span, n, s, colours(wide, GROUND), GROUND);
     sheet.image(12 + span * s + 24, 40, span, n, s, heights(wide, tallest), VOID);
-    if (ob) sheet.image(12 + (span * s + 24) * 2, 40, OW, OH, 6, colours(ocv), GROUND);
+    if (ob) sheet.image(12 + (span * s + 24) * 2, 40, OW, OH, 6, colours(ocv, GROUND), GROUND);
     written.push(sheet.write('laser-tower.png'));
   }
 
-  console.log(`${all.length} lit pictures under ${set.size} keys; tallest ${tallest.toFixed(2)} px${oldNote}`);
+  console.log(`${shown} lit pictures of ${families.length} ${families.length === 1 ? 'family' : 'families'}; heights shown against LIGHT.top (${LIGHT.top} px)`);
   for (const p of written) console.log(p);
 } finally {
   await server.close();

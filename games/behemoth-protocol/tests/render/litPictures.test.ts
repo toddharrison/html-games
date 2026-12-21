@@ -1,326 +1,226 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CHASSIS } from '../../src/content/chassis';
-import { TREES, type TreeId } from '../../src/content/structures';
-import { BASE_FRAME, LIT_ROCKS, LIT_SHEETS, LIT_TERRAIN, litKeys, litPicture, makeLitSet, type LitPicture } from '../../src/render/lit';
+import { BIOME_IDS } from '../../src/content/biomes';
+import { LIGHT } from '../../src/content/tuning';
+import { lampLights } from '../../src/render/light/lights';
+import { BASE_FRAME, hullLampsOf, LIT_ROCKS, litKeys, litOverlays, litPicture, litSheet, makeLitSet, makeLitSheet, type LitFamily, type LitPicture } from '../../src/render/lit';
+import { FAMILIES } from '../../src/render/lit/families';
+import { matches } from '../../src/render/lit/family';
 import { HEIGHTS } from '../../src/render/lit/heights';
-import { BH, ENEMY_ART, INFANTRY, JEEP, LASER_TOWER, LT, MOUNT_ART, TURRET_BARREL } from '../../src/render/placeholder';
-import { ARMOR_STAGES } from '../../src/render/statusFx';
-import { CLUMP, frameName, sheetFrameNames, TILE } from '../../src/render/tileFrames';
+import { oldArt, oldPicture, oldSheets, type OldPicture } from '../../src/render/lit/old';
+import { LOOKS, lookPalette } from '../../src/render/looks';
+import { newRun } from '../../src/sim/run';
+import { createWorld } from '../../src/sim/world';
 
-/** The lit pictures (render/lit/): each a colour and a height, under the old picture's name and size, pure and repeatable. */
+/**
+ * What holds for every lit picture (render/lit/), whichever family drew it: it stands in the old
+ * picture's place at the old picture's size, it is a colour and a height for every pixel, and it is
+ * the same bytes every time; and the registry that puts the families together. What is particular
+ * to a family is in tests/render/lit/<its module's file name>.test.ts.
+ */
 
-// The old art's measurements live beside its Phaser code; nothing here draws.
-vi.mock('phaser', () => ({ default: { BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 } } }));
+// The old art (for its sizes, read through render/lit/old.ts) is Phaser code; nothing here draws.
+// `Textures.CanvasTexture` is for the old art's own `instanceof`: old.ts makes its stand-in canvases of it.
+vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
 
-const set = makeLitSet();
-const all = [...set].flatMap(([key, frames]) => [...frames].map(([frame, pic]) => ({ key, frame, pic })));
-
-/** The four enemy kinds in the sample. */
-const KINDS = ['lightTank', 'infantry', 'commandJeep', 'laserTower'] as const;
-
-/** The old picture's size for a key (and frame), read from the old art's own measurements. */
-function oldSize(key: string): readonly [number, number] {
-  const sizes: Record<string, { w: number; h: number }> = {
-    bh_hull: BH.hull,
-    bh_tread: BH.tread,
-    bh_tread_wreck: BH.tread,
-    bh_wear_side: BH.tread,
-    bh_turret: BH.turret,
-    lt_body: LT.body,
-    lt_wreck: LT.body,
-    lt_turret: LT.turret,
-    jeep_body: JEEP,
-    jeep_lit: JEEP,
-    jeep_wreck: JEEP,
-    laser_body: { w: LASER_TOWER.body, h: LASER_TOWER.body },
-    laser_wreck: { w: LASER_TOWER.body, h: LASER_TOWER.body },
-    laser_turret: LASER_TOWER.turret,
-  };
-  for (const b of Object.values(TURRET_BARREL)) sizes[b!.key] = b!;
-  for (const [id, art] of Object.entries(MOUNT_ART)) sizes[`wpn_${id}`] = art;
-  for (let n = 1; n <= INFANTRY.soldiers; n++) sizes[`inf_${n}`] = { w: INFANTRY.size, h: INFANTRY.size };
-  const base = key.replace(/_(stub|heat)$/, '');
-  const s = key === LIT_SHEETS.tiles ? { w: TILE, h: TILE } : key === LIT_SHEETS.clumps || key === LIT_ROCKS ? { w: CLUMP, h: CLUMP } : key.startsWith('bh_plate_') || key.startsWith('bh_wear_front') || key === 'bh_wear_rear' ? BH.hull : sizes[base];
-  if (!s) throw new Error(`no old size known for ${key}`);
-  return [s.w, s.h];
+/** Every lit picture a battle can be handed, each with its name and the old picture whose place it takes. */
+interface Held {
+  name: string;
+  pic: LitPicture;
+  /** Undefined where the old art has that texture but no such frame. */
+  old: OldPicture | undefined;
+  /** Whether the old art has a texture of its key at all. */
+  known: boolean;
 }
 
-const top = (pic: LitPicture) => pic.height.reduce((a, b) => Math.max(a, b), 0);
+const set = makeLitSet();
+const LOOKED = BIOME_IDS.flatMap((biome) => LOOKS[biome].map((look) => ({ biome, look })));
 
-describe('lit pictures', () => {
-  it('are each the old picture’s size, a colour and a height for every pixel', () => {
+const boot: Held[] = [...set].flatMap(([key, frames]) =>
+  [...frames].map(([frame, pic]) => {
+    const tex = oldArt().get(key);
+    // A texture that is one picture has no frames; a sheet is held by its frames alone.
+    const old = !tex ? undefined : frame === BASE_FRAME ? (tex.frames.size ? undefined : tex) : oldPicture(tex, frame);
+    return { name: frame === BASE_FRAME ? key : `${key}#${frame}`, pic, old, known: !!tex };
+  }),
+);
+
+const sheets: Held[] = LOOKED.flatMap(({ biome, look }) => {
+  const lit = litSheet(biome, look);
+  if (lit.tiles.size + lit.clumps.size === 0) return [];
+  const old = oldSheets(biome, look);
+  return (['tiles', 'clumps'] as const).flatMap((part) => [...lit[part]].map(([frame, pic]) => ({ name: `${part}_${biome}_${look.id}#${frame}`, pic, old: oldPicture(old[part], frame), known: true })));
+});
+
+const all = [...boot, ...sheets];
+
+/** The first thing wrong with a picture's pixels, or null. */
+function fault(pic: LitPicture): string | null {
+  if (pic.rgba.length !== pic.w * pic.h * 4 || pic.height.length !== pic.w * pic.h) return 'its arrays are not its size';
+  if (pic.under && pic.under.length !== pic.w * pic.h) return 'its undersides are not its size';
+  let painted = 0;
+  for (let i = 0; i < pic.w * pic.h; i++) {
+    const z = pic.height[i]!;
+    const u = pic.under?.[i] ?? 0;
+    if (!Number.isFinite(z) || z < 0) return `pixel ${i} stands ${z}`;
+    if (z > LIGHT.top) return `pixel ${i} stands ${z}, over LIGHT.top (${LIGHT.top})`;
+    if (pic.rgba[i * 4 + 3] === 0) {
+      if (z !== 0 || u !== 0) return `pixel ${i} is transparent and stands ${z} (underside ${u})`;
+    } else painted++;
+    if (!Number.isFinite(u) || u < 0 || (u > 0 && u >= z)) return `pixel ${i} has its underside at ${u} and its top at ${z}`;
+  }
+  return painted ? null : 'it is empty';
+}
+
+const same = (a: LitPicture, b: LitPicture | undefined): boolean =>
+  !!b && a.w === b.w && a.h === b.h && bytes(a.rgba, b.rgba) && bytes(a.height, b.height) && (a.under === undefined) === (b.under === undefined) && (!a.under || bytes(a.under, b.under!));
+function bytes(a: ArrayBufferView, b: ArrayBufferView): boolean {
+  const [x, y] = [new Uint8Array(a.buffer, a.byteOffset, a.byteLength), new Uint8Array(b.buffer, b.byteOffset, b.byteLength)];
+  return x.length === y.length && x.every((v, i) => v === y[i]);
+}
+
+describe('lit pictures', { timeout: 60_000 }, () => {
+  it('each stand in an old picture’s place, at its size', () => {
     expect(all.length).toBeGreaterThan(60);
-    for (const { key, frame, pic } of all) {
-      expect([pic.w, pic.h], `${key} ${frame}`).toEqual(oldSize(key));
-      expect(pic.rgba.length, key).toBe(pic.w * pic.h * 4);
-      expect(pic.height.length, key).toBe(pic.w * pic.h);
+    const wrong: string[] = [];
+    for (const { name, pic, old, known } of all) {
+      // A key the old art has no texture for is a sheet of the lit set's own, and says so by its name.
+      if (!known) {
+        if (!name.startsWith('lit_')) wrong.push(`${name}: the old art has no such texture (a sheet of the lit set's own is named lit_…)`);
+      } else if (!old) wrong.push(`${name}: the old texture has no such frame`);
+      else if (old.w !== pic.w || old.h !== pic.h) wrong.push(`${name}: ${pic.w}×${pic.h}, the old one ${old.w}×${old.h}`);
     }
+    expect(wrong).toEqual([]);
   });
 
-  it('stand 0 high wherever they are transparent, and nowhere below the ground', () => {
-    for (const { key, frame, pic } of all) {
-      let painted = 0;
-      for (let i = 0; i < pic.w * pic.h; i++) {
-        const z = pic.height[i]!;
-        expect(Number.isFinite(z) && z >= 0, `${key} ${frame} pixel ${i}`).toBe(true);
-        if (pic.rgba[i * 4 + 3] === 0) expect(z, `${key} ${frame} pixel ${i}`).toBe(0);
-        else painted++;
-      }
-      expect(painted, `${key} ${frame} is empty`).toBeGreaterThan(0);
-    }
+  it('are a colour and a height for every pixel: 0 high wherever transparent, nowhere below the ground, nothing taller than LIGHT.top, and any open air under the top', () => {
+    expect(all.flatMap(({ name, pic }) => (fault(pic) ? [`${name}: ${fault(pic)}`] : []))).toEqual([]);
   });
 
   it('are the same bytes made twice', () => {
     const again = makeLitSet();
     expect([...again.keys()]).toEqual([...set.keys()]);
-    for (const { key, frame, pic } of all) {
-      const twin = again.get(key)!.get(frame)!;
-      expect(twin.rgba, `${key} ${frame}`).toEqual(pic.rgba);
-      expect(new Uint8Array(twin.height.buffer), `${key} ${frame}`).toEqual(new Uint8Array(pic.height.buffer));
+    const moved: string[] = [];
+    for (const [key, frames] of set) {
+      expect([...again.get(key)!.keys()], key).toEqual([...frames.keys()]);
+      for (const [frame, pic] of frames) if (!same(pic, again.get(key)!.get(frame))) moved.push(`${key}#${frame}`);
     }
+    for (const { biome, look } of LOOKED) {
+      const [first, second] = [litSheet(biome, look), makeLitSheet(biome, look)];
+      for (const part of ['tiles', 'clumps'] as const) {
+        expect([...second[part].keys()], `${part} ${biome} ${look.id}`).toEqual([...first[part].keys()]);
+        for (const [frame, pic] of first[part]) if (!same(pic, second[part].get(frame))) moved.push(`${part}_${biome}_${look.id}#${frame}`);
+      }
+    }
+    expect(moved).toEqual([]);
   });
+});
 
-  it('hold every texture the four enemy kinds use, but no pylon and no painted shadow', () => {
-    const keys = new Set(litKeys());
-    for (const kind of KINDS) {
-      const art = ENEMY_ART[kind];
-      const want = [art.body, art.turret?.key, art.wreck, art.blink?.lit].filter((k): k is string => !!k);
-      if (art.squad) for (let n = 1; n <= art.squad.soldiers; n++) want.push(`${art.squad.prefix}${n}`);
-      for (const k of want) expect(keys.has(k), `${kind}: ${k}`).toBe(true);
-    }
-    const tall = ENEMY_ART.laserTower.tall!;
-    expect(keys.has(tall.column)).toBe(false);
-    expect(keys.has(tall.shadow)).toBe(false);
-  });
-
-  it('hold the stock Class II: hull, plates, wear, treads, turret, and the stock loadout, with stubs and heat', () => {
-    const want = ['bh_hull', 'bh_plate_frontLeft', 'bh_plate_frontRight', 'bh_plate_rear', 'bh_tread', 'bh_tread_wreck', 'bh_turret', 'bh_turret_stub'];
-    const { turret, ...mounts } = CHASSIS.class2.loadout;
-    const barrel = TURRET_BARREL[turret!]!.key;
-    want.push(barrel, `${barrel}_stub`, `${barrel}_heat`);
-    for (const id of Object.values(mounts)) {
-      want.push(`wpn_${id}`, `wpn_${id}_stub`);
-      if (MOUNT_ART[id]!.heatFrom !== undefined) want.push(`wpn_${id}_heat`);
-    }
-    for (const k of want) expect(set.has(k), k).toBe(true);
-  });
-
-  it('keep every frame of a sheet under its old frame name', () => {
-    for (let f = 0; f < BH.tread.frames; f++) expect(litPicture('bh_tread', f), `bh_tread ${f}`).toBeDefined();
-    for (const key of ['bh_wear_side', 'bh_wear_frontLeft', 'bh_wear_frontRight', 'bh_wear_rear']) {
-      expect([...set.get(key)!.keys()]).toEqual(Array.from({ length: ARMOR_STAGES }, (_, f) => String(f)));
-    }
-    // The terrain's frames are names the old sheets have.
-    const old = sheetFrameNames(LIT_TERRAIN.biome);
-    for (const name of set.get(LIT_SHEETS.tiles)!.keys()) expect(old.tiles.has(name), name).toBe(true);
-    for (const name of set.get(LIT_SHEETS.clumps)!.keys()) expect(old.clumps.has(name), name).toBe(true);
-    // Every species a temperate wood grows, both ways, and the clumps, rock, and damaged forms.
-    const clumps = ['clump0', 'clump1', 'clump_damaged', 'boulder0', 'boulder1'];
-    for (const species of Object.keys(TREES.temperate) as TreeId[]) for (let v = 0; v < 2; v++) clumps.push(frameName.tree(species, v));
-    for (const name of clumps) expect(litPicture(LIT_SHEETS.clumps, name), name).toBeDefined();
-    for (const name of ['forest_flattened', 'forest_flattened1', 'forest_flattened2', 'forest_flattened3', 'rock_rubble', frameName.structure('house', 3, 0, 0, true), frameName.structure('farmhouse', 1, 0, 0, false)]) {
-      expect(litPicture(LIT_SHEETS.tiles, name), name).toBeDefined();
-    }
-  });
-
-  it('give nothing for a picture not redrawn', () => {
-    expect(litPicture('ht_body')).toBeUndefined();
-    expect(litPicture('bh_tread', 99)).toBeUndefined();
+describe('the registry of lit pictures', { timeout: 60_000 }, () => {
+  it('gives a picture by its boot key and frame, and nothing for one not redrawn', () => {
+    expect(litPicture('bh_hull')).toBeDefined();
     expect(litPicture('bh_hull', BASE_FRAME)).toBe(litPicture('bh_hull'));
+    expect(litPicture('bh_tread', 2)).toBe(litPicture('bh_tread', '2'));
+    expect(litPicture('bh_tread', 99)).toBeUndefined();
+    expect(litPicture('no_such_texture')).toBeUndefined();
+    expect([...litKeys()]).toEqual([...set.keys()]);
   });
 
-  it('stand the laser tower’s head higher than everything else', () => {
-    const head = top(litPicture('laser_turret')!);
-    expect(head).toBeCloseTo(LASER_TOWER.lift, 0);
-    for (const { key, frame, pic } of all) if (key !== 'laser_turret') expect(top(pic), `${key} ${frame}`).toBeLessThan(head);
+  it('holds boot keys only: a terrain sheet’s frames are asked for by biome and look', () => {
+    for (const key of litKeys()) expect(/^(tiles|clumps)_/.test(key), key).toBe(false);
+    expect(litKeys()).toContain(LIT_ROCKS);
   });
 
-  it('draw the laser tower from above: its head centred on its pivot, its mast in the base, not lifted', () => {
-    const head = litPicture('laser_turret')!;
-    // The head's crown is at its pivot, the tower's middle.
-    let best = 0;
-    let at = -1;
-    for (let i = 0; i < head.w * head.h; i++) if (head.height[i]! > best) [best, at] = [head.height[i]!, i];
-    expect(Math.abs((at % head.w) - LASER_TOWER.pivotX)).toBeLessThanOrEqual(1);
-  });
-
-  /** Where a picture stands at least `min` high, as the box round it: [left, top, right, bottom], and how many pixels. */
-  const tall = (pic: LitPicture, min: number) => {
-    const at = Array.from(pic.height).flatMap((h, i) => (h >= min ? [[i % pic.w, Math.floor(i / pic.w)] as const] : []));
-    const [xs, ys] = [at.map(([x]) => x), at.map(([, y]) => y)];
-    return { box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], n: at.length };
-  };
-
-  it("stand the laser tower's head on an open mast: four legs apart, each thick enough to throw a shadow that reads, up to the head's underside", () => {
-    const L = HEIGHTS.laserTower;
-    const base = litPicture('laser_body')!;
-    const head = litPicture('laser_turret')!;
-    // The legs are all of the base that stands anywhere near the head, and they end where the head begins.
-    const mast = tall(base, L.base + 3);
-    expect(top(base)).toBe(L.under);
-    expect(tall(base, L.under).n).toBe(mast.n);
-    // Four of them, each three pixels square, with open ground between: light passes.
-    const mid = LASER_TOWER.body / 2;
-    const z = (x: number, y: number) => base.height[y * base.w + x]!;
-    expect(mast.n).toBe(4 * 3 * 3);
-    for (const [x, y] of [[mid, mast.box[1]!], [mid, mast.box[3]!], [mast.box[0]!, mid], [mast.box[2]!, mid], [mid, mid]] as const) expect(z(x, y), `${x},${y}`).toBeLessThan(L.under / 4);
-    for (const [x, y] of [[mast.box[0]!, mast.box[1]!], [mast.box[2]!, mast.box[1]!], [mast.box[0]!, mast.box[3]!], [mast.box[2]!, mast.box[3]!]] as const) expect(z(x, y), `${x},${y}`).toBe(L.under);
-    // Centred under the head's pivot; as far apart as the head's drum is wide, with more open ground between them than they are thick.
-    expect((mast.box[0]! + mast.box[2]! + 1) / 2).toBe(mid);
-    expect((mast.box[1]! + mast.box[3]! + 1) / 2).toBe(mid);
-    const across = mast.box[2]! - mast.box[0]! + 1;
-    expect(across).toBeLessThanOrEqual(head.h + 1);
-    expect(across - 2 * 3).toBeGreaterThan(3);
-    // The base stands on the ground: no open air under any of it.
-    expect(base.under).toBeUndefined();
-    expect(litPicture('laser_wreck')!.under).toBeUndefined();
-    expect(top(litPicture('laser_wreck')!)).toBeLessThanOrEqual(L.stump);
-  });
-
-  it("say where the head's underside is: open air under every pixel of it, and under nothing else in the set but the hull's main gun", () => {
-    const L = HEIGHTS.laserTower;
-    const head = litPicture('laser_turret')!;
-    expect(head.under).toBeDefined();
-    for (let i = 0; i < head.w * head.h; i++) {
-      const [h, u] = [head.height[i]!, head.under![i]!];
-      if (h === 0) expect(u, `transparent ${i}`).toBe(0);
-      else {
-        expect(u, `pixel ${i}`).toBe(L.under);
-        expect(h - u, `pixel ${i}`).toBeGreaterThanOrEqual(1);
+  it('makes a biome and look’s sheet once and keeps it: every family’s frames together, and two empty maps where none has drawn any', () => {
+    for (const { biome, look } of LOOKED) {
+      const sheet = litSheet(biome, look);
+      expect(litSheet(biome, look)).toBe(sheet);
+      const given = { tiles: 0, clumps: 0 };
+      for (const family of FAMILIES) {
+        const frames = family.sheets?.(biome, look, lookPalette(biome, look));
+        given.tiles += frames?.tiles?.size ?? 0;
+        given.clumps += frames?.clumps?.size ?? 0;
       }
-    }
-    for (const { key, frame, pic } of all) if (key !== 'laser_turret' && !key.startsWith('bh_barrel')) expect(pic.under, `${key} ${frame}`).toBeUndefined();
-  });
-
-  it("carry the main gun's barrel clear of the deck: open air under all of it, a pixel or more of tube over that, and under its stub too", () => {
-    const H = HEIGHTS.behemoth;
-    const barrel = litPicture('bh_barrel')!;
-    const stub = litPicture('bh_barrel_stub')!;
-    expect(barrel.under).toBeDefined();
-    expect(stub.under).toBeDefined();
-    for (const pic of [barrel, stub]) {
-      for (let i = 0; i < pic.w * pic.h; i++) {
-        if (pic.height[i] === 0) continue;
-        // The stub has slumped half a pixel: over the deck still, if no longer over its spine.
-        expect(pic.under![i]!, `pixel ${i}`).toBeGreaterThan(pic === barrel ? H.spine : H.deck);
-        expect(pic.under![i]!, `pixel ${i}`).toBeLessThanOrEqual(H.barrelUnder);
-        expect(pic.height[i]! - pic.under![i]!, `pixel ${i}`).toBeGreaterThanOrEqual(1 - 1e-5);
-      }
-    }
-    // Light passes under it wherever it stands out: over the spine, the deck's edge, the prow, and the ground.
-    for (const below of [H.spine, H.deck, H.prow, 0]) expect(H.barrelUnder).toBeGreaterThan(below);
-  });
-
-  it('stand the light tank, the soldier, and the jeep half as tall again as life, and nothing else changed for it', () => {
-    expect(top(litPicture('lt_turret')!)).toBeCloseTo(7.5, 1);
-    expect(top(litPicture('lt_body')!)).toBeCloseTo(4.5, 0);
-    expect(top(litPicture('inf_4')!)).toBeCloseTo(5.4, 5);
-    // The jeep's whip aerial, and under it its windscreen (all that is left standing of a wreck).
-    expect(top(litPicture('jeep_body')!)).toBeCloseTo(9.75, 5);
-    expect(top(litPicture('jeep_wreck')!)).toBeLessThan(4.8);
-    expect(top(litPicture('jeep_wreck')!)).toBeGreaterThan(3);
-    // The hull, a wood, and a house stand as they did.
-    expect(HEIGHTS.behemoth.turretTop).toBe(11.5);
-    expect(HEIGHTS.trees.broadleaf).toBe(14);
-    expect(HEIGHTS.building.ridge).toBe(11);
-    expect(HEIGHTS.laserTower.head).toBe(LASER_TOWER.lift);
-  });
-
-  /** The colours a picture uses, each with how many pixels, most first. */
-  const tones = (pic: LitPicture) => {
-    const count = new Map<string, number>();
-    for (let i = 0; i < pic.w * pic.h; i++) if (pic.rgba[i * 4 + 3]! > 0) count.set(pic.rgba.slice(i * 4, i * 4 + 3).join(','), (count.get(pic.rgba.slice(i * 4, i * 4 + 3).join(',')) ?? 0) + 1);
-    return [...count].sort((a, b) => b[1] - a[1]);
-  };
-  /** How unlike the two halves of a picture are in brightness, either side of a line through its middle (down it, or across): 0 when alike. */
-  const lean = (pic: LitPicture, across: boolean) => {
-    const sum = [0, 0];
-    const n = [0, 0];
-    for (let y = 0; y < pic.h; y++) {
-      for (let x = 0; x < pic.w; x++) {
-        const i = (y * pic.w + x) * 4;
-        if (pic.rgba[i + 3] === 0) continue;
-        const side = (across ? x + y : x - y + pic.h) < (across ? (pic.w + pic.h) / 2 : pic.h) ? 0 : 1;
-        sum[side]! += pic.rgba[i]! + pic.rgba[i + 1]! + pic.rgba[i + 2]!;
-        n[side]!++;
-      }
-    }
-    return Math.abs(sum[0]! / n[0]! - sum[1]! / n[1]!) / 3;
-  };
-
-  const rocks = [...set.get(LIT_ROCKS)!.values()];
-
-  it('lay an outcrop from six stone pictures, the first two under the old sheet\'s two frames', () => {
-    expect(rocks.length).toBe(6);
-    expect(set.get(LIT_SHEETS.clumps)!.get('boulder0')).toBe(rocks[0]);
-    expect(set.get(LIT_SHEETS.clumps)!.get('boulder1')).toBe(rocks[1]);
-    // No two alike.
-    expect(new Set(rocks.map((r) => r.rgba.join(','))).size).toBe(rocks.length);
-  });
-
-  it('keep a rock its own pattern: faces in three tones, each a fair share of it, and dark seams', () => {
-    for (const [i, rock] of rocks.entries()) {
-      const share = tones(rock).map(([, n]) => n / tones(rock).reduce((a, [, m]) => a + m, 0));
-      // Three tones of stone and the seams: none of the four a speckle, none of them most of the rock.
-      expect(share.length, `rock ${i}`).toBeGreaterThanOrEqual(4);
-      expect(share[0]!, `rock ${i}`).toBeLessThan(0.6);
-      expect(share[2]!, `rock ${i}`).toBeGreaterThan(0.1);
-      expect(share[3]!, `rock ${i}`).toBeGreaterThan(0.03);
-      // Big faces: a third of the rock or more lies in runs of one tone five pixels long or longer (of the old cobbled rock, a tenth).
-      let [long, n] = [0, 0];
-      for (let y = 0; y < rock.h; y++) {
-        for (let x = 0, run = 0; x <= rock.w; x++) {
-          const same = x > 0 && x < rock.w && rock.rgba[(y * rock.w + x) * 4 + 3]! > 0 && [0, 1, 2].every((c) => rock.rgba[(y * rock.w + x) * 4 + c] === rock.rgba[(y * rock.w + x - 1) * 4 + c]);
-          if (same) run++;
-          else {
-            if (run + 1 >= 5) long += run + 1;
-            run = 0;
-          }
-          if (x < rock.w && rock.rgba[(y * rock.w + x) * 4 + 3]! > 0) n++;
-        }
-      }
-      expect(long / n, `rock ${i}`).toBeGreaterThan(0.35);
+      expect({ tiles: sheet.tiles.size, clumps: sheet.clumps.size }, `${biome} ${look.id}`).toEqual(given);
     }
   });
 
-  it("cut a rock from flat faces that meet with no step: a low sun gives a face one tone and a ridge no rim of glare", () => {
-    const R = HEIGHTS.rock;
-    for (const [i, rock] of rocks.entries()) {
-      const z = (x: number, y: number) => (x >= 0 && y >= 0 && x < rock.w && y < rock.h ? rock.height[y * rock.w + x]! : 0);
-      let [flat, n] = [0, 0];
-      for (let y = 0; y < rock.h; y++) {
-        for (let x = 0; x < rock.w; x++) {
-          if (z(x, y) === 0) continue;
-          // Stone to stone, never more than the steepest face and a seam's cut apart.
-          for (const [dx, dy] of [[1, 0], [0, 1]] as const) if (z(x + dx, y + dy) > 0) expect(Math.abs(z(x + dx, y + dy) - z(x, y)), `rock ${i} at ${x},${y}`).toBeLessThanOrEqual(R.slope[1] + R.seam + 1e-4);
-          // Along a face the height changes by the same amount every pixel: so it does for near half the rock or more (the rest is ridges and seams).
-          if (z(x - 1, y) === 0 || z(x + 1, y) === 0) continue;
-          n++;
-          if (Math.abs(z(x - 1, y) - 2 * z(x, y) + z(x + 1, y)) < 1e-4) flat++;
-        }
-      }
-      expect(flat / n, `rock ${i}`).toBeGreaterThan(0.45);
-      // Low and gentle: its foot at the edge height, its top not three pixels over that.
-      expect(top(rock), `rock ${i}`).toBeLessThan(R.edge + 3);
-      expect(top(rock), `rock ${i}`).toBeGreaterThan(R.edge + 1);
+  it('names the wear overlays by keys it holds', () => {
+    expect(litOverlays().size).toBeGreaterThan(0);
+    for (const key of litOverlays()) expect(set.has(key), key).toBe(true);
+  });
+
+  it('gives a hull its own spotlight places where a family says them, and the lamps stand there', () => {
+    const hull = () => {
+      const b = createWorld({ frameWidth: 324, fieldRows: 21, seed: 1, behemoth: newRun(1, 'lance').behemoth }).behemoth;
+      Object.assign(b, { x: 100, y: 50, heading: 0 });
+      return b;
+    };
+    const plain = lampLights(hull(), null);
+    // A family that says where the Lance's prow lamps sit, and leaves its turret's alone.
+    const fake: LitFamily = { id: 'fake', title: 'fake', hullLamps: { lance: { prow: { inset: LIGHT.lamps.prow.inset + 5, side: LIGHT.lamps.prow.side + 2, z: 3 } } }, pending: [], exempt: {} };
+    const families = FAMILIES as LitFamily[];
+    families.push(fake);
+    try {
+      expect(hullLampsOf('lance')).toBe(fake.hullLamps!.lance);
+      const own = lampLights(hull(), null);
+      expect(own.length).toBe(plain.length);
+      // Up the screen is the hull's forward: five pixels further back, two further out, and at its own height.
+      expect(own[0]!.y - plain[0]!.y).toBeCloseTo(5);
+      expect(Math.abs(own[0]!.x - own[1]!.x) - Math.abs(plain[0]!.x - plain[1]!.x)).toBeCloseTo(4);
+      expect(own[0]!.z).toBe(3);
+      // What it does not say is `LIGHT.lamps`': the beam's width, and the turret's lamp.
+      expect(own[0]!.spot).toEqual(plain[0]!.spot);
+      expect(own.slice(2)).toEqual(plain.slice(2));
+    } finally {
+      families.pop();
+    }
+    expect(lampLights(hull(), null)).toEqual(plain);
+  });
+});
+
+describe('the families of lit pictures', () => {
+  /** Every module under render/lit/ that exports a `FAMILY`, by its path. */
+  const modules = Object.entries(import.meta.glob<{ FAMILY?: LitFamily }>('../../src/render/lit/**/*.ts', { eager: true })).flatMap(([path, m]) => (m.FAMILY ? [{ path, family: m.FAMILY }] : []));
+  const file = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.ts'.length);
+
+  it('are each one module, every one of them listed, under an id of its own', () => {
+    expect(new Set(FAMILIES.map((f) => f.id)).size).toBe(FAMILIES.length);
+    expect(modules.map((m) => m.family.id).sort()).toEqual(FAMILIES.map((f) => f.id).sort());
+    for (const { path, family } of modules) {
+      expect(FAMILIES, path).toContain(family);
+      expect(family.title, path).not.toBe('');
+      // A hull's family is named for its chassis; any other for its module.
+      expect(family.id, path).toBe(path.includes('/hulls/') ? `hull-${file(path)}` : file(path));
     }
   });
 
-  it('keep crowns, crushed crowns, and roofs their own patterns too', () => {
-    // A wood: leaves, pale tops, and the dark between crowns.
-    for (const name of ['clump0', 'clump1', frameName.tree('broadleaf', 0), frameName.tree('conifer', 0), frameName.tree('birch', 0)]) {
-      const wood = litPicture(LIT_SHEETS.clumps, name)!;
-      expect(tones(wood).length, name).toBeGreaterThanOrEqual(3);
-      expect(tones(wood)[2]![1], name).toBeGreaterThanOrEqual(4);
-      expect(lean(wood, true), name).toBeLessThan(8);
-    }
-    expect(tones(litPicture(LIT_SHEETS.tiles, 'forest_flattened')!).length).toBeGreaterThanOrEqual(5);
-    // A gabled roof: its tiles, the courses marked on them, and the capping along its ridge, which is its highest line.
-    const roof = litPicture(LIT_SHEETS.tiles, frameName.structure('house', 0, 0, 0, false))!;
-    const [tile, course, cap] = tones(roof).map(([c]) => c);
-    expect(tones(roof)[2]![1]).toBeGreaterThanOrEqual(8);
-    const capped = Array.from(roof.height).filter((_, i) => roof.rgba.slice(i * 4, i * 4 + 3).join(',') === cap);
-    expect(Math.min(...capped)).toBeGreaterThan(HEIGHTS.building.ridge);
-    expect([tile, course, cap].every((c) => c !== undefined)).toBe(true);
+  it('keep their heights in one file each, named as the module is, every group under a name of its own in the one HEIGHTS', () => {
+    const files = Object.entries(import.meta.glob<Record<string, unknown>>('../../src/render/lit/heights/*.ts', { eager: true }));
+    expect(files.map(([path]) => file(path)).sort()).toEqual(modules.map((m) => file(m.path)).sort());
+    const groups = files.flatMap(([path, groups]) => Object.keys(groups).map((name) => ({ name, path, group: groups[name] })));
+    expect(new Set(groups.map((g) => g.name)).size, 'two files export a group of the same name').toBe(groups.length);
+    expect(Object.keys(HEIGHTS).sort()).toEqual(groups.map((g) => g.name).sort());
+    for (const { name, group } of groups) expect((HEIGHTS as Record<string, unknown>)[name], name).toBe(group);
+  });
+
+  it('name the old pictures by patterns: a key, a key and frame, a sheet’s frame in any biome and look, with * for any run', () => {
+    // A boot key names its texture, and every frame of it if it is a sheet; never a longer key.
+    expect(matches('ht_body', 'ht_body')).toBe(true);
+    expect(matches('bh_tread', 'bh_tread', '2')).toBe(true);
+    expect(matches('bh_tread', 'bh_tread_outer')).toBe(false);
+    expect(matches('bh_tread#2', 'bh_tread', '2')).toBe(true);
+    expect(matches('bh_tread#2', 'bh_tread', '3')).toBe(false);
+    expect(matches('bh_tread#2', 'bh_tread')).toBe(false);
+    expect(matches('wpn_mortar*', 'wpn_mortar_stub')).toBe(true);
+    expect(matches('wpn_mortar*', 'wpn_mortar')).toBe(true);
+    expect(matches('train_howitzer', 'train_howitzer_gun')).toBe(false);
+    // A terrain sheet's frames, the dots in their names read as dots.
+    expect(matches('tiles#forest_floor*', 'tiles', 'forest_floor.r7')).toBe(true);
+    expect(matches('clumps#t.palm.*', 'clumps', 't.palm.1')).toBe(true);
+    expect(matches('clumps#t.palm.*', 'tiles', 't.palm.1')).toBe(false);
+    expect(matches('tiles#b.*', 'tiles', 'ballast')).toBe(false);
+    expect(matches('tiles#b.*', 'tiles', 'b.g.2.d')).toBe(true);
+    expect(matches('tiles#track', 'tiles', 'track')).toBe(true);
+    expect(matches('tiles#track', 'clumps', 'bend.track.1.0')).toBe(false);
   });
 });

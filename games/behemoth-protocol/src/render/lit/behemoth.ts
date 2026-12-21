@@ -5,7 +5,7 @@ import { PAL } from '../palette';
 import { ARMOR_STAGES } from '../statusFx';
 import { HEIGHTS } from './heights';
 import { derive, dome, inset, paint, rgbaOf, type LitPainter, type LitPicture, type Rgba } from './picture';
-import type { Entry } from './index';
+import type { Entry, LitFamily } from './family';
 
 /**
  * The stock Class II as lit pictures (SPEC §11.5): the hull and the plates cut from it, their wear,
@@ -372,3 +372,22 @@ function guns(): Entry[] {
 export function behemothPictures(): Entry[] {
   return [...hullParts(), ...treadParts(), ...guns()];
 }
+
+export const FAMILY: LitFamily = {
+  id: 'behemoth',
+  title: 'The Class II and the shared hull parts',
+  pictures: behemothPictures,
+  overlays: ['bh_wear_frontLeft', 'bh_wear_frontRight', 'bh_wear_rear', 'bh_wear_side'],
+  pending: [
+    'bh_tread_outer',
+    'bh_tread_outer_wreck',
+    'bh_track_*',
+    'bh_turret_dorsal*',
+    'bh_turret_twin*',
+    ...['titan', 'howitzer', 'laser', 'rail', 'arc', 'ballistic'].map((gun) => `bh_barrel_${gun}*`),
+    ...['rotaryGun', 'flakCannon', 'mortar', 'bunkerBuster', 'pdGuns', 'pulseLaser', 'beamLaser', 'plasmaThrower', 'swarmPod', 'empEmitter', 'flamethrower', 'coilgun', 'teslaCoil', 'rocketArtillery', 'thermobaric'].map(
+      (id) => `wpn_${id}*`,
+    ),
+  ],
+  exempt: { bh_glow: 'the reactor’s glow: a light, not a surface, drawn as a glow over the light' },
+};

@@ -2,7 +2,7 @@ import { INFANTRY, JEEP, LASER_HOT, LASER_LIGHT, LASER_TOWER, LT } from '../plac
 import { PAL } from '../palette';
 import { HEIGHTS } from './heights';
 import { dome, paint, type LitPicture } from './picture';
-import type { Entry } from './index';
+import type { Entry, LitFamily } from './family';
 
 /**
  * Four enemy kinds as lit pictures (SPEC §11.5): the light tank, the infantry squad, the command
@@ -210,3 +210,14 @@ export function enemyPictures(): Entry[] {
     ['laser_turret', towerHead()],
   ];
 }
+
+export const FAMILY: LitFamily = {
+  id: 'enemies',
+  title: 'The light tank, infantry, command jeep, and laser tower',
+  pictures: enemyPictures,
+  pending: [],
+  exempt: {
+    laser_column: 'the old tower’s pylon, drawn side on: under the light the tower is drawn from above, its mast in `laser_body`, and this is not made',
+    laser_shadow: 'a painted shadow: the light throws the tower’s own',
+  },
+};

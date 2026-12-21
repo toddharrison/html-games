@@ -193,7 +193,7 @@ Stage 1 of "Graphics: dynamic light", on screen: with `?light` (off by default; 
 ---
 
 ### A thing that rides
-`M3` · `uncommitted` · `playtest: n/a` · SPEC §11.5
+`M3` · `5b06cc9` · `playtest: n/a` · SPEC §11.5
 A lit picture's heights are over whatever its picture was drawn standing on. When a view draws something carried at another height (troops on a carrier's deck, a gun on a hull whose deck is not the one its picture was drawn for, a trailer's load, a hull on taller tracks), it says so once and the pilot honours it:
 - **`lightPilot()?.rides(o, px)`** (`LightPilot.rides`, pilot.ts; `lightPilot` from render/lightSwitch.ts, null with the light off, so the call is free there): the image or container `o` rides `px` game pixels higher than its picture's heights say; a negative `px` is lower. Every height of it and every underside moves by that much.
 - **A container's parts ride with it**, each by its own besides: a carrier said to ride 2 with a squad on it said to ride 6 puts the squad 8 over where its picture says.

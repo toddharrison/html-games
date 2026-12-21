@@ -1380,9 +1380,11 @@ export const LIGHT = {
    * A vehicle's headlights by night (SPEC §11.5 "Headlights"; the user, Dec 20, 2026: "vehicles
    * should have headlights at night too"): a pair of short beams ahead of it, warmer, dimmer, and
    * shorter than the hull's spotlights, so those still read as the strong ones. `spread` and `edge`
-   * in degrees, `reach` in px. `kinds`: the vehicles that have them (by enemy id; so far the two
-   * with lit pictures), and where each one's lamps are: `forward` and `side` px from its middle (one
-   * either side), `z` px over the ground, clear of its own gun.
+   * in degrees, `reach` in px. `kinds`: the vehicles that have them (by enemy id: every wheeled,
+   * tracked, and hover vehicle the enemy drives; not the spider walker), and where each one's lamps
+   * are: `forward` and `side` px from its middle (one either side, at its nose), `z` px over the
+   * ground, over whatever of it stands in their beams (its gun, its point defense) so it shades
+   * none of its own light.
    */
   headlights: {
     color: [1, 0.84, 0.56],
@@ -1394,6 +1396,19 @@ export const LIGHT = {
     kinds: {
       lightTank: { forward: 7.5, side: 2.5, z: 7 },
       commandJeep: { forward: 6.5, side: 2.5, z: 4.5 },
+      heavyTank: { forward: 8.5, side: 2.5, z: 7.5 },
+      apc: { forward: 9.5, side: 3, z: 4.9 },
+      missileLauncher: { forward: 8.5, side: 2.5, z: 7.1 },
+      mobileRadar: { forward: 8.5, side: 2.5, z: 7.1 },
+      siegeTank: { forward: 14.5, side: 4, z: 9.3 },
+      twinSiegeTank: { forward: 14.5, side: 4, z: 9.5 },
+      barrageTank: { forward: 14.5, side: 4, z: 5.2 },
+      mobilePost: { forward: 13.5, side: 4, z: 4.9 },
+      hauler: { forward: 10.5, side: 2.5, z: 6 },
+      mineLayer: { forward: 6.5, side: 2, z: 5 },
+      gunTruck: { forward: 6, side: 2, z: 8.7 },
+      bombTruck: { forward: 7.5, side: 2.5, z: 6.8 },
+      hovercraft: { forward: 6, side: 2.5, z: 2.9 },
     },
   },
 };

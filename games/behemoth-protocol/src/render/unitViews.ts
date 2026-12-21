@@ -3,11 +3,15 @@ import { WEAPONS } from '../content/weapons';
 import { gunPivot, muzzleAt, telegraph } from '../sim/enemies';
 import { aloft, altitude, type Enemy, type EnemyGun, type Projectile } from '../sim/entities';
 import { masked } from '../sim/mask';
+import { clamp } from '../sim/math';
 import { shieldFacing, shieldUp } from '../sim/sappers';
 import type { World } from '../sim/world';
 import { pose, type Interp } from './interp';
 import { JUMP_LOOK, jumpLook } from './jumpView';
 import { lightPilot } from './lightSwitch';
+import { behemoth } from './lit/heights/behemoth';
+import { jumpTrooper } from './lit/heights/troops';
+import { apc, pdRide } from './lit/heights/vehicles';
 import { dishTurn } from './radarView';
 import { sapperLook } from './sapperView';
 import { ENEMY_ART, INFANTRY, JUMP_TROOPER, PD_MOUNT, type EnemyArt } from './placeholder';
@@ -26,6 +30,23 @@ const TALL_SHADOW_ALPHA = 0.5;
  * painted shadow (the light throws its shadow), so this is undefined.
  */
 const tallOf = (art: EnemyArt): EnemyArt['tall'] => (lightPilot() ? undefined : art.tall);
+
+/**
+ * Under the light pilot, how much higher than its picture says a unit stands (render/light/pilot.ts
+ * `rides`; docs/features/12-rendering.md "A thing that rides"): troops riding an APC's deck; a
+ * sapper team climbing the hull's side (against its track) or on its deck; a jump trooper in the
+ * air, whose picture stands at the top of a leap, lowered by how far short of it he is. The hull's
+ * numbers are the Class II's (the only hull whose heights there are yet).
+ */
+function rideOf(e: Enemy, deck: boolean): number {
+  const on = deck ? apc.deck : 0;
+  if (e.def.sappers) {
+    const phase = e.ai.sap?.phase;
+    return phase === 'climb' ? behemoth.track : phase === 'deck' || phase === 'set' ? behemoth.deck : on;
+  }
+  if (e.def.jump && aloft(e)) return on + jumpTrooper.air * (clamp(altitude(e), 0, 1) - 1);
+  return on;
+}
 
 class EnemyView {
   readonly body: Phaser.GameObjects.Image;
@@ -78,6 +99,9 @@ class EnemyView {
     if (tall && this.tallShadow) this.tallShadow.setOrigin(tall.foot / this.tallShadow.width, tall.foot / this.tallShadow.height);
     this.glint = scene.add.image(0, 0, 'glint').setDepth(6.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.pd = art.pd && e.def.pointDefense ? scene.add.image(0, 0, art.pd.key ?? 'pd_mount').setOrigin((PD_MOUNT.pivotX + 0.5) / PD_MOUNT.w, 0.5).setDepth(3.12) : null;
+    // Under the light, a point-defense mount stands on whatever carries it, and a unit that never moves is worked once and kept (render/light/pilot.ts).
+    if (this.pd) lightPilot()?.rides(this.pd, pdRide[e.def.id as keyof typeof pdRide] ?? 0);
+    if (e.def.maxSpeed === 0) lightPilot()?.still(this.body, false);
     this.extra = (art.extra ?? []).map((t) => ({
       img: scene.add.image(0, 0, t.key).setOrigin(t.pivotX / t.w, 0.5).setDepth(3.05),
       glint: scene.add.image(0, 0, 'glint').setDepth(6.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false),
@@ -113,6 +137,7 @@ class EnemyView {
     // Troops riding an APC's deck are drawn over it the same way, with no nest.
     const deck = e.ai.carrier !== undefined;
     this.body.setDepth(e.ai.riding || deck ? RIDER_DEPTH : 3);
+    lightPilot()?.rides(this.body, rideOf(e, deck));
     if (e.ai.riding) {
       this.nest ??= this.body.scene.add.image(0, 0, 'rider_nest').setDepth(RIDER_DEPTH - 0.05);
       this.nest.setPosition(x, y).setRotation(viewAngle(at.heading)).setVisible(!e.ai.under && !e.hidden);
@@ -324,6 +349,8 @@ export class UnitViews {
   /** Ground decal at a sim position; `heading` is a sim angle. */
   addDecal(key: string, x: number, y: number, heading: number, depth: number, scale = 1): void {
     const img = this.scene.add.image(viewX(x, y), viewY(x), key).setRotation(viewAngle(heading)).setDepth(depth).setScale(scale);
+    // A wreck never moves: under the light it is worked once and kept.
+    lightPilot()?.still(img, false);
     this.decals.push({ img, simX: x });
   }
 

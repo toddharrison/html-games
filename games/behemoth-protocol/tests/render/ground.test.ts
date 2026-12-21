@@ -148,13 +148,17 @@ describe('looks', () => {
 });
 
 import { GroundPainter } from '../../src/render/ground';
+import { hashSeed } from '../../src/sim/rng';
+/** The ground's own heights (render/lit/heights/ground.ts, part of `HEIGHTS`). */
+import * as HEIGHTS from '../../src/render/lit/heights/ground';
+import type { BiomeId } from '../../src/content/biomes';
 
-describe("the ground's heights under the light (the painter's `lit`)", () => {
+describe("the ground under the light (the painter's `lit`)", () => {
   const W = ROWS * T;
   const H = C * T;
-  /** Open ground over the lowest the ground goes, in game pixels: an old rut's depth (the trial relief's). */
-  const OPEN = 0.35;
-  const whole = (src: GroundSource, look: Look, biome: Parameters<typeof lookPalette>[0], ci: number, lit: boolean) => {
+  const L = HEIGHTS.groundLevel;
+  const OPEN = L.open;
+  const painter = (src: GroundSource, look: Look, biome: BiomeId, ci: number, lit: boolean) => {
     const p = lit ? new GroundPainter(src, look, lookPalette(biome, look), ci, C, T, { lit: true }) : new GroundPainter(src, look, lookPalette(biome, look), ci, C, T);
     for (let lc = 0; lc < C; lc++) p.paintColumn(lc);
     return p;
@@ -165,74 +169,211 @@ describe("the ground's heights under the light (the painter's `lit`)", () => {
     rows: ROWS,
     tile: (_col, row) => (row < 0 || row >= ROWS ? undefined : { mat: row >= r0 && row <= r1 ? mat : 'ground', state: 'intact', hp: 1, variant: 0 }),
   });
-  const desert = LOOKS.desert[0]!;
-  const arctic = LOOKS.arctic[0]!;
+  /**
+   * A made-up terrain (as tests/render/oldArt.test.ts's): blocks of three tiles by three, each one
+   * material by a hash of where it is, so water, banks, woods, rock, roads, rails, dunes, drifts,
+   * ice, wadis, and glass lie beside open ground and each other; the seed has old ruts in every look.
+   */
+  const MATS: MaterialId[] = ['ground', 'ground', 'ground', 'water', 'ground', 'forest', 'rock', 'ground', 'road', 'shallows', 'dune', 'ground', 'building', 'snowdrift', 'farmland', 'hedgerow', 'ice', 'thinIce', 'glass', 'rail', 'wadi', 'crater', 'mine', 'factory', 'tankTrap'];
+  const matAt = (col: number, row: number) => MATS[hashSeed(Math.floor(col / 3), Math.floor(row / 3), 0x01d) % MATS.length]!;
+  const TERRAIN: GroundSource = {
+    seed: 7,
+    rows: ROWS,
+    tile: (col, row) => (col < 0 || row < 0 || row >= ROWS ? undefined : { mat: matAt(col, row), state: 'intact', hp: 1, variant: (col * 3 + row) & 3 }),
+  };
+  const LOOKED = BIOME_IDS.flatMap((biome) => LOOKS[biome].map((look) => ({ biome, look })));
+  const hexAt = (px: Uint8ClampedArray, i: number) => `#${[px[i * 4]!, px[i * 4 + 1]!, px[i * 4 + 2]!].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+  /** The sim tile under pixel `i` of chunk `ci`. */
+  const tileOf = (ci: number, i: number) => matAt(ci * C + C - 1 - Math.floor(Math.floor(i / W) / T), Math.floor((i % W) / T));
+  /** A colour darkened as an old rut darkens it (`RUTS.shade`, through the same clamped bytes). */
+  const shaded = (hex: string) => {
+    const n = parseInt(hex.slice(1), 16);
+    const out = new Uint8ClampedArray([((n >> 16) & 255) * 0.78, ((n >> 8) & 255) * 0.78, (n & 255) * 0.78]);
+    return `#${[...out].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  };
 
-  it('without `lit` no heights are made, and with it the colours are the same bytes', () => {
-    for (const [src, look, biome] of [[field(7), summer, 'temperate'], [band(3, 'dune', 6, 14), desert, 'desert'], [band(4, 'snowdrift', 6, 14), arctic, 'arctic']] as const) {
-      const plain = whole(src, look, biome, 1, false);
-      const lit = whole(src, look, biome, 1, true);
-      expect(plain.heights).toBeNull();
-      expect(lit.heights).toBeInstanceOf(Float32Array);
-      expect(lit.heights!.length).toBe(W * H);
-      expect(lit.pixels).toEqual(plain.pixels);
-      expect(plain.pixels).toEqual(paintGround(src, look, lookPalette(biome, look), 1, C, T));
-      // Nowhere under the lowest the ground goes.
-      expect(Math.min(...lit.heights!)).toBeGreaterThanOrEqual(0);
+  it('without `lit` no heights are made; with it, one a pixel, the same bytes twice', () => {
+    const plain = painter(TERRAIN, summer, 'temperate', 1, false);
+    expect(plain.heights).toBeNull();
+    expect(plain.pixels).toEqual(paintGround(TERRAIN, summer, pal, 1, C, T));
+    const [a, b] = [painter(TERRAIN, summer, 'temperate', 1, true), painter(TERRAIN, summer, 'temperate', 1, true)];
+    expect(a.heights).toBeInstanceOf(Float32Array);
+    expect(a.heights!.length).toBe(W * H);
+    expect(a.pixels).toEqual(b.pixels);
+    expect(a.heights).toEqual(b.heights);
+  });
+
+  it('paints the same ground tone for tone in every look, with the light painted into it taken out', () => {
+    for (const { biome, look } of LOOKED) {
+      const p = lookPalette(biome, look);
+      const rutless = { ...look, ruts: 0 };
+      const stoneLit = new Set([p.stoneHi, p.stoneDark]);
+      const leafLit = new Set([p.canopyLight, p.canopyShadow]);
+      const shade = new Set([p.canopy, p.dirt, p.grassDark]);
+      for (let ci = 0; ci < 3; ci++) {
+        const old = painter(TERRAIN, rutless, biome, ci, false).pixels;
+        const lit = painter(TERRAIN, rutless, biome, ci, true).pixels;
+        for (let i = 0; i < W * H; i++) {
+          const [o, l] = [hexAt(old, i), hexAt(lit, i)];
+          if (o === l) continue;
+          const mat = tileOf(ci, i);
+          // A dune's or a drift's crest and slip face; a stone's lit and shaded pixels, now its own colour; a shrub's lit top and shadow, now its leaves; the canopy's shade in a wood's litter and floor.
+          const ok = mat === 'dune' || mat === 'snowdrift' || (stoneLit.has(o) && l === p.stone) || (leafLit.has(o) && l === p.canopy) || (o === p.canopyShadow && shade.has(l));
+          expect(ok, `${biome} ${look.id} chunk ${ci} pixel ${i % W},${Math.floor(i / W)} (${mat}): ${o} became ${l}`).toBe(true);
+        }
+      }
+    }
+  }, 60_000);
+
+  it('leaves no pixel of a colour the old painter used only for light, in any look', () => {
+    for (const { biome, look } of LOOKED) {
+      const p = lookPalette(biome, look);
+      const own = new Set<string>();
+      const darkened = new Set<string>();
+      let rutted = 0;
+      for (let ci = 0; ci < 3; ci++) {
+        const old = painter(TERRAIN, { ...look, ruts: 0 }, biome, ci, false).pixels;
+        const withRuts = painter(TERRAIN, look, biome, ci, false).pixels;
+        for (let i = 0; i < W * H; i++) {
+          own.add(hexAt(old, i));
+          if (hexAt(withRuts, i) !== hexAt(old, i)) rutted++;
+        }
+      }
+      for (const c of own) darkened.add(shaded(c));
+      // Only for light: a rut's darkening of every colour, a stone's lit pixel, the canopy's shade; but never a colour the ground has of itself.
+      const lightOnly = new Set([...darkened, p.stoneHi, p.canopyShadow].filter((c) => c === p.stoneHi || c === p.canopyShadow || !own.has(c)));
+      expect(rutted, `${biome} ${look.id} has old ruts`).toBeGreaterThan(100);
+      for (let ci = 0; ci < 3; ci++) {
+        const lit = painter(TERRAIN, look, biome, ci, true).pixels;
+        for (let i = 0; i < W * H; i++) expect(lightOnly.has(hexAt(lit, i)), `${biome} ${look.id} chunk ${ci} pixel ${i % W},${Math.floor(i / W)}: ${hexAt(lit, i)}`).toBe(false);
+      }
+    }
+  }, 60_000);
+
+  it("a dune's or a drift's colours are its ground's own flecks, no crest or slip face painted", () => {
+    for (const [mat, biome] of [['dune', 'desert'], ['snowdrift', 'arctic']] as const) {
+      for (const look of LOOKS[biome]) {
+        const lit = painter(band(11, mat, 6, 14), look, biome, 0, true).pixels;
+        const count = new Map<string, number>();
+        let n = 0;
+        for (let y = 0; y < H; y++) {
+          for (let x = 7 * T; x < 14 * T; x++) {
+            count.set(hexAt(lit, y * W + x), (count.get(hexAt(lit, y * W + x)) ?? 0) + 1);
+            n++;
+          }
+        }
+        // Whatever ramp it is painted in, its base is most of it and its light and dark flecks are the painter's share of each (5% and 10%), not a third of it in bands.
+        const [, ...rest] = [...count.values()].sort((a, b) => b - a);
+        for (const c of rest) expect(c / n, `${mat} ${look.id}`).toBeLessThan(0.14);
+      }
     }
   });
 
-  it('open ground with no rut across it lies level', () => {
-    const lit = whole(field(7), { ...summer, ruts: 0 }, 'temperate', 0, true);
-    expect(new Set(lit.heights!)).toEqual(new Set([Math.fround(OPEN)]));
-  });
-
-  it('an old rut is a trough under the pixels the painter darkened, with no gaps in it, running on across a chunk boundary', () => {
-    const rutted = { ...summer, ruts: 1 };
-    const bare = { ...summer, ruts: 0 };
-    let crossings = 0;
-    let darkened = 0;
-    for (const seed of [5, 9, 12]) {
-      const chunks = [0, 1, 2, 3].map((ci) => ({ lit: whole(field(seed), rutted, 'temperate', ci, true), plain: whole(field(seed), bare, 'temperate', ci, false) }));
-      for (const { lit, plain } of chunks) {
-        const h = lit.heights!;
-        for (let i = 0; i < W * H; i++) {
-          // Darkened by the rut: its colour is not the rutless ground's.
-          const dark = [0, 1, 2].some((c) => lit.pixels[i * 4 + c] !== plain.pixels[i * 4 + c]);
-          if (!dark) continue;
-          darkened++;
-          expect(h[i]!, `seed ${seed}, pixel ${i % W},${Math.floor(i / W)}`).toBeLessThan(OPEN);
-        }
-        // A trough is a few pixels across and no deeper than a rut: most of the ground is untouched, and none of it is under 0.
-        let dipped = 0;
-        let lowest = Infinity;
-        for (const v of h) {
-          if (v < Math.fround(OPEN)) dipped++;
-          lowest = Math.min(lowest, v);
-        }
-        expect(lowest).toBeGreaterThanOrEqual(0);
-        expect(dipped).toBeLessThan(W * H * 0.06);
-      }
-      // Across each seam: the row above it (the next chunk's lowest) dips where the row below it does, to a pixel.
+  it('lies level and lowest on water, level on ice, a wadi, and glass, and a bank meets the water at its height', () => {
+    const seen = new Set<MaterialId>();
+    for (const { biome, look } of LOOKED) {
       for (let ci = 0; ci < 3; ci++) {
-        const below = chunks[ci]!.lit.heights!.subarray(0, W);
-        const above = chunks[ci + 1]!.lit.heights!.subarray((H - 1) * W);
-        const dips = (row: Float32Array) => Array.from(row).flatMap((v, x) => (v < OPEN - 0.2 ? [x] : []));
-        const [a, b] = [dips(below), dips(above)];
-        if (a.length === 0 && b.length === 0) continue;
-        crossings++;
-        expect(Math.abs(a.length - b.length), `seed ${seed}, seam ${ci}`).toBeLessThanOrEqual(2);
-        for (const x of a) expect(b.some((bx) => Math.abs(bx - x) <= 1), `seed ${seed}, seam ${ci}, x ${x}`).toBe(true);
+        const lit = painter(TERRAIN, look, biome, ci, true);
+        const h = lit.heights!;
+        const p = lookPalette(biome, look);
+        const water = new Set([p.water, p.waterDeep, p.shallow, p.silt]);
+        let lowest = Infinity;
+        for (let i = 0; i < W * H; i++) lowest = Math.min(lowest, h[i]!);
+        expect(lowest).toBe(0);
+        for (let i = 0; i < W * H; i++) {
+          const [x, y] = [i % W, Math.floor(i / W)];
+          // The middle of each tile with its own kind all round it, clear of anything lapping onto its edges.
+          if (x % T < 4 || x % T > 11 || y % T < 4 || y % T > 11) continue;
+          const [col, row] = [ci * C + C - 1 - Math.floor(y / T), Math.floor(x / T)];
+          const mat = matAt(col, row);
+          if ([-1, 0, 1].some((dc) => [-1, 0, 1].some((dr) => matAt(col + dc, row + dr) !== mat || row + dr < 0 || row + dr >= ROWS))) continue;
+          const want = { water: 0, shallows: 0, thinIce: 0, ice: L.ice, wadi: L.wadi, glass: OPEN } as Partial<Record<MaterialId, number>>;
+          if (want[mat] === undefined) continue;
+          expect(h[i], `${biome} ${look.id} ${mat} at ${x},${y}`).toBeCloseTo(want[mat]!, 5);
+          seen.add(mat);
+        }
+        // The painted water is at 0, and wherever it meets anything else that is a step of under a quarter of a pixel (mostly none: a bank lies level with the water as far as its edge wanders).
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W - 1; x++) {
+            const [a, b] = [y * W + x, y * W + x + 1];
+            if (water.has(hexAt(lit.pixels, a))) expect(h[a]).toBe(0);
+            if (water.has(hexAt(lit.pixels, a)) !== water.has(hexAt(lit.pixels, b))) expect(Math.max(h[a]!, h[b]!), `${biome} ${look.id} chunk ${ci} at ${x},${y}`).toBeLessThan(0.25);
+          }
+        }
+      }
+    }
+    expect([...seen].sort()).toEqual(['glass', 'ice', 'shallows', 'thinIce', 'wadi', 'water']);
+  }, 60_000);
+
+  it('is gentle everywhere and runs on across every chunk boundary', () => {
+    for (const { biome, look } of LOOKED) {
+      const chunks = [0, 1, 2].map((ci) => painter(TERRAIN, look, biome, ci, true).heights!);
+      let within = 0;
+      for (const h of chunks) {
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            if (x + 1 < W) within = Math.max(within, Math.abs(h[y * W + x + 1]! - h[y * W + x]!));
+            if (y + 1 < H) within = Math.max(within, Math.abs(h[(y + 1) * W + x]! - h[y * W + x]!));
+          }
+        }
+      }
+      // Nowhere does the ground step as much as a pixel from one pixel to the next: nothing in it throws a shadow that reads as a wall.
+      expect(within, `${biome} ${look.id}`).toBeLessThan(1);
+      for (let ci = 0; ci < 2; ci++) {
+        // The lower chunk's top row and the upper one's bottom row are neighbours, no further apart than neighbours within a chunk, and mostly the same.
+        let across = 0;
+        let same = 0;
+        for (let x = 0; x < W; x++) {
+          const d = Math.abs(chunks[ci]![x]! - chunks[ci + 1]![(H - 1) * W + x]!);
+          across = Math.max(across, d);
+          if (d < 0.05) same++;
+        }
+        expect(across, `${biome} ${look.id} seam ${ci}`).toBeLessThanOrEqual(within);
+        expect(same / W, `${biome} ${look.id} seam ${ci}`).toBeGreaterThan(0.6);
+      }
+    }
+  }, 60_000);
+
+  it('an old rut is a trough under the pixels the old painter darkened, lower than the ground beside it', () => {
+    let darkened = 0;
+    let dips = 0;
+    for (const seed of [5, 9, 12]) {
+      for (let ci = 0; ci < 4; ci++) {
+        const rutted = { ...summer, ruts: 1 };
+        const bare = { ...summer, ruts: 0 };
+        const [old, oldBare] = [painter(field(seed), rutted, 'temperate', ci, false).pixels, painter(field(seed), bare, 'temperate', ci, false).pixels];
+        const [h, hBare] = [painter(field(seed), rutted, 'temperate', ci, true).heights!, painter(field(seed), bare, 'temperate', ci, true).heights!];
+        for (let i = 0; i < W * H; i++) {
+          // A rut only ever lowers the ground.
+          expect(h[i]!).toBeLessThanOrEqual(hBare[i]!);
+          if (hexAt(old, i) === hexAt(oldBare, i)) continue;
+          darkened++;
+          expect(h[i]!, `seed ${seed} chunk ${ci} pixel ${i % W},${Math.floor(i / W)}`).toBeLessThan(hBare[i]!);
+          dips += hBare[i]! - h[i]!;
+          // Lower than the ground three pixels to either side of it.
+          const x = i % W;
+          if (x >= 3 && x < W - 3) expect(h[i]!).toBeLessThan(Math.max(h[i - 3]!, h[i + 3]!));
+        }
       }
     }
     expect(darkened).toBeGreaterThan(300);
-    expect(crossings).toBeGreaterThan(1);
-  }, 20_000);
+    expect(dips / darkened).toBeGreaterThan(HEIGHTS.ruts.depth * 0.5);
+  }, 30_000);
 
-  for (const [name, mat, look, biome, rise] of [['a dune', 'dune', desert, 'desert', 1.4], ['a drift', 'snowdrift', arctic, 'arctic', 1]] as const) {
-    it(`${name}'s ridges rise only where its tiles are, each a long climb to a crest and a short fall past it, and run on across a chunk boundary`, () => {
+  for (const [name, mat, biome, lookId] of [
+    ['a dune field in pale sand', 'dune', 'desert', 'paleSand'],
+    ['a dune field on the stony plain', 'dune', 'desert', 'hamada'],
+    ['a drift in deep snow', 'snowdrift', 'arctic', 'deepSnow'],
+    ['a drift on windswept snow', 'snowdrift', 'arctic', 'windswept'],
+  ] as const) {
+    it(`${name}: ridges rise and fall across the wind and fade at the patch's edge, running on across a chunk boundary`, () => {
+      // Nothing stamped and no ruts, so open ground is level.
+      const look = { ...LOOKS[biome].find((l) => l.id === lookId)!, decalDensity: 0, ruts: 0 };
+      const D = HEIGHTS.drifts;
+      const heap = { ...D[mat], ...(D.byLook as Record<string, { base: number; ridge: number }>)[lookId] };
+      const lip = mat === 'snowdrift' ? HEIGHTS.fringeRise.snow : 0;
       const src = band(11, mat, 6, 14);
-      const [low, high] = [whole(src, look, biome, 0, true).heights!, whole(src, look, biome, 1, true).heights!];
+      const [low, high] = [painter(src, look, biome, 0, true).heights!, painter(src, look, biome, 1, true).heights!];
       const at = (h: Float32Array, x: number, y: number) => h[y * W + x]!;
       let top = 0;
       let climbs = 0;
@@ -240,9 +381,10 @@ describe("the ground's heights under the light (the painter's `lit`)", () => {
       for (const h of [low, high]) {
         for (let y = 0; y < H - 1; y++) {
           for (let x = 0; x < W - 1; x++) {
-            const inside = x >= 6 * T && x < 15 * T;
-            // Beside the patch the ground is level.
-            if (!inside) expect(at(h, x, y), `${x},${y}`).toBeCloseTo(OPEN, 5);
+            // Clear of the patch and its blown fringe, the ground is open and level.
+            if (x < 6 * T - 6 || x >= 15 * T + 6) expect(at(h, x, y), `${x},${y}`).toBeCloseTo(OPEN, 5);
+            // At its very edge, it is as high as the fringe it spills.
+            if (x === 6 * T || x === 15 * T - 1) expect(at(h, x, y) - OPEN, `${x},${y}`).toBeLessThan(lip + 0.05);
             top = Math.max(top, at(h, x, y));
             // Well inside it, along the wind (down and to the right of the screen): up the windward slope, down the slip face.
             if (x < 8 * T || x >= 13 * T) continue;
@@ -252,15 +394,15 @@ describe("the ground's heights under the light (the painter's `lit`)", () => {
           }
         }
       }
-      expect(top).toBeGreaterThan(OPEN + rise * 0.9);
-      expect(top).toBeLessThanOrEqual(OPEN + rise + 1e-6);
+      expect(top).toBeGreaterThan(OPEN + heap.base + heap.ridge * 0.8);
+      expect(top).toBeLessThanOrEqual(OPEN + heap.base + heap.ridge + 1e-5);
       // The crest is 0.82 of the way along each wave, rounded by a pixel's width: two pixels in three climb, or more.
       expect(climbs / (climbs + falls)).toBeGreaterThan(0.64);
       expect(climbs / (climbs + falls)).toBeLessThan(0.9);
       // Across the seam: the lower chunk's top row and the upper chunk's bottom row are neighbours on one slope, no further apart than rows within a chunk are.
       let within = 0;
       let across = 0;
-      for (let x = 8 * T; x < 13 * T; x++) {
+      for (let x = 6 * T; x < 15 * T; x++) {
         for (let y = 0; y < H - 1; y++) within = Math.max(within, Math.abs(at(low, x, y + 1) - at(low, x, y)));
         across = Math.max(across, Math.abs(at(low, x, 0) - at(high, x, H - 1)));
       }
@@ -268,37 +410,4 @@ describe("the ground's heights under the light (the painter's `lit`)", () => {
       expect(across).toBeLessThanOrEqual(within + 1e-6);
     });
   }
-
-  it("the ridge's crest is where the painter's lit crest ends and its shaded slip face begins", () => {
-    // A drift is snow all over, in three tones: the slip face is the shaded one (and so is a fleck here and there).
-    const src = band(11, 'snowdrift', 6, 14);
-    const p = whole(src, arctic, 'arctic', 0, true);
-    const h = p.heights!;
-    const hex = (i: number) => `#${[p.pixels[i * 4]!, p.pixels[i * 4 + 1]!, p.pixels[i * 4 + 2]!].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
-    const count = new Map<string, number>();
-    for (let y = 0; y < H; y++) for (let x = 8 * T; x < 13 * T; x++) count.set(hex(y * W + x), (count.get(hex(y * W + x)) ?? 0) + 1);
-    // The drift's own three tones are what it is mostly painted in; the rarest of them is the shade.
-    const [base, , shade] = [...count].sort((a, b) => b[1] - a[1]).map(([c]) => c);
-    let shadedFalling = 0;
-    let shaded = 0;
-    let plainClimbing = 0;
-    let plain = 0;
-    for (let y = 0; y < H - 1; y++) {
-      for (let x = 8 * T; x < 13 * T; x++) {
-        const i = y * W + x;
-        const falling = h[i + W + 1]! < h[i]!;
-        if (hex(i) === shade) {
-          shaded++;
-          if (falling) shadedFalling++;
-        } else if (hex(i) === base) {
-          plain++;
-          if (!falling) plainClimbing++;
-        }
-      }
-    }
-    expect(shaded).toBeGreaterThan(1000);
-    // But for the flecks, a shaded pixel is on the slip face; and the plain snow is the windward slope.
-    expect(shadedFalling / shaded).toBeGreaterThan(0.7);
-    expect(plainClimbing / plain).toBeGreaterThan(0.9);
-  });
 });

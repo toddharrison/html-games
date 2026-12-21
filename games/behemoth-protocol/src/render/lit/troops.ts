@@ -18,17 +18,17 @@ import type { Entry, LitFamily } from './family';
 const OUT = PAL.outline;
 const S = HEIGHTS.soldier;
 
-/** A soldier: a 4×4 figure, outlined, shoulders lower at the corners, a helmet in rust red; `lift` is what he stands on (the hull). */
-function soldier(p: LitPainter, x: number, y: number, lift = 0): void {
-  p.rect(x, y, 4, 4, OUT, (i, j) => lift + ((i === x || i === x + 3) && (j === y || j === y + 3) ? S.corner : S.shoulders));
-  p.rect(x + 1, y + 1, 2, 2, PAL.enemy, lift + S.helmet);
+/** A soldier: a 4×4 figure, outlined, shoulders lower at the corners, a helmet in rust red. */
+function soldier(p: LitPainter, x: number, y: number): void {
+  p.rect(x, y, 4, 4, OUT, (i, j) => ((i === x || i === x + 3) && (j === y || j === y + 3) ? S.corner : S.shoulders));
+  p.rect(x + 1, y + 1, 2, 2, PAL.enemy, S.helmet);
 }
 
 /** The shield: a plate `h` tall at (x, y), 3 wide, a pale wall on end. */
-function shieldPlate(p: LitPainter, x: number, y: number, h: number, lift = 0): void {
+function shieldPlate(p: LitPainter, x: number, y: number, h: number): void {
   const P = HEIGHTS.sappers;
-  p.rect(x, y, 3, h, OUT, lift + P.plateEdge);
-  p.rect(x + 1, y + 1, 1, h - 2, PAL.tankHi, lift + P.plate);
+  p.rect(x, y, 3, h, OUT, P.plateEdge);
+  p.rect(x + 1, y + 1, 1, h - 2, PAL.tankHi, P.plate);
 }
 
 // ── Riflemen ─────────────────────────────────────────────────────────────────────────────────
@@ -143,13 +143,13 @@ const GROUND = { w: 18, h: 14 };
 const SET = 14;
 const CLIMB = { w: 8, h: 21 };
 
-/** The charge: a case `w` wide and 6 tall at (x, y), warning yellow with a black band, its lamp at the top; `lift` is what it stands on. */
-function chargeCase(p: LitPainter, x: number, y: number, w: number, lamp: string, lift = 0): void {
+/** The charge: a case `w` wide and 6 tall at (x, y), warning yellow with a black band, its lamp at the top. */
+function chargeCase(p: LitPainter, x: number, y: number, w: number, lamp: string): void {
   const P = HEIGHTS.sappers;
-  p.rect(x, y, w, 6, OUT, lift + P.caseEdge);
-  p.rect(x + 1, y + 1, w - 2, 4, PAL.warn, lift + P.case);
+  p.rect(x, y, w, 6, OUT, P.caseEdge);
+  p.rect(x + 1, y + 1, w - 2, 4, PAL.warn, P.case);
   p.markRect(x + 1, y + 3, w - 2, 1, OUT);
-  p.px(x + 1, y + 1, lamp, lift + P.lamp);
+  p.px(x + 1, y + 1, lamp, P.lamp);
 }
 
 /** The charge alone, on the ground or set on a deck: a 5×5 case, striped, its lamp in the top stripe; `dead`, burnt dark and slumped. */
@@ -174,35 +174,33 @@ function sappers(count: number, charge: boolean): LitPicture {
   });
 }
 
-/** Down in front of them against the component, armed: seen only on a hull, so over its deck. */
+/** Down in front of them against the component, armed: seen only on a hull, which its view says it rides. */
 function sappersSetting(count: number): LitPicture {
-  const lift = HEIGHTS.sappers.deck;
   return paint(SET, SET, (p) => {
-    chargeCase(p, 9, 4, 4, PAL.lamp, lift);
-    for (const [x, y] of SETTING.slice(SETTING.length - count)) soldier(p, x, y, lift);
-    if (count >= 2) shieldPlate(p, 9, 10, 4, lift);
+    chargeCase(p, 9, 4, 4, PAL.lamp);
+    for (const [x, y] of SETTING.slice(SETTING.length - count)) soldier(p, x, y);
+    if (count >= 2) shieldPlate(p, 9, 10, 4);
   });
 }
 
-/** Climbing a hull's side on ropes up to the rail: seen only there, so up against its skirt and tracks. */
+/** Climbing a hull's side on ropes up to the rail: seen only there, against its track, which its view says it rides. */
 function sappersClimbing(count: number, frame: 'a' | 'b'): LitPicture {
   const P = HEIGHTS.sappers;
-  const lift = P.side;
   const climbers = CLIMBING.slice(CLIMBING.length - count);
   return paint(CLIMB.w, CLIMB.h, (p) => {
     climbers.forEach(([x0, y], i) => {
       // Every other one a pixel further up, the other frame the other way: they scramble.
       const x = x0 + ((i % 2 === 0) === (frame === 'a') ? 1 : 0);
-      p.rect(x + 4, y + 1, CLIMB.w - x - 4, 1, PAL.sandHi, lift + P.rope);
-      soldier(p, x, y, lift);
+      p.rect(x + 4, y + 1, CLIMB.w - x - 4, 1, PAL.sandHi, P.rope);
+      soldier(p, x, y);
       if (i === climbers.length - 1) {
         // The carrier's case on his back.
-        p.rect(x - 2, y, 2, 4, OUT, lift + P.caseEdge);
-        p.rect(x - 1, y + 1, 1, 2, PAL.warn, lift + P.case);
+        p.rect(x - 2, y, 2, 4, OUT, P.caseEdge);
+        p.rect(x - 1, y + 1, 1, 2, PAL.warn, P.case);
       } else if (i === climbers.length - 2) {
         // The bearer's shield slung on his.
-        p.rect(x - 2, y - 1, 2, 6, OUT, lift + P.plateEdge);
-        p.rect(x - 1, y, 1, 4, PAL.tankHi, lift + P.plate);
+        p.rect(x - 2, y - 1, 2, 6, OUT, P.plateEdge);
+        p.rect(x - 1, y, 1, 4, PAL.tankHi, P.plate);
       }
     });
   });

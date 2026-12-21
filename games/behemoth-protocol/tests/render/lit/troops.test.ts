@@ -77,11 +77,10 @@ describe('the enemy’s troops as lit pictures', () => {
     expect(JUMP_TROOPER.w).toBeGreaterThan(0);
   });
 
-  it('stands a team that is only ever on a hull on the hull: over its deck, or its skirt for the climb', () => {
+  it('stands every sapper frame on nothing, the ones seen only on a hull too: the view says what it rides, so nothing is raised twice', () => {
     const S = HEIGHTS.soldier;
-    expect(top(pic('sap_set_1'))).toBeCloseTo(HEIGHTS.sappers.deck + S.helmet, 5);
-    expect(top(pic('sap_climb_1_a'))).toBeCloseTo(HEIGHTS.sappers.side + S.helmet, 5);
-    expect(HEIGHTS.sappers.deck).toBe(HEIGHTS.behemoth.deck);
+    for (const key of ['sap_1', 'sapx_1', 'sap_set_1', 'sap_climb_1_a', 'sap_climb_1_b']) expect(top(pic(key)), key).toBeCloseTo(S.helmet, 5);
+    expect(top(pic('sap_set_4'))).toBeLessThanOrEqual(HEIGHTS.sappers.plate + 1e-5);
   });
 
   it('has open air under only the jump troops in the air, under all of them and the same underside, over a hull’s deck', () => {

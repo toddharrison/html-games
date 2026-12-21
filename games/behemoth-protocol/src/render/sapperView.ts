@@ -6,6 +6,8 @@ import { viewAngle, viewX, viewY } from '../viewTransform';
 import type { Box } from './depotProfile/raster';
 import type { Pose } from './interp';
 import { MINE_RING, mineRing } from './mineView';
+import { lightPilot } from './lightSwitch';
+import { behemoth } from './lit/heights/behemoth';
 import { hex, PAL } from './palette';
 import { hullToSim } from './statusFx';
 
@@ -138,7 +140,12 @@ export class ChargeViews {
     }
 
     const set = w.behemoth.destroyed ? [] : w.hullCharges;
-    while (this.onHull.length < set.length) this.onHull.push(this.scene.add.image(0, 0, 'sap_charge').setDepth(HULL_CHARGE_DEPTH));
+    while (this.onHull.length < set.length) {
+      const img = this.scene.add.image(0, 0, 'sap_charge').setDepth(HULL_CHARGE_DEPTH);
+      // Under the light it stands on the deck (the Class II's: the only hull whose heights there are yet).
+      lightPilot()?.rides(img, behemoth.deck);
+      this.onHull.push(img);
+    }
     this.onHull.forEach((img, i) => {
       const c = set[i];
       img.setVisible(!!c);

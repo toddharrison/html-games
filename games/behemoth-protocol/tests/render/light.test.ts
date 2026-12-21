@@ -4,7 +4,8 @@ import { BLOCK, FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine
 import { FieldBuild, type Thing } from '../../src/render/light/pilot';
 import { BattleLights, beamLines, DAY_TIMES, headlights, lampLights, onArc, sunOf, testLights, timeOfDay } from '../../src/render/light/lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth, overLight } from '../../src/render/light/order';
-import { litOverlays, makeLitSet } from '../../src/render/lit';
+import { litOverlays, litPicture, makeLitSet } from '../../src/render/lit';
+import { ENEMY_ART, PD_MOUNT } from '../../src/render/placeholder';
 import { HEIGHTS } from '../../src/render/lit/heights';
 import { VEIL_DEPTH } from '../../src/render/weatherView';
 import { ENEMIES } from '../../src/content/enemies';
@@ -904,9 +905,67 @@ describe("the vehicles' headlights (headlights)", () => {
     return w;
   };
 
-  it('the light tank and the jeep have them; a soldier and the laser tower have none', () => {
-    expect(Object.keys(H.kinds).sort()).toEqual(['commandJeep', 'lightTank']);
-    for (const id of Object.keys(H.kinds)) expect(ENEMIES[id as keyof typeof ENEMIES], id).toBeDefined();
+  /** Every vehicle the enemy drives that has a lit picture: the two of stage 1 and the vehicles family's (render/lit/vehicles.ts). */
+  const VEHICLES = ['lightTank', 'commandJeep', 'heavyTank', 'apc', 'missileLauncher', 'mobileRadar', 'siegeTank', 'twinSiegeTank', 'barrageTank', 'mobilePost', 'hauler', 'mineLayer', 'gunTruck', 'bombTruck', 'hovercraft', 'spiderWalker'] as const;
+  /** The ones given no lamps: the walker walks on its legs, a carapace with no front to carry a pair. */
+  const DARK = ['spiderWalker'];
+
+  /** A kind as drawn facing +x, each part's picture and where its origin is from the unit's middle (and how high it rides), as unitViews.ts places them. */
+  const parts = (id: (typeof VEHICLES)[number]) => {
+    const art = ENEMY_ART[id];
+    const body = litPicture(art.body)!;
+    const list = [{ pic: body, x: -body.w / 2, y: -body.h / 2, ride: 0 }];
+    const turret = (key: string, pivotX: number, x: number, y: number) => {
+      const pic = litPicture(key)!;
+      list.push({ pic, x: x - pivotX, y: y - pic.h / 2, ride: 0 });
+    };
+    if (art.turret) turret(art.turret.key, art.turret.pivotX, 0, 0);
+    (art.extra ?? []).forEach((t, i) => turret(t.key, t.pivotX, ENEMIES[id].turrets![i]!.pivot.x, ENEMIES[id].turrets![i]!.pivot.y));
+    if (art.pd) {
+      const pic = litPicture(art.pd.key ?? 'pd_mount')!;
+      list.push({ pic, x: art.pd.x - (PD_MOUNT.pivotX + 0.5), y: -pic.h / 2, ride: HEIGHTS.pdRide[id as keyof typeof HEIGHTS.pdRide] });
+    }
+    return { body, list };
+  };
+
+  it('every vehicle but the ones chosen to have none has a pair, and every kind with them is an enemy vehicle with a lit picture', () => {
+    expect(Object.keys(H.kinds).sort()).toEqual(VEHICLES.filter((id) => !DARK.includes(id)).sort());
+    for (const id of Object.keys(H.kinds)) {
+      expect(ENEMIES[id as keyof typeof ENEMIES], id).toBeDefined();
+      expect(ENEMIES[id as keyof typeof ENEMIES].mobility, id).not.toBe('foot');
+      expect(litPicture(ENEMY_ART[id as keyof typeof ENEMY_ART].body), id).toBeDefined();
+    }
+  });
+
+  it("each kind's lamps are ahead of its picture's nose, on it either side, and over everything of it their beams reach, turret and point defense facing ahead included, so it shades none of its own light", () => {
+    // How far off its bearing a headlight reaches (its wedge's soft edge included).
+    const wide = Math.tan(((H.spread + H.edge) / 2) * RAD);
+    for (const id of VEHICLES) {
+      const at = (H.kinds as Partial<Record<string, { forward: number; side: number; z: number }>>)[id];
+      if (!at) continue;
+      const { body, list } = parts(id);
+      let over = 0;
+      for (const side of [-1, 1]) {
+        // The nose on the lamp's row: the middle of the body's last pixel painted there.
+        const row = Math.floor(body.h / 2 + side * at.side);
+        let nose = -Infinity;
+        for (let x = 0; x < body.w; x++) if (body.rgba[(row * body.w + x) * 4 + 3]! > 0) nose = x + 0.5 - body.w / 2;
+        expect(at.forward, `${id}: ahead of its nose`).toBeGreaterThanOrEqual(nose);
+        expect(nose, `${id}: on it`).toBeGreaterThan(0);
+        // What stands in this lamp's beam: from a pixel behind it, out across its wedge (a pixel's width either side).
+        for (const { pic, x, y, ride } of list) {
+          for (let i = 0; i < pic.w * pic.h; i++) {
+            const [dx, dy] = [x + (i % pic.w) + 0.5 - at.forward, y + Math.floor(i / pic.w) + 0.5 - side * at.side];
+            if (pic.height[i]! > 0 && dx >= -1 && Math.abs(dy) <= Math.max(0, dx) * wide + 1) over = Math.max(over, pic.height[i]! + ride);
+          }
+        }
+      }
+      expect(at.z, `${id}: over what is in its beams`).toBeGreaterThan(over);
+      expect(at.z - over, `${id}: and not far over it`).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('a soldier and the laser tower have none', () => {
     const w = world();
     const b = w.behemoth;
     spawnEnemy(w, 'infantry', b.x + 60, b.y);

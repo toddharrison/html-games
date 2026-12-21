@@ -3,6 +3,8 @@ import type { WeaponId } from '../../content/weapons';
 import { mountPosition, mountWorldAngle, type BehemothState, type HardpointState } from '../../sim/behemoth';
 import { retexture, showHeat } from '../compositor';
 import type { Pose } from '../interp';
+import { lightPilot } from '../lightSwitch';
+import { behemoth as LIT } from '../lit/heights/behemoth';
 import { BH, MOUNT_ART, TURRET_ART, TURRET_BARREL } from '../placeholder';
 import { BarrelHeat } from '../statusFx';
 import type { Muzzle } from './types';
@@ -61,8 +63,12 @@ export class GunRig {
   /** What was last drawn: the interpolated pose, ring angles, and own-mount angles (for `drawnMuzzle`). */
   private drawn: { at: Pose; rings: readonly number[]; mounts: readonly number[] } | null = null;
 
-  /** @param turretArt turret texture by ring id (each with a `_stub`); a ring not listed gets `bh_turret`, and one with two L guns `bh_turret_twin`. */
-  constructor(scene: Phaser.Scene, b: BehemothState, turretArt: Partial<Record<string, string>> = TURRET_ART) {
+  /**
+   * @param turretArt turret texture by ring id (each with a `_stub`); a ring not listed gets `bh_turret`, and one with two L guns `bh_turret_twin`.
+   * @param deck under the light, how high this hull's deck stands where its guns sit, in game pixels over the ground: the shared
+   *   turrets, barrels, and mounts are pictured standing on the Class II's (render/lit/heights/behemoth.ts), and ride by the difference.
+   */
+  constructor(scene: Phaser.Scene, b: BehemothState, turretArt: Partial<Record<string, string>> = TURRET_ART, deck: number = LIT.deck) {
     this.rings = b.turrets.map((t) => {
       // Every L slot on the ring holds a main gun, drawn as a barrel out of the turret from where
       // the slot sits (a twin turret's two lie either side of the centerline).
@@ -105,6 +111,15 @@ export class GunRig {
     this.ownMounts = own(false);
     this.raised = own(true);
     this.turrets = this.rings.map((r) => r.rig);
+    // Under the light: everything rides the hull's deck; the dorsal ring is raised over the main one;
+    // a gun on a turret (a coax on its cheek, a cupola on its roof) stands on the turret's roof.
+    const light = lightPilot();
+    if (light) {
+      const lift = deck - LIT.deck;
+      const onTurret = LIT.turretTop - LIT.deck;
+      this.rings.forEach((r, i) => light.rides(r.rig, lift + (b.turrets[i]!.def.slot === 'dorsalRing' ? LIT.dorsal : 0)));
+      for (const m of this.mounts) light.rides(m.img, m.onRing ? onTurret : lift + (onRoof(m) ? onTurret : 0));
+    }
   }
 
   /** A player weapon fired from `slot`: a turret's main gun recoils, and the barrel heats up. */

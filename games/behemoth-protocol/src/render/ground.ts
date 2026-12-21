@@ -2,6 +2,7 @@ import type { MaterialId } from '../content/terrain';
 import { hashSeed, Rng } from '../sim/rng';
 import type { Tile } from '../sim/terrain';
 import type { DecalKind, Look, Pal, Ramp } from './looks';
+import { drifts as DRIFT, fringeRise, groundDecals, groundLevel as LEVEL, ruts as RUT } from './lit/heights/ground';
 import { PAL } from './palette';
 import { cornersOf, type Corners, cutCorner, distToTile, paints, ROUND, softClass, type SoftClass } from './softEdges';
 
@@ -142,16 +143,37 @@ const WOBBLE_SPACING = 5;
 const RUTS = { chunks: 3, half: 4, shade: 0.78, gaps: 0.15, taper: 24 };
 
 /**
- * The ground's heights under the light, a trial of them (SPEC §11.5; `GroundPainter`'s `lit`): open
- * ground lies `rut` game pixels over the lowest the ground goes, an old rut is a trough that deep
- * and `rutHalf` px to either side of its middle, and a dune's or a drift's ridge rises `dune` or
- * `drift` px up its windward slope to a crest `crest` of the way along a wavelength (where the
- * painted crest ends and the slip face begins) and falls down the slip face; a pixel's height is
- * the ridge's mean over `pixel` px either side of it along the wind, since a slip face is narrower
- * than the pixels can draw and a low sun shows every step of one. Enough to see things stand on the
- * ground and a low sun rake it; the ground's real heights replace these.
+ * Under the light (`GroundPainter`'s `lit`): how high each fringe stands where it meets its tile, over
+ * open ground (render/lit/heights/ground.ts `fringeRise`; a fringe not named there lies flat, and a
+ * bank falls to the water instead).
  */
-const RELIEF = { rut: 0.35, rutHalf: 1.6, dune: 1.4, drift: 1, crest: 0.82, pixel: 0.75 };
+const RISE: Partial<Record<FringeKey, number>> = fringeRise;
+
+/** Under the light: how high what fills a rounded corner lies (water at 0, ice at its own level); a wood's floor is open ground's. */
+const FILL_LEVEL: Record<Exclude<SoftClass, 'ground'>, number> = { deep: 0, shallow: 0, ice: LEVEL.ice, thinIce: LEVEL.thinIce, forest: LEVEL.open, hedge: LEVEL.open };
+
+/** Under the light: the level a bank falls to at a tile that spills one (the water, the ice, or a wadi's bed; a bridge's is what runs under it). */
+function basinOf(t: Tile): number {
+  const m = t.under ?? t.mat;
+  return m === 'wadi' ? LEVEL.wadi : m === 'ice' ? LEVEL.ice : m === 'thinIce' ? LEVEL.thinIce : 0;
+}
+
+/** 0 to 1 over `t` from 0 to 1, with no kink at either end (a slope that starts and ends level). */
+function smooth(t: number): number {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * The light painted into the old ground by hand, which `lit` leaves out (SPEC §11.5 "The rule"; the
+ * shapes they stood for are in the heights): old ruts darkened (`RUTS.shade`); a dune's and a
+ * drift's lit crest and shaded slip face; the `stones` decal's lit and shaded pixels (`h`, `k`: the
+ * stone's own colour now) and the `shrub` decal's lit top and shadow (`C`, `x`: its leaves now); and
+ * the canopy's shade (`canopyShadow`) in the litter at a wood's edge (fallen leaves now) and in a
+ * wood's or a hedge's floor filling a rounded corner (earth now, as their lit tiles have).
+ */
+const LIT_STAMP: Readonly<Record<string, string>> = { h: 's', k: 's', C: 'c', x: 'c' };
 
 const SALT = { tone: 0x70e1, bare: 0xba4e, wobble: 0x3b61, decal: 0xdeca, fleck: 0xf1ec, ruts: 0x2075, ridge: 0x21d6, shoreU: 0x5e0a, shoreV: 0x5e0b };
 
@@ -271,9 +293,13 @@ const DECAL_KINDS = Object.keys(STAMPS) as DecalKind[];
  * on top). It works a tile column at a time (`paintColumn`), so the view can spread a chunk over
  * several frames. Deterministic for a seed and look; a mine paints exactly like the ground it hides in.
  *
- * With `lit` (under the dynamic light: SPEC §11.5) it also fills `heights`: how high the ground
- * stands at each pixel of `pixels`, in game pixels above the lowest the ground goes, for the light
- * to rake. Without it nothing of that is made, and the painting is what it always was.
+ * With `lit` (under the dynamic light: SPEC §11.5 "The rule") it paints the same ground with no
+ * light painted into it and fills `heights`: how high the ground stands at each pixel of `pixels`,
+ * in game pixels over still water (render/lit/heights/ground.ts), for the light to rake. The tones,
+ * patches, fringes, decals, ruts, and ridges fall where they always do; what is gone is the light
+ * painted by hand (listed at `LIT_STAMP`), and the shape it stood for is in the heights instead: a rut is
+ * a trough, a dune's or a drift's crest and slip face are its rise and fall, a stone and a shrub
+ * stand. Without `lit` nothing of that is made, and the painting is what it always was.
  */
 export class GroundPainter {
   readonly pixels: Uint8ClampedArray;
@@ -309,7 +335,8 @@ export class GroundPainter {
     this.width = src.rows * tile;
     this.height = cols * tile;
     this.pixels = new Uint8ClampedArray(this.width * this.height * 4);
-    this.heights = opts.lit ? new Float32Array(this.width * this.height).fill(RELIEF.rut) : null;
+    const lit = !!opts.lit;
+    this.heights = lit ? new Float32Array(this.width * this.height) : null;
     const seed = src.seed;
     this.firstCol = ci * cols;
     // World pixel coordinates: u across the field, v forward (bottom of the chunk = v0).
@@ -327,7 +354,8 @@ export class GroundPainter {
     this.bareAt = bareThreshold(look.bareCover);
     this.fringes = {
       bank: ramp(look.bank),
-      litter: ramp([pal.grassDark, pal.canopyLight, pal.canopyShadow]),
+      // Under the light the litter's dark is fallen leaves, not the canopy's shade.
+      litter: ramp([pal.grassDark, pal.canopyLight, lit ? pal.canopy : pal.canopyShadow]),
       apron: ramp([pal.dirt, pal.rubble, pal.dirtDark]),
       scree: ramp([pal.gravel, pal.stone, pal.stoneDark]),
       sand: ramp([pal.grass, pal.grassLight, pal.grassDark]),
@@ -341,8 +369,9 @@ export class GroundPainter {
       shallow: { base: rgb(pal.shallow), specks: [[rgb(pal.stoneDark), 0.016], [rgb(pal.silt), 0.063]] },
       ice: { base: rgb(PAL.ice), specks: [[rgb(PAL.iceDark), 0.04]] },
       thinIce: { base: rgb(PAL.thinIce), specks: [[rgb(PAL.iceDark), 0.055]] },
-      forest: { base: rgb(pal.grassDark), specks: [[rgb(pal.trunk), 0.023], [rgb(pal.canopyShadow), 0.14]] },
-      hedge: { base: rgb(pal.grassDark), specks: [[rgb(pal.dirt), 0.023], [rgb(pal.canopyShadow), 0.117]] },
+      // Under the light a wood's floor is flecked with earth and roots and no shade, as its lit tile is (render/lit/terrain/woods.ts).
+      forest: { base: rgb(pal.grassDark), specks: lit ? [[rgb(pal.trunk), 0.023], [rgb(pal.dirt), 0.054]] : [[rgb(pal.trunk), 0.023], [rgb(pal.canopyShadow), 0.14]] },
+      hedge: { base: rgb(pal.grassDark), specks: lit ? [[rgb(pal.dirt), 0.023]] : [[rgb(pal.dirt), 0.023], [rgb(pal.canopyShadow), 0.117]] },
     };
     this.ruts = rutsNear(seed, look, ci, cols, tile, src.rows);
   }
@@ -377,12 +406,65 @@ export class GroundPainter {
     const fy: number[] = [];
     const fkey: FringeKey[] = [];
     const fk: number[] = [];
+    // Under the light, how high the ground stands at a point (`px`, `py`) of this tile, `extra` over
+    // open ground besides its fringes. Each spilling tile's part in it: how far it reaches, how much
+    // it raises the ground there (0 for a bank or a flat fringe), how far out a bank lies level with
+    // what it falls to, and its foot (the water's, the ice's, or a wadi's bed; a filled corner's too).
+    // A bank to the painted water lies level with it as far out as the shoreline can wander
+    // (`SHORE.max`) and rises past that, so wherever the ragged waterline falls, water meets ground
+    // at its own height.
+    const heights = this.heights;
+    const sreach: number[] | null = heights && [];
+    const srise: number[] | null = heights && [];
+    const sflat: number[] | null = heights && [];
+    const sfoot: number[] | null = heights && [];
+    const ffoot: number[] | null = heights && [];
+    // The banks near a point: how far up each one's slope it is (0 at its foot, 1 at its top), and its foot.
+    const up = heights && new Float64Array(16);
+    const foot = heights && new Float64Array(16);
+    const relief = heights && ((px: number, py: number, extra: number): number => {
+      let rise = extra;
+      let banks = 0;
+      for (let i = 0; i < sx.length; i++) {
+        const reach = sreach![i]!;
+        // Past its reach from the tile's square (its rounding only takes it further), it has nothing here.
+        if (!reach || Math.max(sx[i]! - px, px - sx[i]! - tile, sy[i]! - py, py - sy[i]! - tile) >= reach) continue;
+        const dist = distToTile(px, py, sx[i]!, sy[i]!, tile, smask[i]!);
+        const r = srise![i]!;
+        if (r) {
+          const d = dist / reach;
+          if (d < 1) rise = Math.max(rise, r * (1 - smooth(d)));
+        } else {
+          const d = (dist - sflat![i]!) / FRINGE_WIDTH.bank;
+          if (d < 1) {
+            up![banks] = smooth(d);
+            foot![banks++] = sfoot![i]!;
+          }
+        }
+      }
+      for (let i = 0; i < fx.length; i++) {
+        const qx = px - fx[i]!;
+        const qy = py - fy[i]!;
+        if (fkey[i] !== 'bank' || Math.abs(qx) > tile / 2 || Math.abs(qy) > tile / 2 || ((qx > 0 ? 1 : 0) | (qy > 0 ? 2 : 0)) !== fk[i]) continue;
+        // Water filling a corner wanders as the water does; ice there is still.
+        const d = (Math.max(0, ROUND - Math.sqrt(qx * qx + qy * qy)) - (ffoot![i] === 0 ? SHORE.max : 0)) / FRINGE_WIDTH.bank;
+        if (d < 1) {
+          up![banks] = smooth(d);
+          foot![banks++] = ffoot![i]!;
+        }
+      }
+      const full = LEVEL.open + rise;
+      let h = full;
+      for (let i = 0; i < banks; i++) h = Math.min(h, foot![i]! + (full - foot![i]!) * up![i]!);
+      return h;
+    });
     for (let row = 0; row < src.rows; row++) {
       const tx = row * tile;
       const here = src.tile(col, row);
       const open = paints(here) === 'ground';
       sx.length = sy.length = smask.length = skey.length = 0;
       fx.length = fy.length = fkey.length = fk.length = 0;
+      if (heights) sreach!.length = srise!.length = sflat!.length = sfoot!.length = ffoot!.length = 0;
       let wet = false;
       for (let dc = -1; dc <= 1; dc++) {
         for (let dr = -1; dr <= 1; dr++) {
@@ -399,6 +481,14 @@ export class GroundPainter {
             sy.push(-dc * tile);
             smask.push(corners.mask);
             skey.push(f);
+            if (heights) {
+              const bank = f === 'bank';
+              const flat = bank && (base === 'deep' || base === 'shallow') ? SHORE.max : 0;
+              srise!.push(RISE[f] ?? 0);
+              sreach!.push(bank ? FRINGE_WIDTH.bank + flat : RISE[f] ? FRINGE_WIDTH[f] : 0);
+              sflat!.push(flat);
+              sfoot!.push(bank ? basinOf(n!) : 0);
+            }
           }
           if (base === 'ground' && corners.mask) {
             for (let k = 0; k < 4; k++) {
@@ -408,6 +498,7 @@ export class GroundPainter {
               fy.push(-dc * tile + tile / 2);
               fkey.push(FILL_FRINGE[o]);
               fk.push(k);
+              ffoot?.push(FILL_LEVEL[o]);
             }
           }
         }
@@ -416,6 +507,8 @@ export class GroundPainter {
       const spills = skey.length;
       // A dune or a drift: its ridges, fading toward any side where the patch ends.
       const drift = here ? DRIFTS[here.mat] : undefined;
+      // Under the light, how a dune or a drift rises in this look; at its edge, as high as the fringe it spills.
+      const heap = heights && drift ? { ...DRIFT[here!.mat as 'dune' | 'snowdrift'], ...DRIFT.byLook[this.look.id as keyof typeof DRIFT.byLook], lip: RISE[FRINGE_OF[here!.mat]!] ?? 0 } : null;
       const edc: number[] = [];
       const edr: number[] = [];
       if (drift) {
@@ -467,6 +560,7 @@ export class GroundPainter {
               }
             }
             put(x, y, c);
+            if (heights) heights[y * W + x] = shows === 'forest' || shows === 'hedge' ? relief!(xi + 0.5, yi + 0.5, 0) : FILL_LEVEL[shows];
             continue;
           }
           let r: RampRgb | null = !shows && drift?.fill ? this.fringes[drift.ramp] : null;
@@ -508,6 +602,7 @@ export class GroundPainter {
             }
           }
           let c = h < FLECK.light ? r[1] : h < FLECK.dark ? r[2] : r[0];
+          let heaped = 0;
           if (drift && !shows) {
             let edge = Infinity;
             for (let i = 0; i < edc.length; i++) {
@@ -515,16 +610,16 @@ export class GroundPainter {
               const dy = edc[i]! > 0 ? yi + 0.5 : edc[i]! < 0 ? tile - yi - 0.5 : 0;
               edge = Math.min(edge, Math.sqrt(dx * dx + dy * dy));
             }
-            if (this.heights) {
-              // The ridge the colours below paint, as its rise: up the windward slope to the crest, down the slip face, dying away at the patch's edge.
+            if (heap) {
+              // The patch's rise, and on it the ridges the old colours painted: up the windward slope
+              // to the crest, down the slip face, both dying away smoothly toward the patch's edge.
               const bend = this.ridge.at(x, v);
               const along = ((x - v) * Math.SQRT1_2) / RIDGE.wavelength + (bend - 0.5) * 2 * RIDGE.warp;
               // How many waves a pixel there are here: where the bending crowds the ridges they are lower, as crowded ridges are.
               const waves = Math.hypot(Math.SQRT1_2 / RIDGE.wavelength + (this.ridge.at(x + 1, v) - bend) * 2 * RIDGE.warp, -Math.SQRT1_2 / RIDGE.wavelength + (this.ridge.at(x, v + 1) - bend) * 2 * RIDGE.warp);
-              const high = (here!.mat === 'dune' ? RELIEF.dune : RELIEF.drift) * Math.min(1, 1 / (waves * RIDGE.wavelength));
-              this.heights[y * W + x] = RELIEF.rut + high * ridgeRise(along, RELIEF.pixel * waves) * Math.min(1, edge / RIDGE.fade);
-            }
-            if (b + 0.5 < edge / RIDGE.fade) {
+              const high = heap.ridge * Math.min(1, 1 / (waves * RIDGE.wavelength));
+              heaped = heap.lip + (heap.base - heap.lip) * smooth(edge / DRIFT.fade) + high * ridgeRise(along, DRIFT.round * waves) * smooth(edge / RIDGE.fade);
+            } else if (b + 0.5 < edge / RIDGE.fade) {
               // How far along the wind this pixel is, in wavelengths: the windward slope climbs to
               // a crest (lit more and more, then solid), and the slip face past it is in shade.
               const along = ((x - v) * Math.SQRT1_2) / RIDGE.wavelength + (this.ridge.at(x, v) - 0.5) * 2 * RIDGE.warp;
@@ -534,6 +629,7 @@ export class GroundPainter {
               else if (phase > 0.7 || (phase > 0.45 && b + 0.5 < (phase - 0.45) * 3)) c = tones[1];
             }
           }
+          if (heights) heights[y * W + x] = relief!(xi + 0.5, yi + 0.5, heaped);
           const k = (y * W + x) * 4;
           out[k] = c[0];
           out[k + 1] = c[1];
@@ -543,9 +639,11 @@ export class GroundPainter {
       }
 
       if (!open) continue;
-      if (this.ruts.length && !wet) shadeRuts(out, W, tx, ty, tile, vTop, this.ruts, seed);
-      if (this.heights && this.ruts.length && !wet) dipRuts(this.heights, W, tx, ty, tile, vTop, this.ruts);
-      if (!spills && !own.mask) stampDecal(seed, this.look, this.pal, col, row, tx, ty, tile, this.decalField, this.tones, this.tone, put);
+      if (this.ruts.length && !wet) {
+        if (heights) dipRuts(heights, W, tx, ty, tile, vTop, this.ruts);
+        else shadeRuts(out, W, tx, ty, tile, vTop, this.ruts, seed);
+      }
+      if (!spills && !own.mask) stampDecal(seed, this.look, this.pal, col, row, tx, ty, tile, this.decalField, this.tones, this.tone, put, heights && ((x, y, z) => (heights[y * W + x]! += z)));
     }
   }
 }
@@ -646,7 +744,7 @@ function shadeRuts(out: Uint8ClampedArray, W: number, tx: number, ty: number, ti
  * the crest and the foot are rounded by the width of a pixel.
  */
 function ridgeRise(along: number, half: number): number {
-  const c = RELIEF.crest;
+  const c = DRIFT.crest;
   /** The area under one wave up to `p` (0 to 1) of the way along it, and under every whole wave before. */
   const area = (t: number): number => {
     const n = Math.floor(t);
@@ -658,26 +756,34 @@ function ridgeRise(along: number, half: number): number {
 }
 
 /**
- * The ruts `shadeRuts` darkens, as troughs in the heights of one tile: each `RELIEF.rut` deep along
- * its middle, shallowing to nothing `RELIEF.rutHalf` px to either side and toward the rut's ends,
- * with no gaps (the darkening's are speckle, not shape).
+ * The ruts `shadeRuts` darkens, as troughs in the heights of one tile: each `RUT.depth` below the
+ * ground round it along its middle, shallowing to nothing `RUT.half` px to either side and toward the
+ * rut's ends, with no gaps (the darkening's are speckle, not shape). Where two cross, the deeper;
+ * where the ground falls toward water, shallower with it.
  */
 function dipRuts(heights: Float32Array, W: number, tx: number, ty: number, tile: number, vTop: number, ruts: Rut[]): void {
+  const dip = new Float32Array(tile);
   for (let yi = 0; yi < tile; yi++) {
     const y = ty + yi;
     const v = vTop - 1 - y;
+    dip.fill(0);
     for (const r of ruts) {
       if (v < r.vs || v > r.ve) continue;
       const c = r.u0 + r.amp * Math.sin((v - r.vs) / r.wave + r.phase);
-      const deep = RELIEF.rut * Math.min(1, Math.min(v - r.vs, r.ve - v) / RUTS.taper);
+      const deep = RUT.depth * Math.min(1, Math.min(v - r.vs, r.ve - v) / RUTS.taper);
       for (const side of [-1, 1]) {
         // The darkened pair of pixels starts at the rounded place: the trough's middle is between them.
         const mid = c + side * RUTS.half + 1;
-        for (let x = Math.max(tx, Math.floor(mid - RELIEF.rutHalf)); x < Math.min(tx + tile, Math.ceil(mid + RELIEF.rutHalf)); x++) {
-          const d = (x + 0.5 - mid) / RELIEF.rutHalf;
-          if (d * d < 1) heights[y * W + x] = Math.min(heights[y * W + x]!, RELIEF.rut - deep * (1 - d * d));
+        for (let x = Math.max(tx, Math.floor(mid - RUT.half)); x < Math.min(tx + tile, Math.ceil(mid + RUT.half)); x++) {
+          const d = (x + 0.5 - mid) / RUT.half;
+          if (d * d < 1) dip[x - tx] = Math.max(dip[x - tx]!, deep * (1 - d * d));
         }
       }
+    }
+    // Shallower where the ground falls toward water, so a rut never cuts below it.
+    for (let xi = 0; xi < tile; xi++) {
+      const h = heights[y * W + tx + xi]!;
+      heights[y * W + tx + xi] = h - dip[xi]! * Math.min(1, h / LEVEL.open);
     }
   }
 }
@@ -688,7 +794,27 @@ function soot(c: Rgb, k: number): Rgb {
   return [to(c[0], 22), to(c[1], 20), to(c[2], 18)];
 }
 
-/** Maybe stamp a decal on an open tile clear of any fringe, clustered by the decal noise. */
+/**
+ * How high a decal's letter stands under the light, in the stamp's middle and at its edge (where a
+ * pixel of it beside it is not the same thing): stones and shrubs, and grass tufts a little.
+ */
+const STAND: Readonly<Record<string, readonly [number, number]>> = {
+  s: [groundDecals.stone, groundDecals.stoneEdge],
+  c: [groundDecals.shrub, groundDecals.shrubEdge],
+  L: [groundDecals.tuft, groundDecals.tuft],
+  D: [groundDecals.tuft, groundDecals.tuft],
+};
+
+/** A stamp's letter under the light ('.' off its edge). */
+function litLetter(stamp: readonly string[], i: number, j: number): string {
+  const l = stamp[j]?.[i] ?? '.';
+  return LIT_STAMP[l] ?? l;
+}
+
+/**
+ * Maybe stamp a decal on an open tile clear of any fringe, clustered by the decal noise. With `lift`
+ * (under the light) the stamp's painted light is left out (`LIT_STAMP`) and what stands is lifted.
+ */
 function stampDecal(
   seed: number,
   look: Look,
@@ -702,6 +828,7 @@ function stampDecal(
   tones: RampRgb[],
   tone: Fbm,
   put: (x: number, y: number, c: Rgb) => void,
+  lift: ((x: number, y: number, z: number) => void) | null,
 ): void {
   const rng = new Rng(hashSeed(seed, SALT.decal, col, row));
   const u = tx + tile / 2;
@@ -750,8 +877,12 @@ function stampDecal(
   for (let j = 0; j < sh; j++) {
     const line = stamp[j]!;
     for (let i = 0; i < sw; i++) {
-      const c = colors[line[i]!];
-      if (c) put(ox + i, oy + j, c);
+      const l = lift ? litLetter(stamp, i, j) : line[i]!;
+      const c = colors[l];
+      if (!c) continue;
+      put(ox + i, oy + j, c);
+      const stand = lift && STAND[l];
+      if (stand) lift(ox + i, oy + j, [litLetter(stamp, i - 1, j), litLetter(stamp, i + 1, j), litLetter(stamp, i, j - 1), litLetter(stamp, i, j + 1)].every((n) => n === l) ? stand[0] : stand[1]);
     }
   }
 }

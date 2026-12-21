@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CHASSIS } from '../../../src/content/chassis';
-import { litOverlays, litPicture, type LitPicture } from '../../../src/render/lit';
+import { litOverlays, type LitPicture } from '../../../src/render/lit';
 import { FAMILY } from '../../../src/render/lit/behemoth';
+import { BASE_FRAME, matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { hashOf } from '../../../src/render/lit/old';
+import { hashOf, oldArt, oldPicture } from '../../../src/render/lit/old';
 import { BH, MOUNT_ART, TURRET_BARREL } from '../../../src/render/placeholder';
 import { ARMOR_STAGES } from '../../../src/render/statusFx';
+import { ENEMY_TONES, hexOf, opaque, top } from './support';
 
-/** The Class II and the shared hull parts as lit pictures (render/lit/behemoth.ts): what is particular to them. */
+/** The Class II and the shared hull parts as lit pictures (render/lit/behemoth.ts, mounts.ts): what is particular to them. */
 
 // The old art's measurements live beside its Phaser code; nothing here draws.
 vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
@@ -61,7 +63,30 @@ const STAGE1: Record<string, string> = {
 };
 
 const pin = (p: LitPicture) => hashOf(`${p.w}x${p.h}`, p.rgba, p.height, p.under);
-const held = (name: string) => litPicture(...(name.split('#') as [string, string?]));
+
+/** The family's pictures by name (`key`, or `key#frame` on a sheet), read from the family itself. */
+const OWN = new Map(
+  FAMILY.pictures!().flatMap(([key, pics]): [string, LitPicture][] =>
+    pics instanceof Map ? [...pics].map(([f, p]) => [`${key}#${f}`, p]) : Array.isArray(pics) ? pics.map((p, f) => [`${key}#${f}`, p]) : [[key, pics as LitPicture]],
+  ),
+);
+const held = (name: string) => OWN.get(name);
+const pic = (name: string): LitPicture => {
+  const p = held(name);
+  if (!p) throw new Error(`no lit picture ${name}`);
+  return p;
+};
+
+/** Every old picture this family owns (its keys, frame by frame), by the name `held` takes, but what it exempts. A main gun drawn as a mount (`wpn_heavyCannon`, the Lance's spinal gun) is the Lance's. */
+const OLD = [...oldArt()]
+  .filter(([key]) => ['bh_*', ...Object.keys(MOUNT_ART).map((id) => `wpn_${id}*`)].some((pattern) => matches(pattern, key)))
+  .flatMap(([key, tex]) => (tex.frames.size ? [...tex.frames.keys()].map((f) => ({ name: `${key}#${f}`, key, frame: f as string | undefined })) : [{ name: key, key, frame: undefined }]))
+  .filter(({ key, frame }) => !Object.keys(FAMILY.exempt).some((pattern) => matches(pattern, key, frame)));
+/** The add-ons' keys that start `bh_` are the addons family's. */
+const ADDON_KEYS = ['bh_plow*', 'bh_hitch', 'bh_panel*', 'bh_radome*', 'bh_sponson'];
+const MINE = OLD.filter(({ key }) => !ADDON_KEYS.some((pattern) => matches(pattern, key)));
+
+const CHARRED = new Set(['#0c0a09', '#1d1916', '#2b2521', '#3d342e', '#d8662a']);
 
 describe('the Class II as lit pictures', () => {
   it('holds stage 1’s pictures, each byte for byte what it was', () => {
@@ -82,17 +107,17 @@ describe('the Class II as lit pictures', () => {
   });
 
   it('keeps every frame of a sheet under its old frame name, and names the wear sheets as overlays', () => {
-    for (let f = 0; f < BH.tread.frames; f++) expect(litPicture('bh_tread', f), `bh_tread ${f}`).toBeDefined();
+    for (let f = 0; f < BH.tread.frames; f++) expect(held(`bh_tread#${f}`), `bh_tread ${f}`).toBeDefined();
     const wear = ['bh_wear_side', 'bh_wear_frontLeft', 'bh_wear_frontRight', 'bh_wear_rear'];
-    for (const key of wear) for (let f = 0; f < ARMOR_STAGES; f++) expect(litPicture(key, f), `${key} ${f}`).toBeDefined();
+    for (const key of wear) for (let f = 0; f < ARMOR_STAGES; f++) expect(held(`${key}#${f}`), `${key} ${f}`).toBeDefined();
     expect([...FAMILY.overlays!].sort()).toEqual([...wear].sort());
     for (const key of wear) expect(litOverlays().has(key), key).toBe(true);
   });
 
   it("carries the main gun's barrel clear of the deck: open air under all of it, a pixel or more of tube over that, and under its stub too", () => {
     const H = HEIGHTS.behemoth;
-    const barrel = litPicture('bh_barrel')!;
-    const stub = litPicture('bh_barrel_stub')!;
+    const barrel = pic('bh_barrel');
+    const stub = pic('bh_barrel_stub');
     expect(barrel.under).toBeDefined();
     expect(stub.under).toBeDefined();
     for (const pic of [barrel, stub]) {
@@ -116,5 +141,113 @@ describe('the Class II as lit pictures', () => {
     expect(HEIGHTS.behemoth.turretTop).toBe(11.5);
     expect(HEIGHTS.behemoth.deck).toBe(8);
     expect(HEIGHTS.behemoth.barrel).toBe(13);
+  });
+  it('redraws every old picture it owns, frame by frame, and nothing the old art lacks: its pending list is empty', () => {
+    expect(FAMILY.pending).toEqual([]);
+    const missing = MINE.filter(({ name }) => !held(name)).map(({ name }) => name);
+    expect(missing).toEqual([]);
+    const names = new Set(MINE.map(({ name }) => name));
+    expect([...OWN.keys()].filter((n) => !names.has(n))).toEqual([]);
+    // The one it leaves: the missile's heat mask, empty in the old art too.
+    const empty = oldArt().get('bh_barrel_ballistic_heat')!;
+    expect(opaque(empty)).toEqual([]);
+    expect(held('bh_barrel_ballistic_heat')).toBeUndefined();
+    expect(BASE_FRAME).toBe('__BASE');
+  });
+
+  it('draws each picture where the old one is: every pixel it paints the old art paints, and every pixel the old art paints it paints', () => {
+    const wrong: string[] = [];
+    for (const { name, key, frame } of MINE) {
+      const [mine, old] = [pic(name), oldPicture(oldArt().get(key)!, frame)!];
+      if (mine.w !== old.w || mine.h !== old.h) wrong.push(`${name}: ${mine.w}x${mine.h}, old ${old.w}x${old.h}`);
+      else if (opaque(mine).join() !== opaque(old).join()) wrong.push(name);
+    }
+    // The wear sheets set a dent's pixel where the old art set a dent and its lit rim beside it: stage 1's, passed.
+    expect(wrong.filter((n) => !n.startsWith('bh_wear_'))).toEqual([]);
+  });
+
+  it('holds every mount in MOUNT_ART and every barrel in TURRET_BARREL, with a stub, and a heat mask where the old art has one', () => {
+    for (const [id, art] of Object.entries(MOUNT_ART)) {
+      expect(held(`wpn_${id}`), id).toBeDefined();
+      expect(held(`wpn_${id}_stub`), id).toBeDefined();
+      expect(held(`wpn_${id}_heat`) !== undefined, id).toBe(art.heatFrom !== undefined);
+    }
+    for (const art of Object.values(TURRET_BARREL)) {
+      for (const k of [art!.key, `${art!.key}_stub`]) expect(held(k), k).toBeDefined();
+      expect(held(`${art!.key}_heat`) !== undefined, art!.key).toBe(art!.heatFrom < art!.w);
+    }
+    for (const k of ['bh_turret', 'bh_turret_dorsal', 'bh_turret_twin']) for (const s of ['', '_stub']) expect(held(k + s), k + s).toBeDefined();
+  });
+
+  it('chars a stub and sets it lower than its part: every pixel of it burnt metal or an ember, and none higher than the part there', () => {
+    const parts = [...Object.keys(MOUNT_ART).map((id) => `wpn_${id}`), ...Object.values(TURRET_BARREL).map((a) => a!.key), 'bh_turret', 'bh_turret_dorsal', 'bh_turret_twin'];
+    for (const key of parts) {
+      const [part, stub] = [pic(key), pic(`${key}_stub`)];
+      expect([...hexOf(stub).colors.keys()].filter((c) => !CHARRED.has(c)), key).toEqual([]);
+      for (const i of opaque(stub)) expect(stub.height[i]!, `${key} ${i}`).toBeLessThan(part.height[i]!);
+      expect(top(stub), key).toBeLessThan(top(part));
+    }
+  });
+
+  it("lays a heat mask in the part's own shape from where its glow starts, at its heights, white", () => {
+    const masks: [string, number][] = [
+      ...Object.entries(MOUNT_ART).flatMap(([id, a]): [string, number][] => (a.heatFrom === undefined ? [] : [[`wpn_${id}`, a.heatFrom]])),
+      ...Object.values(TURRET_BARREL).flatMap((a): [string, number][] => (a!.heatFrom < a!.w ? [[a!.key, a!.heatFrom]] : [])),
+    ];
+    for (const [key, from] of masks) {
+      const [part, heat] = [pic(key), pic(`${key}_heat`)];
+      expect(opaque(heat), key).toEqual(opaque(part).filter((i) => i % part.w >= from));
+      for (const i of opaque(heat)) {
+        expect([heat.rgba[i * 4], heat.rgba[i * 4 + 1], heat.rgba[i * 4 + 2]], key).toEqual([255, 255, 255]);
+        expect(heat.height[i], key).toBe(part.height[i]);
+      }
+    }
+  });
+
+  it('carries every main gun clear of the deck as the heavy cannon is: open air under all of each barrel and its stub, over the spine; and no mount’s gun has any', () => {
+    const H = HEIGHTS.behemoth;
+    for (const art of Object.values(TURRET_BARREL)) {
+      for (const key of [art!.key, `${art!.key}_stub`]) {
+        const p = pic(key);
+        expect(p.under, key).toBeDefined();
+        for (const i of opaque(p)) {
+          expect(p.under![i]!, `${key} ${i}`).toBeGreaterThan(key.endsWith('_stub') ? H.deck : H.spine);
+          expect(p.under![i]!, `${key} ${i}`).toBeLessThanOrEqual(H.barrelUnder);
+          expect(p.height[i]! - p.under![i]!, `${key} ${i}`).toBeGreaterThanOrEqual(1 - 1e-5);
+        }
+      }
+    }
+    for (const id of Object.keys(MOUNT_ART)) for (const s of ['', '_stub', '_heat']) expect(held(`wpn_${id}${s}`)?.under, id + s).toBeUndefined();
+    for (const k of ['bh_turret_dorsal', 'bh_turret_twin', 'bh_tread_outer#0', 'bh_track_laid']) expect(pic(k).under, k).toBeUndefined();
+  });
+
+  it('stands every mount on the deck as stage 1’s do, no taller than a raised muzzle and under the main gun’s underside', () => {
+    const H = HEIGHTS.behemoth;
+    for (const id of Object.keys(MOUNT_ART)) {
+      const p = pic(`wpn_${id}`);
+      expect(top(p), id).toBeLessThanOrEqual(H.muzzleUp + 1e-5);
+      expect(top(p), id).toBeGreaterThan(H.deck);
+      expect(top(p), id).toBeLessThan(H.barrelUnder);
+    }
+    // Every main gun's top stands over its turret's roof, and the dorsal ring's, raised, carries its gun over the main turret's guns.
+    for (const art of Object.values(TURRET_BARREL)) expect(top(pic(art!.key)), art!.key).toBeGreaterThan(H.turretTop);
+    expect(H.barrelUnder + H.dorsal).toBeGreaterThan(H.ring);
+    expect(top(pic('bh_turret_dorsal'))).toBe(top(pic('bh_turret')));
+  });
+
+  it('runs the outboard pods’ track at the built-in pods’ height, and lays thrown and shed track low on the ground', () => {
+    expect(top(pic('bh_tread_outer#0'))).toBeCloseTo(top(pic('bh_tread#0')), 5);
+    for (const k of ['bh_track_trail_a', 'bh_track_trail_b', 'bh_track_curl_a', 'bh_track_curl_b', 'bh_track_laid']) {
+      expect(top(pic(k)), k).toBeCloseTo(HEIGHTS.behemoth.thrown + HEIGHTS.behemoth.link, 5);
+      expect(top(pic(k)), k).toBeLessThan(HEIGHTS.behemoth.track);
+    }
+  });
+
+  it('is the player’s: no picture’s main tone is the enemy’s red, and the steel is one gunmetal', () => {
+    const red = new Set<string>(Object.values(ENEMY_TONES));
+    for (const [name, p] of OWN) {
+      expect(red.has(hexOf(p).dominant), name).toBe(false);
+      for (const c of ['#8fa4b6', '#c9d6e0', '#4c5d6c']) expect(hexOf(p).colors.has(c), `${name} ${c}`).toBe(false);
+    }
   });
 });

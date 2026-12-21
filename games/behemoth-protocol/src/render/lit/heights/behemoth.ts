@@ -37,4 +37,27 @@ export const behemoth = {
   /** A weapon mount on the deck: its housing's top, and its gun. */
   mount: 10.5,
   gun: 9.8,
+  /**
+   * The rest of the mounts, every one on the deck as those two: how far a clamp, a coil, a fin, or a
+   * collar stands round a gun, how far a dish, a nozzle's mouth, or a rack's gaps sink into their
+   * part, and the tops of what stands higher than a housing (a mortar's muzzle, a tesla coil's crown).
+   */
+  band: 0.4,
+  well: 0.7,
+  muzzleUp: 11.3,
+  crown: 10.9,
+  /**
+   * The other main guns, each a tube at `barrel` with the heavy cannon's open air under it: a fat
+   * tube's middle rows swell `swell` over its top, and a fume extractor, an emitter ball, or a missile
+   * lying on its erector stands to `collar`.
+   */
+  swell: 0.4,
+  collar: 14,
+  /**
+   * The dorsal ring's turret is raised to fire over the main one (SPEC §5.5 "raised aft"): it, its
+   * gun, and whatever is on its ring stand this much higher than they would on the deck.
+   */
+  dorsal: 2.5,
+  /** A length of thrown or shed track lying on the ground: the band of links (a link's bar stands `link` proud of it). */
+  thrown: 1.2,
 } as const;

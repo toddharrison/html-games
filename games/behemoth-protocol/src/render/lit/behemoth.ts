@@ -1,18 +1,21 @@
-import { CHASSIS } from '../../content/chassis';
 import { Rng } from '../../sim/rng';
-import { BH, MOUNT_ART, TURRET_BARREL } from '../placeholder';
+import { BH, MOUNT_ART, THROWN, TURRET_BARREL } from '../placeholder';
 import { PAL } from '../palette';
 import { ARMOR_STAGES } from '../statusFx';
 import { HEIGHTS } from './heights';
+import { MOUNTS } from './mounts';
 import { derive, dome, inset, paint, rgbaOf, type LitPainter, type LitPicture, type Rgba } from './picture';
 import type { Entry, LitFamily } from './family';
 
 /**
- * The stock Class II as lit pictures (SPEC §11.5): the hull and the plates cut from it, their wear,
- * the tread pods and their wreck, the turret, the stock loadout's barrel and mounts, and each one's
- * charred stub and heat mask, derived from the new pictures as the old art derives them from its
- * own (render/placeholder.ts `makeStatusArt`, render/hulls/class2.ts). One gunmetal for all the
- * steel (`steelMid`), the outline kept, and every facet, ridge, and chamfer a height.
+ * The Class II and the hull parts every hull shares as lit pictures (SPEC §11.5): the hull and the
+ * plates cut from it, their wear, the tread pods (built in and outboard) and their wrecks, the track
+ * thrown and shed, the three turrets, every main gun's barrel, every weapon mount (render/lit/mounts.ts),
+ * and each one's charred stub and heat mask, derived from the new pictures as the old art derives
+ * them from its own (render/placeholder.ts `makeStatusArt`, render/hulls/class2.ts). One gunmetal for
+ * all the steel (`steelMid`), the outline kept, and every facet, ridge, and chamfer a height. Each
+ * stands as on the Class II's deck; another hull's view rides them by its deck's difference
+ * (render/hulls/gunRig.ts).
  */
 
 const H = HEIGHTS.behemoth;
@@ -136,8 +139,8 @@ function hullParts(): Entry[] {
 
 // ── The tread pods ───────────────────────────────────────────────────────────────────────────
 
-/** The track's height `e` px in from a pod's end: it wraps down round the sprocket and the idler. */
-const trackZ = (e: number) => H.track * (0.55 + 0.45 * Math.min(1, Math.max(0, e - 1) / 3));
+/** The track's height `e` px in from a pod's end, for a track whose top run is at `top`: it wraps down round the sprocket and the idler. */
+const trackZ = (e: number, top: number = H.track) => top * (0.55 + 0.45 * Math.min(1, Math.max(0, e - 1) / 3));
 
 /** A link's grouser bar (two pixels in four, running with the frame) standing proud of the track. */
 function link(p: LitPainter, f: number, x: number, y0: number, y1: number, z: number): void {
@@ -156,29 +159,31 @@ function skirt(p: LitPainter, w: number, h: number): void {
   }
 }
 
-/** One frame of a tread pod (drawn for the top side, as the old sheet: the outer rows the track's top run, the inner a skirt). */
-function treadFrame(f: number): LitPicture {
-  const { w, h } = BH.tread;
+/**
+ * One frame of a tread pod `w`×`h` (drawn for the top side, as the old sheet `makeTreadSheet`: the
+ * outer rows the track's top run at `top`, the inner a skirt, which a pod too narrow for one has none
+ * of: the trailer's).
+ */
+export function treadFrame(f: number, w: number = BH.tread.w, h: number = BH.tread.h, top: number = H.track): LitPicture {
   return paint(w, h, (p) => {
     const end = (x: number) => Math.min(x, w - 1 - x);
-    p.rect(0, 0, w, h, PAL.outline, (x) => trackZ(end(x)) - 1);
-    p.rect(1, 1, w - 2, h - 2, PAL.tread, (x) => trackZ(end(x)));
-    for (let x = 1; x < w - 1; x++) link(p, f, x, 1, 4, trackZ(end(x)));
+    p.rect(0, 0, w, h, PAL.outline, (x) => trackZ(end(x), top) - 1);
+    p.rect(1, 1, w - 2, h - 2, PAL.tread, (x) => trackZ(end(x), top));
+    for (let x = 1; x < w - 1; x++) link(p, f, x, 1, 4, trackZ(end(x), top));
     skirt(p, w, h);
     // The links wrap round the sprocket and the idler at each end.
-    for (let x = 1; x < 5; x++) link(p, f, x, 4, h - 1, trackZ(end(x)));
-    for (let x = w - 5; x < w - 1; x++) link(p, f, x, 4, h - 1, trackZ(end(x)));
+    for (let x = 1; x < 5; x++) link(p, f, x, 4, h - 1, trackZ(end(x), top));
+    for (let x = w - 5; x < w - 1; x++) link(p, f, x, 4, h - 1, trackZ(end(x), top));
     for (const [x, y] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]] as const) p.clear(x, y);
   });
 }
 
 /**
- * The wrecked pod (`bh_tread_wreck`, as the old `makeTreadWreck`): the track snapped and run off
+ * A wrecked pod `w`×`h` (`<key>_wreck`, as the old `makeTreadWreck`): the track snapped and run off
  * most of the outer edge, bare road wheels with the ground between them, links hanging at the
  * break, the skirt torn open and scorched.
  */
-function treadWreck(): LitPicture {
-  const { w, h } = BH.tread;
+function treadWreck(w: number, h: number): LitPicture {
   const rng = new Rng(w * 31 + h);
   const keep = w - 22;
   return paint(w, h, (p) => {
@@ -216,20 +221,107 @@ function treadWreck(): LitPicture {
 }
 
 function treadParts(): Entry[] {
-  const { w, frames } = BH.tread;
+  const { w, h, frames } = BH.tread;
+  const { w: ow, h: oh } = BH.outerTread;
   const sheet = Array.from({ length: frames }, (_, f) => treadFrame(f));
   return [
     ['bh_tread', sheet],
-    ['bh_tread_wreck', treadWreck()],
+    ['bh_tread_wreck', treadWreck(w, h)],
     // Wear on the skirt's rows that show outside a hull (as the old `bh_wear_side`).
     ['bh_wear_side', wear(sheet[0]!, (x, y) => x >= 6 && x < w - 6 && y >= 4 && y <= 6, 4, 33)],
+    // The outboard pods: the same pod, shorter and narrower, its track at the same height.
+    ['bh_tread_outer', Array.from({ length: frames }, (_, f) => treadFrame(f, ow, oh))],
+    ['bh_tread_outer_wreck', treadWreck(ow, oh)],
+  ];
+}
+
+// ── Thrown and shed track ────────────────────────────────────────────────────────────────────
+
+/**
+ * A length of track lying loose on the ground along each of `runs` (polylines; the gaps between them
+ * are where it broke), as the old `paintChain`: an outlined band of links with a link's bar across
+ * it every few pixels standing proud, and single links scattered (`loose`).
+ */
+function chain(w: number, h: number, runs: [number, number][][], loose: [number, number][]): LitPicture {
+  const T = H.thrown;
+  return paint(w, h, (p) => {
+    const samples: {
+      x: number;
+      y: number;
+      nx: number;
+      ny: number;
+      s: number;
+    }[] = [];
+    for (const run of runs) {
+      let s = 0;
+      for (let i = 0; i + 1 < run.length; i++) {
+        const [ax, ay] = run[i]!;
+        const [bx, by] = run[i + 1]!;
+        const len = Math.hypot(bx - ax, by - ay);
+        for (let d = 0; d < len; d += 0.25)
+          samples.push({
+            x: ax + ((bx - ax) * d) / len,
+            y: ay + ((by - ay) * d) / len,
+            nx: -(by - ay) / len,
+            ny: (bx - ax) / len,
+            s: s + d,
+          });
+        s += len;
+      }
+    }
+    const stamp = (x: number, y: number, r: number, color: string, z: number) => {
+      for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) if (dx * dx + dy * dy <= r * r) p.px(Math.round(x) + dx, Math.round(y) + dy, color, z);
+    };
+    for (const q of samples) stamp(q.x, q.y, 2, PAL.outline, T - 0.5);
+    for (const [x, y] of loose) p.rect(x - 1, y - 1, 4, 4, PAL.outline, T - 0.5);
+    for (const q of samples) stamp(q.x, q.y, 1, PAL.tread, T);
+    for (const q of samples) {
+      if (Math.floor(q.s) % 4 > 1) continue;
+      for (const k of [-1, 0, 1]) p.px(Math.round(q.x + q.nx * k), Math.round(q.y + q.ny * k), PAL.treadLink, T + H.link);
+    }
+    for (const [x, y] of loose) {
+      p.rect(x, y, 2, 2, PAL.tread, T);
+      p.px(x, y, PAL.treadLink, T + H.link);
+    }
+  });
+}
+
+/** The track thrown off a stopped hull's wrecked pod (`bh_track_trail_*`, `bh_track_curl_*`), and a section of it shed behind one driving on (`bh_track_laid`), lying on the ground, as the old `makeThrownTrack`. */
+function thrownParts(): Entry[] {
+  const { trail, curl } = THROWN;
+  const T = H.thrown;
+  return [
+    [
+      'bh_track_trail_a',
+      chain(trail.w, trail.h, [[[27, 12], [23, 13], [18, 12], [15, 11]], [[13, 10], [9, 9], [6, 8]]], [[3, 7]]),
+    ],
+    [
+      'bh_track_trail_b',
+      chain(trail.w, trail.h, [[[27, 12], [24, 13], [20, 13], [17, 11]], [[15, 10], [12, 9], [10, 9]]], [[6, 10]]),
+    ],
+    [
+      'bh_track_curl_a',
+      chain(curl.w, curl.h, [[[0, 9], [4, 8], [7, 6], [7, 3]]], []),
+    ],
+    [
+      'bh_track_curl_b',
+      chain(curl.w, curl.h, [[[0, 9], [4, 8], [8, 6]]], []),
+    ],
+    [
+      'bh_track_laid',
+      paint(4, 5, (p) => {
+        p.rect(0, 0, 4, 5, PAL.outline, T - 0.5);
+        p.rect(0, 1, 4, 3, PAL.tread, T);
+        for (const x of [0, 2]) p.rect(x, 1, 1, 3, PAL.treadLink, T + H.link);
+      }),
+    ],
   ];
 }
 
 // ── The turret and the guns ──────────────────────────────────────────────────────────────────
 
-function turret(): LitPicture {
-  const { w, h } = BH.turret;
+/** A turret `w`×`h` (the main one; the dorsal ring's and the twin turret are the same shape at their own sizes, as the old `drawTurret`). */
+function turret(w: number, h: number): LitPicture {
   const cy = h / 2;
   const nose = w - 9;
   const half = (x: number) => (x < 4 ? cy - 4 + x : x > nose ? cy - (x - nose) * 0.75 : cy);
@@ -268,71 +360,13 @@ function barrel(): LitPicture {
   });
 }
 
-/** A gun on a mount: rows `y`..`y + n - 1` of tube from `x0` to the picture's end, outlined. */
-function gun(p: LitPainter, x0: number, x1: number, y0: number, rows: number): void {
-  p.rect(x0, y0 - 1, x1 - x0, rows + 2, PAL.outline, H.gun - 0.5);
-  p.rect(x0, y0, x1 - x0 - 1, rows, STEEL, H.gun);
-}
-
-/** A box housing: its outline a chamfer below its top. */
-function housing(p: LitPainter, x: number, y: number, w: number, h: number, color = STEEL): void {
-  p.rect(x, y, w, h, PAL.outline, H.mount - 0.6);
-  p.rect(x + 1, y + 1, w - 2, h - 2, color, H.mount);
-}
-
-/** A round mount: a dome from the deck to the mount's top. */
-function ball(p: LitPainter, cx: number, cy: number, r: number, inner: number): void {
-  const z = (x: number, y: number) => H.deck + (H.mount - H.deck) * dome(1 - Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / r);
-  p.disc(cx, cy, r, PAL.outline, z);
-  p.disc(cx, cy, inner, STEEL, z);
-}
-
-/** The stock loadout's own mounts (`wpn_<id>`), each as the old one's shape. */
-const MOUNTS: Record<string, () => LitPicture> = {
-  // A squat armored housing with one thick barrel.
-  autocannon: () =>
-    paint(MOUNT_ART.autocannon!.w, MOUNT_ART.autocannon!.h, (p) => {
-      gun(p, 5, 12, 2, 2);
-      housing(p, 0, 0, 6, 6);
-      p.mark(4, 3, PAL.glow);
-    }),
-  // A small ball mount with twin thin barrels.
-  apGuns: () =>
-    paint(MOUNT_ART.apGuns!.w, MOUNT_ART.apGuns!.h, (p) => {
-      for (const y of [0, 4]) {
-        p.rect(3, y === 0 ? 0 : 3, 6, 2, PAL.outline, H.gun - 0.5);
-        p.rect(3, y, 5, 1, STEEL, H.gun);
-      }
-      housing(p, 0, 0, 4, 5);
-    }),
-  // Two armored pods of tubes either side of the spine, warheads showing.
-  missileRack: () =>
-    paint(MOUNT_ART.missileRack!.w, MOUNT_ART.missileRack!.h, (p) => {
-      for (const y0 of [0, 10]) {
-        housing(p, 0, y0, 9, 6, PAL.steelDark);
-        for (const y of [y0 + 1, y0 + 3]) {
-          p.rect(1, y, 6, 2, STEEL, H.mount + 0.1);
-          p.rect(6, y, 2, 2, PAL.amber, H.mount + 0.3);
-        }
-      }
-      p.rect(3, 6, 3, 4, PAL.steelDark, H.mount - 1);
-    }),
-  // A small dome with a glowing emitter.
-  pdLaser: () =>
-    paint(MOUNT_ART.pdLaser!.w, MOUNT_ART.pdLaser!.h, (p) => {
-      ball(p, 3, 3, 3, 2.2);
-      p.markRect(4, 2, 2, 2, PAL.glow);
-      p.mark(5, 2, PAL.glowHot);
-    }),
-};
-
 function charred(c: Rgba): Rgba {
   const lum = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
   return rgbaOf(CHAR[lum < 30 ? 0 : lum < 75 ? 1 : lum < 130 ? 2 : 3]);
 }
 
 /** A burnt-out part (as the old `makeStub`): charred by what it is made of, broken off past `keep`, embers at the break, a share blown away; slumped a little. */
-function stub(src: LitPicture, seed: number, keep = Infinity, holes = 0): LitPicture {
+export function stub(src: LitPicture, seed: number, keep = Infinity, holes = 0): LitPicture {
   const rng = new Rng(seed);
   return derive(src, (x, _y, c, z) => {
     if (x >= keep) return null;
@@ -348,29 +382,146 @@ function heat(src: LitPicture, fromX: number): LitPicture {
   return derive(src, (x, _y, _c, z) => (x < fromX ? null : [[255, 255, 255, Math.round(255 * (0.35 + (0.65 * (x - fromX)) / Math.max(1, src.w - 1 - fromX)))], z]));
 }
 
+/** A main gun's tube `rows` deep from `x0` up to `x1`, round across its width (a fat one's middle rows swell), outlined above and below. */
+function tube(p: LitPainter, x0: number, x1: number, y0: number, rows: number): void {
+  const cy = y0 + rows / 2;
+  p.rect(x0, y0 - 1, x1 - x0, rows + 2, PAL.outline, H.barrel - 0.6);
+  p.rect(x0, y0, x1 - x0 - 1, rows, STEEL, (_x, y) => H.barrel + (rows > 2 ? H.swell * (1 - Math.abs(y + 0.5 - cy) / (rows / 2)) : 0));
+}
+
+/** The heights of a band, a coil, a fin, or a muzzle brake round a tube across a barrel `h` rows deep: the heavy cannon's rings'. */
+function ring(h: number): (x: number, y: number) => number {
+  return (_x, y) => H.ring - Math.abs(y + 0.5 - h / 2) * 0.35;
+}
+
+/**
+ * The other main guns' barrels (`TURRET_BARREL`), each the old one's shape (render/placeholder.ts
+ * `makeBehemoth`) and each standing out from its turret with open air under it, as the heavy
+ * cannon's: every pixel's underside at `barrelUnder`, a pixel of it or more under its top.
+ */
+const BARRELS: Record<string, (w: number, h: number) => LitPicture> = {
+  // The heavy cannon's grown thick, with a fume extractor amidships, reinforcing bands, and a slotted muzzle brake.
+  titanCannon: (w, h) =>
+    paint(w, h, (p) => {
+      tube(p, 0, 28, 2, 4);
+      for (const x of [5, 21]) {
+        p.rect(x, 1, 2, 6, PAL.outline, ring(h));
+        p.rect(x, 2, 2, 4, STEEL, ring(h));
+      }
+      const extractor = (_x: number, y: number) => H.collar - Math.abs(y + 0.5 - h / 2) * 0.35;
+      p.rect(11, 0, 7, 8, PAL.outline, extractor);
+      p.rect(12, 1, 5, 6, STEEL, extractor);
+      p.rect(26, 0, 6, 8, PAL.outline, ring(h));
+      p.rect(27, 1, 4, 6, PAL.steelDark, ring(h));
+      p.rect(28, 1, 1, 6, PAL.outline, (x, y) => ring(h)(x, y) - 0.5);
+      p.markRect(30, 3, 1, 2, PAL.glowDim);
+      p.hollow(H.barrelUnder);
+    }),
+  // A short, fat tube with a band and a big slotted muzzle brake, the bore dark in it.
+  siegeHowitzer: (w, h) =>
+    paint(w, h, (p) => {
+      tube(p, 0, 17, 2, 4);
+      p.rect(6, 1, 2, 6, PAL.steelDark, ring(h));
+      p.rect(16, 0, 6, 8, PAL.outline, ring(h));
+      p.rect(17, 1, 4, 6, STEEL, ring(h));
+      p.rect(18, 1, 1, 6, PAL.outline, (x, y) => ring(h)(x, y) - 0.5);
+      p.markRect(20, 3, 1, 2, PAL.steelDark);
+      p.hollow(H.barrelUnder);
+    }),
+  // A slim focusing tube with cooling fins and a glowing lens at the tip.
+  heavyLaser: (w, h) =>
+    paint(w, h, (p) => {
+      tube(p, 0, 26, 2, 2);
+      for (const x of [5, 9, 13]) {
+        p.rect(x, 0, 2, 6, PAL.outline, ring(h));
+        p.rect(x, 1, 1, 4, PAL.steelDark, ring(h));
+      }
+      p.rect(24, 0, 4, 6, PAL.outline, ring(h));
+      p.rect(25, 1, 2, 4, PAL.steelDark, ring(h));
+      p.markRect(26, 2, 2, 2, PAL.glow);
+      p.mark(27, 2, PAL.glowHot);
+      p.hollow(H.barrelUnder);
+    }),
+  // Two long rails side by side with a gap between, braced by coil clamps, a blue glow between their tips.
+  railgun: (w, h) =>
+    paint(w, h, (p) => {
+      for (const y of [0, 4]) {
+        p.rect(0, y, 30, 3, PAL.outline, H.barrel - 0.6);
+        p.rect(0, y + 1, 29, 1, STEEL, H.barrel);
+      }
+      p.rect(0, 3, 26, 1, PAL.steelDark, H.barrel - 0.8);
+      for (const x of [4, 11, 18]) {
+        p.rect(x, 0, 3, 7, PAL.outline, ring(h));
+        p.rect(x + 1, 1, 1, 5, STEEL, ring(h));
+      }
+      p.rect(26, 3, 4, 1, PAL.glow, H.barrel - 0.5);
+      p.mark(29, 3, PAL.glowHot);
+      p.hollow(H.barrelUnder);
+    }),
+  // An insulated emitter ringed with coils, ending in a glowing ball.
+  arcProjector: (w, h) =>
+    paint(w, h, (p) => {
+      tube(p, 0, 19, 3, 2);
+      for (const x of [3, 7, 11, 15]) {
+        p.rect(x, 0, 2, 8, PAL.outline, ring(h));
+        p.rect(x, 1, 1, 6, PAL.amber, ring(h));
+      }
+      const ball = (x: number, y: number) => H.barrel - 0.5 + (H.collar - H.barrel + 0.5) * dome(1 - Math.hypot(x + 0.5 - 20.5, y + 0.5 - 4) / 3.5);
+      p.disc(20.5, 4, 3.5, PAL.outline, ball);
+      p.disc(20.5, 4, 2.5, PAL.glowDim, ball);
+      p.disc(20.5, 4, 1.4, PAL.glow, ball);
+      p.mark(20, 3, PAL.glowHot);
+      p.hollow(H.barrelUnder);
+    }),
+  // The missile lying on its erector: a white body, its warhead and the fins at its back.
+  ballisticMissile: (w, h) =>
+    paint(w, h, (p) => {
+      p.rect(0, 1, 18, 8, PAL.outline, H.barrel - 0.1);
+      p.rect(1, 2, 16, 6, PAL.steelDark, H.barrel - 0.1);
+      const body = (_x: number, y: number) => H.collar - 0.2 - Math.abs(y + 0.5 - 5) * 0.4;
+      p.rect(2, 3, 18, 4, PAL.outline, (x, y) => body(x, y) - 0.4);
+      p.rect(2, 4, 15, 2, PAL.tankWhite, body);
+      p.rect(17, 3, 4, 4, PAL.outline, (x, y) => body(x, y) - 0.6);
+      p.rect(17, 4, 3, 2, PAL.enemy, (x, y) => body(x, y) - 0.2);
+      p.px(21, 4, PAL.outline, H.barrel);
+      p.px(21, 5, PAL.outline, H.barrel);
+      p.rect(2, 2, 2, 6, STEEL, (x, y) => body(x, y) - 0.3);
+      p.hollow(H.barrelUnder);
+    }),
+};
+
 function guns(): Entry[] {
   const out: Entry[] = [];
-  const top = turret();
-  out.push(['bh_turret', top], ['bh_turret_stub', stub(top, 11)]);
-  const { turret: main, ...rest } = CHASSIS.class2.loadout;
-  const tube = TURRET_BARREL[main!];
-  if (tube?.key !== 'bh_barrel') throw new Error(`the stock turret's gun has no lit barrel: ${main}`);
-  const b = barrel();
-  out.push([tube.key, b], [`${tube.key}_stub`, stub(b, 12 + Object.keys(TURRET_BARREL).indexOf(main!), tube.stub)], [`${tube.key}_heat`, heat(b, tube.heatFrom)]);
-  for (const id of new Set(Object.values(rest))) {
-    const art = MOUNT_ART[id];
+  const turrets: [string, number, number, number][] = [
+    ['bh_turret', BH.turret.w, BH.turret.h, 11],
+    ['bh_turret_dorsal', BH.turretDorsal.w, BH.turretDorsal.h, 19],
+    ['bh_turret_twin', BH.turretTwin.w, BH.turretTwin.h, 57],
+  ];
+  for (const [key, w, h, seed] of turrets) {
+    const top = turret(w, h);
+    out.push([key, top], [`${key}_stub`, stub(top, seed)]);
+  }
+  Object.entries(TURRET_BARREL).forEach(([id, art], i) => {
+    const { key, w, h, stub: keep, heatFrom } = art!;
+    const b = id === 'heavyCannon' ? barrel() : BARRELS[id]?.(w, h);
+    if (!b) throw new Error(`the main gun ${id} has no lit barrel`);
+    out.push([key, b], [`${key}_stub`, stub(b, 12 + i, keep)]);
+    // A heat mask that would be empty (the missile does not glow) is not made: the family exempts it.
+    if (heatFrom < w) out.push([`${key}_heat`, heat(b, heatFrom)]);
+  });
+  Object.entries(MOUNT_ART).forEach(([id, art], i) => {
     const draw = MOUNTS[id];
-    if (!art || !draw) throw new Error(`the stock loadout's ${id} has no lit mount`);
+    if (!draw) throw new Error(`the mount ${id} has no lit picture`);
     const m = draw();
     const key = `wpn_${id}`;
-    out.push([key, m], [`${key}_stub`, stub(m, 20 + Object.keys(MOUNT_ART).indexOf(id), art.stubKeep, art.stubHoles)]);
+    out.push([key, m], [`${key}_stub`, stub(m, 20 + i, art.stubKeep, art.stubHoles)]);
     if (art.heatFrom !== undefined) out.push([`${key}_heat`, heat(m, art.heatFrom)]);
-  }
+  });
   return out;
 }
 
 export function behemothPictures(): Entry[] {
-  return [...hullParts(), ...treadParts(), ...guns()];
+  return [...hullParts(), ...treadParts(), ...thrownParts(), ...guns()];
 }
 
 export const FAMILY: LitFamily = {
@@ -378,16 +529,9 @@ export const FAMILY: LitFamily = {
   title: 'The Class II and the shared hull parts',
   pictures: behemothPictures,
   overlays: ['bh_wear_frontLeft', 'bh_wear_frontRight', 'bh_wear_rear', 'bh_wear_side'],
-  pending: [
-    'bh_tread_outer',
-    'bh_tread_outer_wreck',
-    'bh_track_*',
-    'bh_turret_dorsal*',
-    'bh_turret_twin*',
-    ...['titan', 'howitzer', 'laser', 'rail', 'arc', 'ballistic'].map((gun) => `bh_barrel_${gun}*`),
-    ...['rotaryGun', 'flakCannon', 'mortar', 'bunkerBuster', 'pdGuns', 'pulseLaser', 'beamLaser', 'plasmaThrower', 'swarmPod', 'empEmitter', 'flamethrower', 'coilgun', 'teslaCoil', 'rocketArtillery', 'thermobaric'].map(
-      (id) => `wpn_${id}*`,
-    ),
-  ],
-  exempt: { bh_glow: 'the reactor’s glow: a light, not a surface, drawn as a glow over the light' },
+  pending: [],
+  exempt: {
+    bh_glow: 'the reactor’s glow: a light, not a surface, drawn as a glow over the light',
+    bh_barrel_ballistic_heat: 'never shows: the missile does not glow with heat, and its old mask is empty (its heat starts at the picture’s end)',
+  },
 };

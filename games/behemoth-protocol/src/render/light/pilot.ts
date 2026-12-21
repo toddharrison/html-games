@@ -7,9 +7,10 @@ import { sightRadius } from '../../sim/conditions';
 import type { World } from '../../sim/world';
 import { viewX, viewY } from '../../viewTransform';
 import { hashSeed } from '../../sim/rng';
-import { LIT_ROCKS, litOverlays, litSheet, makeLitSet, type LitPicture } from '../lit';
+import { LIT_ROCKS, litOverlays, litSheet, makeLitSet, OUTCROP, rockFrame, type LitPicture } from '../lit';
 import { HEIGHTS } from '../lit/heights';
 import { LOOKS } from '../looks';
+import { TILE } from '../tileFrames';
 import { FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine, type Footing, type HeightField, type HeightPicture } from './heights';
 import { BattleLights, beamLines, headlights, lampLights, sunOf, testLights, timeOfDay } from './lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth } from './order';
@@ -146,36 +147,41 @@ export class LightPilot {
     tex.refresh();
   }
 
-  /** The outcrop's stones as a sheet of their own, made once: one frame a picture, side by side. */
+  /** The outcrop's boulders, every biome's and look's, as a sheet of their own, made once: one frame a picture, in rows. */
   private rocks(textures: Phaser.Textures.TextureManager): void {
     const frames = this.set.get(LIT_ROCKS);
     if (!frames || textures.exists(LIT_ROCKS)) return;
     const pics = [...frames];
-    const tex = textures.createCanvas(LIT_ROCKS, pics.reduce((w, [, pic]) => w + pic.w, 0), Math.max(...pics.map(([, pic]) => pic.h)))!;
-    let x = 0;
-    for (const [name, pic] of pics) {
-      tex.getContext().putImageData(new ImageData(pic.rgba as Uint8ClampedArray<ArrayBuffer>, pic.w, pic.h), x, 0);
-      this.standing.set(tex.add(name, 0, x, 0, pic.w, pic.h)!, standing(pic, false));
-      x += pic.w;
-    }
+    const [w, h] = [Math.max(...pics.map(([, pic]) => pic.w)), Math.max(...pics.map(([, pic]) => pic.h))];
+    const across = Math.ceil(Math.sqrt(pics.length));
+    const tex = textures.createCanvas(LIT_ROCKS, across * w, Math.ceil(pics.length / across) * h)!;
+    pics.forEach(([name, pic], k) => {
+      const [x, y] = [(k % across) * w, Math.floor(k / across) * h];
+      tex.getContext().putImageData(new ImageData(pic.rgba as Uint8ClampedArray<ArrayBuffer>, pic.w, pic.h), x, y);
+      this.standing.set(tex.add(name, 0, x, y, pic.w, pic.h)!, standing(pic, false));
+    });
     tex.refresh();
   }
 
   /**
    * A rock tile's picture, as the terrain made it (one of the old sheet's two frames, where that
-   * frame is a lit one), given one of the outcrop's stones by where it stands, and turned over or
-   * not: the stones lean no way, so either way up is right, and an outcrop of many tiles shows no
-   * repeat. Once for each: it is then no longer the old frame. The stones' sheet is in one look's
-   * colours (the temperate spring's), whichever look the tile's own sheet is in.
+   * frame is a lit one), given one of its look's boulders by where it stands, and turned over or
+   * not: a boulder leans no way, so either way up is right. The boulders are handed out by the four
+   * places of a 2×2 block of tiles, two to each place: no tile has the same boulder as any of its
+   * eight neighbours, and which of its place's two, and which way up, is a hash of the tile, so an
+   * outcrop of many tiles shows no repeat and no grid. Once for each: it is then no longer the old
+   * frame.
    */
   vary(o: Thing): void {
     // A sheet's numbered frames are named by numbers: only a terrain overlay sheet's names are read.
     const frame = o.frame;
-    if (!frame?.texture.key.startsWith('clumps_') || !frame.name.startsWith('boulder') || !this.standing.has(frame)) return;
-    const n = this.set.get(LIT_ROCKS)?.size ?? 0;
-    if (n === 0 || !o.setTexture || !o.setFlipY) return;
-    const h = hashSeed(o.x, o.y, 0x70c);
-    o.setTexture(LIT_ROCKS, String(h % n));
+    const key = frame?.texture.key;
+    if (!key?.startsWith('clumps_') || !frame!.name.startsWith('boulder') || !this.standing.has(frame!) || !o.setTexture || !o.setFlipY) return;
+    // The tile's place on the grid: the terrain's jitter and its overlay's corner are well within half a tile.
+    const [tx, ty] = [Math.round(o.x / TILE), Math.round(o.y / TILE)];
+    const per = OUTCROP / 4;
+    const h = hashSeed(tx, ty, 0x70c);
+    o.setTexture(LIT_ROCKS, rockFrame(key.slice('clumps_'.length), (((tx & 1) << 1) | (ty & 1)) * per + (h % per)));
     o.setFlipY(((h >>> 8) & 1) === 1);
   }
 

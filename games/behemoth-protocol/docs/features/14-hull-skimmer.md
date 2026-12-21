@@ -44,7 +44,7 @@ A hull on a cushion of air inside four skirt sections, in place of tread pods. T
 - **Limits:** full traction everywhere also means glass (GLASS) doesn't slide it. Bridges still bear its weight (at 150 t stock it's under every road bridge's limit; it brings a footbridge down as any hull does). No drive sound of its own. Shells still splash round it on water as on any hull.
 
 ## The Skimmer under the light
-`M3` · `uncommitted` · `playtest: pending` · SPEC §11.5
+`M3` · `5b9bb15` · `playtest: pending` · SPEC §11.5
 With `?light` the Skimmer is drawn wholly from lit pictures (family `hull-skimmer`, `render/lit/hulls/skimmer.ts`; `HEIGHTS.skimmer`): a low deck (6 at the spine, rounded over to 5 at the edge, a low ridge, the fans' ducts and reactor housing sunk in it, a spray rail round the bow, sensor domes), its plates and wear cut and laid as the old art does; **the skirts reach the ground and are solid** (hem 0.8, fingers rising from it with their flutter in the heights as in the tones, a rail at 4, the bag under the deck's edge at 4.6), torn ones with low gaps and frayed strands, a gone one hanging slack and charred; and the fans as three thin blades and a hub standing in their duct (no blur painted). Nothing has open air under it.
 - **Riding:** `deck` is 5.5: the guns and add-ons ride 2.5 px down from the Class II's. Its spotlights use the Class II's places (deck and pods are under them).
 - **Tests:** `tests/render/lit/skimmer.test.ts`. Not seen in a running battle.

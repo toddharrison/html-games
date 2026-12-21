@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import type { ChassisId } from '../content/chassis';
 import type { SapperState } from '../sim/entities';
 import { clamp } from '../sim/math';
 import type { World } from '../sim/world';
@@ -8,6 +9,11 @@ import type { Pose } from './interp';
 import { MINE_RING, mineRing } from './mineView';
 import { lightPilot } from './lightSwitch';
 import { behemoth } from './lit/heights/behemoth';
+import { carrier } from './lit/heights/carrier';
+import { dreadnought } from './lit/heights/dreadnought';
+import { lance } from './lit/heights/lance';
+import { skimmer } from './lit/heights/skimmer';
+import { strider } from './lit/heights/strider';
 import { hex, PAL } from './palette';
 import { hullToSim } from './statusFx';
 
@@ -78,6 +84,30 @@ export function sapperLook(s: SapperState | undefined, soldiers: number, clock: 
   }
 }
 
+/**
+ * Under the light, how high a boarder rides each hull (render/light/pilot.ts `rides`;
+ * docs/features/12-rendering.md "A thing that rides"): every sapper frame and the charge are drawn
+ * standing on nothing. On the deck it stands at the hull's `deck` (where its guns sit; the
+ * Carrier's sunk bay wells hold their modules nearly flush, so a team at one stands on the deck);
+ * climbing, against the `side` it comes up: a tread pod's top run, the Lance's face at its edge
+ * (its pods sit under the stern), the Strider's body at its underside (it has legs, no track), the
+ * Skimmer's skirt at the rail it hangs from.
+ */
+export const BOARDING: Record<ChassisId, { deck: number; side: number }> = {
+  class2: { deck: behemoth.deck, side: behemoth.track },
+  lance: { deck: lance.deck, side: lance.edge },
+  strider: { deck: strider.deck, side: strider.belly },
+  skimmer: { deck: skimmer.deck, side: skimmer.hang },
+  dreadnought: { deck: dreadnought.deck, side: dreadnought.track },
+  carrier: { deck: carrier.deck, side: behemoth.track },
+};
+
+/** How high a team rides the `chassis` it is on (`BOARDING`); undefined off the hull. */
+export function boarderRide(s: SapperState | undefined, chassis: ChassisId): number | undefined {
+  const on = BOARDING[chassis];
+  return s?.phase === 'climb' ? on.side : s?.phase === 'deck' || s?.phase === 'set' ? on.deck : undefined;
+}
+
 /** A laid charge's warning ring at `time`: the swept mine's pulse (`mineRing`), swelling out to the charge's blast `radius` instead of a tile's edge. */
 export function chargeRing(time: number, id: number, radius: number): { r: number; alpha: number } {
   const { r, alpha } = mineRing(time, id, 0);
@@ -142,8 +172,8 @@ export class ChargeViews {
     const set = w.behemoth.destroyed ? [] : w.hullCharges;
     while (this.onHull.length < set.length) {
       const img = this.scene.add.image(0, 0, 'sap_charge').setDepth(HULL_CHARGE_DEPTH);
-      // Under the light it stands on the deck (the Class II's: the only hull whose heights there are yet).
-      lightPilot()?.rides(img, behemoth.deck);
+      // Under the light it stands on the deck of the hull it is set on.
+      lightPilot()?.rides(img, BOARDING[w.behemoth.chassis.id].deck);
       this.onHull.push(img);
     }
     this.onHull.forEach((img, i) => {

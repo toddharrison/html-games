@@ -25,10 +25,10 @@ Terrain preview · Offline audio rendering · Sound benchmark · Sound check, an
 Behemoth movement · Eased steering · Mass and tread capacity · Overload eases to a floor · Camera-follow frame · Vertical scrolling
 
 ## [3. Terrain: chunks, rock, rivers, biomes, features, ground looks](features/03-terrain.md)
-Terrain chunks · Rock outcrops and ridges · Rock can't box a hull in · Rivers (terrain type 6) · Biome × approach recipes · Common terrain features · Biome terrain · Ground looks (seasons) · Run-over woods leave wreckage · Woods, hedges, crops, and lawns under the light · The ground under the light
+Terrain chunks · Rock outcrops and ridges · Rock can't box a hull in · Rivers (terrain type 6) · Biome × approach recipes · Common terrain features · Biome terrain · Ground looks (seasons) · Run-over woods leave wreckage · Woods, hedges, crops, and lawns under the light · The ground under the light · Roads, walls, bridges, and cars under the light
 
 ## [3. Terrain: settlements, roads, the way forward, the city, civilian traffic](features/03-towns-and-cities.md)
-Settlements, roads, cars, and footbridges · Round craters, bridge edges, and painted dunes and drifts · The way forward: a wider lane, wider gaps, a ford on the lane, crossings that lead to it · The city: one district to a chunk, a boulevard down the lane, new buildings, rail lines · The city, second pass: planting, gravel and cross rails, gun cars on sidings, a boulevard bridge, explosive buildings · The city's look, cleaned up · Low, open, and holed buildings let rounds by · Civilian traffic
+Settlements, roads, cars, and footbridges · Round craters, bridge edges, and painted dunes and drifts · The way forward: a wider lane, wider gaps, a ford on the lane, crossings that lead to it · The city: one district to a chunk, a boulevard down the lane, new buildings, rail lines · The city, second pass: planting, gravel and cross rails, gun cars on sidings, a boulevard bridge, explosive buildings · The city's look, cleaned up · Low, open, and holed buildings let rounds by · Civilian traffic · The buildings under the light
 
 ## [3. Terrain: the rail line, hazards, mine rings](features/03-rail-and-hazards.md)
 Rail line (an armored train's track, station, and bridges) · Terrain hazards · Swept mines pulse a warning ring
@@ -124,16 +124,16 @@ Hull model · Playtest notes of Dec 10: the Lance's shoulders, the cupola, a mai
 Hull art by chassis · The shared parts under the light
 
 ## [14. Hulls: the Lance](features/14-hull-lance.md)
-The Lance
+The Lance · The Lance under the light
 
 ## [14. Hulls: the Skimmer](features/14-hull-skimmer.md)
-The Skimmer
+The Skimmer · The Skimmer under the light
 
 ## [14. Hulls: the Dreadnought](features/14-hull-dreadnought.md)
-The Dreadnought
+The Dreadnought (with *Under the light*)
 
 ## [14. Hulls: the Carrier](features/14-hull-carrier.md)
-The Carrier
+The Carrier (with *Under the light*)
 
 ## [14. Hulls: the Strider](features/14-hull-strider.md)
-The Strider · The Strider's legs line up
+The Strider · The Strider's legs line up · The Strider under the light

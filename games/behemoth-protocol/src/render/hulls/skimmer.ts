@@ -15,6 +15,9 @@ import { canvasTexture } from '../painter';
 import { PAL } from '../palette';
 import { css, derive, makeWear, pixelsOf, shape } from '../placeholder';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
+import { lightPilot } from '../lightSwitch';
+import { skimmer as LIT } from '../lit/heights/skimmer';
+import { behemoth as CLASS2 } from '../lit/heights/behemoth';
 import { GunRig } from './gunRig';
 import type { Ground, HullArt, HullView, Muzzle, PieceArt, Schematic } from './types';
 
@@ -26,7 +29,7 @@ import type { Ground, HullArt, HullView, Muzzle, PieceArt, Schematic } from './t
  */
 
 /** Sizes, in hull units (1 px each). The hull is 58 × 36: the deck, and the skirt 3 px round it. */
-const SK = {
+export const SK = {
   deck: { w: 52, h: 30 },
   /** A quarter of the skirt ring (drawn fore-left; the others are it mirrored), and its frames. */
   skirt: { w: 29, h: 18, frames: 3 },
@@ -45,7 +48,7 @@ const QUARTERS = [
 ] as const;
 
 /** Skirt frames: flutter frames per state, healthy, torn (under the amber line), shredded (under the red). */
-const SKIRT_STATES = 3;
+export const SKIRT_STATES = 3;
 const TORN = 0.6;
 const SHREDDED = 0.3;
 
@@ -145,10 +148,10 @@ function textures(scene: Phaser.Scene): void {
 }
 
 /** The chevron seams across the deck (texture x at the spine); the outer two bound the plates. */
-const SEAMS = [14, 26, 38] as const;
-const seamAt = (x0: number, y: number) => Math.round(x0 - Math.abs(y + 0.5 - SK.deck.h / 2) * 0.6);
+export const SEAMS = [14, 26, 38] as const;
+export const seamAt = (x0: number, y: number) => Math.round(x0 - Math.abs(y + 0.5 - SK.deck.h / 2) * 0.6);
 /** Rows of the deck's edge the flank wear covers. */
-const FLANK_ROWS = 6;
+export const FLANK_ROWS = 6;
 
 /**
  * The skirt's quarter (fore-left: the bow to the right, the outer edge up), a sheet of flutter frames
@@ -307,10 +310,16 @@ class SkimmerView implements HullView {
       right: new Plate(side(1), flankWear[1]!, 'y'),
     };
     this.glow = scene.add.image(SK.glowX, 0, 'bh_glow').setBlendMode(Phaser.BlendModes.ADD);
-    this.guns = new GunRig(scene, b);
+    this.guns = new GunRig(scene, b, undefined, LIT.deck);
     const housings = b.hardpoints
       .filter((hp) => hp.slot.ring === undefined && b.chassis.addonMounts[hp.slot.id as keyof typeof b.chassis.addonMounts]?.hardpoint?.id === hp.slot.id)
       .map((hp) => scene.add.image(hp.slot.mount.x, hp.slot.mount.y, 'bh_sponson'));
+    // Under the light the shared add-ons (drawn for the Class II's deck) ride down or up to this hull's.
+    const light = lightPilot();
+    if (light) {
+      const lift = LIT.deck - CLASS2.deck;
+      for (const o of [...this.panels, ...(this.radome ? [this.radome] : []), ...housings]) light.rides(o, lift);
+    }
     this.lastX = b.x;
     this.lastY = b.y;
     this.root = scene.add.container(viewX(b.x, b.y), viewY(b.x), [

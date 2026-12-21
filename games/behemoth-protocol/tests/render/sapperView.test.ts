@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { SapperState } from '../../src/sim/entities';
-import { BOARDER_DEPTH, chargeRing, fuseTrail, sapperLook } from '../../src/render/sapperView';
+import { BOARDER_DEPTH, BOARDING, boarderRide, chargeRing, fuseTrail, sapperLook } from '../../src/render/sapperView';
+import { CHASSIS, type ChassisId } from '../../src/content/chassis';
+import { behemoth } from '../../src/render/lit/heights/behemoth';
+import { carrier } from '../../src/render/lit/heights/carrier';
+import { dreadnought } from '../../src/render/lit/heights/dreadnought';
+import { lance } from '../../src/render/lit/heights/lance';
+import { skimmer } from '../../src/render/lit/heights/skimmer';
+import { strider } from '../../src/render/lit/heights/strider';
 import { MINE_RING } from '../../src/render/mineView';
 
 const state = (over: Partial<SapperState>): SapperState => ({ phase: 'wait', charge: true, t: 0, hx: 0, hy: 0, target: null, ...over });
@@ -79,5 +86,29 @@ describe("the schematic's fuse (fuseTrail)", () => {
     const half = fuseTrail(box, 0.5);
     expect(half.length).toBe(Math.round(perimeter / 2));
     expect(half).toEqual(full.slice(0, half.length));
+  });
+});
+
+describe('boarders under the light ride the hull they are on (boarderRide, BOARDING)', () => {
+  // Each hull's own heights: its deck (where its guns sit), and the side a team climbs against.
+  const own: Record<ChassisId, { deck: number; side: number }> = {
+    class2: { deck: behemoth.deck, side: behemoth.track },
+    lance: { deck: lance.deck, side: lance.edge },
+    strider: { deck: strider.deck, side: strider.belly },
+    skimmer: { deck: skimmer.deck, side: skimmer.hang },
+    dreadnought: { deck: dreadnought.deck, side: dreadnought.track },
+    carrier: { deck: carrier.deck, side: behemoth.track },
+  };
+
+  it.each(Object.keys(CHASSIS) as ChassisId[])("on the %s: on its deck and at a part at its deck's height, climbing at its side's, a set charge at its deck's", (id) => {
+    expect(boarderRide(state({ phase: 'deck' }), id)).toBe(own[id].deck);
+    expect(boarderRide(state({ phase: 'set' }), id)).toBe(own[id].deck);
+    expect(boarderRide(state({ phase: 'climb', t: 1 }), id)).toBe(own[id].side);
+    expect(BOARDING[id].deck).toBe(own[id].deck);
+  });
+
+  it('is not on any hull off it: on the ground, running, or spent', () => {
+    for (const phase of ['wait', 'board', 'stand', 'spent'] as const) expect(boarderRide(state({ phase }), 'dreadnought')).toBeUndefined();
+    expect(boarderRide(undefined, 'lance')).toBeUndefined();
   });
 });

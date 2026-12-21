@@ -14,6 +14,9 @@ import { canvasTexture, type Painter } from '../painter';
 import { PAL } from '../palette';
 import { css, derive, makeWear, pixelsOf, shape } from '../placeholder';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
+import { lightPilot } from '../lightSwitch';
+import { strider as LIT } from '../lit/heights/strider';
+import { behemoth as CLASS2 } from '../lit/heights/behemoth';
 import { GunRig } from './gunRig';
 import type { Ground, HullArt, HullView, Muzzle, PieceArt, Schematic } from './types';
 
@@ -25,7 +28,7 @@ import type { Ground, HullArt, HullView, Muzzle, PieceArt, Schematic } from './t
  */
 
 /** Sizes, in hull units (1 px each). */
-const ST = {
+export const ST = {
   /** The body: 40 long, 22 wide. */
   body: { w: 40, h: 22 },
   /** The deck bay's hatch, square, at the bay's pad. */
@@ -44,7 +47,7 @@ export const LEG_SHEET = { x: 9, y: -22, w: 18, h: 16 };
  * foot planted ahead of it (within half a pixel of the sim's foot, `STRIDER`'s first anchor). Each is
  * a pixel's center, so the plates drawn round it are as wide either side and mirror onto pixel centers.
  */
-const HIP = { x: 12.5, y: -9.5 };
+export const HIP = { x: 12.5, y: -9.5 };
 const KNEE = { x: 16.5, y: -17.5 };
 const FOOT = { x: 19.5, y: -14.5 };
 
@@ -58,9 +61,9 @@ const CYCLE = STRIDE * 4;
 /** The foot's places along its stride, in sheet order, every 2 units. */
 export const OFFSETS = [-4, -2, 0, 2, 4] as const;
 /** Leg frames: offsets × lifted or planted × sound or damaged (under half). */
-const LEG_STATES = 2;
+export const LEG_STATES = 2;
 const DAMAGED = 0.5;
-const legFrame = (state: number, lifted: boolean, off: number) => (state * 2 + (lifted ? 1 : 0)) * OFFSETS.length + OFFSETS.indexOf(off as (typeof OFFSETS)[number]);
+export const legFrame = (state: number, lifted: boolean, off: number) => (state * 2 + (lifted ? 1 : 0)) * OFFSETS.length + OFFSETS.indexOf(off as (typeof OFFSETS)[number]);
 
 /** Each leg's corner, in `drive.sets` order (fore-left, fore-right, aft-left, aft-right), and its place in the gait. */
 export const CORNERS = [
@@ -103,7 +106,7 @@ function stride(dist: number, phase: number): { off: number; lifted: boolean } {
 }
 
 /** Body texture rows inside the outline at column `x` (a pod: rounded at the stern, tapering to the head). */
-function halfW(x: number): number {
+export function halfW(x: number): number {
   const { w, h } = ST.body;
   const cy = h / 2;
   if (x < 6) return cy - (6 - x) * 1.1;
@@ -112,10 +115,10 @@ function halfW(x: number): number {
 }
 
 /** The chevron seam across the body at `x0` (texture x at the spine). */
-const seamAt = (x0: number, y: number) => Math.round(x0 - Math.abs(y + 0.5 - ST.body.h / 2) * 0.6);
-const SEAMS = [12, 21, 31] as const;
+export const seamAt = (x0: number, y: number) => Math.round(x0 - Math.abs(y + 0.5 - ST.body.h / 2) * 0.6);
+export const SEAMS = [12, 21, 31] as const;
 /** Rows of the body's edge the flank wear covers. */
-const FLANK_ROWS = 5;
+export const FLANK_ROWS = 5;
 
 function textures(scene: Phaser.Scene): void {
   const { w, h } = ST.body;
@@ -347,10 +350,16 @@ class StriderView implements HullView {
       right: new Plate(side(1), flankWear[1]!, 'y'),
     };
     this.glow = scene.add.image(ST.glowX, 0, 'bh_glow').setBlendMode(Phaser.BlendModes.ADD);
-    this.guns = new GunRig(scene, b);
+    this.guns = new GunRig(scene, b, undefined, LIT.deck);
     const housings = b.hardpoints
       .filter((hp) => hp.slot.ring === undefined && b.chassis.addonMounts[hp.slot.id as keyof typeof b.chassis.addonMounts]?.hardpoint?.id === hp.slot.id)
       .map((hp) => scene.add.image(hp.slot.mount.x, hp.slot.mount.y, 'bh_sponson'));
+    // Under the light the shared add-ons (drawn for the Class II's deck) ride down or up to this hull's.
+    const light = lightPilot();
+    if (light) {
+      const lift = LIT.deck - CLASS2.deck;
+      for (const o of [...this.panels, ...(this.radome ? [this.radome] : []), ...housings]) light.rides(o, lift);
+    }
     this.last = { x: b.x, y: b.y };
     this.lastSim = { x: b.x, y: b.y };
     this.root = scene.add.container(viewX(b.x, b.y), viewY(b.x), [

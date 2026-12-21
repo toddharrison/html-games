@@ -9,11 +9,10 @@ import type { World } from '../sim/world';
 import { pose, type Interp } from './interp';
 import { JUMP_LOOK, jumpLook } from './jumpView';
 import { lightPilot } from './lightSwitch';
-import { behemoth } from './lit/heights/behemoth';
 import { jumpTrooper } from './lit/heights/troops';
 import { apc, pdRide } from './lit/heights/vehicles';
 import { dishTurn } from './radarView';
-import { sapperLook } from './sapperView';
+import { boarderRide, sapperLook } from './sapperView';
 import { ENEMY_ART, INFANTRY, JUMP_TROOPER, PD_MOUNT, type EnemyArt } from './placeholder';
 import { viewAngle, viewX, viewY } from '../viewTransform';
 
@@ -34,16 +33,12 @@ const tallOf = (art: EnemyArt): EnemyArt['tall'] => (lightPilot() ? undefined : 
 /**
  * Under the light pilot, how much higher than its picture says a unit stands (render/light/pilot.ts
  * `rides`; docs/features/12-rendering.md "A thing that rides"): troops riding an APC's deck; a
- * sapper team climbing the hull's side (against its track) or on its deck; a jump trooper in the
- * air, whose picture stands at the top of a leap, lowered by how far short of it he is. The hull's
- * numbers are the Class II's (the only hull whose heights there are yet).
+ * sapper team climbing the hull's side or on its deck, by the hull it is on (`boarderRide`); a jump
+ * trooper in the air, whose picture stands at the top of a leap, lowered by how far short of it he is.
  */
-function rideOf(e: Enemy, deck: boolean): number {
+function rideOf(e: Enemy, w: World, deck: boolean): number {
   const on = deck ? apc.deck : 0;
-  if (e.def.sappers) {
-    const phase = e.ai.sap?.phase;
-    return phase === 'climb' ? behemoth.track : phase === 'deck' || phase === 'set' ? behemoth.deck : on;
-  }
+  if (e.def.sappers) return boarderRide(e.ai.sap, w.behemoth.chassis.id) ?? on;
   if (e.def.jump && aloft(e)) return on + jumpTrooper.air * (clamp(altitude(e), 0, 1) - 1);
   return on;
 }
@@ -137,7 +132,7 @@ class EnemyView {
     // Troops riding an APC's deck are drawn over it the same way, with no nest.
     const deck = e.ai.carrier !== undefined;
     this.body.setDepth(e.ai.riding || deck ? RIDER_DEPTH : 3);
-    lightPilot()?.rides(this.body, rideOf(e, deck));
+    lightPilot()?.rides(this.body, rideOf(e, w, deck));
     if (e.ai.riding) {
       this.nest ??= this.body.scene.add.image(0, 0, 'rider_nest').setDepth(RIDER_DEPTH - 0.05);
       this.nest.setPosition(x, y).setRotation(viewAngle(at.heading)).setVisible(!e.ai.under && !e.hidden);

@@ -15,6 +15,9 @@ import { down, fore, up, type Layout } from '../depotProfile/layout';
 import { Mask } from '../depotProfile/raster';
 import { DIAG, levelOf } from '../depotProfile/style';
 import type { Pose } from '../interp';
+import { lightPilot } from '../lightSwitch';
+import { behemoth as LIT } from '../lit/heights/behemoth';
+import { carrier as LIT_CV } from '../lit/heights/carrier';
 import { canvasTexture } from '../painter';
 import { PAL } from '../palette';
 import { BH, css, derive, makeStub, makeWear, pixelsOf, shape, TR } from '../placeholder';
@@ -235,10 +238,20 @@ class CarrierView implements HullView {
     };
     this.plowPlate = this.plow ? new Plate([this.plow], null, 'x') : null;
     this.glow = scene.add.image(-CV.hull.w / 2 + CV.reactor + 0.5, 0, 'bh_glow').setBlendMode(Phaser.BlendModes.ADD);
-    this.guns = new GunRig(scene, b, { island: 'cv_island' });
+    this.guns = new GunRig(scene, b, { island: 'cv_island' }, LIT_CV.deck);
     const housings = b.hardpoints
       .filter((h) => h.slot.ring === undefined && b.chassis.addonMounts[h.slot.id as keyof typeof b.chassis.addonMounts]?.hardpoint?.id === h.slot.id)
       .map((h) => scene.add.image(h.slot.mount.x, h.slot.mount.y, 'bh_sponson'));
+    // Under the light the deck stands lower than the Class II's, which the shared add-ons are pictured on: they ride down by
+    // the difference. A module stands in its bay on the well's floor, and the island is raised off the deck into a tower.
+    const light = lightPilot();
+    if (light) {
+      const lift = LIT_CV.deck - LIT.deck;
+      for (const o of [...this.panels, ...housings, ...(this.radome ? [this.radome] : [])]) light.rides(o, lift);
+      for (const v of this.bays) light.rides(v.module, LIT_CV.well);
+      const island = b.turrets.findIndex((t) => t.def.id === 'island');
+      if (island >= 0) light.rides(this.guns.turrets[island]!, lift + LIT_CV.islandRise);
+    }
     this.root = scene.add.container(viewX(b.x, b.y), viewY(b.x), [
       ...this.pods.thrown,
       ...outer,
@@ -330,6 +343,8 @@ class CarrierView implements HullView {
       retexture(v.module, wrecked ? `${key}_stub` : spent ? `${key}_empty` : key);
       const open = bay !== null && !wrecked && (bay.def.kind === 'pod' || (isDroneBay(bay.def) && out.some((d) => d.bay === first + i)));
       v.open = approach(v.open, open ? 1 : 0, HATCH_RATE * dt);
+      // Under the light an open door stands up on its hinge, and a shut one lies flush over its well.
+      for (const d of v.doors) lightPilot()?.rides(d, LIT_CV.door * v.open);
       v.module.x = at.x + hullX;
       whiteOut(v.module, white);
       for (const d of v.doors) {

@@ -248,12 +248,12 @@ describe('rock as lit pictures', () => {
 
   it('the pilot lays the lit frames over whichever sheets a battle has made, in any biome and look, and the boulders on a sheet of their own', () => {
     const { made, sheet, textures, pilot } = scene();
-    // A summer battle's overlay sheet (two rocks, a wood, a car no family has drawn), a desert's, and a boot sheet with numbered frames.
+    // A summer battle's overlay sheet (two rocks, a wood, a frame no family draws), a desert's, and a boot sheet with numbered frames.
     const summer = sheet('clumps_temperate_summer', [
       ['boulder0', 22, 22],
       ['boulder1', 22, 22],
       ['clump0', 22, 22],
-      ['c.v.0.0', 22, 22],
+      ['nobodys0', 22, 22],
     ]);
     const desert = sheet('clumps_desert_paleSand', [['boulder0', 22, 22]]);
     const tread = sheet('bh_tread', [
@@ -271,7 +271,7 @@ describe('rock as lit pictures', () => {
         LOOKS.temperate.find((l) => l.id === 'summer')!,
       ).clumps.get('boulder0'),
     );
-    expect(stands(summer, 'c.v.0.0')).toBeUndefined();
+    expect(stands(summer, 'nobodys0')).toBeUndefined();
     expect(desert.puts).toBe(1);
     expect(stands(desert, 'boulder0')?.pic).toBe(litSheet('desert', LOOKS.desert[0]!).clumps.get('boulder0'));
     expect(tread.puts).toBe(4);

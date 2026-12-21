@@ -14,6 +14,9 @@ import { PAL } from '../palette';
 import { BH, css, derive, makeHeatMask, makeStub, makeTreadSheet, makeTreadWreck, makeWear, pixelsOf, shape, TURRET_BARREL } from '../placeholder';
 import { addonDef } from '../../sim/depot';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
+import { lightPilot } from '../lightSwitch';
+import { lance as LIT } from '../lit/heights/lance';
+import { behemoth as CLASS2 } from '../lit/heights/behemoth';
 import { GunRig } from './gunRig';
 import type { Ground, HullArt, HullView, Muzzle, Schematic } from './types';
 
@@ -26,25 +29,25 @@ import type { Ground, HullArt, HullView, Muzzle, Schematic } from './types';
  */
 
 /** The hull texture: 64 long (x = hull x + 32), the stern 41 across, the nose a point. */
-const HULL = { w: 64, h: 42, stern: 20.5 };
+export const HULL = { w: 64, h: 42, stern: 20.5 };
 /**
  * Where the faces' front plates begin (texture x): ahead of it a face is its front plate, behind it
  * (back to the stern band) its flank plate. At hull x 0, by the face mounts.
  */
-const FRONT = 32;
+export const FRONT = 32;
 /** The stern band, the rear plate (texture x below this). */
-const STERN = 4;
+export const STERN = 4;
 /** The tread pods: short, under the stern, running out a little behind it. */
-const TREAD = { w: 24, h: 11, x: -27, y: 9.5 };
+export const TREAD = { w: 24, h: 11, x: -27, y: 9.5 };
 /** The outboard pods (add-on): outriggers beside the stern's corners. */
-const OUTER = { w: 24, h: 8, x: -24 };
+export const OUTER = { w: 24, h: 8, x: -24 };
 /** The prow's blade over the nose; `x` is its center along the hull. */
-const PROW = { w: 15, h: 14, x: 26.5 };
+export const PROW = { w: 15, h: 14, x: 26.5 };
 /** The casemate's housing; `x` is its center (the gun's pivot is at 12, near its front). */
-const CASEMATE = { w: 14, h: 12, x: 9 };
+export const CASEMATE = { w: 14, h: 12, x: 9 };
 
 /** Half the hull's width at texture column x (a pixel's center): straight faces from the stern's corners to the nose. */
-function halfW(x: number): number {
+export function halfW(x: number): number {
   const face = (HULL.stern * (HULL.w - x)) / HULL.w;
   return x < 1.5 ? Math.min(face, HULL.stern - (1.5 - x) * 2) : face;
 }
@@ -244,10 +247,16 @@ class LanceView implements HullView {
     };
     this.prowPlate = new Plate([this.prow], null, 'x');
     this.glow = scene.add.image(-21, 0, 'bh_glow').setBlendMode(Phaser.BlendModes.ADD);
-    this.guns = new GunRig(scene, b);
+    this.guns = new GunRig(scene, b, undefined, LIT.deck);
     // The tail sponson's housing, under whatever it carries.
     const sponson = b.chassis.addonMounts.tailSponson?.anchors[0];
     const housing = sponson && addonOf(b, 'tailSponson') ? [scene.add.image(sponson.x, sponson.y, 'bh_sponson').setRotation(Math.PI / 2)] : [];
+    // Under the light the shared add-ons (drawn for the Class II's deck) ride down or up to this hull's.
+    const light = lightPilot();
+    if (light) {
+      const lift = LIT.deck - CLASS2.deck;
+      for (const o of [...this.panels, ...(this.radome ? [this.radome] : []), ...housing, ...(this.hitch ? [this.hitch] : [])]) light.rides(o, lift);
+    }
     this.root = scene.add.container(viewX(b.x, b.y), viewY(b.x), [
       ...this.pods.thrown,
       ...outer,

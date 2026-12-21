@@ -151,17 +151,18 @@ describe('the registry of lit pictures', { timeout: 60_000 }, () => {
 
   it('gives a hull its own spotlight places where a family says them, and the lamps stand there', () => {
     const hull = () => {
-      const b = createWorld({ frameWidth: 324, fieldRows: 21, seed: 1, behemoth: newRun(1, 'lance').behemoth }).behemoth;
+      const b = createWorld({ frameWidth: 324, fieldRows: 21, seed: 1, behemoth: newRun(1, 'skimmer').behemoth }).behemoth;
       Object.assign(b, { x: 100, y: 50, heading: 0 });
       return b;
     };
     const plain = lampLights(hull(), null);
-    // A family that says where the Lance's prow lamps sit, and leaves its turret's alone.
-    const fake: LitFamily = { id: 'fake', title: 'fake', hullLamps: { lance: { prow: { inset: LIGHT.lamps.prow.inset + 5, side: LIGHT.lamps.prow.side + 2, z: 3 } } }, pending: [], exempt: {} };
+    // A family that says where the Skimmer's prow lamps sit, and leaves its turret's alone. (The Skimmer: a hull whose
+    // own family says no lamp places, so the made-up family is the only one that speaks for it.)
+    const fake: LitFamily = { id: 'fake', title: 'fake', hullLamps: { skimmer: { prow: { inset: LIGHT.lamps.prow.inset + 5, side: LIGHT.lamps.prow.side + 2, z: 3 } } }, pending: [], exempt: {} };
     const families = FAMILIES as LitFamily[];
     families.push(fake);
     try {
-      expect(hullLampsOf('lance')).toBe(fake.hullLamps!.lance);
+      expect(hullLampsOf('skimmer')).toBe(fake.hullLamps!.skimmer);
       const own = lampLights(hull(), null);
       expect(own.length).toBe(plain.length);
       // Up the screen is the hull's forward: five pixels further back, two further out, and at its own height.

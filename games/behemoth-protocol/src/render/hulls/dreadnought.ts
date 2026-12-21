@@ -11,6 +11,9 @@ import { down, fore, up, type Layout, type Pt } from '../depotProfile/layout';
 import { Mask } from '../depotProfile/raster';
 import { DIAG, levelOf } from '../depotProfile/style';
 import type { Pose } from '../interp';
+import { lightPilot } from '../lightSwitch';
+import { behemoth as LIT } from '../lit/heights/behemoth';
+import { dreadnought as LIT_DN } from '../lit/heights/dreadnought';
 import { canvasTexture } from '../painter';
 import { PAL } from '../palette';
 import { BH, css, derive, makeStub, makeTreadSheet, makeTreadWreck, makeWear, pixelsOf, shape } from '../placeholder';
@@ -243,10 +246,19 @@ class DreadnoughtView implements HullView {
     };
     this.plowPlate = this.plow ? new Plate([this.plow], null, 'x') : null;
     this.glow = scene.add.image(-DN.hull.w / 2 + DN.reactor + 0.5, 0, 'bh_glow').setBlendMode(Phaser.BlendModes.ADD);
-    this.guns = new GunRig(scene, b, { fore: 'dn_turret', aft: 'dn_turret', dorsal: 'bh_turret_dorsal' });
+    this.guns = new GunRig(scene, b, { fore: 'dn_turret', aft: 'dn_turret', dorsal: 'bh_turret_dorsal' }, LIT_DN.deck);
     const housings = b.hardpoints
       .filter((h) => h.slot.ring === undefined && b.chassis.addonMounts[h.slot.id as keyof typeof b.chassis.addonMounts]?.hardpoint?.id === h.slot.id)
       .map((h) => scene.add.image(h.slot.mount.x, h.slot.mount.y, 'bh_sponson'));
+    // Under the light the deck stands higher than the Class II's, which the shared add-ons are pictured on: they ride up by
+    // the difference, and the aft turret is carried over the dorsal ring's, which the gun rig raised over the fore one's.
+    const light = lightPilot();
+    if (light) {
+      const lift = LIT_DN.deck - LIT.deck;
+      for (const o of [...this.panels, ...housings, ...(this.radome ? [this.radome] : [])]) light.rides(o, lift);
+      const aft = b.turrets.findIndex((t) => t.def.id === 'aft');
+      if (aft >= 0) light.rides(this.guns.turrets[aft]!, lift + LIT.dorsal + LIT_DN.aftOver);
+    }
     this.root = scene.add.container(viewX(b.x, b.y), viewY(b.x), [
       ...this.pods.thrown,
       ...outer,

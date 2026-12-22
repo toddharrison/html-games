@@ -31,6 +31,7 @@
     "lit:storm": "node scripts/storm-light-table.mjs",
     "lit:lamps": "node scripts/lamps-table.mjs",
     "lit:street": "node scripts/street-table.mjs",
+    "lit:buildings": "node scripts/buildings-table.mjs",
     "light:shots": "node scripts/light-shots.mjs",
     "desk:pictures": "node scripts/picture-desk.mjs"
   },

@@ -2023,6 +2023,24 @@ function fallbackArt(seed: number, art: Extract<TileArt, { kind: 'structure' }>,
   return { kind: 'structure', id, style: h % STRUCTURES[id].styles, cols: 1, rows: 1, dc: 0, dr: 0, uid: h };
 }
 
+/**
+ * Which settlement, if any, laid a cell out as one of its buildings (SPEC §4.6 "Settlements"): the
+ * setting (village, town, or city) of the last settlement to paint the cell, if what it put there is
+ * a structure; null for a cell no settlement built on (a farm's yard, a station, a works, open land).
+ * Read only: it hands out what the generator already decided, from the same cached features, and
+ * changes no tile, roll, or order (render/litBuildings.ts reads it for which buildings may be lit).
+ */
+export function settlementAt(seed: number, col: number, row: number, rows: number, recipe: TerrainRecipe = DEFAULT_RECIPE): Setting | null {
+  const rc = resolve(recipe);
+  const ci = Math.floor(col / CHUNK);
+  let last: { f: Town; lot: Lot } | null = null;
+  for (const { f } of reaching([ci - 1, ci, ci + 1, ci + 2].map((c) => neighborOf(seed, c, rows, rc)), col).get('town') ?? []) {
+    const lot = townLot(f as Town, col, row);
+    if (lot) last = { f: f as Town, lot };
+  }
+  return last?.lot.art?.kind === 'structure' ? last.f.setting : null;
+}
+
 /** What roads and cars join up with: each other and bridges. */
 const ROAD_LINKS: ReadonlySet<MaterialId> = new Set(['road', 'car', 'bridge', 'lightBridge']);
 

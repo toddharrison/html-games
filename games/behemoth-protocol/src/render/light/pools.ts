@@ -20,7 +20,8 @@ const SLOPE_MOST = 2;
  * in it is never worked again. A pool may be given a share of itself (0 to 1) at any time: a
  * flicker, one going out, one eased while its full light comes in; only that pool's own square is
  * worked again. What is worked a frame is the rows the view moved by and the pools that changed,
- * never the number of pools. Pure: no Phaser, no clock, no randomness.
+ * never the number of pools. A pool may be kept to a box (`clip`): light on one side of a wall only,
+ * or on a roof only. Pure: no Phaser, no clock, no randomness.
  */
 
 /** A steady small light on the ground. View coordinates (game pixels). */
@@ -37,6 +38,12 @@ export interface Pool {
   strength: number;
   /** As a light's: how much of its own colour it lays over what it lights. */
   add: number;
+  /**
+   * Where its light is kept to, if anywhere: a box of whole view pixels, [x0, x1) × [y0, y1), so
+   * one pool can be light on one side of a wall only (a window's spill) or on a roof only (a
+   * skylight's glow). Left out, it lights all round.
+   */
+  clip?: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number };
 }
 
 /** A pool held: where it stands in whole pixels, its fall, and the share of it in the picture now. */
@@ -238,10 +245,11 @@ export class Pools {
     if (was === now) return;
     const { pool, cx, cy, r, fall } = held;
     const n = 2 * r + 1;
-    const y0 = Math.max(cy - r, from, this.y0);
-    const y1 = Math.min(cy + r + 1, to, this.y0 + this.h);
-    const x0 = Math.max(cx - r, this.x0);
-    const x1 = Math.min(cx + r + 1, this.x0 + this.w);
+    const box = pool.clip;
+    const y0 = Math.max(cy - r, from, this.y0, box ? box.y0 : -Infinity);
+    const y1 = Math.min(cy + r + 1, to, this.y0 + this.h, box ? box.y1 : Infinity);
+    const x0 = Math.max(cx - r, this.x0, box ? box.x0 : -Infinity);
+    const x1 = Math.min(cx + r + 1, this.x0 + this.w, box ? box.x1 : Infinity);
     if (y0 >= y1 || x0 >= x1) return;
     const { w, h, sum, bytes, dirty } = this;
     const half = w * h * 4;

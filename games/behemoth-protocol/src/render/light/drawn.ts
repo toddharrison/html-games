@@ -7,6 +7,7 @@ import { viewX, viewY } from '../../viewTransform';
 import { glowShown, SPUTTER } from '../compositor';
 import { revealed } from '../reveal';
 import { burningParts } from '../statusFx';
+import type { BuildingLamps } from '../litBuildings';
 import type { StreetLamps } from '../streetLamps';
 import type { Keyed } from './lights';
 
@@ -44,10 +45,12 @@ export interface Drawn {
   wreck: { x0: number; x1: number; y0: number; y1: number; left: number } | null;
   /** The battle's lamp posts, the picture's only; null where a battle has none to hand, as in the tests. */
   street: StreetLamps | null;
+  /** The battle's lit buildings, the picture's only; null where a battle has none to hand, as in the tests. */
+  buildings: BuildingLamps | null;
 }
 
 /** Nothing drawn: a frame with none of it (and the tests that set none). */
-export const NOTHING_DRAWN: Drawn = { beams: [], reactor: null, streams: [], wreck: null, street: null };
+export const NOTHING_DRAWN: Drawn = { beams: [], reactor: null, streams: [], wreck: null, street: null, buildings: null };
 
 const rgb = (c: readonly number[]): Rgb => [c[0] ?? 0, c[1] ?? 0, c[2] ?? 0];
 

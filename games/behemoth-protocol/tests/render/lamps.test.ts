@@ -10,6 +10,7 @@ import { Lamps, underMonolith } from '../../src/render/light/lamps';
 import { BattleLight, type LightPilot } from '../../src/render/light/pilot';
 import { litSky, startLight } from '../../src/render/lightSwitch';
 import { MONO, MONO_BAY } from '../../src/render/monolithArt';
+import { LitBuildings } from '../../src/render/litBuildings';
 import { StreetPosts } from '../../src/render/streetLamps';
 import { TILE } from '../../src/render/tileFrames';
 import type { Civilian } from '../../src/sim/civilians';
@@ -42,7 +43,7 @@ const DT = 1 / 60;
 const STEP = DT / LIGHT.fade.seconds + 1e-9;
 const KINDS: readonly LampKind[] = ['hull', 'enemy', 'traffic'];
 /** Each kind's lamps by the name it is handed under. */
-const KEY: Record<LampKind, RegExp> = { hull: /^lamp:/, enemy: /^head:/, traffic: /^car:/, street: /^street:/ };
+const KEY: Record<LampKind, RegExp> = { hull: /^lamp:/, enemy: /^head:/, traffic: /^car:/, street: /^street:/, building: /^building:/ };
 const kindOf = (key: string) => KINDS.find((k) => KEY[k].test(key));
 
 function standInImageData(): void {
@@ -609,46 +610,54 @@ function town(): World {
 describe('the sim is untouched', () => {
   /**
    * The night town played 90 s with the light worked every step at `quality` (none at off), its lamp
-   * posts placed and felled beside the sim at every quality and handed to the light (section 8): a
-   * hash of what the sim holds, the civilians in it, and how many cars fled, were run down, and were
-   * lit at most, and how many streetlights were lit at most (full lights, and pools).
+   * posts placed and felled beside the sim at every quality and handed to the light (section 8), and
+   * its lit buildings placed and put out beside it the same way (section 9); `bare`, the sim alone,
+   * nothing of the picture beside it (no posts, no buildings, no light): a hash of what the sim
+   * holds, the civilians in it, and how many cars fled, were run down, and were lit at most, how many
+   * streetlights were lit at most (full lights, and pools), and the buildings' pools at most.
    */
-  async function played(quality: 'full' | 'low' | 'off') {
-    await at(quality);
+  async function played(quality: 'full' | 'low' | 'off' | 'bare') {
+    if (quality !== 'bare') await at(quality);
     const w = town();
     const b = w.behemoth;
-    const posts = new StreetPosts(w.terrain);
-    const light = quality === 'off' ? null : battleLight(w);
-    let [fled, crushed, lit, full, pools] = [0, 0, 0, 0, 0];
+    const posts = quality === 'bare' ? null : new StreetPosts(w.terrain);
+    const buildings = posts && new LitBuildings(w.terrain, posts.ground);
+    const light = quality === 'off' || quality === 'bare' ? null : battleLight(w);
+    let [fled, crushed, lit, full, pools, windows] = [0, 0, 0, 0, 0, 0];
     for (let i = 0; i < 90 * 60; i++) {
       stepWorld(w, demoCommand(w));
-      posts.step(w);
+      posts?.step(w);
+      buildings?.step(w);
       for (const e of w.events) if (e.type === 'civilian') e.what === 'flees' ? fled++ : crushed++;
       w.events.length = 0;
       if (light) {
         light.lights.step(DT);
-        frame(light, w, { ...NOTHING_DRAWN, street: posts });
+        frame(light, w, { ...NOTHING_DRAWN, street: posts, buildings });
         lit = Math.max(lit, light.lastKeys.lights.filter((k) => k.startsWith('car:')).length);
         full = Math.max(full, light.streets.full.length);
         pools = Math.max(pools, light.streets.pools?.size ?? 0);
+        windows = Math.max(windows, light.windows.pools?.size ?? 0);
       }
     }
     const hash = fnv1a(JSON.stringify([w.tick, w.stats, b.x, b.y, b.heading, b.vx, b.vy, b.reactor, b.hardpoints.map((h) => h.integrity), w.enemies.map((e) => [e.def.id, e.alive, e.x, e.y, e.hp, e.heading]), w.projectiles.length, w.civilians.map((c) => [c.id, c.x, c.y, c.heading, c.speed, c.dir]), [...w.civilianSpent]]));
-    return { hash, fled, crushed, lit, full, pools };
+    return { hash, fled, crushed, lit, full, pools, windows };
   }
 
-  it('the night town battle with traffic gives the same state hash at full, low, and off, the one it gave before this section', async () => {
-    // Written down before section 7's first edit to src/ (Dec 21), with no lever pulled; section 8 found the same before its own first edit, and keeps it with the streetlights lit.
-    const BEFORE = 'd2c42538';
-    const off = await played('off');
-    expect(off).toMatchObject({ hash: BEFORE, fled: 103, crushed: 1 });
+  it('the night town battle with traffic gives the same state hash at full, low, and off as the sim alone, run beside it', async () => {
+    // Compared with the sim played alone in this test, never a hash written down: the deploy's x64 runner plays a long seeded battle differently from an arm64 Mac.
+    const bare = await played('bare');
+    expect(bare.fled).toBeGreaterThan(0);
+    const same = { hash: bare.hash, fled: bare.fled, crushed: bare.crushed };
+    expect(await played('off')).toMatchObject(same);
     const full = await played('full');
-    expect(full.hash).toBe(BEFORE);
+    expect(full).toMatchObject(same);
     // The traffic was lit: as many cars as may be, and those easing out as nearer ones came in.
     expect(full.lit).toBeGreaterThanOrEqual(2 * LIGHT.traffic.most);
     // The city's streetlights were lit: the full ones offered nearest the hull (those easing out are handed besides), and pools.
     expect(full.full).toBe(LIGHT.street.full);
     expect(full.pools).toBeGreaterThan(LIGHT.street.full);
-    expect((await played('low')).hash).toBe(BEFORE);
+    // And its buildings (section 9).
+    expect(full.windows).toBeGreaterThan(20);
+    expect(await played('low')).toMatchObject(same);
   }, 120_000);
 });

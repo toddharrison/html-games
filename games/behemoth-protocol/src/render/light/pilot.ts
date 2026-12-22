@@ -21,7 +21,9 @@ import { FireLights } from './fires';
 import { Lamps, underMonolith, type LampSky } from './lamps';
 import { BattleLights, beamLines, keyedHeadlights, lampLights, overcast, sunOf, testLights, timeOfDay, trafficLights } from './lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth } from './order';
+import type { Pools } from './pools';
 import { StreetLights } from './streets';
+import { BuildingLights } from './windows';
 import { STORM } from '../weatherView';
 
 /**
@@ -550,6 +552,8 @@ export class BattleLight {
   readonly street = new Fade();
   /** The streetlights: the lamps of the battle's posts, their cheap pools, and the full lights nearest the hull (render/light/streets.ts). */
   readonly streets: StreetLights;
+  /** The lit buildings: their cheap pools, never a full light (render/light/windows.ts). */
+  readonly windows: BuildingLights;
   /** Where the sun stands: `?sun=`, or night in a night battle, or drawn from the battle's seed. Switched live by the dev console. */
   time: TimeOfDay;
   /** The dev console's eight test lights, riding round the hull. */
@@ -582,8 +586,8 @@ export class BattleLight {
   /** The light picture over the field, and over it the colour the lights add. */
   private images: Phaser.GameObjects.Image[] = [];
   private texture: Phaser.Textures.Texture | null = null;
-  /** The streetlights' pools as a canvas (its upper half their light, its lower what they add), and the light picture with them laid in: made when a pool is first lit. */
-  private poolCanvas: { canvas: HTMLCanvasElement; image: ImageData } | null = null;
+  /** Each kind's pools (the streetlights', the lit buildings') as a canvas (its upper half their light, its lower what they add), and the light picture with them laid in: made when a pool is first lit. */
+  private readonly poolCanvases = new Map<Pools, { canvas: HTMLCanvasElement; image: ImageData }>();
   private mixed: HTMLCanvasElement | null = null;
 
   constructor(
@@ -599,6 +603,7 @@ export class BattleLight {
     this.field = { w: this.heights.width, h: this.heights.height, data: new Uint32Array(this.heights.data.buffer) };
     this.builder = new FieldBuild(pilot, this.field);
     this.streets = new StreetLights({ w: this.field.w - 2 * LONGEST_SHADOW, h: this.field.h - 2 * LONGEST_SHADOW });
+    this.windows = new BuildingLights({ w: this.field.w - 2 * LONGEST_SHADOW, h: this.field.h - 2 * LONGEST_SHADOW });
     // The last battle's light picture, if this is not the first.
     if (scene.textures.exists(TEXTURE)) scene.textures.remove(TEXTURE);
   }
@@ -623,6 +628,7 @@ export class BattleLight {
       this.traffic.clear();
       this.street.clear();
       this.streets.clear();
+      this.windows.clear();
       this.weather = null;
       return;
     }
@@ -775,6 +781,9 @@ export class BattleLight {
     handed.casters = Math.max(handed.casters, handed.lights.filter((l) => l.shadows).length + handed.lines.filter((l) => l.shadows).length);
     const fullKeys = new Set(lamps.keys.lights.slice(0, streetFit));
     this.streets.settle(lx, ly, (key) => (fullKeys.has(key) ? this.street.stateOf(key)!.place : 0));
+    // The lit buildings: only ever cheap pools, in a picture of their own laid in beside the streetlights'; nothing handed, so nothing else is.
+    this.windows.step(dt, drawn.buildings, lit('building'));
+    this.windows.settle(lx, ly);
     // Last, the traffic's headlights, with no shadow, through their own fade, the nearest cars first: as many as the
     // held places leave of what the rest hold, less `LIGHT.traffic.spare`, so they ease out before a light that outranks
     // them needs their place; and handed only into what is left of the layer, so no other light is ever handed
@@ -813,60 +822,68 @@ export class BattleLight {
   }
 
   /**
-   * The light picture with its corner at (x, y) of the world and the streetlights' cheap pools laid
-   * into it (render/light/pools.ts), so they light the colours as a light does and never multiply what
-   * is lit: the layer's canvas copied into a canvas of the same size, then the pools' light added into
-   * its upper half and what they add into its lower, each at the kind's eased share (`shown`), with no
-   * shader and no Phaser object of their own. Only the pools' rows that changed are put into their
-   * canvas (`Pools.take`), and the two are laid together with two draws a half whatever the number of
-   * pools (a ring of rows: two pieces). The pools are worked a game pixel at a time, so in the smooth
-   * look they come in its finer picture in game pixels, unsmoothed (smoothing would bleed one ring
-   * piece into the other). Null where no pool is lit (by day as the battle has it, the lever off, no
-   * posts): the layer's canvas is laid as it was before the streetlights.
+   * The light picture with its corner at (x, y) of the world and the cheap pools laid into it
+   * (render/light/pools.ts): the streetlights', then the lit buildings' (each kind a picture of its
+   * own), so they light the colours as a light does and never multiply what is lit: the layer's canvas
+   * copied into a canvas of the same size, then each kind's pools' light added into its upper half and
+   * what they add into its lower, at that kind's eased share (`shown`), with no shader and no Phaser
+   * object of their own. Only the pools' rows that changed are put into their canvas (`Pools.take`),
+   * and each kind is laid with two draws a half whatever the number of its pools (a ring of rows: two
+   * pieces). The pools are worked a game pixel at a time, so in the smooth look they come in its finer
+   * picture in game pixels, unsmoothed (smoothing would bleed one ring piece into the other). A kind
+   * with no pool lit is not laid (with no buildings lit, the streetlights are laid exactly as before
+   * them). Null where no pool of either kind is lit (by day as the battle has it, the levers off, no
+   * posts and no lit building): the layer's canvas is laid as it was before the streetlights.
    */
   private pooled(x: number, y: number): HTMLCanvasElement | null {
-    const pools = this.streets.pools;
-    const shown = this.streets.shown;
-    if (!pools || !pools.size || shown <= 0) return null;
+    const kinds = ([
+      [this.streets.pools, this.streets.shown],
+      [this.windows.pools, this.windows.shown],
+    ] as const).filter((k): k is readonly [Pools, number] => !!k[0] && k[0].size > 0 && k[1] > 0);
+    if (!kinds.length) return null;
     const { canvas } = this.pilot;
     const [cw, ch] = [canvas.width, canvas.height];
     const half = ch / 2;
     const fine = cw / (this.field.w - 2 * LONGEST_SHADOW);
-    if (!this.poolCanvas) {
-      const c = document.createElement('canvas');
-      [c.width, c.height] = [pools.w, 2 * pools.h];
-      this.poolCanvas = { canvas: c, image: new ImageData(pools.bytes as Uint8ClampedArray<ArrayBuffer>, pools.w, 2 * pools.h) };
-      c.getContext('2d')!.putImageData(this.poolCanvas.image, 0, 0);
-      pools.take();
-    }
-    const { canvas: pc, image } = this.poolCanvas;
-    const p = pc.getContext('2d')!;
-    for (const [a, b] of pools.take().rows) for (const at of [0, pools.h]) p.putImageData(image, 0, 0, 0, at + a, pools.w, b - a);
     const mixed = (this.mixed ??= document.createElement('canvas'));
     if (mixed.width !== cw || mixed.height !== ch) [mixed.width, mixed.height] = [cw, ch];
     const m = mixed.getContext('2d')!;
     m.globalCompositeOperation = 'copy';
     m.globalAlpha = 1;
     m.drawImage(canvas, 0, 0);
-    m.globalCompositeOperation = 'lighter';
-    m.globalAlpha = shown;
-    m.imageSmoothingEnabled = false;
-    // The ring's rows from the picture's top row down, then those from its first row.
-    const top = pools.top;
-    const pieces = [
-      [top, pools.h - top, pools.y0],
-      [0, top, pools.y0 + pools.h - top],
-    ] as const;
-    for (const [from, to] of [
-      [0, 0],
-      [pools.h, half],
-    ] as const) {
-      m.save();
-      m.beginPath();
-      m.rect(0, to, cw, half);
-      m.clip();
-      for (const [row, n, wy] of pieces) if (n > 0) m.drawImage(pc, 0, from + row, pools.w, n, (pools.x0 - x) * fine, to + (wy - y) * fine, pools.w * fine, n * fine);
-      m.restore();
+    for (const [pools, shown] of kinds) {
+      let own = this.poolCanvases.get(pools);
+      if (!own) {
+        const c = document.createElement('canvas');
+        [c.width, c.height] = [pools.w, 2 * pools.h];
+        own = { canvas: c, image: new ImageData(pools.bytes as Uint8ClampedArray<ArrayBuffer>, pools.w, 2 * pools.h) };
+        this.poolCanvases.set(pools, own);
+        c.getContext('2d')!.putImageData(own.image, 0, 0);
+        pools.take();
+      }
+      const { canvas: pc, image } = own;
+      const p = pc.getContext('2d')!;
+      for (const [a, b] of pools.take().rows) for (const at of [0, pools.h]) p.putImageData(image, 0, 0, 0, at + a, pools.w, b - a);
+      m.globalCompositeOperation = 'lighter';
+      m.globalAlpha = shown;
+      m.imageSmoothingEnabled = false;
+      // The ring's rows from the picture's top row down, then those from its first row.
+      const top = pools.top;
+      const pieces = [
+        [top, pools.h - top, pools.y0],
+        [0, top, pools.y0 + pools.h - top],
+      ] as const;
+      for (const [from, to] of [
+        [0, 0],
+        [pools.h, half],
+      ] as const) {
+        m.save();
+        m.beginPath();
+        m.rect(0, to, cw, half);
+        m.clip();
+        for (const [row, n, wy] of pieces) if (n > 0) m.drawImage(pc, 0, from + row, pools.w, n, (pools.x0 - x) * fine, to + (wy - y) * fine, pools.w * fine, n * fine);
+        m.restore();
+      }
     }
     return mixed;
   }
@@ -909,7 +926,7 @@ export class BattleLight {
     }
     const source = this.texture.source[0]!;
     // Straight onto the texture, with the filter the look wants (a canvas texture's own refresh sets it back to nearest every time):
-    // the layer's canvas as it is, or, while a streetlight's pool is lit, the same with the pools laid in.
+    // the layer's canvas as it is, or, while a streetlight's or a lit building's pool is lit, the same with the pools laid in.
     const filter = this.look === 'smooth' ? gl.LINEAR : gl.NEAREST;
     source.glTexture!.update(this.pooled(x, y) ?? canvas, canvas.width, canvas.height, source.flipY, gl.CLAMP_TO_EDGE, gl.CLAMP_TO_EDGE, filter, filter, gl.RGBA);
     // The same ground whatever the look: the picture covers the field less the shadows' margin.

@@ -95,7 +95,35 @@ type Kerb = readonly [col: number, row: number, face: Face, where: 'in' | 'out' 
 const SALT = { phase: 0x57e1, alight: 0x1a3b, wear: 0x9e0d } as const;
 
 /** The pristine ground the posts are placed from: chunks as the terrain made them, before anything was knocked down. */
-type Ground = (col: number, row: number) => Tile | undefined;
+export type Ground = (col: number, row: number) => Tile | undefined;
+
+/**
+ * Chunks of a battle's ground as the terrain made them, before anything was knocked down, made again
+ * as they are wanted (`generateChunk`, about 1 ms a chunk) and held while they are: what the posts
+ * and the lit buildings (render/litBuildings.ts) are placed from, shared so a chunk is made once.
+ */
+export class MadeGround {
+  private readonly chunks = new Map<number, Tile[][]>();
+
+  constructor(readonly terrain: Terrain) {}
+
+  /** Chunk `ci` and its two neighbours as made, a tile by (col, row) (undefined past them). */
+  near(ci: number): Ground {
+    const t = this.terrain;
+    const chunk = (k: number) => {
+      let c = this.chunks.get(k);
+      if (!c) this.chunks.set(k, (c = generateChunk(t.seed, k, t.rows, t.recipe)));
+      return c;
+    };
+    const near = [chunk(ci - 1), chunk(ci), chunk(ci + 1)];
+    return (col, row) => near[Math.floor(col / CHUNK) - ci + 1]?.[col - Math.floor(col / CHUNK) * CHUNK]?.[row];
+  }
+
+  /** Lets go of every chunk outside [lo, hi]. */
+  keep(lo: number, hi: number): void {
+    for (const ci of this.chunks.keys()) if (ci < lo || ci > hi) this.chunks.delete(ci);
+  }
+}
 
 /**
  * The posts of one chunk of ground (`ci`), from the ground as made (chunk `ci` and its two
@@ -242,13 +270,15 @@ export class StreetPosts implements StreetLamps {
   version = 0;
   /** The chunks whose posts are held. */
   private readonly placed = new Set<number>();
-  /** Chunks of ground as made, for placing (the one being placed and its neighbours). */
-  private readonly pristine = new Map<number, Tile[][]>();
   /** How far into `World.events` has been read this frame, and the last event read (the list is emptied each frame). */
   private read = 0;
   private last: object | undefined;
 
-  constructor(readonly terrain: Terrain) {}
+  constructor(
+    readonly terrain: Terrain,
+    /** The ground as made that the posts are placed from (shared with the lit buildings). */
+    readonly ground: MadeGround = new MadeGround(terrain),
+  ) {}
 
   /** Called once after each sim step at every quality: places the posts of ground that has come in, drops those of ground let go, and fells what is felled. */
   step(world: World): void {
@@ -269,19 +299,12 @@ export class StreetPosts implements StreetLamps {
     while (this.has(lo - 1)) lo--;
     while (this.has(hi + 1)) hi++;
     for (let ci = lo; ci <= hi; ci++) if (!this.placed.has(ci)) this.place(ci);
-    for (const ci of this.pristine.keys()) if (ci < lo - 1 || ci > hi + 1) this.pristine.delete(ci);
+    this.ground.keep(lo - 1, hi + 1);
   }
 
   private place(ci: number): void {
     const t = this.terrain;
-    const chunk = (k: number) => {
-      let c = this.pristine.get(k);
-      if (!c) this.pristine.set(k, (c = generateChunk(t.seed, k, t.rows, t.recipe)));
-      return c;
-    };
-    const near = [chunk(ci - 1), chunk(ci), chunk(ci + 1)];
-    const ground: Ground = (col, row) => near[Math.floor(col / CHUNK) - ci + 1]?.[col - Math.floor(col / CHUNK) * CHUNK]?.[row];
-    const { posts } = placeChunk(t.seed, t.rows, t.recipe.biome, ci, ground);
+    const { posts } = placeChunk(t.seed, t.rows, t.recipe.biome, ci, this.ground.near(ci));
     this.placed.add(ci);
     this.lamps.push(...posts);
     this.version += posts.length;

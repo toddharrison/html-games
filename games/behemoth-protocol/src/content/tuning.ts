@@ -1501,6 +1501,42 @@ export const LIGHT = {
     fall: 0.2,
   },
   /**
+   * The lit buildings by night (SPEC §11.5 "The lights" *Lit buildings*; render/litBuildings.ts places
+   * them, render/light/windows.ts lights them): `share` of the buildings that could be lit have their
+   * lights on, the same ones all battle (the wasteland's one in `lantern.share`). Seen from above the
+   * light shows only where it gets out, each a cheap pool on the ground (never a full light, never a
+   * shadow), kept to the open side of its wall:
+   * - `wall`: under a window or at a door, a warm pool at the wall's foot (lamplight in a room:
+   *   deeper than a streetlight's pale warm, a little yellower than fire), `reach` px out (about a
+   *   car-length and a half), `z` px up, `strength`, and `add` of its colour laid over what it lights.
+   *   A one-tile building has one, and by `second` a second on another wall, the first on a wall that
+   *   faces a road by `door` where it has one. A longer one has a place every `pace` px of wall with
+   *   ground at its foot, each lit by `lit`, never every one, at least one, `most` at most.
+   * - `yard`: a lamp on the wall over a door or a yard: one wider, paler pool (about a streetlight's
+   *   size at two thirds of its strength).
+   * - `roof`: a soft glow on the roof (a skylight's, a lantern's, or along the roof's middle), the
+   *   wall pool's colour, dimmer, kept to the building's own roof. `extra` of the lit big buildings have
+   *   a yard lamp or a roof light.
+   * - `lantern`: the wasteland's one in thirty: one or two small dim pools the orange of a lantern or
+   *   a fire indoors, never a yard lamp or a roof light.
+   * A building hurt, crushed, set alight, or come under the Monolith goes out, every pool together,
+   * over `fall` s. First guesses.
+   */
+  building: {
+    share: 0.4,
+    pace: 18,
+    lit: 2 / 3,
+    most: 6,
+    second: 0.5,
+    door: 0.75,
+    extra: 0.5,
+    wall: { color: [1, 0.74, 0.42], strength: 0.4, add: 0.16, reach: 14, z: 3 },
+    yard: { color: [1, 0.86, 0.66], strength: 0.27, add: 0.1, reach: 37, z: 6 },
+    roof: { color: [1, 0.74, 0.42], strength: 0.16, add: 0.05, reach: 9, z: 4 },
+    lantern: { share: 1 / 30, color: [1, 0.6, 0.26], strength: 0.18, add: 0.08, reach: 10, z: 2 },
+    fall: 0.2,
+  },
+  /**
    * What burns, as light (SPEC §11.5 "The lights": fire and burning wrecks; render/light/fires.ts):
    * a burning tile (a wood, a hedge, a house, fuel on the ground, a wreck), a burning unit, a
    * burning train car. Fires near one another are gathered: every fire in a square `cell` px on a

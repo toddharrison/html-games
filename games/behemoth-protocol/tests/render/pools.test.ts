@@ -139,6 +139,34 @@ describe('the picture follows the view', () => {
     expect(work(10)).toBe(work(1));
   });
 
+  it('a pool kept to a box lights only inside it, the same there as without the box; with no box nothing changes', () => {
+    const [w, h] = [96, 80];
+    const l = pool(40.5, 30.5, { reach: 14, z: 3 });
+    const box = { x0: 32, y0: 30, x1: 60, y1: 48 };
+    const [open, kept] = [new Pools(w, h), new Pools(w, h)];
+    for (const p of [open, kept]) p.view(0, 0);
+    open.set('a', l);
+    kept.set('a', { ...l, clip: box });
+    const [a, b] = [picture(open), picture(kept)];
+    let lit = 0;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const inside = x >= box.x0 && x < box.x1 && y >= box.y0 && y < box.y1;
+        for (const half of [0, h]) {
+          const i = ((half + y) * w + x) * 4;
+          for (let c = 0; c < 3; c++) expect(b[i + c]).toBe(inside ? a[i + c] : 0);
+          expect(b[i + 3]).toBe(a[i + 3]);
+          if (inside && a[i]! > 0) lit++;
+        }
+      }
+    expect(lit).toBeGreaterThan(50);
+    // Without a box, the bytes as a pool with none (the streetlights' own).
+    const none = new Pools(w, h);
+    none.view(0, 0);
+    none.set('a', { ...l, clip: undefined });
+    expect(picture(none)).toEqual(a);
+  });
+
   it('the same light, encoded as the light picture holds it', () => {
     const p = new Pools(64, 64);
     p.view(0, 0);

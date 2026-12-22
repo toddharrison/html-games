@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
 import { applyHit, damageComponent, IDLE_COMMAND } from '../../src/sim/behemoth';
 import { TRAILER_MODULES } from '../../src/content/trailer';
-import { devBfr, devBlast, devCondition, devDrones, devEmp, devExtract, devFire, devLasers, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSmoke, devSpawn, devSquall, devStrike, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
+import { devBfr, devBlast, devBreakWall, devCondition, devDrones, devEmp, devExtract, devFire, devLasers, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSmoke, devSpawn, devSquall, devStrike, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
 import { CONDITION, FIRE } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
 import { MATERIALS } from '../../src/content/terrain';
 import { battleWorldOptions } from '../../src/sim/battleSetup';
 import { pursuitLead } from '../../src/sim/monolith';
+import { stepObjective } from '../../src/sim/objective';
 import { newRun } from '../../src/sim/run';
 import { concealed } from '../../src/sim/concealment';
 import { sightRadius } from '../../src/sim/conditions';
@@ -513,5 +514,63 @@ describe('dev console: a blast ahead (to fell a lamp post)', () => {
     w.behemoth.destroyed = true;
     expect(devBlast(w)).toBe('No hull');
     expect(w.events.some((e) => e.type === 'explosion')).toBe(false);
+  });
+});
+
+describe("dev console: a Breach wall's position broken (to put out its searchlight)", () => {
+  const breach = (mode: 'breach' | 'assault' = 'breach') => {
+    const w = createWorld(battleWorldOptions(newRun(4, 'class2'), 324, 21, { recipe: { biome: 'temperate', approach: null }, mode, condition: 'night' }));
+    w.encounter.off = true;
+    return w;
+  };
+  /** The wall's guns placed as the frame comes to it, the hull left where it is. */
+  const place = (w: World) => {
+    const f = w.objective.fortress!;
+    w.frame.left = f.x - w.frame.config.width;
+    stepObjective(w, 1 / 60);
+    expect(w.objective.fortress).toBeNull();
+  };
+  const plan = (w: World) => w.terrain.fortress()!;
+  const standing = (w: World) => {
+    const ts = w.terrain.tileSize;
+    const x = (plan(w).col + 0.5) * ts;
+    return w.enemies.filter((e) => e.alive && Math.abs(e.x - x) < 0.5);
+  };
+
+  it("destroys the standing position nearest the hull, as if shot and counted as a target taken; the others stand", () => {
+    const w = breach();
+    place(w);
+    const before = standing(w);
+    expect(before.length).toBe(plan(w).embrasures.length);
+    const b = w.behemoth;
+    const nearest = [...before].sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y))[0]!;
+    const [kills, taken] = [w.stats.kills, w.objective.destroyed];
+    w.events.length = 0;
+    expect(devBreakWall(w)).toBe(`Destroyed the ${ENEMIES[nearest.def.id].name.toLowerCase()} at ${Math.round(nearest.y)} across; ${before.length - 1} standing`);
+    expect(nearest.alive).toBe(false);
+    expect(standing(w).length).toBe(before.length - 1);
+    expect(w.stats.kills).toBe(kills + 1);
+    expect(w.objective.destroyed).toBe(taken + 1);
+    expect(w.events).toContainEqual(expect.objectContaining({ type: 'enemyDestroyed', id: nearest.id, cause: 'shot' }));
+  });
+
+  it('given places, breaks only a position standing at one of them, and says so when none stands there', () => {
+    const w = breach();
+    place(w);
+    const far = [...standing(w)].sort((p, q) => Math.hypot(q.x - w.behemoth.x, q.y - w.behemoth.y) - Math.hypot(p.x - w.behemoth.x, p.y - w.behemoth.y))[0]!;
+    devBreakWall(w, [{ x: far.x, y: far.y }]);
+    expect(far.alive).toBe(false);
+    const left = standing(w).length;
+    expect(devBreakWall(w, [{ x: far.x, y: far.y }])).toMatch(/^No wall gun standing there/);
+    expect(standing(w).length).toBe(left);
+  });
+
+  it('before the wall is placed, and in a battle with no wall, says so and breaks nothing', () => {
+    const w = breach();
+    expect(devBreakWall(w)).toMatch(/^No wall gun standing there/);
+    const a = breach('assault');
+    const alive = a.enemies.filter((e) => e.alive).length;
+    expect(devBreakWall(a)).toBe('No Breach wall');
+    expect(a.enemies.filter((e) => e.alive).length).toBe(alive);
   });
 });

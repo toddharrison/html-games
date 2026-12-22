@@ -1537,6 +1537,47 @@ export const LIGHT = {
     fall: 0.2,
   },
   /**
+   * The searchlights by night (SPEC §11.5 "The lights" *Searchlights*; render/searchlights.ts moves
+   * them, render/light/searchlights.ts lights them): the Monolith's three and a Breach wall's, each a
+   * spotlight that throws shadows, `color` a cool white bluer than the hull's lamps, laying `add` of
+   * it over what it lights.
+   * - The beam wanders over its own arc on its own (`wander`: from one resting place to the next,
+   *   `pace` degrees a second at its fastest, eased in and out, lingering `linger` s at each); when the
+   *   hull's middle comes within its kind's `find` of its reach it swings onto it and holds it, aimed
+   *   where the hull was `lag` s before, until the hull is past `lose` more of its reach, then eases
+   *   back. It never
+   *   turns faster than `turn` degrees a second, nor gathers or sheds its turn faster than `swing`
+   *   degrees a second each second, and closes on what it aims at over about `ease` s.
+   * - `mono`: three on the Monolith's crest, `back` px behind its prow line, `z` px up (its deck is
+   *   56 over its foot of 1.2), at its middle and `side` px either side of it (between the treads on
+   *   every field, clear of its running lamps and gun ports). Each wanders `half` degrees either side of its own heading, the middle one
+   *   straight ahead and the side ones `apart` degrees out; it never aims more than `most` degrees off ahead,
+   *   so no beam falls on the deck beside or behind it. `reach` px (about twice the hull's turret
+   *   lamp), `spread` and `edge` degrees wide, `strength`. `find`, left, middle, right: the middle
+   *   finds the hull first as the Monolith closes, then the left, then the right, so one beam on
+   *   the hull, then two, then three, tell how close it is. Dead, they go out over `fall` s.
+   * - `wall`: one on each of a Breach wall's chosen positions, `front` px out from its middle toward
+   *   the approach, `z` px over the ground by what it was planned to hold (a gun emplacement, a weapon
+   *   tower, a rocket bunker, a howitzer pit: just over the top of its face), wandering `half` degrees
+   *   either side of straight down the approach, tilted up to `tilt` degrees by its own number. Its
+   *   position destroyed, it is handed no more and goes out through the light's fade over
+   *   `LIGHT.fade.seconds`, as a felled streetlight does.
+   * First guesses, but the Monolith's reach, set by what it must do (docs/features/12-rendering.md
+   * "Searchlights").
+   */
+  search: {
+    color: [0.72, 0.84, 1],
+    add: 0.12,
+    lose: 0.1,
+    lag: 1 / 3,
+    turn: 80,
+    swing: 220,
+    ease: 0.25,
+    wander: { pace: [9, 18], linger: [0.25, 1.6] },
+    mono: { back: 35, z: 59, side: 72, half: 26, apart: 20, most: 70, reach: 340, find: [0.64, 0.74, 0.56], spread: 18, edge: 8, strength: 0.45, fall: 1 },
+    wall: { front: 7, z: { gunEmplacement: 5, weaponTower: 11, rocketBunker: 5, howitzerPit: 4.2 }, half: 48, tilt: 12, reach: 255, find: 0.7, spread: 22, edge: 8, strength: 0.7 },
+  },
+  /**
    * What burns, as light (SPEC §11.5 "The lights": fire and burning wrecks; render/light/fires.ts):
    * a burning tile (a wood, a hedge, a house, fuel on the ground, a wreck), a burning unit, a
    * burning train car. Fires near one another are gathered: every fire in a square `cell` px on a

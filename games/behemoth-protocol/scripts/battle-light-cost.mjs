@@ -12,7 +12,9 @@
 // cars' headlights), and the same with a hundred cars under way round the hull; and section 8's: the same night city
 // with its streetlights (its real posts, render/streetLamps.ts, stepped beside the sim, the standard bot driving on so the
 // view moves every frame), the same with the streetlights' lever off, and the same with ten times its posts (each post
-// nine more times along its street, a plain list). For each: how many lights and lines the layer is handed, how many throw
+// nine more times along its street, a plain list); and section 10's: a Pursuit by night on open ground (seed 4, the
+// Monolith behind, its three searchlights stepped beside the sim, render/searchlights.ts, the standard bot driving on, 20 s
+// in), and the same with the searchlights' lever off. For each: how many lights and lines the layer is handed, how many throw
 // shadows at full and at low, and the main thread's time a frame to work out the battle's whole list of lights
 // (`BattleLight.light`, the heights not built, the layer stood in for), the median over many frames. No browser.
 //
@@ -69,8 +71,9 @@ try {
   const { LINK } = await server.ssrLoadModule('/src/sim/terrain.ts');
   const { CONCEALMENT, CONDITION } = await server.ssrLoadModule('/src/content/tuning.ts');
   const { StreetPosts } = await server.ssrLoadModule('/src/render/streetLamps.ts');
+  const { Searchlights } = await server.ssrLoadModule('/src/render/searchlights.ts');
 
-  /** Section 8's scenes: each world's posts, how it is driven, and the streetlights' lever. */
+  /** Section 8's and 10's scenes: each world's posts or searchlights, how it is driven, and the kind's lever. */
   const streets = new WeakMap();
 
   const layout = battleLayout(RESOLUTION, TILE);
@@ -79,6 +82,19 @@ try {
 
   /** Section 3's scene: 500 burning tiles ahead of the hull, twenty across, and four plasma pools beside them; with `heavy`, seven vehicles near the hull. */
   function world(night, heavy) {
+    if (heavy === 'search' || heavy === 'search off') {
+      // A Pursuit by night on open ground, its searchlights stepped beside the sim from the start.
+      const t = createWorld(battleWorldOptions(newRun(4, 'class2'), 324, 21, { recipe: { biome: 'temperate', approach: null }, mode: 'pursuit', condition: 'night' }));
+      const search = new Searchlights(t);
+      const step = () => {
+        stepWorld(t, demoCommand(t));
+        search.step(t);
+        t.events.length = 0;
+      };
+      while (t.tick < 1200) step();
+      streets.set(t, { search, step, off: heavy === 'search off', kind: 'search' });
+      return t;
+    }
     if (heavy === 'street' || heavy === 'street off' || heavy === 'street ten') {
       // The night city at section 7's moment, its posts placed beside the sim from the start.
       const t = createWorld({ frameWidth: 480, fieldRows: 21, seed: 5, behemoth: newRun(5, 'class2').behemoth, recipe: { biome: 'temperate', approach: 'urban' }, condition: 'night' });
@@ -100,7 +116,7 @@ try {
         follow();
       };
       while (t.tick < 552) step();
-      streets.set(t, { street: heavy === 'street ten' ? ten : posts, step, off: heavy === 'street off' });
+      streets.set(t, { street: heavy === 'street ten' ? ten : posts, step, off: heavy === 'street off', kind: 'street' });
       return t;
     }
     if (heavy === 'traffic' || heavy === 'cars') {
@@ -160,12 +176,12 @@ try {
     const light = new BattleLight(pilot, scene, layout, w);
     light.time = night ? 'night' : 'noon';
     const lit = streets.get(w);
-    if (lit?.off) light.lamps.levers.street = 'off';
+    if (lit?.off) light.lamps.levers[lit.kind] = 'off';
     let [x0, y0] = [-104, Math.floor(viewY(b.x) - 0.75 * layout.height) - 104];
-    const drawn = heavy === true ? { ...NOTHING_DRAWN, beams: beams(b), reactor: { x: b.x - 15, y: b.y } } : lit ? { ...NOTHING_DRAWN, street: lit.street } : NOTHING_DRAWN;
+    const drawn = heavy === true ? { ...NOTHING_DRAWN, beams: beams(b), reactor: { x: b.x - 15, y: b.y } } : lit?.search ? { ...NOTHING_DRAWN, search: lit.search } : lit ? { ...NOTHING_DRAWN, street: lit.street } : NOTHING_DRAWN;
     let i = 0;
     const step = () => {
-      // Section 8's: the battle goes on and the view with it.
+      // Section 8's and 10's: the battle goes on and the view with it.
       if (lit) {
         lit.step();
         y0 = Math.floor(viewY(b.x) - 0.75 * layout.height) - 104;
@@ -213,6 +229,8 @@ try {
     ['the night city with its streetlights (seed 5, its posts, the bot driving on)', true, 'street'],
     ['the same, the streetlights off', true, 'street off'],
     ['the same with ten times the posts', true, 'street ten'],
+    ['a Pursuit by night (seed 4, 20 s in) with its searchlights, the bot driving on', true, 'search'],
+    ['the same, the searchlights off', true, 'search off'],
   ]) {
     const full = await play('full', night, heavy, FRAMES);
     const low = await play('low', night, heavy, 120);

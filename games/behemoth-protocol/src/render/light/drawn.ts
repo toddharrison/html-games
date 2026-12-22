@@ -8,6 +8,7 @@ import { glowShown, SPUTTER } from '../compositor';
 import { revealed } from '../reveal';
 import { burningParts } from '../statusFx';
 import type { BuildingLamps } from '../litBuildings';
+import type { SearchLamps } from '../searchlights';
 import type { StreetLamps } from '../streetLamps';
 import type { Keyed } from './lights';
 
@@ -47,10 +48,12 @@ export interface Drawn {
   street: StreetLamps | null;
   /** The battle's lit buildings, the picture's only; null where a battle has none to hand, as in the tests. */
   buildings: BuildingLamps | null;
+  /** The battle's searchlights, the picture's only (the Monolith's, a Breach wall's); null where a battle has none to hand, as in the tests. */
+  search: SearchLamps | null;
 }
 
 /** Nothing drawn: a frame with none of it (and the tests that set none). */
-export const NOTHING_DRAWN: Drawn = { beams: [], reactor: null, streams: [], wreck: null, street: null, buildings: null };
+export const NOTHING_DRAWN: Drawn = { beams: [], reactor: null, streams: [], wreck: null, street: null, buildings: null, search: null };
 
 const rgb = (c: readonly number[]): Rgb => [c[0] ?? 0, c[1] ?? 0, c[2] ?? 0];
 

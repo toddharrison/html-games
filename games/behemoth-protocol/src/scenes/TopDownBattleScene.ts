@@ -61,6 +61,8 @@ import { TerrainView } from '../render/terrainView';
 import { PostView } from '../render/postView';
 import { LitBuildings } from '../render/litBuildings';
 import { StreetPosts } from '../render/streetLamps';
+import { Searchlights } from '../render/searchlights';
+import { SearchlightView } from '../render/searchlightView';
 import { ThreatIndicators } from '../render/threatIndicators';
 import { TrailerView } from '../render/trailerView';
 import { DroneViews } from '../render/droneView';
@@ -180,6 +182,9 @@ export class TopDownBattleScene extends Phaser.Scene {
   private posts!: StreetPosts;
   /** The battle's lit buildings (render/litBuildings.ts): placed as the ground comes in (from the posts' ground as made), put out at each sim step. */
   private buildings!: LitBuildings;
+  /** The battle's searchlights (render/searchlights.ts): the Monolith's and a Breach wall's, turned at each sim step; and their lenses. */
+  private search!: Searchlights;
+  private searchView!: SearchlightView;
   private postView!: PostView;
   private behemothView!: HullView;
   private trailerView: TrailerView | null = null;
@@ -331,10 +336,11 @@ export class TopDownBattleScene extends Phaser.Scene {
     // the battlefield column.
     if (demo) {
       this.world = createDemoWorld(demo, height, this.layout.fieldTiles);
-      // Its posts and lit buildings are stepped through the run-ahead too, so it opens with those the hull has passed already flat or dark.
+      // Its posts, lit buildings, and searchlights are stepped through the run-ahead too, so it opens with those the hull has passed already flat or dark, and a wall's beams where they have got to.
       this.posts = new StreetPosts(this.world.terrain);
       this.buildings = new LitBuildings(this.world.terrain, this.posts.ground);
-      prerollDemo(this.world, demo, this.posts, this.buildings);
+      this.search = new Searchlights(this.world);
+      prerollDemo(this.world, demo, this.posts, this.buildings, this.search);
     } else if (endless) {
       // No extraction (SPEC §3.2): the run's hull as it starts, on the seed's ground and weather, or a practice URL's, from its supply line.
       const over = { behemoth: run.behemoth, biome: recipeFromUrl().biome, condition: conditionFromUrl(), startLine: endlessFromUrl() ?? 0 };
@@ -372,6 +378,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (!demo) {
       this.posts = new StreetPosts(this.world.terrain);
       this.buildings = new LitBuildings(this.world.terrain, this.posts.ground);
+      this.search = new Searchlights(this.world);
     }
     this.posts.step(this.world);
     this.buildings.step(this.world);
@@ -391,6 +398,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.units = new UnitViews(this);
     this.trainView = new TrainView(this);
     this.monolithView = this.world.monolith ? new MonolithView(this, this.world.terrain.height, !!this.world.monolith.enter) : null;
+    this.searchView = new SearchlightView(this, this.search);
     this.rocketCalled = false;
     this.wasCaught = false;
     this.caughtShownAt = null;
@@ -674,6 +682,7 @@ export class TopDownBattleScene extends Phaser.Scene {
         stepWorld(this.world, cmd);
         this.posts.step(this.world);
         this.buildings.step(this.world);
+        this.search.step(this.world);
         // One-shot inputs apply once, however many sim steps this frame runs.
         player.toggleAuto = null;
       }
@@ -756,6 +765,7 @@ export class TopDownBattleScene extends Phaser.Scene {
       stepWorld(w, cmd);
       this.posts.step(w);
       this.buildings.step(w);
+      this.search.step(w);
     }
     this.interp.alpha = this.carry;
     this.syncCamera();
@@ -1123,6 +1133,8 @@ export class TopDownBattleScene extends Phaser.Scene {
         if (w.time < BANNER_TIME) this.conditionAt = w.time + BANNER_TIME;
       }
     }
+    // The searchlights' lenses, the Monolith's on its prow as drawn, each at the place the light gave its beam last frame.
+    this.searchView.update(m ? this.interp.lerp(m, 0, m.x) : null, (key) => this.light?.fade.stateOf(key)?.place ?? 0);
     // Damaged vehicles spark, smoke, and burn. Hidden units give nothing away; by night one the dark hid gives off as much as it is drawn.
     const damaged: UnitStatus[] = [];
     for (const e of w.enemies) {
@@ -1826,7 +1838,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.wasCaught = caught;
   }
 
-  /** What the views drew this frame that the light follows (render/light/drawn.ts): the beams, the reactor's glow, the flamethrowers' streams, the Monolith's burning wreck, the lamp posts, the lit buildings. */
+  /** What the views drew this frame that the light follows (render/light/drawn.ts): the beams, the reactor's glow, the flamethrowers' streams, the Monolith's burning wreck, the lamp posts, the lit buildings, the searchlights. */
   private drawn(): Drawn {
     const m = this.world.monolith;
     return {
@@ -1836,6 +1848,7 @@ export class TopDownBattleScene extends Phaser.Scene {
       wreck: m && this.monolithView ? this.monolithView.burningAt(m, this.world.time) : null,
       street: this.posts,
       buildings: this.buildings,
+      search: this.search,
     };
   }
 

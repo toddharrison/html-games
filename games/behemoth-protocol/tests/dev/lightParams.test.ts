@@ -118,7 +118,7 @@ describe('the mission builder', () => {
 
 describe('?lamps', () => {
   it('sets any kind of lamp on or off from the start, by commas; a kind not named is as the battle has it', () => {
-    expect(Object.keys(LAMP_KINDS)).toEqual(['hull', 'enemy', 'traffic', 'street', 'building']);
+    expect(Object.keys(LAMP_KINDS)).toEqual(['hull', 'enemy', 'traffic', 'street', 'building', 'search']);
     expect(lampsFromUrl(q(''))).toEqual({});
     expect(lampsFromUrl(q('seed=5&condition=night'))).toEqual({});
     expect(lampsFromUrl(q('lamps=traffic:on'))).toEqual({ traffic: 'on' });
@@ -132,13 +132,18 @@ describe('?lamps', () => {
     expect(lampsFromUrl(q('lamps=hull:off,enemy:off,traffic:off,street:off'))).toEqual({ hull: 'off', enemy: 'off', traffic: 'off', street: 'off' });
     expect(lampsFromUrl(q('lamps=building:off,street:on'))).toEqual({ building: 'off', street: 'on' });
     expect(LAMP_KINDS.building).toBe('Lit buildings');
+    // The searchlights (section 10): their word, on and off, beside the others.
+    expect(lampsFromUrl(q('lamps=search:on'))).toEqual({ search: 'on' });
+    expect(lampsFromUrl(q('lamps=hull:off,enemy:off,traffic:off,street:off,building:off,search:on'))).toEqual({ hull: 'off', enemy: 'off', traffic: 'off', street: 'off', building: 'off', search: 'on' });
+    expect(lampsFromUrl(q('lamps=search:off'))).toEqual({ search: 'off' });
+    expect(LAMP_KINDS.search).toBe('Searchlights');
     expect(lampsFromUrl(q('lamps= hull:off , enemy:off'))).toEqual({ hull: 'off', enemy: 'off' });
     // Named twice, the last.
     expect(lampsFromUrl(q('lamps=hull:on,hull:off'))).toEqual({ hull: 'off' });
   });
 
   it('ignores what it does not know: a kind, a setting, or neither', () => {
-    for (const s of ['lamps', 'lamps=', 'lamps=on', 'lamps=traffic', 'lamps=traffic:', 'lamps=traffic:yes', 'lamps=traffic:ON', 'lamps=traffic:battle', 'lamps=street:dim', 'lamps=streets:on', 'lamps=buildings:on', 'lamps=building:dim', 'lamps=constructor:on', 'lamps=toString:off', 'lamps=:on']) expect(lampsFromUrl(q(s)), s).toEqual({});
+    for (const s of ['lamps', 'lamps=', 'lamps=on', 'lamps=traffic', 'lamps=traffic:', 'lamps=traffic:yes', 'lamps=traffic:ON', 'lamps=traffic:battle', 'lamps=street:dim', 'lamps=streets:on', 'lamps=buildings:on', 'lamps=building:dim', 'lamps=searchlights:on', 'lamps=search:dim', 'lamps=constructor:on', 'lamps=toString:off', 'lamps=:on']) expect(lampsFromUrl(q(s)), s).toEqual({});
     expect(lampsFromUrl(q('lamps=window:on,traffic:on,hull:dim'))).toEqual({ traffic: 'on' });
   });
 

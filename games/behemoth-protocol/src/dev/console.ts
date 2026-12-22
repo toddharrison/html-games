@@ -22,10 +22,11 @@ import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl, parseApcLoad, qualityFrom
 import { MissionBuilder } from './builder';
 import { LAMP_KINDS, LIGHT_LOOKS, QUALITIES } from '../params';
 import { lightPilot, lightQuality, setLightQuality } from '../render/lightSwitch';
+import { lampedSpots } from '../render/searchlights';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devApc, devBfr, devBlast, devJeep, devRegiment, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
+import { devApc, devBfr, devBlast, devBreakWall, devJeep, devRegiment, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -530,6 +531,7 @@ export class DevConsole {
         }),
         tip,
       );
+    const wallLine = h('span', { class: 'hint' });
     const monolith = (order: Parameters<typeof devMonolith>[1], done: string) => this.act((_, w) => void (result.textContent = devMonolith(w, order) ? done : 'no live Monolith (mode Pursuit)'));
     threat.addEventListener('change', this.act((_, w) => void (Number.isFinite(Number(threat.value)) && (w.threat = Number(threat.value)))));
     pace.addEventListener('change', this.act((_, w) => void (Number(pace.value) > 0 && (w.encounter.alert.pace = Number(pace.value)))));
@@ -632,6 +634,11 @@ export class DevConsole {
           button('Bays', monolith('bays', 'its bays open'), 'Its bays open and a unit rolls out of each mouth'),
           button('Kill', monolith('kill', 'it destroys itself'), 'It destroys itself, as if its command post had fallen'),
         ),
+        row(
+          'Wall',
+          button('Break a lamp', this.act((_, w) => void (wallLine.textContent = devBreakWall(w, lampedSpots(w)))), "A Breach wall's position that carries a searchlight, the standing one nearest the hull, destroyed as if shot (counted as a target taken): its searchlight goes out, and the positions beside it stand"),
+          wallLine,
+        ),
       ),
     );
   }
@@ -725,7 +732,7 @@ export class DevConsole {
         row('Look', ...looks),
         row(tests.el, 'round the hull, each throwing shadows'),
         ...lamps.map(({ kind, buttons }) => row(LAMP_KINDS[kind], ...buttons)),
-        h('div', { class: 'hint' }, "Lamps: as battle lights each kind by night only (a night battle, ?sun=night, or Time of day night above), never in a storm by day; on lights it whatever the time or weather, off puts it out by night. A lamp the Monolith's body covers is out. ?lamps=traffic:on,street:off,building:off sets them from the start. Their numbers are LIGHT.lamps, headlights, traffic (how many cars at most are lit, the nearest the hull first), street (the streetlights: their colour, strength, reach, and what they add; sick, the wasteland's flickering few, and flicker, how they flicker; full, how many nearest the hull are full lights that throw shadows, the rest cheap pools; fall, how fast a felled lamp goes out), and building (the lit buildings: share, how many of those that could be lit are; wall (a window's or a door's), yard, roof, and lantern, each pool's colour, strength, reach, and what it adds; pace, lit, and most, a long wall's windows; extra, the big ones' yard lamps and roof lights; fall, how fast a hurt building goes out; all but fall are read as a building comes onto the field, so a change shows on ground still to come, or in a new battle) in Tweaks. Lit buildings: Fire ahead below sets a house alight, and its lights go out as it catches; the hull driving into one, or a fight, puts out what it hurts."),
+        h('div', { class: 'hint' }, "Lamps: as battle lights each kind by night only (a night battle, ?sun=night, or Time of day night above), never in a storm by day; on lights it whatever the time or weather, off puts it out by night. A lamp the Monolith's body covers is out. ?lamps=traffic:on,street:off,building:off,search:on sets them from the start. Their numbers are LIGHT.lamps, headlights, traffic (how many cars at most are lit, the nearest the hull first), street (the streetlights: their colour, strength, reach, and what they add; sick, the wasteland's flickering few, and flicker, how they flicker; full, how many nearest the hull are full lights that throw shadows, the rest cheap pools; fall, how fast a felled lamp goes out), and building (the lit buildings: share, how many of those that could be lit are; wall (a window's or a door's), yard, roof, and lantern, each pool's colour, strength, reach, and what it adds; pace, lit, and most, a long wall's windows; extra, the big ones' yard lamps and roof lights; fall, how fast a hurt building goes out; all but fall are read as a building comes onto the field, so a change shows on ground still to come, or in a new battle), and search (the searchlights: their colour and what they add; lag, how far behind the hull a held beam aims; turn, swing, and ease, how fast a beam turns; lose, how much further than it finds the hull a beam holds it; wander, how fast and how long they rest as they search; mono, the Monolith's three, and wall, a Breach wall's: where each stands, its reach, find (how near the hull must come to be found), width, and strength, and the Monolith's fall, how fast they go out when it dies) in Tweaks. Lit buildings: Fire ahead below sets a house alight, and its lights go out as it catches; the hull driving into one, or a fight, puts out what it hurts. Searchlights: the Monolith's three go out over a second when it is dead (Enemies' Monolith Kill); a Breach wall's goes out with its position (Enemies' Wall Break a lamp, or shoot it)."),
         row(
           'Street',
           alight('Blast ahead', devBlast, "A shell's blast (the heavy cannon's HE) 100 ahead of the hull on its line, through the sim's own blast: a lamp post it reaches is knocked flat and its light goes out (drive the hull over one to fell it too)", streetLine),

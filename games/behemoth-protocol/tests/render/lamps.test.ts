@@ -43,7 +43,7 @@ const DT = 1 / 60;
 const STEP = DT / LIGHT.fade.seconds + 1e-9;
 const KINDS: readonly LampKind[] = ['hull', 'enemy', 'traffic'];
 /** Each kind's lamps by the name it is handed under. */
-const KEY: Record<LampKind, RegExp> = { hull: /^lamp:/, enemy: /^head:/, traffic: /^car:/, street: /^street:/, building: /^building:/ };
+const KEY: Record<LampKind, RegExp> = { hull: /^lamp:/, enemy: /^head:/, traffic: /^car:/, street: /^street:/, building: /^building:/, search: /^search:/ };
 const kindOf = (key: string) => KINDS.find((k) => KEY[k].test(key));
 
 function standInImageData(): void {

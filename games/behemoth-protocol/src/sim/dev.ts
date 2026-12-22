@@ -241,6 +241,28 @@ export function devMonolith(w: World, order: 'up' | 'back' | 'volley' | 'rocket'
   return true;
 }
 
+/**
+ * Destroys one of a Breach wall's armed positions as if it had been shot: the unit standing on it
+ * goes through the sim's own `destroyEnemy` (counted and paid as a target destroyed, its wreck as
+ * any), and every other position is left standing. Of the positions still standing at `at` (sim
+ * places of positions' middles, within half a tile; none given: any position), the one nearest the
+ * hull. Says what it did, or that no wall gun stands there.
+ */
+export function devBreakWall(w: World, at: readonly { x: number; y: number }[] = []): string {
+  const plan = w.terrain.fortress();
+  const ts = w.terrain.tileSize;
+  const b = w.behemoth;
+  const x = plan ? (plan.col + 0.5) * ts : NaN;
+  const spots = plan ? plan.embrasures.map(([a, z]) => ((a + z) / 2) * ts) : [];
+  const near = (e: Enemy) => (at.length === 0 || at.some((p) => Math.abs(p.x - e.x) < ts / 2 && Math.abs(p.y - e.y) < ts / 2));
+  const standing = w.enemies.filter((e) => e.alive && Math.abs(e.x - x) < 0.5 && spots.some((y) => Math.abs(e.y - y) < 0.5) && near(e));
+  const e = standing.sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y))[0];
+  if (!e) return plan ? 'No wall gun standing there (they are placed as the frame comes within 110 of the wall)' : 'No Breach wall';
+  destroyEnemy(w, e, 'shot');
+  const left = w.enemies.filter((o) => o.alive && Math.abs(o.x - x) < 0.5 && spots.some((y) => Math.abs(o.y - y) < 0.5)).length;
+  return `Destroyed the ${ENEMIES[e.def.id].name.toLowerCase()} at ${Math.round(e.y)} across; ${left} standing`;
+}
+
 /** How far from the hull's middle a dev missile salvo starts, and how far apart its missiles are. */
 const SALVO = { range: 170, gap: 10 };
 

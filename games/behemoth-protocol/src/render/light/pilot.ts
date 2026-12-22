@@ -22,6 +22,7 @@ import { Lamps, underMonolith, type LampSky } from './lamps';
 import { BattleLights, beamLines, keyedHeadlights, lampLights, overcast, sunOf, testLights, timeOfDay, trafficLights } from './lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth } from './order';
 import type { Pools } from './pools';
+import { searchLights } from './searchlights';
 import { StreetLights } from './streets';
 import { BuildingLights } from './windows';
 import { STORM } from '../weatherView';
@@ -667,7 +668,9 @@ export class BattleLight {
    * Every light and line goes through the fade (render/light/fade.ts), named, in this order, which
    * decides who has a place when there are more than the layer takes: (1) the detonation; (2) the
    * explosions and muzzle flashes, the strongest first; (3) where each beam lands, the strongest
-   * first; (4) the test lights; (5) the hull's spotlights; (6) the reactor's glow; (7) the EMP's
+   * first; (4) the test lights; (5) the hull's spotlights, then the searchlights, the Monolith's
+   * and a Breach wall's whose beam could reach the view (render/light/searchlights.ts, moved by
+   * render/searchlights.ts), a held beam first; (6) the reactor's glow; (7) the EMP's
    * front; (8) what burns, the biggest first (render/light/fires.ts); (9) what section 3 left
    * unlit (the flames); (10) the headlights, nearest the hull first; (11) by night, a unit that gave
    * itself away by firing, while the sim shows it so (no shadow); (12) the streetlights' full lights,
@@ -686,16 +689,18 @@ export class BattleLight {
    *
    * The shadows, in this order of claim: the detonation; then the explosions, the muzzle flashes,
    * the test lights, the laser tower's beam, and the hull's spotlights, the strongest first (as
-   * the package ranked them before the fade); then what burns, the biggest first; then the other
+   * the package ranked them before the fade); then the searchlights, a held beam first; then what
+   * burns, the biggest first; then the other
    * beams, the strongest first; then the headlights, nearest first; then the streetlights' full
    * lights, nearest first, from what the cap leaves after all of those. The quality's number of them
    * (`LIGHT.casters`, low `LIGHT.lowCasters`) throw shadows; the reactor, the EMP, a beam's
    * landing, the flames, a unit given away by firing, the cheap pools, and the traffic's headlights
    * throw none.
    *
-   * The lamps (5), (10), (12), and (13) are each lit when their kind's lamps are on (`Lamps.on`,
-   * render/light/lamps.ts: the one question, which the levers and `?lamps=` answer), and each lamp
-   * only where the Monolith's body does not cover it (`underMonolith`). By night the least light handed is
+   * The lamps (5) (the searchlights a kind of their own), (10), (12), and (13) are each lit when
+   * their kind's lamps are on (`Lamps.on`, render/light/lamps.ts: the one question, which the levers
+   * and `?lamps=` answer), and each lamp only where the Monolith's body does not cover it
+   * (`underMonolith`), but the Monolith's own searchlights, which stand on it. By night the least light handed is
    * `LIGHT.nightLeast`; the sky it is worked under is said to `setLitSky` (render/lightSwitch.ts).
    *
    * A lightning strike (`BattleLights.strikeLights`) is a flash offered straight after the detonation
@@ -736,6 +741,14 @@ export class BattleLight {
     // The hull's spotlights and the vehicles' headlights, when their kind's lamps are on: each stands clear of what carries it, over the ground that stands on.
     const sight = sightRadius(world);
     if (lit('hull')) lampLights(b, sight).forEach((l, i) => lamp(`lamp:${i}`, l, strongest(1, l)));
+    // The searchlights whose beam could reach the view: a wall's asked whether the Monolith covers it, the Monolith's own standing on its body.
+    if (lit('search')) {
+      const view = { x: x0 + LONGEST_SHADOW, y: y0 + LONGEST_SHADOW, w: this.field.w - 2 * LONGEST_SHADOW, h: this.field.h - 2 * LONGEST_SHADOW };
+      for (const k of searchLights(drawn.search, view)) {
+        if (k.wall) lamp(k.key, k.light, k.cast);
+        else offer(k.key, k.light, false, k.cast);
+      }
+    }
     const reactor = reactorLight(b, drawn.reactor, world.time);
     if (reactor) offer('reactor', (over(reactor), reactor), false);
     for (const k of this.lights.empLights()) offer(k.key, (ground(k.light), k.light), false);

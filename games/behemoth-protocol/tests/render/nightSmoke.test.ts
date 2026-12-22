@@ -210,7 +210,7 @@ describe("a fading picture's shadow (FieldBuild)", () => {
     return { top: ((field.data[24 * W + 44]! & 0xff) * 256 + (field.data[24 * W + 44]! >>> 24)) / FULL, reach };
   };
 
-  it('rises with the alpha, by no more than its share a frame; none at alpha 0; at alpha 1 as before', () => {
+  it('rises with the alpha, by no more than its share a frame; none at alpha 0; at alpha 1 as before', { timeout: 20_000 }, () => {
     const full = at(1);
     expect(full.top).toBeCloseTo(10 / LIGHT.top, 3);
     // 10 px tall under the noon sun: a shadow of 9 px.

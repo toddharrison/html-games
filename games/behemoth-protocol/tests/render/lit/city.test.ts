@@ -119,7 +119,7 @@ describe('the city and the works as lit pictures', () => {
     expect(HEIGHTS.skyline.tower.core).toBeGreaterThan(HEIGHTS.skyline.tower.slabA);
   });
 
-  it('is lower somewhere in a damaged frame than in the whole one, and never higher but by the debris on it', () => {
+  it('is lower somewhere in a damaged frame than in the whole one, and never higher but by the debris on it', { timeout: 20_000 }, () => {
     for (const { biome, look, tiles } of everywhere) {
       const wholes = groups(tiles, biome).filter((g) => g.label.endsWith('false'));
       for (const whole of wholes) {

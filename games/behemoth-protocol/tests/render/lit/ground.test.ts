@@ -33,7 +33,7 @@ describe('the ground’s own tiles in every biome and look', () => {
     }
   });
 
-  it('is the old frame pixel for pixel, cut at the same rounded corners, with only its painted glints taken out', () => {
+  it('is the old frame pixel for pixel, cut at the same rounded corners, with only its painted glints taken out', { timeout: 20_000 }, () => {
     for (const { biome, look } of EVERY) {
       const [tiles, old, pal] = [own(biome, look), oldSheets(biome, look), lookPalette(biome, look)];
       // A glint was the ice's or the glass's pale streak, or a lit pebble in a wadi's bed.

@@ -64,6 +64,8 @@ if (!hasParam('bot')) addParam(`bot=${style}`);
 if (!hasParam('speed')) addParam(`speed=${speed}`);
 // In SwiftShader a page with no quality starts with the light off by itself (render/lightChoice.ts): it plays at full, as before, unless the path asks.
 if (!hasParam('quality')) addParam('quality=full');
+// And at the light's rate every, the picture in its screenshots the frame's own, as before (render/light/rate.ts: with none asked, SwiftShader's hand-over may read slow and choose late).
+if (!hasParam('lightrate')) addParam('lightrate=every');
 
 /**
  * The browser's flags: the game's sound plays (the helper mutes it at the speakers), and WebGL is

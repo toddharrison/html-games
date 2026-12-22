@@ -805,7 +805,9 @@ try {
   const open = async (path) => {
     // In SwiftShader a page with no quality starts with the light off by itself, its title saying why (render/lightChoice.ts):
     // each visit asks for full, as it was audited before, but the ones that pretend a cause (`lightcheck`) to see that notice.
-    const asked = /[?&](quality|lightcheck)=/.test(path) ? path : `${path}${path.includes('?') ? '&' : '?'}quality=full`;
+    // And at the light's rate every (render/light/rate.ts): with none asked, SwiftShader's hand-over may read slow and choose late, a frame behind in the screenshots it keeps.
+    const full = /[?&](quality|lightcheck)=/.test(path) ? path : `${path}${path.includes('?') ? '&' : '?'}quality=full`;
+    const asked = `${full}${full.includes('?') ? '&' : '?'}lightrate=every`;
     await browser.send('Page.navigate', { url: `${base}${asked}&res=${res}` });
     for (let i = 0; i < 40; i++) {
       await sleep(250);

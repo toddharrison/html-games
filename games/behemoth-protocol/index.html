@@ -8,9 +8,56 @@
       html, body { margin: 0; height: 100%; background: #0d0f0c; overflow: hidden; }
       body { display: flex; align-items: center; justify-content: center; }
       #game canvas { display: block; image-rendering: pixelated; }
+      /* The start-up screen (src/startup/): on the page's own ground, under the performance report's lines and the dev console;
+         the name where the title's stands on a canvas filling the window (28% down a 16:9 picture, centred in it). */
+      #startup { --h: min(100vh, 56.25vw); position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; box-sizing: border-box; padding-top: calc((100vh - var(--h)) / 2 + 0.28 * var(--h)); background: #0d0f0c; color: #c9d6e0; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.08em; text-transform: uppercase; transition: opacity 0.2s linear; }
+      #startup.gone { opacity: 0; pointer-events: none; }
+      #startup svg { display: block; max-width: 80vw; height: auto; shape-rendering: crispEdges; }
+      #startup-bar { position: relative; width: 248px; max-width: 70vw; height: 8px; margin-top: 44px; border: 4px solid #2c343b; background: #121518; overflow: hidden; }
+      #startup-fill { position: absolute; inset: 0; background: #2c8c9c; transform: scaleX(0); transform-origin: 0 0; transition: transform 0.12s linear; }
+      /* What keeps moving while the page's code is busy: an animation of its transform alone, which the browser runs off the main thread. */
+      #startup-glint { position: absolute; top: 0; bottom: 0; left: 0; width: 12px; background: #5ff2ff; will-change: transform; animation: startup-glint 1.5s steps(65) infinite; }
+      @keyframes startup-glint { from { transform: translateX(-12px); } to { transform: translateX(248px); } }
+      #startup-line { margin-top: 14px; min-height: 1.5em; max-width: 90vw; text-align: center; }
+      #startup.failed #startup-glint { display: none; }
+      #startup.failed #startup-line { color: #e8b24a; }
     </style>
+    <script>
+      // A start that fails says so on the start-up screen: the game's code (or a part it fetches) not arriving, a browser
+      // that can't read it, or an error while the screen is up. The lines are src/startup/steps.ts's FAILURES.
+      (function () {
+        function say(text) {
+          var root = document.getElementById('startup');
+          if (!root || !root.isConnected || / failed/.test(' ' + root.className)) return;
+          root.className += ' failed';
+          document.getElementById('startup-line').textContent = text;
+        }
+        var ARRIVE = "The game didn't arrive. Check the connection and load the page again.";
+        var STOPPED = 'The game stopped while starting. Loading the page again may help.';
+        var lost = /dynamically imported module|Importing a module script failed/i;
+        addEventListener('error', function (e) {
+          var t = e.target;
+          if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) say(ARRIVE);
+          else if (e.error instanceof SyntaxError) say("This browser can't run the game. A recent Chrome, Edge, Firefox, or Safari can.");
+          else if (e.message !== undefined) say(lost.test(e.message) ? ARRIVE : STOPPED);
+        }, true);
+        addEventListener('unhandledrejection', function (e) {
+          say(lost.test(String(e.reason)) ? ARRIVE : STOPPED);
+        });
+      })();
+    </script>
   </head>
   <body>
+    <div id="startup">
+      <svg width="310" height="50" viewBox="0 0 31 5" fill="#c9d6e0" role="img" aria-label="Behemoth Protocol"><path d="M0 0h2v1h-2zM4 0h3v1h-3zM8 0h1v1h-1zM10 0h1v1h-1zM12 0h3v1h-3zM16 0h1v1h-1zM18 0h1v1h-1zM21 0h1v1h-1zM24 0h3v1h-3zM28 0h1v1h-1zM30 0h1v1h-1zM0 1h1v1h-1zM2 1h1v1h-1zM4 1h1v1h-1zM8 1h1v1h-1zM10 1h1v1h-1zM12 1h1v1h-1zM16 1h3v1h-3zM20 1h1v1h-1zM22 1h1v1h-1zM25 1h1v1h-1zM28 1h1v1h-1zM30 1h1v1h-1zM0 2h2v1h-2zM4 2h2v1h-2zM8 2h3v1h-3zM12 2h2v1h-2zM16 2h3v1h-3zM20 2h1v1h-1zM22 2h1v1h-1zM25 2h1v1h-1zM28 2h3v1h-3zM0 3h1v1h-1zM2 3h1v1h-1zM4 3h1v1h-1zM8 3h1v1h-1zM10 3h1v1h-1zM12 3h1v1h-1zM16 3h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM22 3h1v1h-1zM25 3h1v1h-1zM28 3h1v1h-1zM30 3h1v1h-1zM0 4h2v1h-2zM4 4h3v1h-3zM8 4h1v1h-1zM10 4h1v1h-1zM12 4h3v1h-3zM16 4h1v1h-1zM18 4h1v1h-1zM21 4h1v1h-1zM25 4h1v1h-1zM28 4h1v1h-1zM30 4h1v1h-1z"/></svg>
+      <svg width="186" height="30" viewBox="0 0 31 5" fill="#5ff2ff" style="margin-top: 22px" aria-hidden="true"><path d="M0 0h2v1h-2zM4 0h2v1h-2zM9 0h1v1h-1zM12 0h3v1h-3zM17 0h1v1h-1zM21 0h2v1h-2zM25 0h1v1h-1zM28 0h1v1h-1zM0 1h1v1h-1zM2 1h1v1h-1zM4 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM10 1h1v1h-1zM13 1h1v1h-1zM16 1h1v1h-1zM18 1h1v1h-1zM20 1h1v1h-1zM24 1h1v1h-1zM26 1h1v1h-1zM28 1h1v1h-1zM0 2h2v1h-2zM4 2h2v1h-2zM8 2h1v1h-1zM10 2h1v1h-1zM13 2h1v1h-1zM16 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM24 2h1v1h-1zM26 2h1v1h-1zM28 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM10 3h1v1h-1zM13 3h1v1h-1zM16 3h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM24 3h1v1h-1zM26 3h1v1h-1zM28 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM13 4h1v1h-1zM17 4h1v1h-1zM21 4h2v1h-2zM25 4h1v1h-1zM28 4h3v1h-3z"/></svg>
+      <div id="startup-bar"><div id="startup-fill"></div><div id="startup-glint"></div></div>
+      <div id="startup-line">Loading the game</div>
+      <script nomodule>
+        document.getElementById('startup').className += ' failed';
+        document.getElementById('startup-line').textContent = "This browser can't run the game. A recent Chrome, Edge, Firefox, or Safari can.";
+      </script>
+    </div>
     <div id="game"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

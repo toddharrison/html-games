@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { createOpenLayer, LONGEST_SHADOW, MAX_LIGHTS, type OpenFrame, type OpenLayer, type OpenLight, type OpenLine } from '@html-games/light/webgl';
-import { battleLayout, lampsFromUrl, PERF_SCENE, RESOLUTION, seedFromUrl, sunFromUrl, type BattleLayout, type LampKind, type LightLook, type TimeOfDay } from '../../config';
-import { lightQuality, outsideKey, setLitSky } from '../lightSwitch';
+import { battleLayout, lampsFromUrl, PERF_SCENE, RESOLUTION, seedFromUrl, sunFromUrl, type BattleLayout, type LampKind, type LightLook, type LightRate, type TimeOfDay } from '../../config';
+import { lightQuality, lightRate, noteHandOver, outsideKey, rateSource, setLitSky } from '../lightSwitch';
 import { BIOME_IDS, type BiomeId } from '../../content/biomes';
 import { stormy } from '../../content/conditions';
 import { CONCEALMENT, LIGHT } from '../../content/tuning';
@@ -22,6 +22,7 @@ import { Lamps, underMonolith, type LampSky } from './lamps';
 import { BattleLights, beamLines, keyedHeadlights, lampLights, overcast, sunOf, testLights, timeOfDay, trafficLights } from './lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth } from './order';
 import type { Pools } from './pools';
+import { LightClock, rateLine, SKIP } from './rate';
 import { searchLights } from './searchlights';
 import { StreetLights } from './streets';
 import { BuildingLights } from './windows';
@@ -146,6 +147,16 @@ export class LightPilot {
       this.refused = !this.layer;
     }
     return !!this.layer;
+  }
+
+  /** The rate a battle's light is handed over at (`lightRate`, render/lightSwitch.ts), for the performance report, which imports no value from the game's modules. */
+  rate(): LightRate {
+    return lightRate();
+  }
+
+  /** The rate and where it comes from in a line (`rateLine`, render/light/rate.ts), for the performance report. */
+  rateLine(): string {
+    return rateLine(rateSource(), LIGHT.slowHandOver);
   }
 
   /** A battle's light, for the scene that draws it. */
@@ -532,9 +543,7 @@ export class FieldBuild {
     let covers = false;
     for (const o of list) {
       if (typeof o.depth !== 'number') continue;
-      const depth = litDepth({ type: o.type, depth: o.depth, glows: o.blendMode === Phaser.BlendModes.ADD });
-      if (depth !== o.depth) o.setDepth?.(depth);
-      this.lit.vary(o);
+      const depth = this.ordered(o);
       if (!(depth < LIGHT_DEPTH && o.scrollFactorX === 1)) continue;
       const said = this.lit.stillOf(o);
       if (!said) {
@@ -559,6 +568,19 @@ export class FieldBuild {
     // What covers takes only what was placed before it: so all of it goes in the order it is drawn (a stable sort, and a frame with nothing covering is placed as it comes).
     if (covers) this.movers.sort((a, b) => a.depth! - b.depth!);
     for (const o of this.movers) this.stand(o, world, 0, on, false, 1);
+  }
+
+  /** The drawing order put right for the light, with nothing placed: what a frame the light is not worked still does (render/light/rate.ts). */
+  order(list: readonly Thing[]): void {
+    for (const o of list) if (typeof o.depth === 'number') this.ordered(o);
+  }
+
+  /** One thing drawn at its depth with the light on (render/light/order.ts), and a boulder given its own picture (`vary`): its depth. */
+  private ordered(o: Thing): number {
+    const depth = litDepth({ type: o.type, depth: o.depth!, glows: o.blendMode === Phaser.BlendModes.ADD });
+    if (depth !== o.depth) o.setDepth?.(depth);
+    this.lit.vary(o);
+    return depth;
   }
 
   /** A still picture: set again only if it is not as it was when last looked at. */
@@ -666,6 +688,10 @@ export class BattleLight {
   /** Each kind's pools (the streetlights', the lit buildings') as a canvas (its upper half their light, its lower what they add), and the light picture with them laid in: made when a pool is first lit. */
   private readonly poolCanvases = new Map<Pools, { canvas: HTMLCanvasElement; image: ImageData }>();
   private mixed: HTMLCanvasElement | null = null;
+  /** Which frames work the light and which show it, at the page's rate (render/light/rate.ts). */
+  private readonly clock = new LightClock();
+  /** Hand-overs at every in the same frame since this battle's light began working (or came back from off): past `SKIP`, each is timed for the rate's choice. */
+  private atEvery = 0;
 
   constructor(
     readonly pilot: LightPilot,
@@ -691,9 +717,14 @@ export class BattleLight {
 
   /**
    * Once a frame, after every view has drawn (`drawn`: what they drew that the light follows):
-   * `dt` seconds on for the lights, then the frame's light. At off nothing of the light is worked
-   * and its two pictures are hidden: the lights only age, and what burns and what the fade held
-   * are forgotten (each is lit afresh when the lever brings the light back), so none is left over.
+   * `dt` seconds on for the lights, then the frame's light, at the page's rate (`lightRate()`,
+   * render/light/rate.ts): at every, the heights built, the light worked, and the picture shown, as
+   * it always was; at late, the frame before's picture shown first, at its corner, then this
+   * frame's built and worked and left for the next; at half, every other frame as at every, and on
+   * those between only the drawing order put right, the picture left where it lies and the frame's
+   * seconds kept for the next. At off nothing of the light is worked and its two pictures are
+   * hidden: the lights only age, and what burns and what the fade held are forgotten (each is lit
+   * afresh when the lever brings the light back), so none is left over.
    */
   update(dt: number, world: World, drawn: Drawn = NOTHING_DRAWN): void {
     this.lights.step(dt);
@@ -706,16 +737,37 @@ export class BattleLight {
       this.streets.clear();
       this.windows.clear();
       this.weather = null;
+      this.clock.forget();
+      this.atEvery = 0;
       return;
     }
     const cam = this.scene.cameras.main;
     // The lit view's corner on a whole game pixel of the world, and the height picture's, a shadow's length further out.
     const x = Math.floor(cam.scrollX + this.layout.fieldX) - PAD;
     const y = Math.floor(cam.scrollY) - PAD;
+    const list = this.scene.children.list as unknown as Thing[];
+    const rate = lightRate();
+    const step = this.clock.step(rate, this.look, { x, y }, dt);
+    if (step.before) this.handOver(step.before.x, step.before.y);
+    if (!step.work) {
+      this.builder.order(list);
+      return;
+    }
     // The picture of heights from everything lit that Phaser is about to draw, and the drawing order put right for the light.
-    this.builder.build(this.scene.children.list as unknown as Thing[], x - LONGEST_SHADOW, y - LONGEST_SHADOW);
-    this.light(x - LONGEST_SHADOW, y - LONGEST_SHADOW, world, dt, drawn);
+    this.builder.build(list, x - LONGEST_SHADOW, y - LONGEST_SHADOW);
+    this.light(x - LONGEST_SHADOW, y - LONGEST_SHADOW, world, step.dt, drawn);
+    if (step.show) this.handOver(x, y, rate === 'every' && ++this.atEvery > SKIP);
+  }
+
+  /**
+   * `show`, timed for the dev console's readout (`handOverTime`, render/lightSwitch.ts) and, where
+   * `timing`, for the rate chosen by itself: at night the pools' first draw of the light's canvas,
+   * where the wait falls, is in it.
+   */
+  private handOver(x: number, y: number, timing = false): void {
+    const t = performance.now();
     this.show(x, y);
+    noteHandOver(performance.now() - t, timing);
   }
 
   /** The height, in game pixels, of what stands at a point of the view (0 off the picture). */

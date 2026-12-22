@@ -20,9 +20,10 @@ import { GRADES, TRACKS } from '../content/upgrades';
 import { WEAPONS, type WeaponId } from '../content/weapons';
 import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl, parseApcLoad, qualityFromUrl, type LampKind, type LampLever, type SapperSetup, type TimeOfDay } from '../config';
 import { MissionBuilder } from './builder';
-import { LAMP_KINDS, LIGHT_LOOKS, QUALITIES } from '../params';
+import { LAMP_KINDS, LIGHT_LOOKS, LIGHT_RATES, QUALITIES } from '../params';
 import { startLine } from '../render/lightChoice';
-import { lightPilot, lightQuality, lightStart, offBy, setLightQuality } from '../render/lightSwitch';
+import { handOverTime, HANDOVERS, lightPilot, lightQuality, lightStart, offBy, rateSource, setLightQuality, setLightRate } from '../render/lightSwitch';
+import { rateLine } from '../render/light/rate';
 import { lampedSpots } from '../render/searchlights';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
@@ -690,6 +691,25 @@ export class DevConsole {
         this.tick();
       }),
     );
+    // How often the light is worked and shown (render/light/rate.ts), live: the next frame is worked and shown at once, then goes on at the new rate.
+    // By itself: as the page chose (every or late, by the hand-over's time), or timed afresh where it has not chosen yet.
+    const RATE_TIPS = {
+      every: 'The light worked and its picture shown every frame',
+      late: "The light worked every frame, but the picture shown is the one worked the frame before, laid on the ground it was worked for (in Firefox the hand-over then doesn't wait for the graphics card)",
+      half: 'The light worked and shown every other frame; between, the picture stays where it lies',
+    } as const;
+    const rates = [null, ...LIGHT_RATES].map((r) => {
+      const btn = button(
+        r ?? 'by itself',
+        () => {
+          setLightRate(r);
+          this.tick();
+        },
+        r ? RATE_TIPS[r] : `As the page chose with no ?lightrate: late where handing the light's picture to the game's took over LIGHT.slowHandOver ms (the middle of a battle's first frames timed), else every`,
+      );
+      btn.dataset.rate = r ?? '';
+      return btn;
+    });
     const times = (Object.keys(TUNING.LIGHT.sun) as TimeOfDay[]).map((time) => button(time, this.act((d) => d.light && (d.light.time = time))));
     const looks = LIGHT_LOOKS.map((look) => button(look, this.act((d) => d.light && (d.light.look = look))));
     const tests = checkbox('Eight test lights', (on) => this.act((d) => d.light && (d.light.tests = on))());
@@ -714,22 +734,31 @@ export class DevConsole {
     this.syncs.push(() => {
       const light = this.battle()?.light;
       qualities.forEach((btn) => btn.classList.toggle('on', btn.textContent === lightQuality()));
+      const source = rateSource();
+      rates.forEach((btn) => btn.classList.toggle('on', btn.dataset.rate === (source.by === 'lever' || source.by === 'address' ? source.rate : '')));
       times.forEach((btn) => btn.classList.toggle('on', btn.textContent === light?.time));
       looks.forEach((btn) => btn.classList.toggle('on', btn.textContent === light?.look));
       if (light) tests.box.checked = light.tests;
       for (const { kind, buttons } of lamps) buttons.forEach((btn) => btn.classList.toggle('on', !!light && btn.dataset.lever === (light.lamps.levers[kind] ?? 'battle')));
       const start = lightStart();
+      const took = handOverTime();
+      const rated = ` ${rateLine(source, TUNING.LIGHT.slowHandOver)}${
+        lightQuality() !== 'off'
+          ? ` The hand-over now: ${took === null ? 'not timed yet' : `${took.toFixed(2)} ms`} (the middle of the last ${HANDOVERS}; by night with the pools laid in, where the wait falls). ?lightrate=every, late, or half asks for one; ?lightratecheck=slow or fast pretends the timing.`
+          : ' Not in force at off: no light is worked.'
+      }`;
       state.textContent = `${lightQuality() !== 'off'
         ? `Full, low, and off change at once (low: no more than ${TUNING.LIGHT.lowCasters} lights throw shadows, for ${TUNING.LIGHT.casters}; off: no light worked, every picture lit once by a fixed light from the upper left, the veil, the haze, and the lightning's white sheet as before the light). The sun's arc (how high it stands at noon, and how far along it each time of day is), what each of the battle's lights adds of its own colour, the spotlights' and the headlights' reach, spread, strength, and colour (lamps, headlights), what burns (fire and plasma: how many lights at most, how they gather, their strength, reach, colour, and breath), the beams' light by kind (beams), the reactor's glow (reactor), the EMP's (emp), the detonation's and its white sheet (detonation), the flames on damaged vehicles, the hull, a flamethrower's stream, and the Monolith's wreck (flames), the fade's length and the places kept for flashes (fade), steps, shadow, and the least light are LIGHT in Tweaks below: they show as you change them. Soft is the game's look; stepped and smooth are for comparison.`
         : !lightPilot()?.layer && (qualityFromUrl() !== 'off' || refused)
           ? 'Off: this browser has no WebGL2, so the light cannot be worked. Every picture is lit once by a fixed light from the upper left.'
-          : `Off${offBy() ? ' by itself at the start (below; the title said why)' : ''}: no light worked a frame; every picture lit once by a fixed light from the upper left (LIGHT.once in Tweaks, for what is lit after a change), the veil, the haze, and the white sheet as before the light. Full or low bring the light back at once.`}${start ? ` ${startLine(start)} Its limit is LIGHT.tooSlow in Tweaks; ?lightcheck=software, slow, or nowebgl2 pretends each cause.` : ''}`;
+          : `Off${offBy() ? ' by itself at the start (below; the title said why)' : ''}: no light worked a frame; every picture lit once by a fixed light from the upper left (LIGHT.once in Tweaks, for what is lit after a change), the veil, the haze, and the white sheet as before the light. Full or low bring the light back at once.`}${start ? ` ${startLine(start)} Its limit is LIGHT.tooSlow in Tweaks; ?lightcheck=software, slow, or nowebgl2 pretends each cause.` : ''}${rated}`;
     });
     return section(
       'Light (live)',
       true,
       this.battleFields(
         row('Quality', ...qualities),
+        row('Rate', ...rates),
         row('Time of day', ...times),
         row('Look', ...looks),
         row(tests.el, 'round the hull, each throwing shadows'),

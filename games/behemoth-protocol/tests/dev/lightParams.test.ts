@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as config from '../../src/config';
-import { lampsFromUrl, qualityFromUrl, sunFromUrl } from '../../src/config';
+import { lampsFromUrl, lightRateCheckFromUrl, lightRateFromUrl, pageParams, qualityFromUrl, sunFromUrl } from '../../src/config';
 import { LIGHT } from '../../src/content/tuning';
 import { put, toQuery } from '../../src/dev/scenario';
-import { LAMP_KINDS, paramDef, PRACTICE_KEYS, QUALITIES } from '../../src/params';
+import { LAMP_KINDS, LIGHT_RATE_CHECKS, LIGHT_RATES, paramDef, PRACTICE_KEYS, QUALITIES } from '../../src/params';
 import configSource from '../../src/config.ts?raw';
 
-/** The light's params (SPEC §11.5): `?quality`, `?sun`, and `?lamps`, and `?light`, which is gone. What the page's URL asks for, and what the mission builder offers. */
+/** The light's params (SPEC §11.5): `?quality`, `?lightrate`, `?sun`, and `?lamps`, and `?light`, which is gone. What the page's URL asks for, and what the mission builder offers. */
 
 const q = (s: string) => new URLSearchParams(s);
 /** Would the page with this query be a practice run (`PRACTICE`, config.ts)? */
@@ -32,6 +32,56 @@ describe('?quality', () => {
     expect(PRACTICE_KEYS).not.toContain('quality');
     expect(practice('quality=low')).toBe(false);
     expect(practice('quality=off&seed=11')).toBe(true);
+  });
+});
+
+describe('?lightrate', () => {
+  it('every, late, and half give those, asked for; without it, none (the page chooses)', () => {
+    expect(LIGHT_RATES).toEqual(['every', 'late', 'half']);
+    for (const rate of LIGHT_RATES) expect(lightRateFromUrl(q(`lightrate=${rate}`))).toBe(rate);
+    expect(lightRateFromUrl(q(''))).toBeNull();
+    expect(lightRateFromUrl(q('seed=11&quality=low&lightrate=half'))).toBe('half');
+  });
+
+  it('bare, empty, or a value it does not know is none asked', () => {
+    for (const s of ['lightrate', 'lightrate=', 'lightrate=LATE', 'lightrate=2', 'lightrate=full', 'lightrate=constructor', 'lightrate=toString']) expect(lightRateFromUrl(q(s)), s).toBeNull();
+  });
+
+  it("is in the builder beside the quality, a select of the three, and like it no practice param", () => {
+    const def = paramDef('lightrate')!;
+    expect(def.group).toBe(paramDef('quality')!.group);
+    expect(def.practice).toBe(paramDef('quality')!.practice);
+    expect(PRACTICE_KEYS).not.toContain('lightrate');
+    expect(practice('lightrate=late')).toBe(false);
+    if (def.input.kind !== 'select') throw new Error('?lightrate is a select');
+    expect(def.input.options().map(([id]) => id)).toEqual(['every', 'late', 'half']);
+    const p = q('seed=11');
+    put(p, 'lightrate', 'late');
+    expect(lightRateFromUrl(q(toQuery(p)))).toBe('late');
+    put(p, 'lightrate', '');
+    expect(lightRateFromUrl(q(toQuery(p)))).toBeNull();
+  });
+
+  it('is kept beside ?perf, so the report plays at it', () => {
+    for (const rate of LIGHT_RATES) expect(lightRateFromUrl(pageParams(q(`perf&lightrate=${rate}`)))).toBe(rate);
+    expect(lightRateFromUrl(pageParams(q('perf')))).toBeNull();
+  });
+});
+
+describe('?lightratecheck', () => {
+  it('slow and fast give those; anything else, nothing pretended', () => {
+    expect(LIGHT_RATE_CHECKS).toEqual(['slow', 'fast']);
+    for (const c of LIGHT_RATE_CHECKS) expect(lightRateCheckFromUrl(q(`lightratecheck=${c}`))).toBe(c);
+    for (const s of ['', 'lightratecheck', 'lightratecheck=', 'lightratecheck=SLOW', 'lightratecheck=late', 'lightratecheck=constructor']) expect(lightRateCheckFromUrl(q(s)), s).toBeNull();
+  });
+
+  it("is a select beside the rate in the builder, like ?lightcheck no practice param, and kept beside ?perf", () => {
+    const def = paramDef('lightratecheck')!;
+    expect(def).toMatchObject({ group: 'ground', practice: false, input: { kind: 'select' } });
+    if (def.input.kind !== 'select') throw new Error('?lightratecheck is a select');
+    expect(def.input.options().map(([id]) => id)).toEqual(['slow', 'fast']);
+    expect(practice('lightratecheck=slow')).toBe(false);
+    expect(lightRateCheckFromUrl(pageParams(q('perf&lightratecheck=slow')))).toBe('slow');
   });
 });
 

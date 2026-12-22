@@ -67,7 +67,8 @@ import type { ApcLoad } from './sim/apc';
 import type { MonolithSetup } from './sim/monolith';
 import type { Strength } from './sim/sectorMap';
 import type { PracticeLoadout } from './sim/practice';
-import { LAMP_KINDS, LIGHT_CAUSES, LIGHT_LOOKS, PRACTICE_KEYS, QUALITIES } from './params';
+import { LAMP_KINDS, LIGHT_CAUSES, LIGHT_LOOKS, LIGHT_RATE_CHECKS, LIGHT_RATES, PRACTICE_KEYS, QUALITIES } from './params';
+import type { FirstScreen } from './startup/steps';
 
 export interface Resolution {
   width: number;
@@ -234,6 +235,29 @@ export function qualityFromUrl(p: URLSearchParams = params): Quality {
 export type LightCause = (typeof LIGHT_CAUSES)[number];
 
 /**
+ * `?slowstart=N`: each step of the start after the game's code has arrived takes N times as long, the
+ * page waiting out the rest after it (startup/screen.ts), so the start-up screen can be watched. 1 to
+ * 20; 1 (as fast as it goes) for anything else or none.
+ */
+export function slowStartFromUrl(p: URLSearchParams = params): number {
+  const n = Number(p.get('slowstart'));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, 20) : 1;
+}
+
+/**
+ * Where this page's start ends (the start-up screen's last step, startup/steps.ts): the title; a
+ * practice link's battle; or a practice link's other first screen (the terrain preview, a run
+ * summary, an event, the map, a depot), in the order BootScene goes by.
+ */
+export function firstScreenFromUrl(p: URLSearchParams = params): FirstScreen {
+  if (p.has('terrain')) return 'screen';
+  if (!PRACTICE_KEYS.some((k) => p.has(k))) return 'title';
+  if (summaryFromUrl(p) !== null) return 'screen';
+  if (endlessFromUrl(p) !== null || objectiveFromUrl(p) !== null) return 'battle';
+  return eventFromUrl(p) !== null || mapFromUrl(p) !== null || depotFromUrl(p) !== null ? 'screen' : 'battle';
+}
+
+/**
  * Playtest shortcut: the start's light check finds this cause, whatever it would have found
  * (`?lightcheck=software|slow|nowebgl2`; render/lightChoice.ts), so the start at off and the
  * title's notice can be seen on any machine. A quality in the address wins over it. Null for
@@ -241,6 +265,31 @@ export type LightCause = (typeof LIGHT_CAUSES)[number];
  */
 export function lightCheckFromUrl(p: URLSearchParams = params): LightCause | null {
   return LIGHT_CAUSES.find((c) => c === p.get('lightcheck')) ?? null;
+}
+
+/** How often a battle's light is worked and shown (`LIGHT_RATES`, params.ts). */
+export type LightRate = (typeof LIGHT_RATES)[number];
+
+/**
+ * `?lightrate=every|late|half` (render/light/rate.ts): the rate asked for, obeyed with nothing timed;
+ * null without it, or for a value it does not know, and the page chooses between every and late by
+ * itself. Kept beside `?perf`, so the report plays at it. What the page is at now (as asked, as
+ * chosen, or as the dev console changed it) is `lightRate()` (render/lightSwitch.ts), never this.
+ */
+export function lightRateFromUrl(p: URLSearchParams = params): LightRate | null {
+  return LIGHT_RATES.find((r) => r === p.get('lightrate')) ?? null;
+}
+
+/** What the timing of the light's hand-over is pretended to find (`LIGHT_RATE_CHECKS`, params.ts). */
+export type LightRateCheck = (typeof LIGHT_RATE_CHECKS)[number];
+
+/**
+ * Playtest shortcut: the timing of the light's hand-over finds this, whatever it read
+ * (`?lightratecheck=slow|fast`; render/light/rate.ts), so the rate chosen by itself can be watched
+ * changing on any machine. A rate in the address wins over it. Null for anything else.
+ */
+export function lightRateCheckFromUrl(p: URLSearchParams = params): LightRateCheck | null {
+  return LIGHT_RATE_CHECKS.find((c) => c === p.get('lightratecheck')) ?? null;
 }
 
 /** A kind of lamp (`LAMP_KINDS`, params.ts): the hull's spotlights, the enemy's headlights, the traffic's, the streetlights, the lit buildings. */

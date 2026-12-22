@@ -17,7 +17,7 @@ import { WEAPONS, type WeaponId } from '../../src/content/weapons';
 import { JUGGERNAUT, PIECES } from '../../src/audio/music/scores';
 import { LOOKS } from '../../src/render/looks';
 import { BOT_STYLE_IDS, BOT_STYLES } from '../../src/content/botStyles';
-import { apcFromUrl, attractFromUrl, botFromUrl, contextsFromUrl, lightCheckFromUrl, pageParams, perfScene, PERF_SCENE, qualityAskedFromUrl, qualityFromUrl, seedFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, laserFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, postFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl, squallFromUrl, trialFromUrl } from '../../src/config';
+import { apcFromUrl, attractFromUrl, botFromUrl, contextsFromUrl, firstScreenFromUrl, lightCheckFromUrl, slowStartFromUrl, pageParams, perfScene, PERF_SCENE, qualityAskedFromUrl, qualityFromUrl, seedFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, laserFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, postFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl, squallFromUrl, trialFromUrl } from '../../src/config';
 import { TRIAL_IDS } from '../../src/content/trials';
 import { LIGHT_CAUSES, PARAM_DEFS, PRACTICE_KEYS, paramDef, QUALITIES } from '../../src/params';
 import { ALL_UNITS, BOLT_ONS, loadoutOf, MIX_UNITS, MODULE_IDS, partRows, slotRows, toQuery, TRAILERS, trailerOf, wearPartsFor, writeLoadout } from '../../src/dev/scenario';
@@ -468,5 +468,30 @@ describe('?quality asked for, and ?lightcheck', () => {
     expect(LIGHT_CAUSES).toEqual(['software', 'slow', 'nowebgl2']);
     for (const c of LIGHT_CAUSES) expect(lightCheckFromUrl(new URLSearchParams(`lightcheck=${c}&quality=full`))).toBe(c);
     for (const q of ['', 'lightcheck', 'lightcheck=fast', 'lightcheck=SLOW']) expect(lightCheckFromUrl(new URLSearchParams(q))).toBeNull();
+  });
+});
+
+describe('?slowstart, and where the start ends', () => {
+  it('is declared as a plain number in the dev switches, not a practice run (the title must show), and parsed: 1 to 20, 1 without it', () => {
+    expect(paramDef('slowstart')).toMatchObject({ group: 'dev', practice: false, input: { kind: 'number', min: 1, max: 20 } });
+    expect(PRACTICE_KEYS).not.toContain('slowstart');
+    expect(slowStartFromUrl(new URLSearchParams(''))).toBe(1);
+    for (const [q, n] of [['slowstart=6', 6], ['slowstart=2.5', 2.5], ['slowstart=99', 20], ['slowstart=0', 1], ['slowstart=-3', 1], ['slowstart=slow', 1], ['slowstart', 1]] as const) {
+      expect(slowStartFromUrl(new URLSearchParams(q)), q).toBe(n);
+    }
+  });
+
+  it("leaves the page's params as they were: a plain visit is still the title, and no practice run", () => {
+    expect(firstScreenFromUrl(new URLSearchParams(''))).toBe('title');
+    expect(firstScreenFromUrl(new URLSearchParams('slowstart=8&dev'))).toBe('title');
+    expect(firstScreenFromUrl(new URLSearchParams('slowstart=8&seed=3'))).toBe('battle');
+  });
+
+  it("ends a practice link where BootScene takes it: a battle, or another first screen", () => {
+    const at = (q: string) => firstScreenFromUrl(new URLSearchParams(q));
+    expect(at('quality=off')).toBe('title');
+    expect(at('lightcheck=slow')).toBe('title');
+    for (const q of ['seed=3', 'mode=assault', 'perf', 'endless', 'objective=2', 'objective=2&map=1']) expect(at(q), q).toBe('battle');
+    for (const q of ['terrain', 'summary', 'summary=endless', 'event', 'map=2', 'depot=3', 'event&seed=4']) expect(at(q), q).toBe('screen');
   });
 });

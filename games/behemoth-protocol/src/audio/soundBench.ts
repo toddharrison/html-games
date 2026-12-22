@@ -122,7 +122,7 @@ const TIERS: Tier[] = [
  * thread of its own; the music still ducked by the effects' cues, as across two contexts) and both (one
  * thread, as today). Read each pair against its `both`.
  */
-function twoThreads(): Scene[] {
+export function twoThreads(): Scene[] {
   const stand = busiestPiece(IN_STAND);
   const standSeconds = Math.ceil(IN_STAND.length * barSeconds(stand) + TAIL);
   const battles: Omit<Scene, 'name' | 'machine' | 'music'>[] = [
@@ -142,7 +142,7 @@ function twoThreads(): Scene[] {
   );
 }
 
-async function time(scene: Scene, runs: number, pauseMs: number): Promise<BenchResult> {
+export async function time(scene: Scene, runs: number, pauseMs: number): Promise<BenchResult> {
   const piece = scene.piece ?? PIECE;
   const tier = scene.tier;
   // A tier's bake is made before the timing starts, at its rate, and every run plays its takes (as `where`'s rows).

@@ -1319,6 +1319,15 @@ export const LIGHT = {
    */
   tooSlow: 16.7,
   /**
+   * The light's rate chosen by itself (render/light/rate.ts, FEATURES §12 "The light a frame late, or
+   * every other frame"): the most the hand-over of the light's picture to the game's may take, in ms
+   * (the middle of a battle's first frames timed, at every), for a page with no `?lightrate` to stay
+   * at every. Over it, the page hands the picture over a frame late (late), where it no longer waits
+   * for the graphics card. Provisional (2026-12-22: 0.01 ms in Chromium on the M5 Pro, 2.8 in
+   * Firefox there, about 4.5 in Firefox on an M1).
+   */
+  slowHandOver: 1,
+  /**
    * The tallest anything may stand, in game pixels over the lowest the ground goes: a picture that
    * says more is cut off there. 64 holds a city block of a dozen storeys (about 50) and the
    * Monolith's deck with room over them; nothing taller would show for it, since a shadow is cut at

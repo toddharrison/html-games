@@ -1,8 +1,10 @@
 import type Phaser from 'phaser';
 import type { OpenFrame, OpenLight, OpenLine, Sun } from '@html-games/light/webgl';
-import type { LampKind, LightCause, Quality, TimeOfDay } from '../config';
+import { lightRateCheckFromUrl, lightRateFromUrl, type LampKind, type LightCause, type LightRate, type Quality, type TimeOfDay } from '../config';
+import { LIGHT } from '../content/tuning';
 import type { LightPilot } from './light/pilot';
 import { chooseLight, type LightChoice } from './lightChoice';
+import { chooseRate, SAMPLES, type RateChoice, type RateSource } from './light/rate';
 import { gameRenderer, probeLight, rendererOf } from './lightProbe';
 
 /**
@@ -119,6 +121,56 @@ export function setLightQuality(quality: Quality, textures: Phaser.Textures.Text
   byItself = false;
   pilot.swap(textures);
   return lightQuality();
+}
+
+/**
+ * How often a battle's light is worked and shown (render/light/rate.ts): asked for (`?lightrate=` at
+ * the start, the dev console's lever live), obeyed with nothing timed; or, with none asked (null),
+ * chosen by itself once a visit (`choice`) from the hand-overs timed at every (`timed`), and kept for
+ * every battle after. Nothing at off.
+ */
+let rateAsked: LightRate | null = lightRateFromUrl();
+let askedBy: 'address' | 'lever' = 'address';
+const pretend = lightRateCheckFromUrl();
+let choice: RateChoice | null = null;
+const timed: number[] = [];
+
+/** The rate a battle's light is at: as asked, as chosen by itself, or every while it is being chosen. In force wherever the light is worked (not at off). */
+export function lightRate(): LightRate {
+  return rateAsked ?? choice?.rate ?? 'every';
+}
+
+/** The dev console's lever, live: a rate obeyed from the next frame, or null, the rate chosen by itself again (as chosen, or timed afresh where it was not yet). */
+export function setLightRate(now: LightRate | null): void {
+  rateAsked = now;
+  askedBy = 'lever';
+}
+
+/** Where the rate comes from now, for the dev console's line and the performance report's (`rateLine`, render/light/rate.ts). */
+export function rateSource(): RateSource {
+  if (rateAsked) return askedBy === 'lever' ? { by: 'lever', rate: rateAsked } : { by: 'address', rate: rateAsked };
+  return choice ? { by: 'chosen', ...choice } : { by: 'timing', rate: 'every', timed: timed.length };
+}
+
+/** How many of the light's last hand-overs the readout takes the middle of. */
+export const HANDOVERS = 31;
+const handovers: number[] = [];
+
+/**
+ * Said by the battle's light each time it hands its picture to Phaser: how long that took, ms, and
+ * whether it is one the rate may be chosen by (`timing`: at every, past its battle's first frames).
+ * With no rate asked and none chosen yet, the `SAMPLES`th of those makes the choice, for the visit.
+ */
+export function noteHandOver(ms: number, timing = false): void {
+  if (handovers.push(ms) > HANDOVERS) handovers.shift();
+  if (timing && !rateAsked && !choice && timed.push(ms) >= SAMPLES) choice = chooseRate(timed, LIGHT.slowHandOver, pretend);
+}
+
+/** How long the light's hand-over to Phaser is taking: the middle of the last `HANDOVERS`, ms (null before any). A readout for the dev console only. */
+export function handOverTime(): number | null {
+  if (!handovers.length) return null;
+  const sorted = [...handovers].sort((a, b) => a - b);
+  return sorted[sorted.length >> 1]!;
 }
 
 /** What a boot texture's copy for the screens outside the battle is named: its key and this. */

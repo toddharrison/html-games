@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { A_LITTLE_UNDER, cardName, gapStats, healthLine, KEPT_UP, lateGap, measure, pace, reportText, soundLines, verdict, type Facts, type FrameRow, type GapStats, type PassReport } from '../../src/perf/report';
+import { A_LITTLE_UNDER, cardName, COARSE_CLOCK, gapStats, healthLine, KEPT_UP, lateGap, linkCost, LINKS_SAID, measure, pace, reportText, soundLines, verdict, type Facts, type FrameRow, type GapStats, type PassReport } from '../../src/perf/report';
 import type { SoundFacts } from '../../src/audio/context';
 import { startLine } from '../../src/render/lightChoice';
+import { rateLine } from '../../src/render/light/rate';
 import sceneSource from '../../src/scenes/TopDownBattleScene.ts?raw';
+import audioSource from '../../src/audio/battleAudio.ts?raw';
 
 const MAC = 'ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, Unspecified Version)';
 const WINDOWS = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)';
@@ -70,6 +72,7 @@ describe('the main thread by area', () => {
     ]);
     expect(m.longest[0]!.areas.views).toBe(25);
     expect(m.longest[1]!.shaders).toBe(3);
+    expect(m.shaders).toBe(3);
   });
 });
 
@@ -103,12 +106,13 @@ describe('kept up, a little under, or well short, against the screen as measured
 const stats = (fps: number): GapStats => ({ frames: Math.round(fps * 15), mean: 1000 / fps, p95: 1000 / fps, p99: 1000 / fps, worst: 1000 / fps, over: [0, 0, 0], fps });
 const pass = (quality: PassReport['quality'], fps: number | null): PassReport => ({
   quality,
-  measured: fps === null ? null : { gaps: stats(fps), main: 2, areas: { sim: 0.2, light: 0.6, views: 0.5, engine: 0.4, rest: 0.3 }, share: 0.12, longest: [] },
+  measured: fps === null ? null : { gaps: stats(fps), main: 2, areas: { sim: 0.2, light: 0.6, views: 0.5, engine: 0.4, rest: 0.3 }, share: 0.12, longest: [], shaders: 0 },
   seconds: 15,
   wall: 15.1,
   lightOnce: null,
   links: { n: 0, ms: 0 },
   sound: 'running',
+  heard: 'throughout',
   notes: fps === null ? ['no WebGL2'] : [],
 });
 const card = { renderer: WINDOWS, software: false, caveatFree: true };
@@ -197,10 +201,12 @@ describe('the whole report', () => {
     game: card,
     light: card,
     start: startLine({ quality: 'full', by: 'passed', probe: 2.41, took: 12.2 }),
+    rate: null,
     sound: null,
     passes: three(60, 60, 60),
     shaders: { game: { links: 17, ms: 41, longest: 6.1, before: 5 }, light: { links: 1, ms: 12, longest: 12, before: 1 } },
     cost: { reads: 22, perRead: 0.0001 },
+    clock: 0.005,
   };
 
   it('puts the verdict first, then the version, the scene, the machine, and what the page would start at', () => {
@@ -232,6 +238,21 @@ describe('the whole report', () => {
 
   it('leaves the start\'s line out where no check was made', () => {
     expect(reportText({ ...facts, start: null })).not.toContain('The light start');
+  });
+
+  it("says the light's rate straight after the start's line, and nothing of it without the light's pilot", () => {
+    const rate = rateLine({ by: 'chosen', rate: 'late', ms: 3 }, 1);
+    const lines = reportText({ ...facts, rate }).split('\n');
+    expect(lines[lines.indexOf(facts.start!) + 1]).toBe(rate);
+    expect(rate).toBe("The light's hand-over, with no rate in the address: late (the picture handed over a frame after it is worked), chosen by itself; handing the light's picture to the game's took 3.00 ms, over the limit of 1 ms (the middle of 30 frames).");
+    expect(reportText({ ...facts, start: null, rate }).split('\n')[8]).toBe(rate);
+    expect(reportText(facts)).not.toContain("The light's hand-over");
+  });
+
+  it("says in a run's line where the rate was chosen part way through it", () => {
+    const [full, ...rest] = three(120, 120, 120);
+    const changed = { ...full!, notes: ['its light handed over at every for its first 40 frames, while the rate was chosen by itself, and at late after'] };
+    expect(reportText({ ...facts, passes: [changed, ...rest] })).toContain('frames a second: kept up (its light handed over at every for its first 40 frames, while the rate was chosen by itself, and at late after)');
   });
 
   it('gives each quality its gaps, its main thread by area, and its longest frames; the shader links and its own cost last', () => {
@@ -290,6 +311,8 @@ describe("the battle scene's parts the tour times", () => {
   // The tour (src/perf/tour.ts) reaches these by name, from outside the scene: renamed, its readings would be lost.
   it('are still there', () => {
     for (const name of ['private world', 'private light', 'private hud', 'private audio', 'private paused', 'private render(', 'private handleEvents(', 'devHooks()']) expect(sceneSource).toContain(name);
+    // The battle's sound: where its music is made, to tell when both its contexts are playing.
+    expect(audioSource).toContain('private place: { ctx: AudioContext;');
   });
 });
 
@@ -331,12 +354,120 @@ describe("the report's lines on the two contexts", () => {
 
   it('comes last in its stretch, and not at all without a battle\'s sound', () => {
     const health = { effects: { clock }, music: { clock }, gap };
-    const facts: Facts = { version: 'v', scene: 's', agent: 'a', hints: null, screen: { w: 1, h: 1 }, window: { w: 1, h: 1 }, canvas: { w: 1, h: 1 }, dpr: 1, refresh: 60, game: card, light: card, start: null, sound: null, passes: [], shaders: { game: { links: 0, ms: 0, longest: 0, before: 0 }, light: { links: 0, ms: 0, longest: 0, before: 0 } }, cost: { reads: 0, perRead: 0 } };
+    const facts: Facts = { version: 'v', scene: 's', agent: 'a', hints: null, screen: { w: 1, h: 1 }, window: { w: 1, h: 1 }, canvas: { w: 1, h: 1 }, dpr: 1, refresh: 60, game: card, light: card, start: null, rate: null, sound: null, passes: [], shaders: { game: { links: 0, ms: 0, longest: 0, before: 0 }, light: { links: 0, ms: 0, longest: 0, before: 0 } }, cost: { reads: 0, perRead: 0 }, clock: 0.005 };
     const text = reportText({ ...facts, passes: [{ ...pass('full', 60), health }, pass('low', 60)] }).split('\n');
     const full = text.findIndex((l) => l.startsWith('Full light:'));
     const low = text.findIndex((l) => l.startsWith('Low light:'));
     expect(text[low - 1]).toBe(healthLine(health));
     expect(text.slice(full, low).filter((l) => l.startsWith('  Sound,'))).toHaveLength(1);
     expect(text.slice(low)).not.toContain(healthLine(health));
+  });
+});
+
+// An M1 MacBook Pro in Firefox 162, the public 0.30.0, Dec 22 (behemoth-perf/reports/m1-firefox-0.30.0-perf.md): a first
+// visit, the page not clicked, and a second the same day, clicked after the full stretch had begun.
+const M1 = 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1), or similar';
+const m1Card = { renderer: M1, software: false, caveatFree: true };
+/** A stretch of `frames` frames at `fps` with `links` ms of shader links in its frames. */
+const m1Pass = (quality: PassReport['quality'], frames: number, fps: number, links: number): PassReport => {
+  const p = pass(quality, fps);
+  return { ...p, measured: { ...p.measured!, gaps: { ...stats(fps), frames }, shaders: links } };
+};
+
+describe("the time a stretch lost to the browser making its shaders", () => {
+  const LINE = "The graphics card (ANGLE (Apple, ANGLE Metal Renderer: Apple M1), or similar) is drawing the picture.";
+
+  it("is said in the verdict where it changes the stretch's pace: the M1's first visit, whose full stretch paid 696 ms of them", () => {
+    const passes = [m1Pass('full', 1645, 109.0, 696), m1Pass('low', 1720, 116.0, 0), m1Pass('off', 1756, 117.1, 255)];
+    expect(verdict({ game: m1Card, light: m1Card, passes, refresh: 119.9 })).toBe(
+      `${LINE} With low light and the light off the game kept up with the screen's 120 frames a second (116 and 117); with full light it ran a little under (109). Full light lost 696 ms of its run to the browser making its shaders, usually a first visit's cost, as the browser keeps them for the next visit; apart from that time it kept up (114).`,
+    );
+  });
+
+  it("is not said where it is small and changes nothing: the M1's second visit, 28 ms", () => {
+    const passes = [m1Pass('full', 1687, 112.8, 28), m1Pass('low', 1691, 113.93, 0), m1Pass('off', 1781, 118.8, 16)];
+    expect(verdict({ game: m1Card, light: m1Card, passes, refresh: 119.9 })).toBe(
+      `${LINE} With low light and the light off the game kept up with the screen's 120 frames a second (114 and 119); with full light it ran a little under (113).`,
+    );
+  });
+
+  it(`is said where it is over ${LINKS_SAID * 100}% of the stretch, even with the pace the same`, () => {
+    const p = m1Pass('full', 450, 30, 600);
+    expect(linkCost(p.measured!, 60)).toEqual({ ms: 600, fps: expect.closeTo(450_000 / 14_400, 6) });
+    expect(verdict({ game: card, light: card, passes: [p], refresh: 60 })).toMatch(/ Full light lost 600 ms of its run to the browser making its shaders, .*; apart from that time it still fell well short \(31\)\.$/);
+    // Under the share, and the pace the same: nothing.
+    expect(linkCost(m1Pass('full', 450, 30, 200).measured!, 60)).toBeNull();
+    expect(linkCost(m1Pass('full', 450, 30, 0).measured!, 60)).toBeNull();
+  });
+
+  it("puts it on the stretch's head line too, and leaves the head line as it was where it is not said", () => {
+    const facts: Facts = {
+      version: 'v0.30.0 b89a552', scene: 's', agent: 'a', hints: null, screen: { w: 1728, h: 1117 }, window: { w: 921, h: 1011 }, canvas: { w: 1728, h: 972 }, dpr: 2, refresh: 119.9, game: m1Card, light: m1Card, start: null, rate: null, sound: null,
+      passes: [{ ...m1Pass('full', 1645, 109.0, 696), wall: 15.1, links: { n: 9, ms: 696 } }, { ...m1Pass('low', 1720, 116.0, 0), wall: 14.8 }],
+      shaders: { game: { links: 17, ms: 1348, longest: 90, before: 5 }, light: { links: 1, ms: 333, longest: 312, before: 1 } }, cost: { reads: 23, perRead: 0 }, clock: 1,
+    };
+    const text = reportText(facts).split('\n');
+    expect(text).toContain(
+      "Full light: 15.0 s of battle in 15.1 s, 1645 frames, 109.0 frames a second: ran a little under; 696 ms of it went to the browser making its shaders (usually a first visit's cost: the browser keeps them for the next visit), and apart from that time 114.3 frames a second: kept up",
+    );
+    expect(text).toContain('Low light: 15.0 s of battle in 14.8 s, 1720 frames, 116.0 frames a second: kept up');
+    expect(text).toContain('  Shader links in it: 9, 696.0 ms');
+  });
+});
+
+describe("a stretch's sound, by whether it played for the whole of it", () => {
+  const clock = { wall: 15, short: 0 };
+  const health = { effects: { clock }, music: { clock }, gap: { first: 0, last: 0, min: 0, max: 0.001 } };
+  const facts: Facts = { version: 'v', scene: 's', agent: 'a', hints: null, screen: { w: 1, h: 1 }, window: { w: 1, h: 1 }, canvas: { w: 1, h: 1 }, dpr: 1, refresh: 60, game: card, light: card, start: null, rate: null, sound: null, passes: [], shaders: { game: { links: 0, ms: 0, longest: 0, before: 0 }, light: { links: 0, ms: 0, longest: 0, before: 0 } }, cost: { reads: 0, perRead: 0 }, clock: 0.005 };
+  const run = (heard: PassReport['heard'], sound = 'running'): PassReport => ({ ...pass('full', 60), health, heard, sound });
+  const lines = (...passes: PassReport[]) => reportText({ ...facts, passes }).split('\n');
+  const soundOf = (text: string[]) => text.filter((l) => l.startsWith('Sound:') || l.startsWith('  Sound'));
+
+  it('throughout: the figures, and the head line says playing', () => {
+    expect(soundOf(lines(run('throughout')))).toEqual(['Sound: playing', healthLine(health)]);
+  });
+
+  it('never (nobody clicked): not measured, and never a clock short of the wall\'s 0.0 s', () => {
+    const text = lines({ ...run('never', 'suspended'), health: { effects: { clock: { wall: 0, short: 0 } }, music: { clock: { wall: 0, short: 0 } } } });
+    expect(soundOf(text)).toEqual(['Sound: not playing (the browser waits for a click on the page first)', '  Sound: not measured in this run (the page was not clicked before it began, so the browser played no sound)']);
+    expect(text.join('\n')).not.toContain("the wall's 0.0 s");
+  });
+
+  it('clicked part way: that stretch not measured, the later ones measured, and the head line says which', () => {
+    const text = lines(run('late'), { ...run('throughout'), quality: 'low' });
+    expect(soundOf(text)).toEqual([
+      'Sound: full light not playing until part way through (the page was clicked after it began), low light playing',
+      '  Sound: not measured in this run (the page was clicked only after it began, so the sound played for part of it)',
+      healthLine(health),
+    ]);
+  });
+
+  it('stopped part way (a lost focus): not measured', () => {
+    expect(soundOf(lines(run('stopped')))).toEqual(['Sound: stopped part way through (as when the window loses focus)', '  Sound: not measured in this run (the sound stopped part way through it, as when the window loses focus)']);
+  });
+
+  it("a context whose clock could not be read in a stretch the sound played throughout says so, not a wall's 0.0 s", () => {
+    expect(healthLine({ effects: { clock: { wall: 0, short: 0 } }, music: { clock } })).toBe(
+      "  Sound, on two contexts: the effects' clock was not read (it started or stopped as the battle began); the music's clock fell 0 ms short of the wall's 15.0 s",
+    );
+  });
+});
+
+describe('a coarse clock', () => {
+  const facts: Facts = { version: 'v', scene: 's', agent: 'a', hints: null, screen: { w: 1, h: 1 }, window: { w: 1, h: 1 }, canvas: { w: 1, h: 1 }, dpr: 1, refresh: 60, game: card, light: card, start: null, rate: null, sound: null, passes: three(60, 60, 60), shaders: { game: { links: 0, ms: 0, longest: 0, before: 0 }, light: { links: 0, ms: 0, longest: 0, before: 0 } }, cost: { reads: 23, perRead: 0.0001 }, clock: 0.005 };
+
+  it("is said in a line at the end where the page's clock is coarser than about a tenth of a millisecond (Firefox: a whole one)", () => {
+    expect(COARSE_CLOCK).toBe(0.15);
+    expect(reportText({ ...facts, clock: 1 }).split('\n').at(-1)).toBe(
+      "Clock: this browser gives the page its time only to 1.0 ms, coarser than a tenth of a millisecond, so each single figure (a frame's gap, the worst and the longest frames, the light worked once, a shader call) is rounded to it; the means over a run hold.",
+    );
+  });
+
+  it("is not said where the clock is fine (Chrome's 5 microseconds, or a tenth of a millisecond)", () => {
+    for (const clock of [0.005, 0.1]) {
+      const text = reportText({ ...facts, clock });
+      expect(text).not.toContain('Clock:');
+      expect(text.split('\n').at(-1)).toMatch(/^Measuring: /);
+    }
   });
 });

@@ -34,10 +34,14 @@ import { MAP_EVENT_IDS } from '../content/mapEvents';
 import { endlessScore } from '../sim/endless';
 import type { EndlessSummary } from './endless';
 import { enterNode, randomSeed, showSummary, type RunContext } from './flow';
+import { drawn, step } from '../startup/screen';
+import { warmShaders } from '../startup/warm';
 
 /**
  * Generates all placeholder textures in code, then opens the title screen (or, for a URL-parameter
- * playtest, goes straight into a throwaway run's opening battle, or its depot with `?depot`).
+ * playtest, goes straight into a throwaway run's opening battle, or its depot with `?depot`). Its
+ * parts are steps of the start-up screen (startup/), each reported as it is done and a frame let
+ * through between them where one is due; the first screen's first frame drawn takes the screen off.
  */
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -45,18 +49,34 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
+    // A throw in it reaches the page as a rejection, which the start-up screen tells.
+    void this.prepare();
+  }
+
+  private async prepare(): Promise<void> {
+    await step('engine');
+    // Every shader program the game can draw with, linked now rather than in play (startup/warm.ts).
+    await warmShaders(this, (part) => step('warm', part));
     generatePlaceholderArt(this);
     // Each hull's own textures.
-    for (const c of Object.values(CHASSIS)) hullArt(c.id).textures(this);
+    const hulls = Object.values(CHASSIS);
+    for (const [i, c] of hulls.entries()) {
+      await step('art', (i + 1) / (hulls.length + 1));
+      hullArt(c.id).textures(this);
+    }
+    await step('art');
     // The lit pictures take the old ones' places: as they are where the light is worked (full, low), lit once at off; the
     // screens outside the battle are given copies first, which hold them lit once at every quality.
     const pilot = lightPilot();
     if (pilot) {
       keepOutside(this.textures, pilot.bootKeys());
+      await step('lit', 0.5);
       pilot.swap(this.textures);
     }
     generatePixelFont(this);
+    await step('lit');
     applySavedMute(this.sound);
+    this.handOver();
     if (TERRAIN_PREVIEW) {
       this.scene.start('terrainPreview');
       return;
@@ -145,6 +165,18 @@ export class BootScene extends Phaser.Scene {
     } else {
       this.scene.start('title');
     }
+  }
+
+  /** The start-up screen comes off in the first frame drawn with the first screen up (the title with its attract battle under it). */
+  private handOver(): void {
+    const game = this.game;
+    const up = () => {
+      const on = game.scene.getScenes(true).map((s) => s.sys.settings.key);
+      if (!on.some((k) => k !== 'boot') || (on.includes('title') && !on.includes('demo'))) return;
+      game.events.off(Phaser.Core.Events.POST_RENDER, up);
+      drawn();
+    };
+    game.events.on(Phaser.Core.Events.POST_RENDER, up);
   }
 }
 

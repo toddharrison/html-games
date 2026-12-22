@@ -112,6 +112,8 @@ export interface Measured {
   /** The main thread's time over the frame's: what share of each frame it was busy. */
   share: number;
   longest: LongFrame[];
+  /** The time in its frames the browser spent making shaders (compiling and linking them), ms. */
+  shaders: number;
 }
 
 /** A stretch of frames on a screen of `refreshHz`, each gap the next start less this one's (`end` closes the last). */
@@ -121,8 +123,10 @@ export function measure(rows: readonly FrameRow[], end: number, refreshHz: numbe
   const n = rows.length || 1;
   const areas: Areas = { sim: 0, light: 0, views: 0, engine: 0, rest: 0 };
   let main = 0;
+  let shaders = 0;
   for (const r of rows) {
     main += r.total;
+    shaders += r.shaders;
     const a = areasOf(r);
     for (const k of AREAS) areas[k] += a[k];
   }
@@ -135,8 +139,27 @@ export function measure(rows: readonly FrameRow[], end: number, refreshHz: numbe
     areas,
     share: stats.mean > 0 ? main / stats.mean : 0,
     longest: order.slice(0, longest).map((i) => ({ at: rows[i]!.at, gap: gaps[i]!, main: rows[i]!.total, areas: areasOf(rows[i]!), shaders: rows[i]!.shaders })),
+    shaders,
   };
 }
+
+/**
+ * The time a stretch lost to the browser making its shaders is said where it is over this share of the stretch's
+ * time, or where without it the stretch's pace would have read otherwise. A first visit pays them; the browser
+ * keeps them for the next (an M1 in Firefox, Dec 22: 696 ms in the full stretch the first time, 28 the second).
+ */
+export const LINKS_SAID = 0.02;
+
+/** The shader links' time in a stretch, and its frames a second apart from that time: null where it is not worth saying. */
+export function linkCost(m: Measured, refreshHz: number): { ms: number; fps: number } | null {
+  const total = m.gaps.mean * m.gaps.frames;
+  if (m.shaders <= 0 || m.shaders >= total) return null;
+  const fps = (m.gaps.frames * 1000) / (total - m.shaders);
+  return m.shaders > LINKS_SAID * total || pace(fps, refreshHz) !== pace(m.gaps.fps, refreshHz) ? { ms: m.shaders, fps } : null;
+}
+
+/** A page clock coarser than this, ms, is said: a single frame's figures are rounded to it (Firefox gives whole milliseconds). */
+export const COARSE_CLOCK = 0.15;
 
 /** A card's name out of a renderer's ("ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)": "NVIDIA GeForce RTX 3060"). */
 export function cardName(renderer: string): string {
@@ -174,11 +197,16 @@ export interface PassReport {
   links: { n: number; ms: number };
   /** The sound's state at its end (the audio context's: running, suspended). */
   sound: string;
+  /** Whether the sound (both contexts, where there are two) played for the whole stretch, never, from part way through, or stopped in it. */
+  heard: Heard;
   /** What each audio context said of its own work over the stretch, and the music's clock against the effects' (the battle's `health`); none without a battle's sound. */
   health?: SoundHealth;
   /** What went otherwise than planned (begun again, cut short). */
   notes: string[];
 }
+
+/** The sound over a stretch: playing throughout, never, only from part way (a click after it began), or stopped part way (a lost focus). */
+export type Heard = 'throughout' | 'never' | 'late' | 'stopped';
 
 export interface ShaderTally {
   links: number;
@@ -208,12 +236,16 @@ export interface Facts {
   light: GraphicsContext | null;
   /** What the page would start at with no quality asked for, in a line (render/lightChoice.ts `startLine`): worked out as it started, not acted on; null where it was not. */
   start: string | null;
+  /** The rate the light's picture is handed over at, asked for or chosen by itself, with its reading, in a line (render/light/rate.ts `rateLine`), as the tour ended; null without the light's pilot. */
+  rate: string | null;
   /** What the game's sound was made for and what it is (audio/context.ts `soundFacts`); null where it has none made by the game. */
   sound: SoundFacts | null;
   passes: PassReport[];
   shaders: { game: ShaderTally; light: ShaderTally };
   /** The readings' own cost: clock reads a frame, and ms a read. */
   cost: { reads: number; perRead: number };
+  /** The page's clock's smallest step, ms. */
+  clock: number;
 }
 
 const QUALITY_NAMES: Record<Quality, string> = { full: 'full light', low: 'low light', off: 'the light off' };
@@ -254,8 +286,18 @@ export function verdict(f: Pick<Facts, 'game' | 'light' | 'passes' | 'refresh'>)
     });
     who.push(`${said.join('; ')}.`);
   }
+  for (const p of done) {
+    const c = linkCost(p.measured!, f.refresh);
+    if (!c) continue;
+    const before = of(p);
+    const after = pace(c.fps, f.refresh);
+    who.push(`${HEADS[p.quality]} lost ${duration(c.ms)} of its run to the browser making its shaders, usually a first visit's cost, as the browser keeps them for the next visit; apart from that time it ${after === before ? 'still ' : ''}${PACE_WORDS[after]} (${Math.round(c.fps)}).`);
+  }
   return who.join(' ');
 }
+
+/** A span of ms in words: "28 ms" under a second, "0.7 s" from one. */
+const duration = (x: number) => (x < 1000 ? `${Math.round(x)} ms` : `${(x / 1000).toFixed(1)} s`);
 
 const ms = (x: number, digits = 1) => x.toFixed(digits);
 const size = (s: { w: number; h: number }) => `${s.w}x${s.h}`;
@@ -270,14 +312,26 @@ function contextLine(label: string, c: GraphicsContext | 'canvas' | null): strin
 }
 
 const SOUND: Record<string, string> = { running: 'playing', suspended: 'not playing (the browser waits for a click on the page first)', none: 'none (no sound in this browser)' };
-const sound = (state: string) => SOUND[state] ?? state;
+/** A stretch's sound in a word: its state where it held for the whole stretch; else what came of it. */
+const HEARD: Record<Exclude<Heard, 'throughout' | 'never'>, string> = {
+  late: 'not playing until part way through (the page was clicked after it began)',
+  stopped: 'stopped part way through (as when the window loses focus)',
+};
+const sound = (p: PassReport) => (p.heard === 'late' || p.heard === 'stopped' ? HEARD[p.heard] : (SOUND[p.sound] ?? p.sound));
 
 function soundLine(passes: readonly PassReport[]): string {
-  const states = passes.filter((p) => p.measured).map((p) => p.sound);
-  if (states.length === 0) return 'Sound: -';
-  if (states.every((s) => s === states[0])) return `Sound: ${sound(states[0]!)}`;
-  return `Sound: ${passes.filter((p) => p.measured).map((p) => `${QUALITY_NAMES[p.quality]} ${sound(p.sound)}`).join(', ')}`;
+  const said = passes.filter((p) => p.measured).map(sound);
+  if (said.length === 0) return 'Sound: -';
+  if (said.every((s) => s === said[0])) return `Sound: ${said[0]}`;
+  return `Sound: ${passes.filter((p) => p.measured).map((p) => `${QUALITY_NAMES[p.quality]} ${sound(p)}`).join(', ')}`;
 }
+
+/** A stretch's sound line where the sound did not play for the whole of it: why its figures would mean nothing. */
+const UNHEARD: Record<Exclude<Heard, 'throughout'>, string> = {
+  never: '  Sound: not measured in this run (the page was not clicked before it began, so the browser played no sound)',
+  late: '  Sound: not measured in this run (the page was clicked only after it began, so the sound played for part of it)',
+  stopped: '  Sound: not measured in this run (the sound stopped part way through it, as when the window loses focus)',
+};
 
 const kHz = (hz: number) => `${+(hz / 1000).toFixed(1)} kHz`;
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
@@ -316,7 +370,9 @@ type Health = SoundHealth['effects'];
 function healthPart(who: string, h: Health): string {
   const said = h.dropouts
     ? `${who} output ran dry ${h.dropouts.events} ${h.dropouts.events === 1 ? 'time' : 'times'} (${ms(h.dropouts.seconds * 1000, 0)} ms in all)`
-    : `${who} clock fell ${ms(h.clock.short * 1000, 0)} ms short of the wall's ${ms(h.clock.wall)} s`;
+    : h.clock.wall < 0.05
+      ? `${who} clock was not read (it started or stopped as the battle began)`
+      : `${who} clock fell ${ms(h.clock.short * 1000, 0)} ms short of the wall's ${ms(h.clock.wall)} s`;
   return h.load ? `${said}, its load ${pct(h.load.mean)} on average and ${pct(h.load.peak)} at its busiest` : said;
 }
 
@@ -342,14 +398,18 @@ function passLines(p: PassReport, refresh: number): string[] {
   if (!m) return [`${head}: could not be turned on${p.notes.length ? ` (${p.notes.join('; ')})` : ''}`];
   const g = m.gaps;
   const a = m.areas;
+  const c = linkCost(m, refresh);
+  const links = c
+    ? `; ${duration(c.ms)} of it went to the browser making its shaders (usually a first visit's cost: the browser keeps them for the next visit), and apart from that time ${ms(c.fps)} frames a second: ${PACE_WORDS[pace(c.fps, refresh)]}`
+    : '';
   return [
-    `${head}: ${ms(p.seconds)} s of battle in ${ms(p.wall)} s, ${g.frames} frames, ${ms(g.fps)} frames a second: ${PACE_WORDS[pace(g.fps, refresh)]}${p.notes.length ? ` (${p.notes.join('; ')})` : ''}`,
+    `${head}: ${ms(p.seconds)} s of battle in ${ms(p.wall)} s, ${g.frames} frames, ${ms(g.fps)} frames a second: ${PACE_WORDS[pace(g.fps, refresh)]}${p.notes.length ? ` (${p.notes.join('; ')})` : ''}${links}`,
     `  Frame gaps, ms: mean ${ms(g.mean)}, 95th ${ms(g.p95)}, 99th ${ms(g.p99)}, worst ${ms(g.worst)}; late by the screen's measure (a gap over one and a half of its frames, ${ms(lateGap(refresh))}): ${g.over[0]}, over ${OVER[0]}: ${g.over[1]}, over ${OVER[1]}: ${g.over[2]}`,
     `  Main thread, ms a frame: ${ms(m.main, 2)} (${Math.round(m.share * 100)}% of a frame): sim ${ms(a.sim, 2)}, light ${ms(a.light, 2)}, views ${ms(a.views, 2)}, engine ${ms(a.engine, 2)}, rest ${ms(a.rest, 2)}`,
     `  Longest frames: ${m.longest.map(longLine).join('; ') || '-'}`,
     ...(p.lightOnce ? [`  The light worked once and waited for: ${ms(p.lightOnce.ms, 2)} ms (a wait alone ${ms(p.lightOnce.wait, 2)} ms; the middle of ${p.lightOnce.reps})`] : []),
     ...(p.links.n > 0 ? [`  Shader links in it: ${p.links.n}, ${ms(p.links.ms)} ms`] : []),
-    ...(p.health ? [healthLine(p.health)] : []),
+    ...(p.health ? [p.heard === 'throughout' ? healthLine(p.health) : UNHEARD[p.heard]] : []),
   ];
 }
 
@@ -378,10 +438,14 @@ export function reportText(f: Facts): string {
     contextLine("The game's graphics (WebGL1)", f.game),
     contextLine("The light's graphics (WebGL2)", f.light),
     ...(f.start ? [f.start] : []),
+    ...(f.rate ? [f.rate] : []),
     soundLine(f.passes),
     ...(f.sound ? soundLines(f.sound) : []),
     ...f.passes.flatMap((p) => passLines(p, f.refresh)),
     `Shader links: the game's ${shaderPart(f.shaders.game)}; the light's ${shaderPart(f.shaders.light)}`,
     `Measuring: ${Math.round(f.cost.reads)} clock reads a frame, about ${ms(cost, 4)} ms a frame${main > 0 ? ` (${ms((cost / main) * 100)}% of the main thread's time)` : ''}`,
+    ...(f.clock > COARSE_CLOCK
+      ? [`Clock: this browser gives the page its time only to ${ms(f.clock, f.clock < 1 ? 2 : 1)} ms, coarser than a tenth of a millisecond, so each single figure (a frame's gap, the worst and the longest frames, the light worked once, a shader call) is rounded to it; the means over a run hold.`]
+      : []),
   ].join('\n');
 }

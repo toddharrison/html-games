@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { follow } from '@html-games/sound';
-import { contextsFromUrl, deskFromUrl, latencyFromUrl, lightCheckFromUrl, PERF, perfScene, qualityAskedFromUrl, rateFromUrl, RESOLUTION, renderScale } from './config';
+import { contextsFromUrl, deskFromUrl, firstScreenFromUrl, latencyFromUrl, lightCheckFromUrl, PERF, perfScene, qualityAskedFromUrl, rateFromUrl, RESOLUTION, renderScale, slowStartFromUrl } from './config';
 import { chooseTier, makeAudioContexts, shareMusic, soundFacts } from './audio/context';
 import { followMute } from './audio/mute';
 import { probe } from './audio/probe';
@@ -20,6 +20,12 @@ import { isSoftware, startLine } from './render/lightChoice';
 import { rendererOf } from './render/lightProbe';
 import { checkLight, lightPilot, lightQuality, setLightQuality, startLight } from './render/lightSwitch';
 import { VERSION } from './version';
+import { startUp, step } from './startup/screen';
+
+// The start-up screen (index.html, startup/): up since the page's first paint; each step of the start below is reported to
+// it as it is done, through the boot's (BootScene) to the first screen's first frame, which it fades off.
+startUp(firstScreenFromUrl(), slowStartFromUrl());
+await step('code');
 
 // Before the game is made: it puts saved tuning tweaks back first.
 const dev = devEnabled() ? new DevConsole() : null;
@@ -41,17 +47,21 @@ perf?.watchShaders();
 const quality = qualityAskedFromUrl();
 const pilotCode = () => import('./render/light/pilot');
 await startLight(quality ?? 'full', pilotCode);
+await step('pictures');
 
 // The start's light check (render/lightChoice.ts): with no quality asked for, a browser drawing in software, a light
 // too slow on this machine, or no WebGL2 starts the page at off, and its first title says why (`?lightcheck=` pretends
 // each). Asked for, nothing is checked. Under `?perf` it is worked out and reported, not acted on.
 const lightChoice = await checkLight(quality, lightCheckFromUrl(), !PERF, (await pilotCode()).probeFrame);
+await step('check');
 
 const rs = renderScale(RESOLUTION);
 // Our own context, so the output buffer and the sample rate are ours to choose (audio/context.ts); Phaser unlocks it on the
 // first click as it would its own. Its rate can't change once it is made: the probe (a few tens of ms) decides the sound first.
 // Beside it, made by the same choice, the music's own (`?contexts=one`: none), so the two are worked on two threads.
-const sound = makeAudioContexts(latencyFromUrl(), await chooseTier(rateFromUrl(), probe), contextsFromUrl());
+const tier = await chooseTier(rateFromUrl(), probe);
+await step('sound');
+const sound = makeAudioContexts(latencyFromUrl(), tier, contextsFromUrl());
 const context = sound?.effects;
 const game = new Phaser.Game({
   type: Phaser.AUTO,

@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import type { Quality } from '../config';
+import type { LightRate, Quality } from '../config';
 import type { BattleDev } from '../scenes/TopDownBattleScene';
 import type { BattleAudio } from '../audio/battleAudio';
 import type { soundFacts } from '../audio/context';
@@ -9,7 +9,7 @@ import type { isSoftware } from '../render/lightChoice';
 import type { rendererOf } from '../render/lightProbe';
 import type { lightPilot, lightQuality, setLightQuality } from '../render/lightSwitch';
 import type { World } from '../sim/world';
-import { measure, reportText, SECONDS, type FrameRow, type GraphicsContext, type PassReport, type ShaderTally } from './report';
+import { measure, reportText, SECONDS, type FrameRow, type GraphicsContext, type Heard, type PassReport, type ShaderTally } from './report';
 
 // The performance report's page (`?perf`; FEATURES §1 "The performance report"): the game's own page, playing its
 // battle by itself at full, low, and off, the battle begun again for each, timing every frame from outside the game's
@@ -41,6 +41,12 @@ const WALL_CAP = 45;
 const RETRIES = 2;
 /** The light worked once and waited for: up to this many times, or this long in all. */
 const ONCE = { reps: 20, ms: 600 };
+/**
+ * Where the sound may not play yet when the battle is ready, the page asks for a click or a key and holds the battle
+ * this long, s, before it begins anyway (a script, or nobody there); after an answer, it waits this long, s, for the
+ * sound to start before it begins without it.
+ */
+const ASK = { wait: 20, answered: 2 };
 
 const now = () => performance.now();
 
@@ -143,12 +149,25 @@ const rows = new Float64Array(CAP * COLS);
 interface Stretch {
   quality: Quality;
   world: World | null;
+  /** The battle it was begun again from, never its own (the first battle, held at its start by the ask, is young enough to pass for one begun again). */
+  from: World | null;
   n: number;
   wall0: number;
   links0: number;
   linksMs0: number;
   tries: number;
   notes: string[];
+  /** The sound's state over the stretch, sampled each frame from its beginning: playing at the first sample, at the last, the changes, the samples playing, and all. */
+  heard: { first: boolean; last: boolean; flips: number; on: number; n: number } | null;
+  /** The light's rate at the stretch's first frame, and where it changed (chosen by itself part way): the frames before, and the rate after. */
+  rate: { first: LightRate; changed: { at: number; to: LightRate } | null } | null;
+}
+
+/** What the samples of a stretch's sound say of it. */
+function heardOf(h: Stretch['heard']): Heard {
+  if (!h || h.on === 0) return 'never';
+  if (h.on === h.n) return 'throughout';
+  return !h.first && h.flips === 1 ? 'late' : 'stopped';
 }
 
 /** Plays the tour on `game` (made just now), and ends on the report. */
@@ -169,7 +188,19 @@ export function tour(game: Phaser.Game, app: App): void {
   let framesIn = 0;
   let shown = '';
   let saidLeft = -1;
+  /** The ask for a click or a key: not yet made, up (when it gives up, and when it was answered), or done with. */
+  let ask: { until: number; answered: number | null; box: HTMLElement } | 'done' | null = null;
   document.addEventListener('visibilitychange', () => (hidden ||= document.hidden));
+  const effects = (game.sound as { context?: AudioContext }).context;
+
+  /** Whether the battle's sound is playing: the effects' context and, where it has one of its own, the music's. */
+  const playing = (s: Battle): boolean => {
+    const music = (s.audio as unknown as { place?: { ctx: AudioContext } } | null)?.place?.ctx;
+    return effects?.state === 'running' && (!music || music.state === 'running');
+  };
+  const answer = () => {
+    if (ask && ask !== 'done') ask.answered ??= now();
+  };
 
   const say = (text: string) => {
     if (text !== shown) line.textContent = shown = text;
@@ -190,8 +221,46 @@ export function tour(game: Phaser.Game, app: App): void {
   };
 
   const begin = (quality: Quality, s: Battle, tries = 0, notes: string[] = []) => {
-    stretch = { quality, world: null, n: 0, wall0: 0, links0: shaders.game.links + shaders.light.links, linksMs0: shaders.game.ms + shaders.light.ms, tries, notes };
+    stretch = { quality, world: null, from: s.world ?? null, n: 0, wall0: 0, links0: shaders.game.links + shaders.light.links, linksMs0: shaders.game.ms + shaders.light.ms, tries, notes, heard: null, rate: null };
     s.devHooks()?.restart();
+  };
+
+  /**
+   * The battle ready and the sound not allowed yet: asks for a click or a key over the battle, held (the game's step
+   * is not run while the ask is up). Answered and the sound playing, the first stretch is begun with the battle begun
+   * again, so its sound is watched from its start; unanswered, it begins anyway on the battle as it is, as before.
+   */
+  const asking = (s: Battle, t: number): void => {
+    if (ask === 'done') return;
+    if (!ask) {
+      if (!effects || playing(s)) {
+        ask = 'done';
+        return;
+      }
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);max-width:32rem;padding:1rem 1.25rem;background:rgba(13,15,12,0.92);border:1px solid #e8b24a;border-radius:4px;color:#e8b24a;font:18px/1.45 system-ui,sans-serif;text-align:center;pointer-events:none;z-index:11';
+      document.body.append(box);
+      ask = { until: t + ASK.wait * 1000, answered: null, box };
+      for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, answer, { capture: true, passive: true });
+    }
+    const a = ask;
+    const sounding = playing(s);
+    const given = a.answered !== null && t - a.answered > ASK.answered * 1000;
+    if (!sounding && !given && t < a.until) {
+      const left = Math.ceil((a.until - t) / 1000);
+      a.box.textContent = a.answered === null ? `Click anywhere, or press a key, to begin. It lets the sound be measured too. (It begins by itself in ${left} s.)` : 'Starting…';
+      say('Measuring this computer: waiting for a click or a key.');
+      return;
+    }
+    for (const type of ['pointerdown', 'keydown']) window.removeEventListener(type, answer, { capture: true });
+    a.box.remove();
+    ask = 'done';
+    if (sounding || a.answered !== null) {
+      // The battle begun again: its sound watched from its start. The answering key is not handed on to it (M would mute).
+      const kb = game.input.keyboard as unknown as { queue?: unknown[] } | null;
+      if (kb?.queue) kb.queue.length = 0;
+      begin(ORDER[at]!, s);
+    }
   };
 
   /** The light worked once over the frame it was last handed, and waited for each time by one pixel read back; the middle, and a wait alone. */
@@ -231,6 +300,8 @@ export function tour(game: Phaser.Game, app: App): void {
       list.push({ start: rows[o]!, at: rows[o + 1]!, total: rows[o + 2]!, update: rows[o + 3]!, views: rows[o + 4]!, light: rows[o + 5]!, events: rows[o + 6]!, engine: rows[o + 7]!, shaders: rows[o + 8]! });
     }
     if (pauses) st.notes.push(`paused ${pauses} ${pauses === 1 ? 'time' : 'times'} (the window lost focus, or a key) and set going again`);
+    const r = st.rate;
+    if (r?.changed && st.quality !== 'off') st.notes.push(`its light handed over at ${r.first} for its first ${r.changed.at} frames, while the rate was chosen by itself, and at ${r.changed.to} after`);
     pauses = 0;
     const report: PassReport = {
       quality: st.quality,
@@ -239,7 +310,8 @@ export function tour(game: Phaser.Game, app: App): void {
       wall: (t - st.wall0) / 1000,
       lightOnce: st.quality === 'off' ? null : lightOnce(s),
       links: { n: shaders.game.links + shaders.light.links - st.links0, ms: shaders.game.ms + shaders.light.ms - st.linksMs0 },
-      sound: (game.sound as { context?: AudioContext }).context?.state ?? 'none',
+      sound: effects?.state ?? 'none',
+      heard: heardOf(st.heard),
       ...(s.audio ? { health: s.audio.health() } : {}),
       notes: st.notes,
     };
@@ -268,14 +340,27 @@ export function tour(game: Phaser.Game, app: App): void {
       shaders.light.before = shaders.light.links;
       at = ORDER.indexOf(app.quality());
       for (const q of ORDER.slice(0, at)) passes.push(unmeasured(q));
-      stretch = { quality: ORDER[at]!, world: s.world, n: 0, wall0: t, links0: shaders.game.links + shaders.light.links, linksMs0: shaders.game.ms + shaders.light.ms, tries: 0, notes: [] };
+      stretch = { quality: ORDER[at]!, world: s.world, from: null, n: 0, wall0: t, links0: shaders.game.links + shaders.light.links, linksMs0: shaders.game.ms + shaders.light.ms, tries: 0, notes: [], heard: null, rate: null };
       hidden = false;
     }
+    asking(s, t);
     const st = stretch;
     if (!st) return;
+    if (ask !== 'done') {
+      // Held: the stretch starts when the ask is done.
+      st.wall0 = t;
+      return;
+    }
+    const on = playing(s);
+    if (!st.heard) st.heard = { first: on, last: on, flips: 0, on: 0, n: 0 };
+    const h = st.heard;
+    if (on !== h.last) h.flips++;
+    h.last = on;
+    h.on += on ? 1 : 0;
+    h.n++;
     if (!st.world) {
       // The battle begun again: the stretch starts at its first frame.
-      if (s.world.time > 0.5) return;
+      if (s.world.time > 0.5 || s.world === st.from) return;
       st.world = s.world;
       st.wall0 = t;
       hidden = false;
@@ -309,6 +394,12 @@ export function tour(game: Phaser.Game, app: App): void {
       saidLeft = left;
       say(`Measuring this computer: ${NAMES[st.quality]} (${at + 1} of ${ORDER.length}), about ${left} s left. Leave this tab in front and wait; nothing is sent anywhere.`);
     }
+    // The light's rate as the frame begins: chosen by itself part way through a stretch, the stretch says so.
+    const rate = app.pilot()?.rate();
+    if (rate) {
+      if (!st.rate) st.rate = { first: rate, changed: null };
+      else if (!st.rate.changed && rate !== st.rate.first) st.rate.changed = { at: st.n, to: rate };
+    }
     const o = st.n * COLS;
     rows[o] = t;
     rows[o + 1] = w.time;
@@ -332,6 +423,8 @@ export function tour(game: Phaser.Game, app: App): void {
     function (this: unknown, time: number, delta: number) {
       if (finished) return;
       before(now());
+      // The ask is up: the battle is held where it is.
+      if (ask && ask !== 'done') return;
       acc.fill(0);
       reads = 0;
       const t = now();
@@ -354,7 +447,7 @@ export function tour(game: Phaser.Game, app: App): void {
   say('Measuring this computer: getting the battle ready…');
 }
 
-const unmeasured = (quality: Quality): PassReport => ({ quality, measured: null, seconds: 0, wall: 0, lightOnce: null, links: { n: 0, ms: 0 }, sound: '', notes: ['no WebGL2'] });
+const unmeasured = (quality: Quality): PassReport => ({ quality, measured: null, seconds: 0, wall: 0, lightOnce: null, links: { n: 0, ms: 0 }, sound: '', heard: 'never', notes: ['no WebGL2'] });
 
 /** The one line on top while the tour runs (the page's own HTML: the game's picture is not touched). */
 function progress(): HTMLElement {
@@ -391,6 +484,18 @@ function caveatFree(kind: 'webgl' | 'webgl2'): boolean {
   const gl = document.createElement('canvas').getContext(kind, { failIfMajorPerformanceCaveat: true }) as WebGLRenderingContext | null;
   gl?.getExtension('WEBGL_lose_context')?.loseContext();
   return !!gl;
+}
+
+/** The page clock's smallest step, ms: the least of a few waits for it to move. */
+function clockStep(): number {
+  let least = Infinity;
+  for (let i = 0; i < 5; i++) {
+    const t = now();
+    let next = now();
+    for (let n = 0; next === t && n < 1e7; n++) next = now();
+    if (next > t) least = Math.min(least, next - t);
+  }
+  return Number.isFinite(least) ? least : 0;
 }
 
 /** What a clock read costs, ms. */
@@ -447,10 +552,12 @@ async function finish(game: Phaser.Game, app: App, passes: PassReport[], taken: 
     game: drawing,
     light,
     start: app.start,
+    rate: pilot?.rateLine() ?? null,
     sound,
     passes,
     shaders,
     cost: { reads, perRead: clockCost() },
+    clock: clockStep(),
   });
   panel(text);
 }

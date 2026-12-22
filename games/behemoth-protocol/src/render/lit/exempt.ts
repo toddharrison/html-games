@@ -89,4 +89,8 @@ export const MADE_ELSEWHERE: Readonly<Record<string, { readonly makes: string; r
     makes: '`light_picture` (the light itself), and `lit_rocks` and `lit_posts` (the rock family’s and the lamp posts’ own sheets)',
     why: 'the light’s own',
   },
+  'startup/warm.ts': {
+    makes: '`~warm0`…`~warm15`: blank one-pixel textures, one for each texture unit, for linking the shader programs under the start-up screen',
+    why: 'removed before the boot draws its pictures; never drawn in a battle',
+  },
 };

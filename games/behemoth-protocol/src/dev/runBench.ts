@@ -44,9 +44,9 @@ export type RunEnd = 'won' | 'failed' | 'drive' | 'reactor' | 'cutoff' | 'stuck'
 /** Where salvage came from: kills, structures, and extraction bonuses; objective target shares; events' finds; parts taken off (resale); actions handed back. */
 export type Income = 'battles' | 'objectives' | 'events' | 'sold' | 'traded';
 export const INCOMES: readonly Income[] = ['battles', 'objectives', 'events', 'sold', 'traded'];
-/** Where it went: depot actions by kind (an install net of the part it replaces sells back for), and events' costs and losses. */
-export type Spend = 'repairs' | 'rearming' | 'guns' | 'kit' | 'upgrades' | 'events';
-export const SPENDS: readonly Spend[] = ['repairs', 'rearming', 'guns', 'kit', 'upgrades', 'events'];
+/** Where it went: depot actions by kind (an install net of the part it replaces sells back for), actions bought, and events' costs and losses. */
+export type Spend = 'repairs' | 'rearming' | 'guns' | 'kit' | 'upgrades' | 'actions' | 'events';
+export const SPENDS: readonly Spend[] = ['repairs', 'rearming', 'guns', 'kit', 'upgrades', 'actions', 'events'];
 
 /** The class of what each depot action costs (handing an action back only ever pays). */
 export const SPEND_OF: Record<Exclude<DepotAction['kind'], 'trade'>, Spend> = {
@@ -67,6 +67,7 @@ export const SPEND_OF: Record<Exclude<DepotAction['kind'], 'trade'>, Spend> = {
   removeModule: 'kit',
   installGrade: 'upgrades',
   mod: 'upgrades',
+  buyAction: 'actions',
 };
 
 export interface RunBenchOptions {
@@ -244,7 +245,8 @@ export function runBenchReport(results: readonly RunResult[]): string {
     'gone first. reactor: destroyed with the drive working. cutoff: a battle ran past the cap. stuck: the game refused the',
     'bot. battles: kills, structures, and extraction bonuses; objectives: target shares; sold: parts taken off; traded:',
     'actions handed back. guns and kit (add-ons, trailer modules) are net of what the part replaced sold back for; upgrades',
-    'are grades and mods; events, an option\'s cost and an outcome\'s loss. A run lost in battle banks nothing from it.',
+    'are grades and mods; actions: actions bought at depots; events, an option\'s cost and an outcome\'s loss. A run lost in',
+    'battle banks nothing from it.',
   );
   const stuck = results.filter((r) => r.end === 'stuck');
   if (stuck.length > 0) lines.push('', `Stuck:${stuck.map((r) => `${CHASSIS[r.hull].name} ${r.style} seed ${r.seed}: ${r.stuck}`).join('; ')}`);

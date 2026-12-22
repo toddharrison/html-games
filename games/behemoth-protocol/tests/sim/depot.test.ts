@@ -270,6 +270,120 @@ describe('trading actions in (user request, Nov 2026)', () => {
   });
 });
 
+describe('buying an action (user request, Dec 22, 2026)', () => {
+  const buy: DepotAction = { kind: 'buyAction' };
+  const spent = (salvage: number): RunState => {
+    const run = atDepot(salvage);
+    return { ...run, depot: { ...run.depot!, actions: 0 } };
+  };
+
+  it('the first costs the first price, and each further one at the same depot the step more', () => {
+    let run = spent(1000);
+    expect(quote(run, buy)).toEqual({ ok: true, salvage: DEPOT.actionPrice, actions: 0 });
+    run = applyAction(run, buy);
+    expect(run.salvage).toBe(1000 - DEPOT.actionPrice);
+    expect(run.depot!.actions).toBe(1);
+    expect(quote(run, buy)).toMatchObject({ ok: true, salvage: DEPOT.actionPrice + DEPOT.actionPriceStep });
+    run = applyAction(run, buy);
+    expect(quote(run, buy)).toMatchObject({ ok: true, salvage: DEPOT.actionPrice + 2 * DEPOT.actionPriceStep });
+    expect(run.depot!.actions).toBe(2);
+    expect(run.salvage).toBe(1000 - 2 * DEPOT.actionPrice - DEPOT.actionPriceStep);
+    // The depot's own count, and the Behemoth, are as they were.
+    expect(run.depot!.total).toBe(DEPOT.actions);
+    expect(run.behemoth).toEqual(atDepot().behemoth);
+  });
+
+  it('can be bought with actions still left, as many as the purse covers', () => {
+    let run = atDepot(1000);
+    for (let i = 0; i < 4; i++) run = applyAction(run, buy);
+    expect(run.depot!.actions).toBe(DEPOT.actions + 4);
+    expect(run.salvage).toBe(1000 - (4 * DEPOT.actionPrice + 6 * DEPOT.actionPriceStep));
+  });
+
+  it('is refused short of salvage, and the run is unchanged', () => {
+    const run = spent(DEPOT.actionPrice - 1);
+    expect(quote(run, buy)).toEqual({ ok: false, reason: 'Not enough salvage' });
+    expect(applyAction(run, buy)).toBe(run);
+    expect(quote(spent(DEPOT.actionPrice), buy)).toMatchObject({ ok: true });
+  });
+
+  it('a bought action pays for a repair', () => {
+    const run = spent(1000);
+    run.behemoth.treads = 40;
+    const repair: DepotAction = { kind: 'repair', component: 'treads' };
+    expect(quote(run, repair)).toEqual({ ok: false, reason: 'No actions left' });
+    const after = applyAction(applyAction(run, buy), repair);
+    expect(after.depot!.actions).toBe(0);
+    expect(after.behemoth.treads).toBe(c.treadHp);
+  });
+
+  it('trading an action in does not lower the next price', () => {
+    let run = applyAction(spent(1000), buy);
+    run = applyAction(run, { kind: 'trade' });
+    expect(run.depot!.actions).toBe(0);
+    expect(quote(run, buy)).toMatchObject({ ok: true, salvage: DEPOT.actionPrice + DEPOT.actionPriceStep });
+  });
+
+  it('a fresh depot starts again at the first price', () => {
+    const run = applyAction(applyAction(spent(1000), buy), buy);
+    const next: RunState = { ...leaveDepot(run), next: 'depot', depot: openDepot({ seed: run.seed, battle: 2 }) };
+    expect(quote(next, buy)).toMatchObject({ ok: true, salvage: DEPOT.actionPrice });
+  });
+
+  it('with a step of 0 every purchase costs the first price', () => {
+    const step = DEPOT.actionPriceStep;
+    DEPOT.actionPriceStep = 0;
+    try {
+      let run = spent(1000);
+      for (let i = 0; i < 3; i++) {
+        expect(quote(run, buy)).toMatchObject({ ok: true, salvage: DEPOT.actionPrice });
+        run = applyAction(run, buy);
+      }
+      expect(run.salvage).toBe(1000 - 3 * DEPOT.actionPrice);
+    } finally {
+      DEPOT.actionPriceStep = step;
+    }
+  });
+
+  it('a bought action left unused trades in at roll out like any other', () => {
+    const run = applyAction(spent(1000), buy);
+    expect(unusedActionsWorth(run)).toBe(DEPOT.actionSalvage);
+    expect(leaveDepot(run).salvage).toBe(1000 - DEPOT.actionPrice + DEPOT.actionSalvage);
+  });
+
+  it('undo, as the screen does it, gives back the salvage, the action, and the price', () => {
+    // The screen's undo is a stack of whole run states.
+    const history: RunState[] = [];
+    let run = spent(1000);
+    run.behemoth.treads = 40;
+    const start = run;
+    const act = (a: DepotAction) => {
+      history.push(run);
+      run = applyAction(run, a);
+    };
+    act(buy);
+    run = history.pop()!;
+    expect(run).toEqual(start);
+    expect(quote(run, buy)).toMatchObject({ ok: true, salvage: DEPOT.actionPrice });
+    // Buy, repair with it, undo, undo.
+    act(buy);
+    act(buy);
+    const bought = run;
+    act({ kind: 'repair', component: 'treads' });
+    expect(run.depot!.actions).toBe(1);
+    run = history.pop()!;
+    expect(run).toEqual(bought);
+    expect(run.depot!.actions).toBe(2);
+    expect(run.behemoth.treads).toBe(40);
+    run = history.pop()!;
+    expect(run.depot!.actions).toBe(1);
+    expect(run.salvage).toBe(1000 - DEPOT.actionPrice);
+    expect(quote(run, buy)).toMatchObject({ ok: true, salvage: DEPOT.actionPrice + DEPOT.actionPriceStep });
+    // And it survives the save on the way.
+    expect(parseRun(serializeRun(run))).toEqual(run);
+  });
+});
+
 describe('depot load readout', () => {
   it('matches the battle Behemoth, and previews an action without changing the run', () => {
     const run = atDepot(1000, ['siegeHowitzer']);

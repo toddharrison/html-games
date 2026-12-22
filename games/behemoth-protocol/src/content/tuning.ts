@@ -2011,6 +2011,15 @@ export const DEPOT = {
    * five unused are 100: a third of what a battle pays. Not scaled by the difficulty.
    */
   actionSalvage: 20,
+  /**
+   * Salvage for one more action, by Buy action at the depot (user's request, Dec 22, 2026: "a
+   * button in the depot to sell salvage to gain another action"; the price is mine, provisional,
+   * SPEC §16 Q87): the first bought at a depot. Dearer than the scavengers' spare (50) and three
+   * times what one trades in for, so the depot's own are still the plan. Not scaled by the difficulty.
+   */
+  actionPrice: 60,
+  /** What each further action bought at the same depot adds to the price (60, 90, 120, …); 0 for a flat price. */
+  actionPriceStep: 30,
   /** What a lent weapon costs to keep once its trial is passed (SPEC §9.2): this share of its price. */
   trialPrice: 0.5,
   /** Levels a mod track goes up to (an event's find can go `EVENTS.overLimit` past it). */

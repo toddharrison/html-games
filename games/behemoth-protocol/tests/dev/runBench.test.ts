@@ -21,8 +21,8 @@ import { POINT_DEFENSE_SHOT, spawnProjectile } from '../../src/sim/weapons';
 
 /**
  * The books test spends whatever the run policy does: with `spender.on`, the depot step is this
- * file's own, which buys what it can (repairs, rearming, a gun) and hands an action back, so every
- * kind of entry is exercised. The other tests play the real policy.
+ * file's own, which buys what it can (repairs, rearming, a gun), hands an action back, and out of
+ * actions buys one more (once a depot), so every kind of entry is exercised. The other tests play the real policy.
  */
 const spender = vi.hoisted(() => ({ on: false }));
 vi.mock('../../src/input/botRun', async (original) => {
@@ -36,6 +36,7 @@ vi.mock('../../src/input/botRun', async (original) => {
       { kind: 'rearmAll' },
       ...(d.actions > 2 ? [{ kind: 'trade' } as const] : []),
       ...d.stock.flatMap((_, stock) => run.behemoth.hardpoints.map((h): DepotAction => ({ kind: 'install', slot: h.slot, stock }))),
+      ...(d.actions === 0 && !d.bought ? [{ kind: 'buyAction' } as const] : []),
     ];
     const action = wants.find((a) => quote(run, a).ok);
     return action ? { action, why: 'test' } : null;
@@ -85,6 +86,7 @@ describe('the run bench', () => {
     // The spender reached a depot and spent.
     expect(runs.some((r) => r.actions.some((a) => a.salvage > 0))).toBe(true);
     expect(runs.some((r) => r.income.traded > 0)).toBe(true);
+    expect(runs.some((r) => r.spent.actions > 0)).toBe(true);
     const report = runBenchReport(runs);
     for (const r of runs) {
       // What the table says went on each class (its salvage line, one run: the means are the run's).

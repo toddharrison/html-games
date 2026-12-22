@@ -72,6 +72,7 @@ describe("playtest runs read from the bot's console lines", () => {
     '[bot standard] depot: installAddon ramPlow 1 for 150 salvage, 1 action; 365 salvage and 0 actions left: Rams',
     '[bot standard] depot: mod armor.front plate for 80 salvage, 1 action; 285 salvage and 0 actions left: Plate',
     '[bot standard] depot: trade for -100 salvage, 1 action; 385 salvage and 0 actions left: Spare',
+    '[bot standard] depot: buyAction for 60 salvage, 0 actions; 325 salvage and 1 action left: Buys an action for salvage',
     '[bot standard] depot: rolls out with 1 action unused for +100 salvage, 485 salvage on hand',
     '[bot standard] event: hulk, option 2 of 3 (Strip it, 30 salvage) gave -30 salvage, Armor -10%, -20 salvage; 435 salvage left: Cheap',
     '[bot standard] event: dump, option 1 of 2 (Dig, 25 salvage) gave -25 salvage, +60 salvage; 470 salvage left: Finds pay',
@@ -82,7 +83,7 @@ describe("playtest runs read from the bot's console lines", () => {
   it('adds up what each depot action cost by the run bench\'s classes, and what events cost net of their finds', () => {
     const run = newPlaytestRun('strider');
     for (const line of LINES) readBotLine(run, line);
-    expect(run.spent).toEqual({ repairs: 180, rearming: 45, guns: 300, kit: 150, upgrades: 80, events: 50 });
+    expect(run.spent).toEqual({ repairs: 180, rearming: 45, guns: 300, kit: 150, upgrades: 80, actions: 60, events: 50 });
     expect(run.outcome).toBeNull();
   });
 
@@ -117,10 +118,11 @@ describe("playtest runs read from the bot's console lines", () => {
     const a = { ...newPlaytestRun('lance'), outcome: 'destroyed' as const, stand: true, battles: 2, reached: 1, sectors: 3, kills: 40, earned: 900 };
     a.spent.repairs = 300;
     a.spent.guns = 250;
+    a.spent.actions = 90;
     const b = { ...newPlaytestRun('carrier'), battles: 1, reached: 1, sectors: 3, kills: 12, earned: 300 };
     const rows = runRows([a, b], (h) => h.toUpperCase());
-    expect(rows[0]).toEqual(['hull', 'ended', 'battles won', 'sector', 'kills', 'earned', 'spent', 'repairs', 'rearming', 'guns', 'kit', 'upgrades', 'events']);
-    expect(rows[1]).toEqual(['LANCE', 'drive', '2', '1 of 3', '40', '900', '550', '300', '0', '250', '0', '0', '0']);
-    expect(rows[2]).toEqual(['CARRIER', 'cut', '1', '1 of 3', '12', '300', '0', '0', '0', '0', '0', '0', '0']);
+    expect(rows[0]).toEqual(['hull', 'ended', 'battles won', 'sector', 'kills', 'earned', 'spent', 'repairs', 'rearming', 'guns', 'kit', 'upgrades', 'actions', 'events']);
+    expect(rows[1]).toEqual(['LANCE', 'drive', '2', '1 of 3', '40', '900', '640', '300', '0', '250', '0', '0', '90', '0']);
+    expect(rows[2]).toEqual(['CARRIER', 'cut', '1', '1 of 3', '12', '300', '0', '0', '0', '0', '0', '0', '0', '0']);
   });
 });

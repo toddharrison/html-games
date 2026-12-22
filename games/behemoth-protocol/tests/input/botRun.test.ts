@@ -4,6 +4,7 @@ import { BOT_STYLE_IDS, type BotStyleId } from '../../src/content/botStyles';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import type { MapEventId } from '../../src/content/mapEvents';
 import { MAP_EVENT_IDS, MAP_EVENTS } from '../../src/content/mapEvents';
+import { DEPOT } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
 import { botDepotStep, botEventChoice, botRoute } from '../../src/input/botRun';
 import { allowedBindings, defaultBindingFor } from '../../src/sim/behemoth';
@@ -213,6 +214,92 @@ function atFork(seed: number, kind: 'battle' | 'depot' | 'event'): { run: RunSta
   }
   throw new Error('no fork');
 }
+
+/** The run with the depot's actions all gone, and its free steps (binds) taken, so the next step is the first that wants an action. */
+function outOfActions(run: RunState, style: BotStyleId): RunState {
+  let r: RunState = { ...run, depot: { ...run.depot!, actions: 0 } };
+  for (let step = botDepotStep(r, style); step && step.action.kind !== 'buyAction'; step = botDepotStep(r, style)) r = applyAction(r, step.action);
+  return r;
+}
+
+describe('the run bot buys an action (user request, Dec 22, 2026)', () => {
+  const buy: DepotAction = { kind: 'buyAction' };
+
+  it('only out of actions, and always for a use at once: never a trade, never leaving, salvage and actions never below zero', () => {
+    let bought = 0;
+    for (const style of BOT_STYLE_IDS)
+      for (const hull of HULLS)
+        for (const [worn, salvage] of [
+          [50, 900],
+          [20, 2000],
+          [100, 3000],
+        ] as const) {
+          const { steps } = spend(atDepot(2, hull, worn, salvage, 1), style);
+          steps.forEach((s, i) => {
+            if (s.action.kind !== 'buyAction') return;
+            bought++;
+            const label = `${style} ${hull} ${worn}: ${steps.map((t) => t.action.kind).join(' ')}`;
+            expect(s.before.depot!.actions, label).toBe(0);
+            const use = steps[i + 1];
+            expect(use, label).toBeDefined();
+            expect(use!.action.kind, label).not.toBe('trade');
+            expect(use!.action.kind, label).not.toBe('buyAction');
+            expect(quote(use!.before, use!.action), label).toMatchObject({ ok: true, actions: 1 });
+          });
+        }
+    expect(bought).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('out of actions, with the salvage for the action, its first want, and the reserve, it buys, and then does that', () => {
+    for (const [style, worn] of [
+      ['cautious', 50],
+      ['standard', 50],
+      ['aggressive', 30],
+    ] as const) {
+      const { reserve } = BOT_POLICY[style].depot;
+      const base = outOfActions(atDepot(1, 'class2', worn, 5000), style);
+      // What it would do first with one action and the salvage for anything: a repair, priced in full.
+      const want = botDepotStep({ ...base, depot: { ...base.depot!, actions: 1 } }, style)!;
+      expect(REPAIRS, style).toContain(want.action.kind);
+      const price = (quote({ ...base, depot: { ...base.depot!, actions: 1 } }, want.action) as { salvage: number }).salvage;
+      const run = { ...base, salvage: DEPOT.actionPrice + price + reserve };
+      expect(botDepotStep(run, style), style).toEqual({ action: buy, why: 'Buys an action for salvage' });
+      const after = applyAction(run, buy);
+      expect(botDepotStep(after, style), style).toEqual(want);
+      expect(applyAction(after, want.action).salvage, style).toBe(reserve);
+    }
+  });
+
+  it('out of actions, short of the action and its want together (the reserve counted), it leaves', () => {
+    for (const [style, worn] of [
+      ['cautious', 50],
+      ['standard', 50],
+      ['aggressive', 30],
+    ] as const) {
+      const { reserve } = BOT_POLICY[style].depot;
+      const base = outOfActions(atDepot(1, 'class2', worn, 5000), style);
+      const want = botDepotStep({ ...base, depot: { ...base.depot!, actions: 1 } }, style)!;
+      const price = (quote({ ...base, depot: { ...base.depot!, actions: 1 } }, want.action) as { salvage: number }).salvage;
+      // The salvage for the action alone: nothing to buy it for.
+      expect(botDepotStep({ ...base, salvage: DEPOT.actionPrice }, style), style).toBeNull();
+      // One short of the reserve over both (cautious 120, standard 40).
+      if (reserve > 0) expect(botDepotStep({ ...base, salvage: DEPOT.actionPrice + price + reserve - 1 }, style), style).toBeNull();
+      // Short of the price itself.
+      expect(botDepotStep({ ...base, salvage: DEPOT.actionPrice - 1 }, style), style).toBeNull();
+    }
+  });
+
+  it('the same choices twice where it buys', () => {
+    let bought = 0;
+    for (const style of BOT_STYLE_IDS) {
+      const run = atDepot(2, 'dreadnought', 20, 2000, 1);
+      const a = spend(run, style).steps.map((s) => [s.action, s.why]);
+      expect(spend(structuredClone(run), style).steps.map((s) => [s.action, s.why])).toEqual(a);
+      bought += a.filter(([action]) => (action as DepotAction).kind === 'buyAction').length;
+    }
+    expect(bought).toBeGreaterThan(0);
+  });
+});
 
 describe('the run bot at the map', () => {
   it('a field the map hides does not change the choice, though shown it would', () => {

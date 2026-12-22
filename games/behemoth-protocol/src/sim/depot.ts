@@ -76,6 +76,8 @@ export interface DepotState {
   grades: DepotGradeItem[];
   /** The weapon it offers on trial (SPEC §9.2), and whether it has been taken; missing for none. */
   trial?: { weapon: WeaponId; taken: boolean };
+  /** Actions bought here (Buy action), which set the next one's price (`actionPrice`); missing for none. Not in `total`. */
+  bought?: number;
 }
 
 export type DepotAction =
@@ -121,7 +123,9 @@ export type DepotAction =
   /** Keep the lent weapon, its trial passed: `DEPOT.trialPrice` of its price, less what the held one sells for. Takes no action. */
   | { kind: 'keepLoan' }
   /** Hand an action back for salvage (`DEPOT.actionSalvage`); leaving does it for every action left. */
-  | { kind: 'trade' };
+  | { kind: 'trade' }
+  /** Buy one more action for salvage (`actionPrice`). Quoted as taking none: it gives one. */
+  | { kind: 'buyAction' };
 
 /**
  * `salvage` is the net cost: negative when the action pays out (taking parts off). `partial` is
@@ -595,6 +599,15 @@ export function loadOf(s: BehemothSnapshot): Load {
   return { mass: loadMass(b), capacity: massCapacity(b), felt: feltLoad(b), lift: liftOf(b), cruise: speedLimits(b).cruise };
 }
 
+/**
+ * What the next action bought at this depot costs: `DEPOT.actionPrice`, and `DEPOT.actionPriceStep`
+ * more for each already bought here (SPEC §8.2). It counts purchases, not actions held, so a
+ * trade-in never makes it cheaper.
+ */
+export function actionPrice(depot: DepotState): number {
+  return DEPOT.actionPrice + DEPOT.actionPriceStep * (depot.bought ?? 0);
+}
+
 /** What an action would cost, or why it can't be done. */
 export function quote(run: RunState, action: DepotAction): Quote {
   const depot = run.depot;
@@ -610,6 +623,10 @@ export function quote(run: RunState, action: DepotAction): Quote {
   switch (action.kind) {
     case 'trade':
       return depot.actions < 1 ? no('No actions left') : { ok: true, salvage: -DEPOT.actionSalvage, actions: 1 };
+    case 'buyAction': {
+      const price = actionPrice(depot);
+      return run.salvage < price ? no('Not enough salvage') : { ok: true, salvage: price, actions: 0 };
+    }
     case 'borrow': {
       const offer = depot.trial;
       if (!offer || offer.taken) return no('Not offered');
@@ -790,6 +807,10 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
 
   switch (action.kind) {
     case 'trade':
+      break;
+    case 'buyAction':
+      depot.actions += 1;
+      depot.bought = (depot.bought ?? 0) + 1;
       break;
     case 'bind': {
       const h = hardpoint(s, action.slot)!;

@@ -16,6 +16,7 @@ import { below, updateText, uiText, type TextStyle } from '../render/uiText';
 import { hex, PAL } from '../render/palette';
 import { allowedBindings, bayId, bayIndex, bayName, channelCost, deckId, deckIndex, deckName, defaultBindingFor, isRingMain, usesChannel } from '../sim/behemoth';
 import {
+  actionPrice,
   addonDef,
   ammoMissing,
   applyAction,
@@ -578,8 +579,8 @@ export class DepotScene extends Phaser.Scene {
     const run = this.run;
     const right = RESOLUTION.width - 12;
     const left = run.depot?.actions ?? 0;
-    // Pips end at the right edge, so a depot with more actions (or caches) grows leftward.
-    const total = run.depot?.total ?? DEPOT.actions;
+    // Pips end at the right edge, so a depot with more actions (caches, or actions bought) grows leftward.
+    const total = (run.depot?.total ?? DEPOT.actions) + (run.depot?.bought ?? 0);
     const pipsX = right - (total * 8 - 2);
     const actions = this.text(pipsX - 4, 19, 'Actions', PAL.hudText, { align: 'right' });
     for (let i = 0; i < total; i++) {
@@ -596,6 +597,7 @@ export class DepotScene extends Phaser.Scene {
       const time = `${Math.floor(r.time / 60)}:${String(Math.floor(r.time % 60)).padStart(2, '0')}`;
       this.text(14, 28, `Battle ${r.battle} won in ${time}   ${r.kills} kills   +${r.salvage} salvage, +${r.bonus} for extraction`, PAL.hudDim, line);
     }
+    // `total` leaves out actions bought, so they never read as a cache.
     const cache = (run.depot?.total ?? DEPOT.actions) - DEPOT.actions;
     const cacheNote = cache > 0 ? `   Supply ${cache === 1 ? 'cache' : 'caches'}: +${cache} ${cache === 1 ? 'action' : 'actions'}` : '';
     this.text(14, 37, `Sector ${(run.at?.sector ?? 0) + 1}: ${BIOMES[currentBiome(run)].name}${cacheNote}`, PAL.hudDim, line);
@@ -703,7 +705,7 @@ export class DepotScene extends Phaser.Scene {
       this.para(
         x,
         y,
-        `Each repair, rearm, install, add-on, or upgrade uses one of the ${DEPOT.actions} depot actions. A repair restores the part fully; ${CHASSIS[this.run.behemoth.chassis].drive.noun.toLowerCase()} and armor can be patched partway with what salvage is left. Rearm all reloads everything spent in one action. Parts sell for up to ${Math.round(DEPOT.resale * 100)}%. Every part can be upgraded up to ${DEPOT.maxModLevel} times; better core parts turn up for sale. An action you don't use is traded in for ${DEPOT.actionSalvage} salvage, here or when you roll out.`,
+        `Each repair, rearm, install, add-on, or upgrade uses one of the ${DEPOT.actions} depot actions. A repair restores the part fully; ${CHASSIS[this.run.behemoth.chassis].drive.noun.toLowerCase()} and armor can be patched partway. Rearm all reloads everything spent in one action. Parts sell for up to ${Math.round(DEPOT.resale * 100)}%. Every part upgrades up to ${DEPOT.maxModLevel} times; better core parts turn up for sale. An unused action trades in for ${DEPOT.actionSalvage} salvage, here or as you roll out. Salvage buys one more for ${DEPOT.actionPrice}, then dearer. ${keyLabel('Z', 'Y')} undoes.`,
       );
       return;
     }
@@ -1167,16 +1169,32 @@ export class DepotScene extends Phaser.Scene {
     const y = this.footerTop();
     // Over the buttons, growing upward if it has to wrap.
     if (this.confirmLeave) this.text(x, y - 5, this.leaveWarning(), PAL.warn, { width: w, valign: 'bottom' });
-    // Undo, trade an action in, roll out. The keys are named when the buttons have room for them.
+    // Undo, trade an action in, buy one, roll out. Undo and Roll out are as wide as their words; Trade
+    // takes the longest of its labels that leaves Buy room for a third purchase's price, and Buy the
+    // rest. The keys are said in the help paragraph and the roll-out warning.
     const gap = 3;
-    const undoW = Math.floor((w - 2 * gap) * 0.28);
-    const tradeW = Math.floor((w - 2 * gap - undoW) / 2);
-    const outW = w - 2 * gap - undoW - tradeW;
-    this.button(x, y, undoW, firstFit([`Undo (${keyLabel('Z', 'Y')})`, 'Undo'], charsIn(undoW - 6)), '', this.history.length > 0, () => this.undo());
+    const room = (s: string) => s.length * CHAR_W + 5;
+    const undoW = room('Undo');
+    const outW = room('Roll out');
+    const rest = w - 3 * gap - undoW - outW;
+    const tradeRight = `+${DEPOT.actionSalvage}`;
+    const buyRoom = room(`-${DEPOT.actionPrice + 2 * DEPOT.actionPriceStep}`);
+    const tradeLabel = ['Trade action', 'Trade'].find((l) => room(`${l} ${tradeRight}`) + buyRoom <= rest) ?? '';
+    const tradeW = room(tradeLabel ? `${tradeLabel} ${tradeRight}` : tradeRight);
+    const buyW = rest - tradeW;
+    this.button(x, y, undoW, 'Undo', '', this.history.length > 0, () => this.undo());
     // An action handed back for salvage; rolling out does it for every action still left.
     const trade = quote(this.run, { kind: 'trade' });
-    this.button(x + undoW + gap, y, tradeW, firstFit(['Trade action', 'Trade'], charsIn(tradeW - 6) - 4), `+${DEPOT.actionSalvage}`, trade.ok, () => this.act({ kind: 'trade' }));
-    this.button(x + undoW + gap + tradeW + gap, y, outW, firstFit([`Roll out (${keyLabel('Enter', 'Start')})`, 'Roll out'], charsIn(outW - 6)), '', true, () => this.leave());
+    this.button(x + undoW + gap, y, tradeW, tradeLabel, tradeRight, trade.ok, () => this.act({ kind: 'trade' }));
+    // One more action for salvage, dearer for each bought here. Refused, it says why (shorter where it
+    // must); where not even that fits (the smallest screen), the price, greyed.
+    const buy = quote(this.run, { kind: 'buyAction' });
+    const price = this.run.depot ? `-${actionPrice(this.run.depot)}` : '';
+    const buyChars = charsIn(buyW - 6);
+    const buyRight = buy.ok ? price : ([buy.reason, SHORT_REASON[buy.reason]].find((r) => r !== undefined && r.length <= buyChars) ?? price);
+    const buyLabel = firstFit(['Buy action', 'Buy', ''], buyChars - buyRight.length - 1);
+    this.button(x + undoW + gap + tradeW + gap, y, buyW, buyLabel, buyRight, buy.ok, () => this.act({ kind: 'buyAction' }));
+    this.button(x + w - outW, y, outW, 'Roll out', '', true, () => this.leave());
     // Under the buttons while a bot drives: it's the bot, and why it chose what's on screen.
     const bot = botLine(this.botWhy);
     this.botTextRows = this.botRows();
@@ -1184,7 +1202,7 @@ export class DepotScene extends Phaser.Scene {
   }
 }
 
-/** What a bot's depot action puts on screen: the part it acts on, or the stock item; undefined to leave the selection as it is (Rearm all, a trade). */
+/** What a bot's depot action puts on screen: the part it acts on, or the stock item; undefined to leave the selection as it is (Rearm all, a trade, a purchase). */
 function botSelection(a: DepotAction): Selection | undefined {
   switch (a.kind) {
     case 'repair':
@@ -1215,6 +1233,7 @@ function botSelection(a: DepotAction): Selection | undefined {
     case 'returnLoan':
     case 'keepLoan':
     case 'trade':
+    case 'buyAction':
       return undefined;
   }
 }

@@ -47,7 +47,8 @@ export const RUN_SAVE_KEY = `${SLUG}/${RUN_KEY}`;
  * Fields added since without a new version are optional, so an older save loads without them: a
  * hunter bay's `magazines` (Dec 7, 2026; missing = a full store), and the hull's deck bays
  * (`BehemothSnapshot.deck`, Dec 2026; missing = every deck bay empty); field trials (`RunState.arsenal`
- * and `loan`, the depot's `trial`, Dec 16, 2026; missing = every weapon for sale, nothing on trial).
+ * and `loan`, the depot's `trial`, Dec 16, 2026; missing = every weapon for sale, nothing on trial);
+ * the depot's actions bought (`DepotState.bought`, Dec 22, 2026; missing = none bought there).
  */
 export const RUN_SAVE_VERSION = 18;
 
@@ -354,7 +355,8 @@ function isRun(v: unknown): v is RunState {
       depot['modules'].every((i) => isObject(i) && typeof i['module'] === 'string' && i['module'] in TRAILER_MODULES && typeof i['sold'] === 'boolean') &&
       Array.isArray(depot['grades']) &&
       depot['grades'].every((i) => isObject(i) && isCore(i['component']) && isGen(i['gen']) && typeof i['sold'] === 'boolean') &&
-      (depot['trial'] === undefined || (isObject(depot['trial']) && isTrialWeapon(depot['trial']['weapon']) && typeof depot['trial']['taken'] === 'boolean'))
+      (depot['trial'] === undefined || (isObject(depot['trial']) && isTrialWeapon(depot['trial']['weapon']) && typeof depot['trial']['taken'] === 'boolean')) &&
+      (depot['bought'] === undefined || (isNum(depot['bought']) && depot['bought'] >= 0))
     )
   )
     return false;

@@ -3,6 +3,8 @@ import { clearRun, loadRun, parseRun, RUN_SAVE_KEY, saveRun, serializeRun, type 
 import { enterMapNode, newRun, restoreBehemoth } from '../../src/sim/run';
 import { generateMap } from '../../src/sim/sectorMap';
 import { CHASSIS } from '../../src/content/chassis';
+import { DEPOT } from '../../src/content/tuning';
+import { applyAction, openDepot, quote } from '../../src/sim/depot';
 
 function memory(): StorageLike & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -150,6 +152,34 @@ describe('run save', () => {
     expect(loaded).toEqual(run);
     const b = restoreBehemoth(loaded.behemoth, 0, 0);
     expect(b.hardpoints.find((h) => h.slot.id === 'shoulderL')!.weapon?.id).toBe('pulseLaser');
+  });
+
+  it('round-trips a run in a depot after buying two actions: its actions, salvage, and next price', () => {
+    const start = { ...newRun(4), battle: 1, salvage: 500, next: 'depot' as const };
+    const spent = { ...start, depot: { ...openDepot(start), actions: 0 } };
+    const run = applyAction(applyAction(spent, { kind: 'buyAction' }), { kind: 'buyAction' });
+    const store = memory();
+    expect(saveRun(run, store)).toBe(true);
+    const loaded = loadRun(store)!;
+    expect(loaded).toEqual(run);
+    expect(loaded.depot!.actions).toBe(2);
+    expect(loaded.salvage).toBe(500 - 60 - 90);
+    expect(quote(loaded, { kind: 'buyAction' })).toMatchObject({ ok: true, salvage: 120 });
+    // A negative count is a broken save.
+    expect(parseRun(JSON.stringify({ version: 18, run: { ...run, depot: { ...run.depot, bought: -1 } } }))).toBeNull();
+  });
+
+  it('loads a version 18 depot save written before actions could be bought, with none bought', () => {
+    const start = { ...newRun(4), battle: 1, salvage: 300, next: 'depot' as const };
+    const run = { ...start, depot: openDepot(start) };
+    const text = JSON.stringify({ version: 18, run });
+    expect(text).not.toContain('bought');
+    const loaded = parseRun(text)!;
+    expect(loaded).toEqual(run);
+    expect(quote(loaded, { kind: 'buyAction' })).toMatchObject({ ok: true, salvage: DEPOT.actionPrice });
+    expect(DEPOT.actionPrice).toBe(60);
+    // And one away from a depot.
+    expect(parseRun(JSON.stringify({ version: 18, run: { ...start, next: 'map' } }))).toEqual({ ...start, next: 'map' });
   });
 
   it('clearing removes it', () => {

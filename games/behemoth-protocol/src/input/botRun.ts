@@ -137,11 +137,37 @@ function rich(run: RunState): RunState {
   return { ...run, salvage: Number.MAX_SAFE_INTEGER };
 }
 
-/** The next depot action, one `quote(run, action)` accepts; null when the bot is done and leaves. */
+/**
+ * The next depot action, one `quote(run, action)` accepts; null when the bot is done and leaves.
+ * Out of actions, with nothing on its list it could do, it buys one more when the first thing it
+ * would then do is a whole one (not a patch) and the salvage covers the action, that thing, and its
+ * reserve, for a repair too (`buyFor`).
+ */
 export function botDepotStep(run: RunState, style: BotStyleId): { action: DepotAction; why: string } | null {
-  const depot = run.depot;
-  if (run.next !== 'depot' || !depot) return null;
+  if (run.next !== 'depot' || !run.depot) return null;
   const p = BOT_POLICY[style].depot;
+  return listStep(run, p) ?? (run.depot.actions < 1 ? buyFor(run, p) : null);
+}
+
+const BUY: DepotAction = { kind: 'buyAction' };
+
+/**
+ * Buying an action (SPEC §8.2, "salvage buys one more"): the purchase, when the run as it would be
+ * after it has a use for the action at once, paid in full with the reserve kept. Room on the drive
+ * (`roomFor`) counts as a use: it is a level bought for good.
+ */
+function buyFor(run: RunState, p: DepotPolicy): { action: DepotAction; why: string } | null {
+  if (!quote(run, BUY).ok) return null;
+  const after = applyAction(run, BUY);
+  const use = listStep(after, p);
+  const q = use && quote(after, use.action);
+  if (!q?.ok || q.partial !== undefined || after.salvage - q.salvage < p.reserve) return null;
+  return { action: BUY, why: 'Buys an action for salvage' };
+}
+
+/** The first thing on the style's list it can do with the actions it has; null for none. */
+function listStep(run: RunState, p: DepotPolicy): { action: DepotAction; why: string } | null {
+  const depot = run.depot!;
   const flush = rich(run);
   const load = loadShare(run.behemoth);
   for (const step of p.steps) {

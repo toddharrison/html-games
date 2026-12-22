@@ -96,6 +96,8 @@ const DEPOT_STAGE = `
     short: { ...stocked(worn(base)), salvage: 40 },
     spent: (() => { const r = stocked(worn(base)); return { ...r, depot: { ...r.depot, actions: 0 } }; })(),
     caches: (() => { const r = stocked(base, true); return { ...r, salvage: 123456, cache: 3, depot: { ...r.depot, actions: 9, total: 9 } }; })(),
+    // Two actions bought (the pips past the depot's own, and Buy action's price at its third, -120), too little for the first is the short and broke states.
+    bought: (() => { const r = stocked(worn(base)); return { ...r, salvage: 500, depot: { ...r.depot, actions: 3, bought: 2 } }; })(),
   };
   for (const [name, run] of Object.entries(runs)) {
     const open = () => { d.ctx = { ...d.ctx, run }; d.history = []; d.confirmLeave = false; };

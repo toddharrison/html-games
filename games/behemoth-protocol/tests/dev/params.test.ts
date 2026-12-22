@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ADDONS } from '../../src/content/addons';
 import { APPROACHES } from '../../src/content/approaches';
 import { BIOME_IDS } from '../../src/content/biomes';
@@ -17,7 +17,7 @@ import { WEAPONS, type WeaponId } from '../../src/content/weapons';
 import { JUGGERNAUT, PIECES } from '../../src/audio/music/scores';
 import { LOOKS } from '../../src/render/looks';
 import { BOT_STYLE_IDS, BOT_STYLES } from '../../src/content/botStyles';
-import { apcFromUrl, attractFromUrl, botFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, laserFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, postFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl, squallFromUrl, trialFromUrl } from '../../src/config';
+import { apcFromUrl, attractFromUrl, botFromUrl, pageParams, perfScene, PERF_SCENE, qualityFromUrl, seedFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, laserFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, postFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl, squallFromUrl, trialFromUrl } from '../../src/config';
 import { TRIAL_IDS } from '../../src/content/trials';
 import { PARAM_DEFS, PRACTICE_KEYS, paramDef } from '../../src/params';
 import { ALL_UNITS, BOLT_ONS, loadoutOf, MIX_UNITS, MODULE_IDS, partRows, slotRows, toQuery, TRAILERS, trailerOf, wearPartsFor, writeLoadout } from '../../src/dev/scenario';
@@ -386,5 +386,56 @@ describe('?squall=', () => {
     expect(squallFromUrl(new URLSearchParams(''))).toBe(false);
     expect(options('squall')).toEqual(['now']);
     expect(PRACTICE_KEYS).toContain('squall');
+  });
+});
+
+describe('?perf', () => {
+  it('is declared as a flag that makes a practice run, and parsed', () => {
+    expect(paramDef('perf')).toMatchObject({ group: 'dev', practice: true, input: { kind: 'flag' } });
+    expect(PRACTICE_KEYS).toContain('perf');
+  });
+
+  it("without it, the page's params are exactly as they were: the same object, untouched", () => {
+    for (const q of ['', 'seed=5&quality=low', 'dev&bot=standard&god', 'perfx=1']) {
+      const p = new URLSearchParams(q);
+      expect(pageParams(p)).toBe(p);
+      expect(p.toString()).toBe(new URLSearchParams(q).toString());
+    }
+  });
+
+  it('alone, it plays the standard scene: the bot driving, god on, no saves, at full first', () => {
+    const p = pageParams(new URLSearchParams('perf'));
+    expect(perfScene(p)).toBe(PERF_SCENE);
+    expect(PERF_SCENE).toBe('seed=3&mode=assault&threat=12&biome=temperate&bot=standard&god&discoveries=fresh&record=fresh');
+    expect(seedFromUrl(p)).toBe(3);
+    expect(modeFromUrl(p)).toBe('assault');
+    expect(threatFromUrl(p)).toBe(12);
+    expect(botFromUrl(p, true)).toBe('standard');
+    expect(devSwitchesFromUrl(p).god).toBe(true);
+    expect(recordFromUrl(p)).toBe('fresh');
+  });
+
+  it('read off the page at load: a practice run, the scene\'s params in every parser', async () => {
+    vi.stubGlobal('window', { location: { search: '?perf' } });
+    vi.resetModules();
+    try {
+      const config = await import('../../src/config');
+      expect(config.PERF).toBe(true);
+      expect(config.PRACTICE).toBe(true);
+      expect(config.perfScene()).toBe(PERF_SCENE);
+      expect(config.seedFromUrl()).toBe(3);
+      expect(config.devSwitchesFromUrl().god).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
+  it("keeps what the link gives beside it, and drops a quality (the tour sets each itself)", () => {
+    const p = pageParams(new URLSearchParams('perf&seed=5&mode=pursuit&condition=night&quality=off'));
+    expect(seedFromUrl(p)).toBe(5);
+    expect(modeFromUrl(p)).toBe('pursuit');
+    expect(qualityFromUrl(p)).toBe('full');
+    expect(perfScene(p)).toBe('seed=5&mode=pursuit&condition=night&threat=12&biome=temperate&bot=standard&god&discoveries=fresh&record=fresh');
   });
 });

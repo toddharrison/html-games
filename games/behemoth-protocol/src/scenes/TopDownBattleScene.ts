@@ -30,6 +30,7 @@ import {
   modeFromUrl,
   monolithFromUrl,
   paceFromUrl,
+  PERF,
   radarFromUrl,
   recipeFromUrl,
   RESOLUTION,
@@ -785,8 +786,9 @@ export class TopDownBattleScene extends Phaser.Scene {
 
   /**
    * The practice URL's setup that acts on the built world (`?spawn`), and the dev console's switches
-   * from the start (`?god&freeze&nospawns&debug&speed`, only with the console on). The console keeps
-   * them on from then (it starts from the same params).
+   * from the start (`?god&freeze&nospawns&debug&speed`, only with the console on, or on the
+   * performance report's page, `?perf`, which plays with `god`). The console keeps them on from then
+   * (it starts from the same params).
    */
   private applyUrlSetup(): void {
     const w = this.world;
@@ -808,7 +810,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     const alight = { ahead: devFire, wreck: devWreck, plasma: devPlasma };
     for (const a of fireFromUrl()) alight[a](w);
     if (squallFromUrl()) devSquall(w, 'now');
-    if (!DEV_ENABLED) return;
+    if (!DEV_ENABLED && !PERF) return;
     const dev = devSwitchesFromUrl();
     // Only what's asked for: a readout or speed set from the console carries on into the next battle.
     if (dev.god) setInvulnerable(w, true);
@@ -1813,9 +1815,9 @@ export class TopDownBattleScene extends Phaser.Scene {
           this.callQueue.push(passedCall(ev.weapon));
           break;
         case 'sighted': {
-          // Queued, so units met together are each called in turn (a discovery is saved at once).
+          // Queued, so units met together are each called in turn (a discovery is saved at once; never by the performance report's page).
           const call = ENEMIES[ev.enemy].callout;
-          if (call?.per === 'first') saveDiscoveries([ev.enemy]);
+          if (call?.per === 'first' && !PERF) saveDiscoveries([ev.enemy]);
           this.callQueue.push(call?.text ?? ENEMIES[ev.enemy].name);
           break;
         }

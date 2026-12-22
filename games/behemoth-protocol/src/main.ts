@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { deskFromUrl, latencyFromUrl, qualityFromUrl, rateFromUrl, RESOLUTION, renderScale } from './config';
+import { deskFromUrl, latencyFromUrl, PERF, perfScene, qualityFromUrl, rateFromUrl, RESOLUTION, renderScale } from './config';
 import { chooseRate, makeAudioContext } from './audio/context';
 import { probe } from './audio/probe';
 import { deskProblems, deskSession } from './audio/deskSession';
@@ -14,7 +14,8 @@ import { TerrainPreviewScene } from './scenes/TerrainPreviewScene';
 import { DemoBattleScene, TopDownBattleScene } from './scenes/TopDownBattleScene';
 import { DevConsole, devEnabled } from './dev/console';
 import { exposeTextAudit } from './dev/textAudit';
-import { startLight } from './render/lightSwitch';
+import { lightPilot, lightQuality, setLightQuality, startLight } from './render/lightSwitch';
+import { VERSION } from './version';
 
 // Before the game is made: it puts saved tuning tweaks back first.
 const dev = devEnabled() ? new DevConsole() : null;
@@ -24,6 +25,10 @@ if (deskFromUrl()) {
   deskSession();
   for (const problem of deskProblems()) console.warn(`sound desk: ${problem}`);
 }
+
+// `?perf` (src/perf/tour.ts): a chunk of its own, fetched only then, and first, so it can time every shader the page links.
+const perf = PERF ? await import('./perf/tour') : null;
+perf?.watchShaders();
 
 // The light (render/light/pilot.ts), at the page's quality (`?quality`; full without it). Its code, the lit pictures (as
 // they are and lit once), and the light package are a chunk of their own, fetched now at every quality. At full and low
@@ -51,6 +56,7 @@ const game = new Phaser.Game({
   scene: [BootScene, TitleScene, MapScene, TopDownBattleScene, DepotScene, EventScene, SummaryScene, DemoBattleScene, TerrainPreviewScene, RecordScene],
 });
 dev?.attach(game);
+perf?.tour(game, { scene: perfScene(), version: VERSION, pilot: lightPilot, quality: lightQuality, setQuality: setLightQuality });
 if (dev) exposeTextAudit(game);
 
 // Scenes listen for the scale manager's resize event and re-apply the camera zoom.

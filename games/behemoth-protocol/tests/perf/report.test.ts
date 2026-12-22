@@ -1,0 +1,259 @@
+import { describe, expect, it } from 'vitest';
+import { A_LITTLE_UNDER, cardName, gapStats, isSoftware, KEPT_UP, lateGap, measure, pace, reportText, verdict, type Facts, type FrameRow, type GapStats, type PassReport } from '../../src/perf/report';
+import sceneSource from '../../src/scenes/TopDownBattleScene.ts?raw';
+
+const MAC = 'ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, Unspecified Version)';
+const WINDOWS = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)';
+const SWIFTSHADER = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)';
+const BASIC = 'ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)';
+const LLVMPIPE = 'llvmpipe (LLVM 15.0.7, 256 bits)';
+
+describe('the frame gaps', () => {
+  it('has nothing to say of no frames', () => {
+    expect(gapStats([], 60)).toEqual({ frames: 0, mean: 0, p95: 0, p99: 0, worst: 0, over: [0, 0, 0], fps: 0 });
+  });
+
+  it('makes one frame every figure', () => {
+    expect(gapStats([40], 60)).toEqual({ frames: 1, mean: 40, p95: 40, p99: 40, worst: 40, over: [1, 1, 0], fps: 25 });
+  });
+
+  it("gives the mean, the nearest-rank 95th and 99th, the worst, the late ones by the screen's measure and those over 33.4 and 50, and the frames a second", () => {
+    // 100 gaps: 96 at 16, then 20, 34, 50, 51; late at 60 Hz is over 25.
+    const gaps = [...Array<number>(96).fill(16), 20, 34, 50, 51];
+    const s = gapStats(gaps, 60);
+    const sum = 96 * 16 + 20 + 34 + 50 + 51;
+    expect(s.frames).toBe(100);
+    expect(s.mean).toBeCloseTo(sum / 100, 9);
+    expect(s.p95).toBe(16);
+    expect(s.p99).toBe(50);
+    expect(s.worst).toBe(51);
+    expect(s.over).toEqual([3, 3, 1]);
+    expect(s.fps).toBeCloseTo((100 * 1000) / sum, 9);
+  });
+
+  it('does not depend on the order the gaps came in', () => {
+    expect(gapStats([30, 10, 20], 60)).toEqual(gapStats([10, 20, 30], 60));
+  });
+
+  it("counts a frame late by the screen's own measure: a gap over one and a half of its frames", () => {
+    expect(lateGap(60)).toBeCloseTo(25, 9);
+    expect(lateGap(144)).toBeCloseTo(1500 / 144, 9);
+    // A steady 60 Hz screen's jitter is never late at 60; the same gaps on a 144 Hz screen all are.
+    const steady = [16.6, 16.8, 16.7, 17.2, 16.1, 24.9];
+    expect(gapStats(steady, 60).over[0]).toBe(0);
+    expect(gapStats(steady, 144).over[0]).toBe(6);
+    expect(gapStats([25.1], 60).over[0]).toBe(1);
+  });
+});
+
+describe('the main thread by area', () => {
+  const row = (start: number, over: Partial<FrameRow> = {}): FrameRow => ({ start, at: start / 1000, total: 2, update: 1.2, views: 0.5, light: 0.4, events: 0.1, engine: 0.6, shaders: 0, ...over });
+
+  it("splits each frame into the sim, the light, the views, the engine, and the rest, which add up to the frame's whole", () => {
+    const m = measure([row(0), row(16)], 32, 60);
+    expect(m.areas.sim).toBeCloseTo(0.2, 9);
+    expect(m.areas.light).toBeCloseTo(0.4, 9);
+    expect(m.areas.views).toBeCloseTo(0.5, 9);
+    expect(m.areas.engine).toBeCloseTo(0.6, 9);
+    expect(m.areas.rest).toBeCloseTo(0.3, 9);
+    expect(m.areas.sim + m.areas.light + m.areas.views + m.areas.engine + m.areas.rest).toBeCloseTo(m.main, 9);
+    expect(m.main).toBe(2);
+    expect(m.share).toBeCloseTo(2 / 16, 9);
+  });
+
+  it('puts each long gap on the frame before it, whose work made it late, longest first', () => {
+    const m = measure([row(0), row(16, { total: 30, views: 25, update: 26 }), row(50), row(66, { shaders: 3 })], 100, 60, 2);
+    expect(m.gaps.frames).toBe(4);
+    expect(m.longest.map((l) => [l.at, l.gap, l.main])).toEqual([
+      [0.016, 34, 30],
+      [0.066, 34, 2],
+    ]);
+    expect(m.longest[0]!.areas.views).toBe(25);
+    expect(m.longest[1]!.shaders).toBe(3);
+  });
+});
+
+describe('the software check, by the renderer\'s name', () => {
+  it('knows a card', () => {
+    expect(isSoftware(MAC)).toBe(false);
+    expect(isSoftware(WINDOWS)).toBe(false);
+  });
+
+  it('knows SwiftShader, the Basic Render Driver, and llvmpipe as software', () => {
+    expect(isSoftware(SWIFTSHADER)).toBe(true);
+    expect(isSoftware(BASIC)).toBe(true);
+    expect(isSoftware(LLVMPIPE)).toBe(true);
+    expect(isSoftware('ANGLE (Mesa, llvmpipe (LLVM 15.0.7 256 bits), OpenGL 4.5)')).toBe(true);
+  });
+
+  it('says nothing of no name', () => {
+    expect(isSoftware(null)).toBeNull();
+    expect(isSoftware('')).toBeNull();
+  });
+
+  it("names a card plainly out of its renderer's string", () => {
+    expect(cardName(MAC)).toBe('Apple M5 Pro');
+    expect(cardName(WINDOWS)).toBe('NVIDIA GeForce RTX 3060');
+    expect(cardName('ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('AMD Radeon RX 6600');
+    expect(cardName('NVIDIA GeForce GTX 980/PCIe/SSE2')).toBe('NVIDIA GeForce GTX 980');
+  });
+});
+
+describe('kept up, a little under, or well short, against the screen as measured', () => {
+  it("holds a quality to two shares of the screen's rate", () => {
+    expect(KEPT_UP).toBe(0.95);
+    expect(A_LITTLE_UNDER).toBe(0.85);
+    expect(pace(59.2, 60)).toBe('kept');
+    expect(pace(57, 60)).toBe('kept');
+    expect(pace(56.9, 60)).toBe('under');
+    expect(pace(51, 60)).toBe('under');
+    expect(pace(50.9, 60)).toBe('short');
+    expect(pace(115, 120)).toBe('kept');
+    expect(pace(110, 120)).toBe('under');
+    expect(pace(100, 120)).toBe('short');
+    expect(pace(138, 144)).toBe('kept');
+    expect(pace(125, 144)).toBe('under');
+    expect(pace(120, 144)).toBe('short');
+  });
+});
+
+const stats = (fps: number): GapStats => ({ frames: Math.round(fps * 15), mean: 1000 / fps, p95: 1000 / fps, p99: 1000 / fps, worst: 1000 / fps, over: [0, 0, 0], fps });
+const pass = (quality: PassReport['quality'], fps: number | null): PassReport => ({
+  quality,
+  measured: fps === null ? null : { gaps: stats(fps), main: 2, areas: { sim: 0.2, light: 0.6, views: 0.5, engine: 0.4, rest: 0.3 }, share: 0.12, longest: [] },
+  seconds: 15,
+  wall: 15.1,
+  lightOnce: null,
+  links: { n: 0, ms: 0 },
+  sound: 'running',
+  notes: fps === null ? ['no WebGL2'] : [],
+});
+const card = { renderer: WINDOWS, caveatFree: true };
+const soft = { renderer: SWIFTSHADER, caveatFree: true };
+const three = (full: number, low: number, off: number) => [pass('full', full), pass('low', low), pass('off', off)];
+
+describe('the verdict, the first line', () => {
+  const SOFT = 'This browser is drawing the picture in software, on the processor, and not on the graphics card.';
+  const CARD = 'The graphics card (NVIDIA GeForce RTX 3060) is drawing the picture.';
+
+  it('a card, and every quality keeps up', () => {
+    expect(verdict({ game: card, light: card, passes: three(60, 60, 60), refresh: 60 })).toBe(`${CARD} The game kept up with the screen's 60 frames a second at every light quality: full light 60, low light 60 and the light off 60.`);
+  });
+
+  it('a card, every quality a little under', () => {
+    expect(verdict({ game: card, light: card, passes: three(53, 54, 55), refresh: 60 })).toBe(`${CARD} The game ran a little under the screen's 60 frames a second at every light quality: full light 53, low light 54 and the light off 55.`);
+  });
+
+  it('a card, and none comes near', () => {
+    expect(verdict({ game: card, light: card, passes: three(41, 42, 45), refresh: 60 })).toBe(`${CARD} The game fell well short of the screen's 60 frames a second at every light quality: full light 41, low light 42 and the light off 45.`);
+  });
+
+  it('a card throttled: off keeps up, full and low a little under', () => {
+    expect(verdict({ game: card, light: card, passes: three(52.6, 54.2, 56.95), refresh: 59.9 })).toBe(`${CARD} With the light off the game kept up with the screen's 60 frames a second (57); with full light and low light it ran a little under (53 and 54).`);
+  });
+
+  it('software, off a little under, full and low well short', () => {
+    expect(verdict({ game: soft, light: soft, passes: three(18.2, 17.8, 56.5), refresh: 59.9 })).toBe(`${SOFT} With the light off the game ran a little under the screen's 60 frames a second (57); with full light and low light it fell well short (18 and 18).`);
+  });
+
+  it('software, with only off keeping up', () => {
+    expect(verdict({ game: soft, light: soft, passes: three(19.2, 18.6, 59.2), refresh: 60 })).toBe(`${SOFT} With the light off the game kept up with the screen's 60 frames a second (59); with full light and low light it fell well short (19 and 19).`);
+  });
+
+  it('software, with none near', () => {
+    expect(verdict({ game: soft, light: soft, passes: three(13, 13, 40), refresh: 60 })).toBe(`${SOFT} The game fell well short of the screen's 60 frames a second at every light quality: full light 13, low light 13 and the light off 40.`);
+  });
+
+  it('three different paces, best first', () => {
+    expect(verdict({ game: card, light: card, passes: three(30, 55, 60), refresh: 60 })).toBe(`${CARD} With the light off the game kept up with the screen's 60 frames a second (60); with low light it ran a little under (55); with full light it fell well short (30).`);
+  });
+
+  it('on the lines: 95% of the screen keeps up, 85% is a little under, a hair below that well short', () => {
+    expect(verdict({ game: card, light: card, passes: three(51, 50.9, 57), refresh: 60 })).toBe(`${CARD} With the light off the game kept up with the screen's 60 frames a second (57); with full light it ran a little under (51); with low light it fell well short (51).`);
+  });
+
+  it("Phaser's Canvas renderer", () => {
+    expect(verdict({ game: 'canvas', light: null, passes: [pass('full', null), pass('low', null), pass('off', 30)], refresh: 60 })).toBe(
+      "This browser is not letting the game use the graphics card: it is drawing the picture the slow way, without WebGL. With the light off the game fell well short of the screen's 60 frames a second (30).",
+    );
+  });
+
+  it('no WebGL2, the page at off by itself', () => {
+    expect(verdict({ game: card, light: null, passes: [pass('full', null), pass('low', null), pass('off', 60)], refresh: 60 })).toBe(
+      `${CARD} This browser has no WebGL2, so the light could not be turned on. With the light off the game kept up with the screen's 60 frames a second (60).`,
+    );
+  });
+
+  it('the light in software beside a card, and a browser that names no renderer', () => {
+    expect(verdict({ game: card, light: soft, passes: three(60, 60, 60), refresh: 60 })).toMatch(/^The graphics card \(NVIDIA GeForce RTX 3060\) is drawing the picture, but the light is being worked in software, on the processor\. /);
+    expect(verdict({ game: { renderer: null, caveatFree: null }, light: { renderer: null, caveatFree: null }, passes: three(60, 60, 60), refresh: 60 })).toMatch(/^This browser does not say what is drawing the picture\. /);
+  });
+
+  it('judges by the screen as measured: 100 frames a second keeps up at 60 but falls well short at 144', () => {
+    expect(verdict({ game: card, light: card, passes: three(100, 100, 100), refresh: 60 })).toMatch(/kept up with the screen's 60 frames a second at every/);
+    expect(verdict({ game: card, light: card, passes: three(100, 100, 140), refresh: 144 })).toMatch(/With the light off the game kept up with the screen's 144 frames a second \(140\); with full light and low light it fell well short \(100 and 100\)\.$/);
+  });
+});
+
+describe('the whole report', () => {
+  const facts: Facts = {
+    version: 'v0.29.0 abc1234',
+    scene: 'seed=3&mode=assault',
+    agent: 'A browser',
+    hints: { browser: 'Google Chrome 143.0.1', platform: 'Windows', platformVersion: '15.0.0', architecture: 'x86', bitness: '64' },
+    threads: 16,
+    memory: 8,
+    screen: { w: 1920, h: 1080 },
+    window: { w: 1920, h: 1080 },
+    canvas: { w: 1728, h: 972 },
+    dpr: 1,
+    refresh: 60,
+    game: card,
+    light: card,
+    passes: three(60, 60, 60),
+    shaders: { game: { links: 17, ms: 41, longest: 6.1, before: 5 }, light: { links: 1, ms: 12, longest: 12, before: 1 } },
+    cost: { reads: 22, perRead: 0.0001 },
+  };
+
+  it('puts the verdict first, then the version, the scene, and the machine', () => {
+    const lines = reportText(facts).split('\n');
+    expect(lines[0]).toBe(verdict(facts));
+    expect(lines.slice(1, 9)).toEqual([
+      'Behemoth Protocol performance report, v0.29.0 abc1234',
+      'Scene: ?seed=3&mode=assault; the first 15 s of the battle at each quality, begun again for each',
+      'Browser: Google Chrome 143.0.1; A browser',
+      'System: Windows 15.0.0, x86 64-bit; 16 logical processors; 8 GB or more of memory',
+      'Screen: 1920x1080 at pixel ratio 1, refreshing 60.0 times a second (measured); the window 1920x1080; the game\'s canvas 1728x972',
+      `The game's graphics (WebGL1): ${WINDOWS}; a graphics card; a context refusing a major performance caveat: granted`,
+      `The light's graphics (WebGL2): ${WINDOWS}; a graphics card; a context refusing a major performance caveat: granted`,
+      'Sound: playing',
+    ]);
+  });
+
+  it('gives each quality its gaps, its main thread by area, and its longest frames; the shader links and its own cost last', () => {
+    const text = reportText(facts);
+    expect(text).toContain('Full light: 15.0 s of battle in 15.1 s, 900 frames, 60.0 frames a second: kept up');
+    expect(text).toContain("  Frame gaps, ms: mean 16.7, 95th 16.7, 99th 16.7, worst 16.7; late by the screen's measure (a gap over one and a half of its frames, 25.0): 0, over 33.4: 0, over 50: 0");
+    const slow = reportText({ ...facts, passes: three(18, 18, 56) });
+    expect(slow).toContain('Full light: 15.0 s of battle in 15.1 s, 270 frames, 18.0 frames a second: fell well short');
+    expect(slow).toContain('The light off: 15.0 s of battle in 15.1 s, 840 frames, 56.0 frames a second: ran a little under');
+    expect(text).toContain('  Main thread, ms a frame: 2.00 (12% of a frame): sim 0.20, light 0.60, views 0.50, engine 0.40, rest 0.30');
+    expect(text).toContain("Shader links: the game's 17, 41.0 ms in all, the longest call 6.1 ms, 5 of them before the battle; the light's 1, 12.0 ms in all, the longest call 12.0 ms, 1 of them before the battle");
+    expect(text.split('\n').at(-1)).toBe("Measuring: 22 clock reads a frame, about 0.0022 ms a frame (0.1% of the main thread's time)");
+  });
+
+  it('says plainly what could not be turned on and what the browser did not tell', () => {
+    const text = reportText({ ...facts, hints: null, memory: undefined, light: null, game: { renderer: null, caveatFree: null }, passes: [pass('full', null), pass('low', null), pass('off', 60)] });
+    expect(text).toContain('System: 16 logical processors');
+    expect(text).toContain("The game's graphics (WebGL1): not said by the browser; which kind is not said; a context refusing a major performance caveat: not asked");
+    expect(text).toContain("The light's graphics (WebGL2): none (this browser has no WebGL2)");
+    expect(text).toContain('Full light: could not be turned on (no WebGL2)');
+  });
+});
+
+describe("the battle scene's parts the tour times", () => {
+  // The tour (src/perf/tour.ts) reaches these by name, from outside the scene: renamed, its readings would be lost.
+  it('are still there', () => {
+    for (const name of ['private world', 'private light', 'private hud', 'private audio', 'private paused', 'private render(', 'private handleEvents(', 'devHooks()']) expect(sceneSource).toContain(name);
+  });
+});

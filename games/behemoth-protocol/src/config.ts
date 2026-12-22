@@ -74,8 +74,42 @@ export interface Resolution {
   height: number;
 }
 
+/**
+ * The performance report's standard scene (`?perf`; FEATURES §1 "The performance report"): the
+ * baseline's "day", an ordinary Assault on a clear day, the standard bot driving and `god` on so
+ * every machine plays the same battle; a fresh record and fresh discoveries, as a new player's,
+ * and neither saved.
+ */
+export const PERF_SCENE = 'seed=3&mode=assault&threat=12&biome=temperate&bot=standard&god&discoveries=fresh&record=fresh';
+
+/**
+ * The page's params as the game reads them: `p` itself, untouched, without `?perf`; with it, a copy
+ * with the standard scene's params filled in where `p` does not give them (what it gives is kept,
+ * so `?perf&seed=5&condition=night` tours another scene), and without `quality` (the tour sets each
+ * quality itself).
+ */
+export function pageParams(p: URLSearchParams): URLSearchParams {
+  if (!p.has('perf')) return p;
+  const out = new URLSearchParams(p);
+  out.delete('quality');
+  for (const [k, v] of new URLSearchParams(PERF_SCENE)) if (!out.has(k)) out.append(k, v);
+  return out;
+}
+
 // Read once at load; empty outside a browser (tests import the parsers and pass their own params).
-const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
+const params = pageParams(new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search));
+
+/**
+ * `?perf`: the page plays one battle by itself at full, low, and off, and ends on a report of how
+ * this machine drew it (`src/perf/`; FEATURES §1 "The performance report"). Works without `dev`
+ * and turns nothing of the dev console on but its bot and its switches from the URL.
+ */
+export const PERF = params.has('perf');
+
+/** The scene the performance report plays, as a query (every param but `perf`; a flag bare): what its report says it ran. */
+export function perfScene(p: URLSearchParams = params): string {
+  return [...p].filter(([k]) => k !== 'perf').map(([k, v]) => (v ? `${k}=${v}` : k)).join('&');
+}
 
 const RESOLUTIONS: Record<string, Resolution> = {
   '480': { width: 480, height: 270 },
@@ -421,10 +455,11 @@ export function attractFromUrl(p: URLSearchParams = params): ChassisId | undefin
 
 /**
  * Dev tool: a playtest bot of that play style at the controls of whatever is launched (`?bot=cautious`,
- * any id in `BOT_STYLE_IDS`; `input/botSwitch.ts`). Read only with the dev console on (`dev`); not a
- * practice run, so it keeps the title and the save. Unknown ids are ignored.
+ * any id in `BOT_STYLE_IDS`; `input/botSwitch.ts`). Read only with the dev console on (`dev`), or
+ * on the performance report's page (`?perf`, which drives with one); not a practice run, so it
+ * keeps the title and the save. Unknown ids are ignored.
  */
-export function botFromUrl(p: URLSearchParams = params, dev: boolean = DEV_ENABLED): BotStyleId | null {
+export function botFromUrl(p: URLSearchParams = params, dev: boolean = DEV_ENABLED || PERF): BotStyleId | null {
   const s = p.get('bot');
   return dev && s && (BOT_STYLE_IDS as readonly string[]).includes(s) ? (s as BotStyleId) : null;
 }

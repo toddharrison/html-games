@@ -187,8 +187,9 @@ export class MusicPlayer<Voice extends string> {
     this.director.cue(stinger);
   }
 
-  duck(d: Duck): void {
-    this.engine.duck(d);
+  /** `at`: the engine's `duck`'s. */
+  duck(d: Duck, at?: number): void {
+    this.engine.duck(d, at);
   }
 
   setPaused(paused: boolean): void {

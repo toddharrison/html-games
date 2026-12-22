@@ -143,6 +143,28 @@ describe('MusicEngine', () => {
     ]);
   });
 
+  it('ducks from a moment ahead when asked, the gain left on its curve until then; a moment past is now', () => {
+    const { ctx, raw, nodes, destination } = fakeContext();
+    const engine = new MusicEngine(ctx, ctx.destination, band().band, ['drum']);
+    const gain = ducker(nodes, destination);
+    raw.currentTime = 2;
+    engine.duck({ depth: 0.5, hold: 1 }, 2.01);
+    expect(gain.calls).toEqual([
+      ['cancelScheduledValues', 2.01],
+      ['setTargetAtTime', 0.5, 2.01, 0.015],
+      ['setTargetAtTime', 1, 3.01, 0.4],
+    ]);
+    // Asked for a moment already gone: from now, anchored as ever.
+    raw.currentTime = 5;
+    engine.duck({ depth: 0.5, hold: 1 }, 4.99);
+    expect(gain.calls.slice(3)).toEqual([
+      ['cancelScheduledValues', 5],
+      ['setValueAtTime', 1, 5],
+      ['setTargetAtTime', 0.5, 5, 0.015],
+      ['setTargetAtTime', 1, 6, 0.4],
+    ]);
+  });
+
   it('ducks at the pace the band gives', () => {
     const { ctx, nodes, destination } = fakeContext();
     const engine = new MusicEngine(ctx, ctx.destination, band({ duck: { attack: 0.05, release: 1 } }).band, ['drum']);

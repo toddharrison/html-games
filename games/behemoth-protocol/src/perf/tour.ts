@@ -2,8 +2,11 @@ import type Phaser from 'phaser';
 import type { Quality } from '../config';
 import type { BattleDev } from '../scenes/TopDownBattleScene';
 import type { BattleAudio } from '../audio/battleAudio';
+import type { soundFacts } from '../audio/context';
 import type { Hud } from '../render/hud';
 import type { BattleLight } from '../render/light/pilot';
+import type { isSoftware } from '../render/lightChoice';
+import type { rendererOf } from '../render/lightProbe';
 import type { lightPilot, lightQuality, setLightQuality } from '../render/lightSwitch';
 import type { World } from '../sim/world';
 import { measure, reportText, SECONDS, type FrameRow, type GraphicsContext, type PassReport, type ShaderTally } from './report';
@@ -14,13 +17,22 @@ import { measure, reportText, SECONDS, type FrameRow, type GraphicsContext, type
 // visit has none of it: no wrapper, timer, or listener. What it needs of the game's own modules main.ts hands it
 // (`App`): imported here, they would be split out of the game's chunk into chunks of their own on every visit.
 
-/** What the tour needs of the game's page: the scene it plays (`perfScene`), the version stamp, and the light's switch. */
+/**
+ * What the tour needs of the game's page: the scene it plays (`perfScene`), the version stamp, the light's switch,
+ * what the start's light check chose, in its line (render/lightChoice.ts `startLine`), and
+ * the check's own reading of a context's renderer and whether it is software (render/lightProbe.ts), so the report
+ * reads them as the start does; and what the sound was made for and what it is (audio/context.ts `soundFacts`).
+ */
 export interface App {
   scene: string;
   version: string;
   pilot: typeof lightPilot;
   quality: typeof lightQuality;
   setQuality: typeof setLightQuality;
+  start: string;
+  rendererOf: typeof rendererOf;
+  isSoftware: typeof isSoftware;
+  soundFacts: typeof soundFacts;
 }
 
 /** Wall seconds a stretch may take before it is cut (a machine too slow to run the battle at its own pace). */
@@ -228,6 +240,7 @@ export function tour(game: Phaser.Game, app: App): void {
       lightOnce: st.quality === 'off' ? null : lightOnce(s),
       links: { n: shaders.game.links + shaders.light.links - st.links0, ms: shaders.game.ms + shaders.light.ms - st.linksMs0 },
       sound: (game.sound as { context?: AudioContext }).context?.state ?? 'none',
+      ...(s.audio ? { health: s.audio.health() } : {}),
       notes: st.notes,
     };
     passes.push(report);
@@ -373,13 +386,6 @@ function refreshRate(): Promise<number> {
   });
 }
 
-/** A context's renderer as the browser names it (null where it won't say). */
-function rendererOf(gl: WebGLRenderingContext | WebGL2RenderingContext): string | null {
-  const ext = gl.getExtension('WEBGL_debug_renderer_info');
-  const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-  return typeof name === 'string' && name && name !== 'WebKit WebGL' ? name : null;
-}
-
 /** Whether a context of `kind` that refuses a major performance caveat is granted, on a canvas of its own, given up at once. */
 function caveatFree(kind: 'webgl' | 'webgl2'): boolean {
   const gl = document.createElement('canvas').getContext(kind, { failIfMajorPerformanceCaveat: true }) as WebGLRenderingContext | null;
@@ -397,7 +403,10 @@ function clockCost(): number {
 
 async function finish(game: Phaser.Game, app: App, passes: PassReport[], taken: Map<PassReport, { list: FrameRow[]; end: number }>, line: HTMLElement, reads: number): Promise<void> {
   game.loop.sleep();
-  void (game.sound as { context?: AudioContext }).context?.suspend();
+  const audio = (game.sound as { context?: AudioContext }).context;
+  // Read before it is suspended: its output latency is the running device's. The music's own context follows it (main.ts).
+  const sound = audio ? app.soundFacts(audio) : null;
+  void audio?.suspend();
   game.canvas.style.display = 'none';
   line.remove();
   const refresh = await refreshRate();
@@ -409,8 +418,12 @@ async function finish(game: Phaser.Game, app: App, passes: PassReport[], taken: 
     ?.getHighEntropyValues(['platformVersion', 'architecture', 'bitness', 'fullVersionList'])
     .catch(() => null);
   const brand = (hints?.fullVersionList as { brand: string; version: string }[] | undefined)?.find((b) => !/not.a.brand|chromium/i.test(b.brand));
-  const drawing: GraphicsContext | 'canvas' = gl ? { renderer: rendererOf(gl), caveatFree: caveatFree('webgl') } : 'canvas';
-  const light: GraphicsContext | null = own ? { renderer: rendererOf(own), caveatFree: caveatFree('webgl2') } : null;
+  const context = (c: WebGLRenderingContext | WebGL2RenderingContext, kind: 'webgl' | 'webgl2'): GraphicsContext => {
+    const renderer = app.rendererOf(c);
+    return { renderer, software: app.isSoftware(renderer), caveatFree: caveatFree(kind) };
+  };
+  const drawing: GraphicsContext | 'canvas' = gl ? context(gl, 'webgl') : 'canvas';
+  const light: GraphicsContext | null = own ? context(own, 'webgl2') : null;
   const text = reportText({
     version: app.version,
     scene: app.scene,
@@ -433,6 +446,8 @@ async function finish(game: Phaser.Game, app: App, passes: PassReport[], taken: 
     refresh,
     game: drawing,
     light,
+    start: app.start,
+    sound,
     passes,
     shaders,
     cost: { reads, perRead: clockCost() },

@@ -1,7 +1,8 @@
 // Text audit: opens every screen in Playwright's headless Chromium, stages the states that put the
 // most text on it (every weapon, add-on, module, and upgrade for sale in the depot, and each one
 // selected; every map node's intel; every event, option, and outcome; the title's run setup and its
-// locks; the service record; the title's attract mode on each hull; the summaries, an endless run's
+// locks; the service record; the title's attract mode on each hull; the title's notice of the light off by itself, for
+// each cause; the summaries, an endless run's
 // too; battles in each mode, a Pursuit's calls and outcomes, the map after one, and an endless battle; a playtest bot's tag and its choices
 // on each screen it plays), and runs the page's text audit (src/dev/textAudit.ts) on each:
 // text off the screen, outside the box it was fitted to, or over other text.
@@ -350,6 +351,14 @@ const TITLE_PREVIEW_STAGE = `
   }
 `;
 
+/** The title with the light off by itself and its notice saying why (render/lightChoice.ts), beside the attract mode's caption, and under the run setup. */
+const TITLE_NOTICE_STAGE = `
+  const t = scene('title');
+  const { SETUP_ENTRIES } = await load('/src/scenes/TitleScene.ts');
+  state('the light off by itself, and why', () => {});
+  state('the light off by itself, under the run setup', () => { t.choose(0); t.setFocus(SETUP_ENTRIES); });
+`;
+
 /** A saved run and a full score list for the title to show (then it's reloaded). */
 const TITLE_SAVES = `(async () => {
   const { newRun } = await import('/src/sim/run.ts');
@@ -671,6 +680,8 @@ const visits = [
   { name: 'title endless best under top runs', path: '/', before: `(async () => { await ${TITLE_SAVES}; await ${ENDLESS_BEST}; })()`, stage: TITLE_BEST_STAGE },
   // The service record: every kind and commendation's text (all), and every silhouette (fresh).
   ...['all', 'fresh'].map((r) => ({ name: `record ${r}`, path: `/?record=${r}`, stage: RECORD_STAGE })),
+  // The light off by itself (render/lightChoice.ts), each cause's notice pretended (`?lightcheck=`), beside the widest hull's caption and over the score list.
+  ...['software', 'slow', 'nowebgl2'].map((cause) => ({ name: `title light off ${cause}`, path: `/?lightcheck=${cause}&attract=carrier`, before: TITLE_SAVES, stage: TITLE_NOTICE_STAGE })),
   // The attract mode held on each hull, its caption naming it (SPEC §10).
   ...['class2', ...HULLS].map((id) => ({ name: `title preview ${id}`, path: `/?attract=${id}`, before: TITLE_SAVES, stage: TITLE_PREVIEW_STAGE })),
   ...[3, 11].flatMap((seed) => [1, 2, 3].map((n) => ({ name: `map sector ${n} seed ${seed}`, path: `/?seed=${seed}&map=${n}&sectors=5`, stage: MAP_STAGE }))),
@@ -792,8 +803,10 @@ try {
   };
   const base = server.resolvedUrls.local[0].replace(/\/$/, '');
   const open = async (path) => {
-    const url = `${base}${path}${path.includes('?') ? '&' : '?'}res=${res}`;
-    await browser.send('Page.navigate', { url: path === '/' && res === 576 ? `${base}/` : url });
+    // In SwiftShader a page with no quality starts with the light off by itself, its title saying why (render/lightChoice.ts):
+    // each visit asks for full, as it was audited before, but the ones that pretend a cause (`lightcheck`) to see that notice.
+    const asked = /[?&](quality|lightcheck)=/.test(path) ? path : `${path}${path.includes('?') ? '&' : '?'}quality=full`;
+    await browser.send('Page.navigate', { url: `${base}${asked}&res=${res}` });
     for (let i = 0; i < 40; i++) {
       await sleep(250);
       if (await evaluate('!!window.__ui && window.__ui.game.scene.getScenes(true).some((s) => s.sys.settings.key !== "boot")').catch(() => false)) break;

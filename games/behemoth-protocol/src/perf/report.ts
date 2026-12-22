@@ -2,6 +2,7 @@
 // link anyone can open that plays one battle by itself at each light quality and says how this machine drew
 // it. Pure: the page (src/perf/tour.ts) does the playing and the timing, and hands its readings here.
 
+import type { SoundFacts, SoundHealth } from '../audio/context';
 import type { Quality } from '../config';
 
 /** Battle seconds measured at each quality, from the battle's start. */
@@ -137,16 +138,6 @@ export function measure(rows: readonly FrameRow[], end: number, refreshHz: numbe
   };
 }
 
-/**
- * Whether a renderer's name is a software renderer, drawing on the processor: SwiftShader (Chrome's own),
- * Microsoft's Basic Render Driver (Windows without a working driver), Mesa's llvmpipe, softpipe, and
- * lavapipe, a software rasterizer. Null when the browser gives no name.
- */
-export function isSoftware(renderer: string | null): boolean | null {
-  if (!renderer) return null;
-  return /swiftshader|llvmpipe|softpipe|lavapipe|basic render driver|software (rasterizer|renderer|adapter)/i.test(renderer);
-}
-
 /** A card's name out of a renderer's ("ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)": "NVIDIA GeForce RTX 3060"). */
 export function cardName(renderer: string): string {
   const angle = /^ANGLE \((.*)\)$/.exec(renderer.trim());
@@ -159,9 +150,14 @@ export function cardName(renderer: string): string {
     .trim();
 }
 
-/** One of the game's two graphics contexts: its renderer's name (null: the browser did not say), and whether a context refusing a major performance caveat was granted (null: not asked). */
+/**
+ * One of the game's two graphics contexts: its renderer's name (null: the browser did not say), whether that
+ * is a software renderer (the start's own check, render/lightChoice.ts `isSoftware`, handed in by the page:
+ * null without a name), and whether a context refusing a major performance caveat was granted (null: not asked).
+ */
 export interface GraphicsContext {
   renderer: string | null;
+  software: boolean | null;
   caveatFree: boolean | null;
 }
 
@@ -178,6 +174,8 @@ export interface PassReport {
   links: { n: number; ms: number };
   /** The sound's state at its end (the audio context's: running, suspended). */
   sound: string;
+  /** What each audio context said of its own work over the stretch, and the music's clock against the effects' (the battle's `health`); none without a battle's sound. */
+  health?: SoundHealth;
   /** What went otherwise than planned (begun again, cut short). */
   notes: string[];
 }
@@ -208,6 +206,10 @@ export interface Facts {
   game: GraphicsContext | 'canvas';
   /** The light's context; null where there is none (no WebGL2). */
   light: GraphicsContext | null;
+  /** What the page would start at with no quality asked for, in a line (render/lightChoice.ts `startLine`): worked out as it started, not acted on; null where it was not. */
+  start: string | null;
+  /** What the game's sound was made for and what it is (audio/context.ts `soundFacts`); null where it has none made by the game. */
+  sound: SoundFacts | null;
   passes: PassReport[];
   shaders: { game: ShaderTally; light: ShaderTally };
   /** The readings' own cost: clock reads a frame, and ms a read. */
@@ -230,8 +232,8 @@ export function verdict(f: Pick<Facts, 'game' | 'light' | 'passes' | 'refresh'>)
   if (f.game === 'canvas') who.push('This browser is not letting the game use the graphics card: it is drawing the picture the slow way, without WebGL.');
   else {
     const name = f.game.renderer;
-    if (isSoftware(name)) who.push('This browser is drawing the picture in software, on the processor, and not on the graphics card.');
-    else if (f.light && isSoftware(f.light.renderer)) who.push(`${name ? `The graphics card (${cardName(name)})` : 'The graphics card'} is drawing the picture, but the light is being worked in software, on the processor.`);
+    if (f.game.software) who.push('This browser is drawing the picture in software, on the processor, and not on the graphics card.');
+    else if (f.light?.software) who.push(`${name ? `The graphics card (${cardName(name)})` : 'The graphics card'} is drawing the picture, but the light is being worked in software, on the processor.`);
     else if (!name) who.push('This browser does not say what is drawing the picture.');
     else who.push(`The graphics card (${cardName(name)}) is drawing the picture.`);
     if (!f.light) who.push('This browser has no WebGL2, so the light could not be turned on.');
@@ -261,7 +263,7 @@ const size = (s: { w: number; h: number }) => `${s.w}x${s.h}`;
 function contextLine(label: string, c: GraphicsContext | 'canvas' | null): string {
   if (c === 'canvas') return `${label}: Phaser's Canvas renderer (no WebGL)`;
   if (!c) return `${label}: none (this browser has no WebGL2)`;
-  const soft = isSoftware(c.renderer);
+  const soft = c.software;
   const kind = soft === null ? 'which kind is not said' : soft ? 'software' : 'a graphics card';
   const caveat = c.caveatFree === null ? 'not asked' : c.caveatFree ? 'granted' : 'refused';
   return `${label}: ${c.renderer ?? 'not said by the browser'}; ${kind}; a context refusing a major performance caveat: ${caveat}`;
@@ -275,6 +277,56 @@ function soundLine(passes: readonly PassReport[]): string {
   if (states.length === 0) return 'Sound: -';
   if (states.every((s) => s === states[0])) return `Sound: ${sound(states[0]!)}`;
   return `Sound: ${passes.filter((p) => p.measured).map((p) => `${QUALITY_NAMES[p.quality]} ${sound(p.sound)}`).join(', ')}`;
+}
+
+const kHz = (hz: number) => `${+(hz / 1000).toFixed(1)} kHz`;
+const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+const latency = (x: number | undefined) => (x === undefined || !Number.isFinite(x) ? '-' : `${Math.round(x * 1000)} ms`);
+
+/** The sound the game picked and why, then its rates and its buffer: two lines after the sound's state. */
+export function soundLines(s: SoundFacts): string[] {
+  const c = s.choice;
+  const name = c.tier === 'light' ? 'the lighter sound (32 kHz, every struck voice baked)' : 'full quality';
+  const why =
+    c.by === 'asked'
+      ? `asked for in the address (?rate=${c.tier === 'light' ? '32000' : 'device'})`
+      : c.reading === undefined
+        ? "the game's quick check at start failed"
+        : `the game's quick check at start read ${pct(c.reading)}, ${c.reading >= s.limit ? 'at or over' : 'under'} its limit of ${pct(s.limit)} for the lighter sound`;
+  const refused = s.asked !== undefined && s.rate !== s.asked ? ` (the browser refused ${kHz(s.asked)})` : '';
+  return [
+    `  The sound's choice: ${name}; ${why}`,
+    `  The sound's rate: the device's own ${kHz(s.device)}; ${s.asked === undefined ? 'none asked' : `${kHz(s.asked)} asked${c.tier === 'full' ? ' (the most the game works its sound at)' : ''}`}; ${kHz(s.rate)} given${refused}; the buffer: base ${latency(s.base)}, output ${latency(s.output)}`,
+    ...(s.music ? [contextsLine(s.music)] : []),
+  ];
+}
+
+const SHARED_WHY = { asked: 'asked for in the address (?contexts=one)', unmade: 'this browser would not make a second', silent: 'a second would not start with the first' } as const;
+
+/** Where the music is made: on a context of its own, its rate and buffer; or on the effects', and why. */
+function contextsLine(m: NonNullable<SoundFacts['music']>): string {
+  if ('shared' in m) return `  The sound's contexts: one, the music and the effects together; ${SHARED_WHY[m.shared]}`;
+  const refused = m.asked !== undefined && m.rate !== m.asked ? ` (the browser refused ${kHz(m.asked)})` : '';
+  return `  The sound's contexts: two, the music on its own, apart from the effects: ${kHz(m.rate)}${refused}, base ${latency(m.base)}, output ${latency(m.output)}`;
+}
+
+type Health = SoundHealth['effects'];
+
+/** What one context said of its own work, after whose it is ("the effects'", "its"). */
+function healthPart(who: string, h: Health): string {
+  const said = h.dropouts
+    ? `${who} output ran dry ${h.dropouts.events} ${h.dropouts.events === 1 ? 'time' : 'times'} (${ms(h.dropouts.seconds * 1000, 0)} ms in all)`
+    : `${who} clock fell ${ms(h.clock.short * 1000, 0)} ms short of the wall's ${ms(h.clock.wall)} s`;
+  return h.load ? `${said}, its load ${pct(h.load.mean)} on average and ${pct(h.load.peak)} at its busiest` : said;
+}
+
+/** A stretch's sound by its own word: each context's dropouts (or its clock against the wall) and load, and the music's clock against the effects'. */
+export function healthLine(h: SoundHealth): string {
+  if (!h.music) return `  Sound, the music and the effects on one context: ${healthPart('its', h.effects)}`;
+  const g = h.gap;
+  const at = (x: number) => `${ms(Math.abs(x) * 1000)} ms ${x >= 0 ? 'after' : 'before'}`;
+  const gap = g ? `; a sound on the music's context heard ${at(g.last)} one on the effects' at the end (from ${ms(g.min * 1000)} to ${ms(g.max * 1000)} ms over the stretch)` : '';
+  return `  Sound, on two contexts: ${healthPart("the effects'", h.effects)}; ${healthPart("the music's", h.music)}${gap}`;
 }
 
 function longLine(l: LongFrame): string {
@@ -297,6 +349,7 @@ function passLines(p: PassReport, refresh: number): string[] {
     `  Longest frames: ${m.longest.map(longLine).join('; ') || '-'}`,
     ...(p.lightOnce ? [`  The light worked once and waited for: ${ms(p.lightOnce.ms, 2)} ms (a wait alone ${ms(p.lightOnce.wait, 2)} ms; the middle of ${p.lightOnce.reps})`] : []),
     ...(p.links.n > 0 ? [`  Shader links in it: ${p.links.n}, ${ms(p.links.ms)} ms`] : []),
+    ...(p.health ? [healthLine(p.health)] : []),
   ];
 }
 
@@ -324,7 +377,9 @@ export function reportText(f: Facts): string {
     `Screen: ${size(f.screen)} at pixel ratio ${f.dpr}, refreshing ${ms(f.refresh)} times a second (measured); the window ${size(f.window)}; the game's canvas ${size(f.canvas)}`,
     contextLine("The game's graphics (WebGL1)", f.game),
     contextLine("The light's graphics (WebGL2)", f.light),
+    ...(f.start ? [f.start] : []),
     soundLine(f.passes),
+    ...(f.sound ? soundLines(f.sound) : []),
     ...f.passes.flatMap((p) => passLines(p, f.refresh)),
     `Shader links: the game's ${shaderPart(f.shaders.game)}; the light's ${shaderPart(f.shaders.light)}`,
     `Measuring: ${Math.round(f.cost.reads)} clock reads a frame, about ${ms(cost, 4)} ms a frame${main > 0 ? ` (${ms((cost / main) * 100)}% of the main thread's time)` : ''}`,

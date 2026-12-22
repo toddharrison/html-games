@@ -17,9 +17,9 @@ import { WEAPONS, type WeaponId } from '../../src/content/weapons';
 import { JUGGERNAUT, PIECES } from '../../src/audio/music/scores';
 import { LOOKS } from '../../src/render/looks';
 import { BOT_STYLE_IDS, BOT_STYLES } from '../../src/content/botStyles';
-import { apcFromUrl, attractFromUrl, botFromUrl, pageParams, perfScene, PERF_SCENE, qualityFromUrl, seedFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, laserFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, postFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl, squallFromUrl, trialFromUrl } from '../../src/config';
+import { apcFromUrl, attractFromUrl, botFromUrl, contextsFromUrl, lightCheckFromUrl, pageParams, perfScene, PERF_SCENE, qualityAskedFromUrl, qualityFromUrl, seedFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, laserFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, postFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl, squallFromUrl, trialFromUrl } from '../../src/config';
 import { TRIAL_IDS } from '../../src/content/trials';
-import { PARAM_DEFS, PRACTICE_KEYS, paramDef } from '../../src/params';
+import { LIGHT_CAUSES, PARAM_DEFS, PRACTICE_KEYS, paramDef, QUALITIES } from '../../src/params';
 import { ALL_UNITS, BOLT_ONS, loadoutOf, MIX_UNITS, MODULE_IDS, partRows, slotRows, toQuery, TRAILERS, trailerOf, wearPartsFor, writeLoadout } from '../../src/dev/scenario';
 import { applyWear, practiceBehemoth, practiceRun } from '../../src/sim/practice';
 import configSource from '../../src/config.ts?raw';
@@ -389,6 +389,18 @@ describe('?squall=', () => {
   });
 });
 
+describe('?contexts=', () => {
+  it("puts the music on a context of its own by default, both on one with `one`, in the builder's Music section, not a practice run", () => {
+    expect(contextsFromUrl(new URLSearchParams(''))).toBe('two');
+    expect(contextsFromUrl(new URLSearchParams('contexts=one'))).toBe('one');
+    expect(contextsFromUrl(new URLSearchParams('contexts=two'))).toBe('two');
+    expect(contextsFromUrl(new URLSearchParams('contexts=3'))).toBe('two');
+    expect(options('contexts')).toEqual(['two', 'one']);
+    expect(paramDef('contexts')!.group).toBe('audio');
+    expect(PRACTICE_KEYS).not.toContain('contexts');
+  });
+});
+
 describe('?perf', () => {
   it('is declared as a flag that makes a practice run, and parsed', () => {
     expect(paramDef('perf')).toMatchObject({ group: 'dev', practice: true, input: { kind: 'flag' } });
@@ -436,6 +448,25 @@ describe('?perf', () => {
     expect(seedFromUrl(p)).toBe(5);
     expect(modeFromUrl(p)).toBe('pursuit');
     expect(qualityFromUrl(p)).toBe('full');
+    // Asked for nothing: the start's light check is worked out (and reported, not acted on).
+    expect(qualityAskedFromUrl(p)).toBeNull();
     expect(perfScene(p)).toBe('seed=5&mode=pursuit&condition=night&threat=12&biome=temperate&bot=standard&god&discoveries=fresh&record=fresh');
+  });
+});
+
+describe('?quality asked for, and ?lightcheck', () => {
+  it('tells a quality asked for from none: none lets the start choose', () => {
+    expect(qualityAskedFromUrl(new URLSearchParams(''))).toBeNull();
+    expect(qualityAskedFromUrl(new URLSearchParams('quality=high'))).toBeNull();
+    for (const q of QUALITIES) expect(qualityAskedFromUrl(new URLSearchParams(`quality=${q}`))).toBe(q);
+  });
+
+  it('is declared as a select of the causes, beside the quality, not a practice run (the title must show), and parsed', () => {
+    expect(paramDef('lightcheck')).toMatchObject({ group: 'ground', practice: false, input: { kind: 'select' } });
+    expect(PRACTICE_KEYS).not.toContain('lightcheck');
+    expect(options('lightcheck')).toEqual([...LIGHT_CAUSES]);
+    expect(LIGHT_CAUSES).toEqual(['software', 'slow', 'nowebgl2']);
+    for (const c of LIGHT_CAUSES) expect(lightCheckFromUrl(new URLSearchParams(`lightcheck=${c}&quality=full`))).toBe(c);
+    for (const q of ['', 'lightcheck', 'lightcheck=fast', 'lightcheck=SLOW']) expect(lightCheckFromUrl(new URLSearchParams(q))).toBeNull();
   });
 });

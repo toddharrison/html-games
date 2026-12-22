@@ -49,7 +49,7 @@ import { APPROACHES, type ApproachId } from './content/approaches';
 import { BIOMES, type BiomeId } from './content/biomes';
 import type { Piece } from './audio/music/score';
 import { PIECES, SCORES } from './audio/music/scores';
-import { DEFAULT_LATENCY, LATENCIES, RATES, type Latency, type RateAsk } from './audio/context';
+import { DEFAULT_LATENCY, LATENCIES, RATES, type ContextCount, type Latency, type RateAsk } from './audio/context';
 import { bakeVoices, type BakeVoice } from './audio/music/bake';
 import { DIFFICULTIES, type DifficultyId } from './content/difficulties';
 import { DIRECTIVES, type DirectiveId } from './content/directives';
@@ -67,7 +67,7 @@ import type { ApcLoad } from './sim/apc';
 import type { MonolithSetup } from './sim/monolith';
 import type { Strength } from './sim/sectorMap';
 import type { PracticeLoadout } from './sim/practice';
-import { LAMP_KINDS, LIGHT_LOOKS, PRACTICE_KEYS, QUALITIES } from './params';
+import { LAMP_KINDS, LIGHT_CAUSES, LIGHT_LOOKS, PRACTICE_KEYS, QUALITIES } from './params';
 
 export interface Resolution {
   width: number;
@@ -215,12 +215,32 @@ export type Quality = (typeof QUALITIES)[number];
 
 /**
  * The light's quality the page is asked for (SPEC §11.5 "Slow machines and old browsers"):
- * `?quality=full`, `low`, or `off`; full without it, or for a value it does not know. Not a
- * practice param: the whole visit plays at it. What the page is at now (off without WebGL2, or as
- * the dev console changed it) is `lightQuality()` (render/lightSwitch.ts), never this.
+ * `?quality=full`, `low`, or `off`; null without it, or for a value it does not know, and the
+ * start's check chooses (render/lightChoice.ts: full, or off where this machine can't run the light
+ * well). Asked for, it is obeyed on any machine. Not a practice param: the whole visit plays at it.
+ * What the page is at now (as asked, as chosen, off without WebGL2, or as the dev console changed
+ * it) is `lightQuality()` (render/lightSwitch.ts), never this.
  */
+export function qualityAskedFromUrl(p: URLSearchParams = params): Quality | null {
+  return QUALITIES.find((q) => q === p.get('quality')) ?? null;
+}
+
+/** The quality the address names (`qualityAskedFromUrl`), full without one: what the page's light is made at before the start's check chooses. */
 export function qualityFromUrl(p: URLSearchParams = params): Quality {
-  return QUALITIES.find((q) => q === p.get('quality')) ?? 'full';
+  return qualityAskedFromUrl(p) ?? 'full';
+}
+
+/** Why a page starts with the light off by itself (`LIGHT_CAUSES`, params.ts). */
+export type LightCause = (typeof LIGHT_CAUSES)[number];
+
+/**
+ * Playtest shortcut: the start's light check finds this cause, whatever it would have found
+ * (`?lightcheck=software|slow|nowebgl2`; render/lightChoice.ts), so the start at off and the
+ * title's notice can be seen on any machine. A quality in the address wins over it. Null for
+ * anything else.
+ */
+export function lightCheckFromUrl(p: URLSearchParams = params): LightCause | null {
+  return LIGHT_CAUSES.find((c) => c === p.get('lightcheck')) ?? null;
 }
 
 /** A kind of lamp (`LAMP_KINDS`, params.ts): the hull's spotlights, the enemy's headlights, the traffic's, the streetlights, the lit buildings. */
@@ -672,10 +692,15 @@ export function latencyFromUrl(p: URLSearchParams = params): Latency {
   return (LATENCIES as readonly string[]).includes(l ?? '') ? (l as Latency) : DEFAULT_LATENCY;
 }
 
-/** Playtest shortcut: the sound's sample rate (`?rate=device`, the device's own; `32000`). Default `auto`: the probe at start decides (audio/context.ts). */
+/** Playtest shortcut: the sound (`?rate=device`, the full sound: the device's own rate, at most 48 kHz; `32000`, the lighter). Default `auto`: the probe at start decides (audio/context.ts). */
 export function rateFromUrl(p: URLSearchParams = params): RateAsk {
   const r = p.get('rate');
   return (RATES as readonly string[]).includes(r ?? '') ? (r as RateAsk) : 'auto';
+}
+
+/** Playtest shortcut: `?contexts=one` makes the battle's music on the effects' audio context, as before Dec 21. Default `two`: the music on a context of its own (audio/context.ts `makeAudioContexts`). */
+export function contextsFromUrl(p: URLSearchParams = params): ContextCount {
+  return p.get('contexts') === 'one' ? 'one' : 'two';
 }
 
 /**

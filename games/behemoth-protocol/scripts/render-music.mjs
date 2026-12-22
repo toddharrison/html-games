@@ -4,7 +4,12 @@
 //
 //   npm run render:music [-- [--demos | --voices | --sounds | --tempo | --laststand] [--rate <Hz>] [--bake] <out dir>]
 //
-// Writes to renders/music (git-ignored) unless told otherwise. --demos skips the slow battle
+// Writes to renders/music (git-ignored) unless told otherwise. With no flag: the sounds and the voices
+// below, each piece's demo, and each piece's battle (`<piece>-battle`, the effects and the music summed
+// as a battle plays them), with its music alone and its effects alone from the same pass
+// (`<piece>-battle-music`, `<piece>-battle-effects`: what a context of each one's own would make); then
+// the busiest piece's last stand with a fight round the Immobilized hull, and its two parts
+// (`<piece>-laststand-battle`, `-music`, `-effects`). --demos skips the slow battle
 // renders; --voices renders only the instruments on their own (voices.wav); --sounds only the
 // sound effects on their own (sounds.wav); --tempo renders something else: every piece at the tempos
 // the Behemoth's speed gives it (slow, cruise, fast, a drive that changes speed); --laststand every

@@ -1,28 +1,67 @@
 import type Phaser from 'phaser';
-import type { OpenLight, OpenLine, Sun } from '@html-games/light/webgl';
-import type { LampKind, Quality, TimeOfDay } from '../config';
+import type { OpenFrame, OpenLight, OpenLine, Sun } from '@html-games/light/webgl';
+import type { LampKind, LightCause, Quality, TimeOfDay } from '../config';
 import type { LightPilot } from './light/pilot';
+import { chooseLight, type LightChoice } from './lightChoice';
+import { gameRenderer, probeLight, rendererOf } from './lightProbe';
 
 /**
  * The page's light (SPEC §11.5; render/light/pilot.ts): the pilot, and the quality the page is at.
- * main.ts starts it before the game is made (`startLight`). There is a pilot at every quality: it
+ * main.ts starts it before the game is made (`startLight`, then `checkLight`). There is a pilot at every quality: it
  * holds the lit pictures, as they are and lit once by a fixed light, and every view draws them
  * (`lightPilot`: the tower in plan, rides, stills). At full and low the pilot has a light layer and
  * a battle is lit by it each frame; at off, asked for or because the browser has no WebGL2, it has
- * none, the battle draws the pictures lit once, and nothing of the light is worked a frame. What
- * must draw differently when the light is not worked asks `lightQuality()`.
+ * none, the battle draws the pictures lit once, and nothing of the light is worked a frame; at off
+ * because the start's check chose it (`checkLight`), the layer it was checked on is kept, unused,
+ * for the lever. What must draw differently when the light is not worked asks `lightQuality()`.
  */
 let pilot: LightPilot | null = null;
 let asked: Quality = 'full';
+/** What the start chose (`checkLight`), and whether the page is still at off by it (no lever since). */
+let start: LightChoice | null = null;
+let byItself = false;
 
 /**
- * The page's light at `asked` (`qualityFromUrl`): the pilot's code is fetched (`load`) and made, with
- * a light layer at full or low; where one can't be made (no WebGL2) the page is at off, with no
- * error.
+ * The page's light at `quality` (`qualityFromUrl`, full where none is asked for, until `checkLight`
+ * chooses): the pilot's code is fetched (`load`) and made, with a light layer at full or low; where
+ * one can't be made (no WebGL2) the page is at off, with no error.
  */
 export async function startLight(quality: Quality, load: () => Promise<{ makeLight(worked: boolean): LightPilot }>): Promise<void> {
   pilot = (await load()).makeLight(quality !== 'off');
   asked = quality;
+}
+
+/**
+ * The start's light check (render/lightChoice.ts; FEATURES §12 "The light chosen at the start"),
+ * after `startLight` and before the game is made: with no quality asked for (`ask`), each graphics
+ * context's renderer by its name (Phaser's by a throwaway context of its kind), then, where neither
+ * is software, the light worked over a battle's frame (`frame`, the pilot's `probeFrame`) and
+ * waited for (render/lightProbe.ts); off where they say so, which the page then starts at (`act`),
+ * and its first title says why. `pretend` (`?lightcheck=`) stands in for what is found. Not acting
+ * (the performance report), the page stays as it was and the check runs whatever decided, for its
+ * figure. Timed whole.
+ */
+export async function checkLight(ask: Quality | null, pretend: LightCause | null, act: boolean, frame: () => OpenFrame): Promise<LightChoice> {
+  const t = performance.now();
+  const layer = pilot?.layer ?? null;
+  const gl = layer ? pilot!.canvas.getContext('webgl2') : null;
+  const choice = chooseLight(ask, pretend, () => ({ webgl2: !!gl, game: gameRenderer(), light: gl && rendererOf(gl) }), () => probeLight(layer!, gl!, frame()), !act);
+  start = { ...choice, took: performance.now() - t };
+  if (act && choice.by !== 'asked' && choice.quality === 'off') {
+    asked = 'off';
+    byItself = true;
+  }
+  return start;
+}
+
+/** What the start's check chose (null before it, or on a page that never made it). */
+export function lightStart(): LightChoice | null {
+  return start;
+}
+
+/** The start's choice while the page is at off by it (the dev console's lever not used since): what the title tells; else null. */
+export function offBy(): LightChoice | null {
+  return byItself ? start : null;
 }
 
 /** The pilot for this page (null only before `startLight`): the lit pictures, and the light where it is worked. */
@@ -30,7 +69,7 @@ export function lightPilot(): LightPilot | null {
   return pilot;
 }
 
-/** The quality the page is at now: off without a light layer (asked for, or no WebGL2), else as asked or as the dev console last set it. */
+/** The quality the page is at now: off without a light layer (asked for, or no WebGL2), else as asked, as the start's check chose, or as the dev console last set it. */
 export function lightQuality(): Quality {
   return pilot?.layer ? asked : 'off';
 }
@@ -77,6 +116,7 @@ export function setLitSky(now: LitSky): void {
 export function setLightQuality(quality: Quality, textures: Phaser.Textures.TextureManager): Quality {
   if (!pilot || (quality !== 'off' && !pilot.openLayer())) return lightQuality();
   asked = quality;
+  byItself = false;
   pilot.swap(textures);
   return lightQuality();
 }

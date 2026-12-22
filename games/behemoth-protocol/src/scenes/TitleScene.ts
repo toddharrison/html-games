@@ -22,10 +22,16 @@ import { botDriving } from '../input/botSwitch';
 import { fitCamera } from './screen';
 import { keyLabel } from '../input/gamepad';
 import { padMenu } from '../input/padMenu';
+import { noticeOf } from '../render/lightChoice';
+import { offBy } from '../render/lightSwitch';
+import { CAPTION_MARGIN, DEMO, demoCaptionLines } from './demo';
 import { VERSION } from '../version';
 
 /** The gap the title's centered lines keep from the screen's sides. */
 const MARGIN = 8;
+
+/** Whether this visit has shown a title yet: the light's notice is on the first one only. */
+let titled = false;
 
 /** The hulls the run setup offers, in `CHASSIS` order: the Class II first, and the default (SPEC §5.5). */
 export const HULL_CHOICES = Object.keys(CHASSIS) as ChassisId[];
@@ -205,8 +211,9 @@ export class TitleScene extends Phaser.Scene {
     this.recordEntry = text(0, '', PAL.hudText, 1, { lines: 1 });
     this.recordEntry.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.openRecord());
     this.scoreList(loadScores().slice(0, SCORE.shown), loadEndlessBest());
-    // The build's version, bottom right (the attract mode's caption takes the bottom left).
+    // The build's version, bottom right (the attract mode's caption takes the top left).
     uiText(this, width - 6, height - 6, VERSION, { color: PAL.hudDim, align: 'right', valign: 'bottom' }).setDepth(10);
+    this.lightNotice();
 
     // The run setup (SPEC §10): choose the Directive, then the difficulty and the run's length under its orders.
     // First the plates the locked choices sit on, so they're under the text.
@@ -330,6 +337,24 @@ export class TitleScene extends Phaser.Scene {
       () => this.refresh(),
     );
     for (let i = 0; i < SETUP_ENTRIES; i++) kb.on(`keydown-${['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'][i]}`, () => this.choosing !== null && this.abandoning === null && this.choose(i));
+  }
+
+  /**
+   * Why the light is off, on the visit's first title, where the start's check put the page there by
+   * itself (render/lightChoice.ts `noticeOf`; none where the address asked for a quality): top right,
+   * on a dark backing as the attract mode's caption is, which it stands beside, above the menu's band
+   * (clear of the run setup, the score list, and the version), for as long as the title is up.
+   */
+  private lightNotice(): void {
+    const off = titled ? null : offBy();
+    titled = true;
+    const words = off && noticeOf(off);
+    if (!words) return;
+    const { width, height } = RESOLUTION;
+    const right = width - CAPTION_MARGIN;
+    const t = uiText(this, right, CAPTION_MARGIN, words, { color: PAL.hudText, align: 'right', width: width - Math.floor(width * DEMO.captionW) - 4 * CAPTION_MARGIN, lines: demoCaptionLines(height) }).setDepth(10);
+    const pad = 3;
+    this.add.rectangle(right - t.width - pad, CAPTION_MARGIN - pad, t.width + 2 * pad, t.height + 2 * pad, hex(PAL.hudBg), 0.6).setOrigin(0, 0).setDepth(9);
   }
 
   /**

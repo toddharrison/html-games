@@ -1310,6 +1310,15 @@ export const LIGHT = {
    */
   lowCasters: 3,
   /**
+   * The start's light check (render/lightChoice.ts, FEATURES §12 "The light chosen at the start"):
+   * the most the light alone may take, in ms, worked once over a battle's frame at full and waited
+   * for (the middle of the check's tries), for a page with no `?quality` to start with it. Over it,
+   * the page starts with the light off. One frame at 60 a second: over it the light alone can never
+   * hold 60. Provisional, until the Ryzen 7's `?perf` report is in (2026-12-21: 2.5 ms on the M5
+   * Pro's card, about 50 in software).
+   */
+  tooSlow: 16.7,
+  /**
    * The tallest anything may stand, in game pixels over the lowest the ground goes: a picture that
    * says more is cut off there. 64 holds a city block of a dozen storeys (about 50) and the
    * Monolith's deck with room over them; nothing taller would show for it, since a shadow is cut at

@@ -7,8 +7,8 @@ import { random } from './random';
 
 /**
  * How hard this machine would work to play the music at its busiest, measured in a few tens of
- * milliseconds as the game starts (FEATURES §13 "The slow-machine tier"): the reading the game opens its
- * audio at 32 kHz by (`chooseRate` in context.ts), and the sound check's last line.
+ * milliseconds as the game starts (FEATURES §13 "The slow-machine tier"): the reading the game takes its
+ * lighter sound by (`LIMITS.tier`; `chooseTier` in context.ts), and the sound check's fourth line.
  *
  * The sound check's first line (and the bench's) renders the busiest piece's whole last stand and times
  * its busiest tenth of a second: about ten seconds of work, far too long for a start. This renders the

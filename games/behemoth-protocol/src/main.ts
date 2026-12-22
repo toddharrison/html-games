@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
-import { deskFromUrl, latencyFromUrl, PERF, perfScene, qualityFromUrl, rateFromUrl, RESOLUTION, renderScale } from './config';
-import { chooseRate, makeAudioContext } from './audio/context';
+import { follow } from '@html-games/sound';
+import { contextsFromUrl, deskFromUrl, latencyFromUrl, lightCheckFromUrl, PERF, perfScene, qualityAskedFromUrl, rateFromUrl, RESOLUTION, renderScale } from './config';
+import { chooseTier, makeAudioContexts, shareMusic, soundFacts } from './audio/context';
+import { followMute } from './audio/mute';
 import { probe } from './audio/probe';
 import { deskProblems, deskSession } from './audio/deskSession';
 import { BootScene } from './scenes/BootScene';
@@ -14,7 +16,9 @@ import { TerrainPreviewScene } from './scenes/TerrainPreviewScene';
 import { DemoBattleScene, TopDownBattleScene } from './scenes/TopDownBattleScene';
 import { DevConsole, devEnabled } from './dev/console';
 import { exposeTextAudit } from './dev/textAudit';
-import { lightPilot, lightQuality, setLightQuality, startLight } from './render/lightSwitch';
+import { isSoftware, startLine } from './render/lightChoice';
+import { rendererOf } from './render/lightProbe';
+import { checkLight, lightPilot, lightQuality, setLightQuality, startLight } from './render/lightSwitch';
 import { VERSION } from './version';
 
 // Before the game is made: it puts saved tuning tweaks back first.
@@ -30,16 +34,25 @@ if (deskFromUrl()) {
 const perf = PERF ? await import('./perf/tour') : null;
 perf?.watchShaders();
 
-// The light (render/light/pilot.ts), at the page's quality (`?quality`; full without it). Its code, the lit pictures (as
-// they are and lit once), and the light package are a chunk of their own, fetched now at every quality. At full and low
-// the pilot makes its light layer; at off, or in a browser without WebGL2, it makes none, and a battle draws the
-// pictures lit once with no light worked a frame.
-await startLight(qualityFromUrl(), () => import('./render/light/pilot'));
+// The light (render/light/pilot.ts), at the page's quality (`?quality`; full without it, until the check below). Its
+// code, the lit pictures (as they are and lit once), and the light package are a chunk of their own, fetched now at
+// every quality. At full and low the pilot makes its light layer; at off, or in a browser without WebGL2, it makes
+// none, and a battle draws the pictures lit once with no light worked a frame.
+const quality = qualityAskedFromUrl();
+const pilotCode = () => import('./render/light/pilot');
+await startLight(quality ?? 'full', pilotCode);
+
+// The start's light check (render/lightChoice.ts): with no quality asked for, a browser drawing in software, a light
+// too slow on this machine, or no WebGL2 starts the page at off, and its first title says why (`?lightcheck=` pretends
+// each). Asked for, nothing is checked. Under `?perf` it is worked out and reported, not acted on.
+const lightChoice = await checkLight(quality, lightCheckFromUrl(), !PERF, (await pilotCode()).probeFrame);
 
 const rs = renderScale(RESOLUTION);
 // Our own context, so the output buffer and the sample rate are ours to choose (audio/context.ts); Phaser unlocks it on the
-// first click as it would its own. Its rate can't change once it is made: the probe (a few tens of ms) decides it first.
-const context = makeAudioContext(latencyFromUrl(), await chooseRate(rateFromUrl(), probe));
+// first click as it would its own. Its rate can't change once it is made: the probe (a few tens of ms) decides the sound first.
+// Beside it, made by the same choice, the music's own (`?contexts=one`: none), so the two are worked on two threads.
+const sound = makeAudioContexts(latencyFromUrl(), await chooseTier(rateFromUrl(), probe), contextsFromUrl());
+const context = sound?.effects;
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
@@ -56,7 +69,21 @@ const game = new Phaser.Game({
   scene: [BootScene, TitleScene, MapScene, TopDownBattleScene, DepotScene, EventScene, SummaryScene, DemoBattleScene, TerrainPreviewScene, RecordScene],
 });
 dev?.attach(game);
-perf?.tour(game, { scene: perfScene(), version: VERSION, pilot: lightPilot, quality: lightQuality, setQuality: setLightQuality });
+// The music's context does whatever Phaser's is doing: started by the same first click, stopped when the window loses
+// focus, closed with it. Mute and volume follow Phaser's onto its own gain. One that won't start with Phaser's (two
+// seconds after it runs) is given up, and the music is made on Phaser's from then on, as before.
+if (sound?.music) {
+  const { effects, music } = sound;
+  follow(effects, music.ctx, {
+    onStuck: () => {
+      shareMusic(effects);
+      console.info("The music plays on the effects' audio context: a second would not start.");
+    },
+  });
+  if (game.isBooted) followMute(game.sound, music.out);
+  else game.events.once(Phaser.Core.Events.BOOT, () => followMute(game.sound, music.out));
+}
+perf?.tour(game, { scene: perfScene(), version: VERSION, pilot: lightPilot, quality: lightQuality, setQuality: setLightQuality, start: startLine(lightChoice), rendererOf, isSoftware, soundFacts });
 if (dev) exposeTextAudit(game);
 
 // Scenes listen for the scale manager's resize event and re-apply the camera zoom.

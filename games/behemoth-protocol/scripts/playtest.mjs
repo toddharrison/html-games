@@ -22,7 +22,7 @@
 //   --speed    sim speed (default 2): the page's `?speed`, which also shortens the bot's pauses between battles
 //   --out      where the log and screenshots go (default renders/playtest, git-ignored)
 //   path       a page to open instead of taking turns (e.g. `/?seed=3&biome=desert` for a practice
-//              run), with `bot` and `speed` added unless it names them: the bot plays from it, and
+//              run), with `bot`, `speed`, and `quality=full` added unless it names them: the bot plays from it, and
 //              Enter carries on from the title, with no hull turns
 //
 // The log tags every line in a turn with its hull, and ends with a line a hull and a line a run (how
@@ -62,6 +62,8 @@ if (oneHull !== undefined && !turns && !/[?&]chassis=/.test(path)) addParam(`cha
 const hasParam = (key) => new RegExp(`[?&]${key}(=|&|$)`).test(path);
 if (!hasParam('bot')) addParam(`bot=${style}`);
 if (!hasParam('speed')) addParam(`speed=${speed}`);
+// In SwiftShader a page with no quality starts with the light off by itself (render/lightChoice.ts): it plays at full, as before, unless the path asks.
+if (!hasParam('quality')) addParam('quality=full');
 
 /**
  * The browser's flags: the game's sound plays (the helper mutes it at the speakers), and WebGL is

@@ -345,17 +345,24 @@ export class MusicEngine<Voice extends string> {
     this.stopRecordings(now + 0.2);
   }
 
-  /** Dips the music under a sound effect; a deeper or longer duck takes over a shallower one. */
-  duck({ depth, hold }: Duck): void {
+  /**
+   * Dips the music under a sound effect; a deeper or longer duck takes over a shallower one. `at`: from a moment a
+   * little ahead on this context's clock (now unless given, or if past): where the sound that asks for it is played on
+   * another context, whose "now" is heard that much later (a game's music on a context of its own).
+   */
+  duck({ depth, hold }: Duck, at?: number): void {
     if (this.duckLocked) return;
-    const now = this.ctx.currentTime;
+    const ahead = at !== undefined && at > this.ctx.currentTime;
+    const now = ahead ? at : this.ctx.currentTime;
     const active = now < this.duckUntil;
     const d = active ? Math.max(depth, this.duckDepth) : depth;
     const until = Math.max(active ? this.duckUntil : 0, now + hold);
     if (active && d === this.duckDepth && until === this.duckUntil) return;
     const g = this.ducker.gain;
     g.cancelScheduledValues(now);
-    g.setValueAtTime(g.value, now);
+    // Ahead, the gain is left on whatever curve it is on until then (a target takes up from wherever it has got to):
+    // its value now is not its value then.
+    if (!ahead) g.setValueAtTime(g.value, now);
     g.setTargetAtTime(1 - d, now, this.band.duck?.attack ?? 0.015);
     g.setTargetAtTime(1, until, this.band.duck?.release ?? 0.4);
     this.duckDepth = d;

@@ -21,7 +21,8 @@ import { WEAPONS, type WeaponId } from '../content/weapons';
 import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl, parseApcLoad, qualityFromUrl, type LampKind, type LampLever, type SapperSetup, type TimeOfDay } from '../config';
 import { MissionBuilder } from './builder';
 import { LAMP_KINDS, LIGHT_LOOKS, QUALITIES } from '../params';
-import { lightPilot, lightQuality, setLightQuality } from '../render/lightSwitch';
+import { startLine } from '../render/lightChoice';
+import { lightPilot, lightQuality, lightStart, offBy, setLightQuality } from '../render/lightSwitch';
 import { lampedSpots } from '../render/searchlights';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
@@ -717,11 +718,12 @@ export class DevConsole {
       looks.forEach((btn) => btn.classList.toggle('on', btn.textContent === light?.look));
       if (light) tests.box.checked = light.tests;
       for (const { kind, buttons } of lamps) buttons.forEach((btn) => btn.classList.toggle('on', !!light && btn.dataset.lever === (light.lamps.levers[kind] ?? 'battle')));
-      state.textContent = lightQuality() !== 'off'
+      const start = lightStart();
+      state.textContent = `${lightQuality() !== 'off'
         ? `Full, low, and off change at once (low: no more than ${TUNING.LIGHT.lowCasters} lights throw shadows, for ${TUNING.LIGHT.casters}; off: no light worked, every picture lit once by a fixed light from the upper left, the veil, the haze, and the lightning's white sheet as before the light). The sun's arc (how high it stands at noon, and how far along it each time of day is), what each of the battle's lights adds of its own colour, the spotlights' and the headlights' reach, spread, strength, and colour (lamps, headlights), what burns (fire and plasma: how many lights at most, how they gather, their strength, reach, colour, and breath), the beams' light by kind (beams), the reactor's glow (reactor), the EMP's (emp), the detonation's and its white sheet (detonation), the flames on damaged vehicles, the hull, a flamethrower's stream, and the Monolith's wreck (flames), the fade's length and the places kept for flashes (fade), steps, shadow, and the least light are LIGHT in Tweaks below: they show as you change them. Soft is the game's look; stepped and smooth are for comparison.`
         : !lightPilot()?.layer && (qualityFromUrl() !== 'off' || refused)
           ? 'Off: this browser has no WebGL2, so the light cannot be worked. Every picture is lit once by a fixed light from the upper left.'
-          : 'Off: no light worked a frame; every picture lit once by a fixed light from the upper left (LIGHT.once in Tweaks, for what is lit after a change), the veil, the haze, and the white sheet as before the light. Full or low bring the light back at once.';
+          : `Off${offBy() ? ' by itself at the start (below; the title said why)' : ''}: no light worked a frame; every picture lit once by a fixed light from the upper left (LIGHT.once in Tweaks, for what is lit after a change), the veil, the haze, and the white sheet as before the light. Full or low bring the light back at once.`}${start ? ` ${startLine(start)} Its limit is LIGHT.tooSlow in Tweaks; ?lightcheck=software, slow, or nowebgl2 pretends each cause.` : ''}`;
     });
     return section(
       'Light (live)',

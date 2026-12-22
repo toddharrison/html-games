@@ -4,7 +4,8 @@ import type { PlayerCommand } from '../sim/behemoth';
 import type { SimEvent } from '../sim/events';
 import type { World } from '../sim/world';
 import { AlarmWatch, CueLimiter, cuesFor, engineState, HOLDS, MonolithWatch, monolithSound, place, reactorState, trainSound, WaveHorn, WHISTLE_RUN, WhistleClock, type Cue, type CueContext, type HoldId, type Listener, type SoundId } from './cues';
-import { MusicPlayer, type RecordingLoader } from '@html-games/sound/music';
+import { clockGap, watchContext, type ContextWatch } from '@html-games/sound';
+import { MusicPlayer, type MusicInput, type RecordingLoader } from '@html-games/sound/music';
 import { duckFor } from './music/duck';
 import { HeatGauge } from './music/heat';
 import { bakeLine, bakePiece, type PieceBake } from './music/bake';
@@ -14,7 +15,7 @@ import { pieceRecordings, recordingStatus } from './music/recordings';
 import type { Piece, VoiceId } from './music/score';
 import { JUGGERNAUT, MONOLITH_DOWN, PIECES } from './music/scores';
 import { bakeFromUrl, deskFromUrl, heatFromUrl, latencyFromUrl, musicFromUrl } from '../config';
-import { latencyLine, lightTier } from './context';
+import { audioLines, lightTier, musicPlace, spread, type SoundHealth, type Spread } from './context';
 import { deskPiece, deskRecordingBytes, deskSession, deskStatus } from './deskSession';
 import { random } from './random';
 import { Synth } from './synth';
@@ -25,13 +26,17 @@ import { Synth } from './synth';
  * Trains have their own loops (wheels on the rails, an engine at work), and their engines whistle
  * now and then on the run (`WHISTLE_RUN`): the armored train's lead engine, and the nearest attack train's.
  * Also runs the music: the biome's piece, fed by a heat gauge, its tempo following the Behemoth's
- * speed (`PaceGauge`), ducking under the big sounds.
+ * speed (`PaceGauge`), ducking under the big sounds. The music is made on its own audio context where the game has
+ * one (audio/context.ts `musicPlace`), else on the effects': nothing in the graph crosses between them, and what
+ * ties them in time (the duck, the finale, the pause) is each one's "now" on its own clock, asked for together.
  * Render-side, like the effects; null when the browser has no Web Audio.
  */
 /** Seconds the music takes to fade out after extraction. */
 const MUSIC_OUTRO = 3;
 /** The detonation: seconds of silence before the piece's `finale` stinger lands. */
 const FINALE_DELAY = 3;
+/** Seconds between readings of the music's clock against the effects' (the effects' clock). */
+const GAP_EVERY = 1;
 
 export class BattleAudio {
   private readonly alarms = new AlarmWatch();
@@ -52,22 +57,35 @@ export class BattleAudio {
   /** `?bake`: the piece's baked voices, rendered ahead as its music starts. */
   private bake: PieceBake | null = null;
   private readonly pace = new PaceGauge();
+  /** Where the music is made: its own context (`musicPlace`), or the effects' (and the effects' from the moment its own won't start). */
+  private place: { ctx: AudioContext; out: AudioNode };
+  /** The piece and what it is fed, kept to make it again on the effects' context if its own won't start. */
+  private score: { piece: Piece; read: () => MusicInput; bytes?: ReturnType<typeof deskRecordingBytes>; w: World } | null = null;
+  /** What each context says of its own work over the battle, and the music's clock against the effects'. */
+  private readonly watch: { effects: ContextWatch; music: ContextWatch | null };
+  private gap: Spread | undefined;
+  private nextGap = 0;
 
   private constructor(
     private readonly synth: Synth,
     private readonly out: AudioNode,
   ) {
     synth.startMachine();
+    this.place = musicPlace(synth.ctx) ?? { ctx: synth.ctx, out };
+    this.watch = { effects: watchContext(synth.ctx), music: this.place.ctx === synth.ctx ? null : watchContext(this.place.ctx) };
   }
 
   static create(scene: Phaser.Scene): BattleAudio | null {
     const sm = scene.sound;
     if (!(sm instanceof Phaser.Sound.WebAudioSoundManager)) return null;
     const audio = new BattleAudio(new Synth(sm.context, sm.destination), sm.destination);
+    // Nothing of the battle is left connected or running on either context.
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       audio.synth.destroy();
       audio.music?.destroy();
       audio.bake?.stop();
+      audio.watch.effects.stop();
+      audio.watch.music?.stop();
     });
     return audio;
   }
@@ -86,25 +104,45 @@ export class BattleAudio {
     if (chosen === 'off') return;
     const held = heatFromUrl();
     const read = held === undefined ? () => heat.read(w) : () => ({ ...heat.read(w), heat: w.lastStand ? 1 : held });
-    // Only this piece's sound files, from now; the music doesn't wait for them. `?desk`: the desk's kept file of a name wins.
-    const recordings = pieceRecordings(this.synth.ctx, piece, desk ? deskRecordingBytes() : undefined);
-    this.recordings = { piece, loader: recordings };
-    // The baked voices (the col legno; every struck voice on the slow-machine tier; `?bake=` to say) are rendered ahead, from now, at the context's own rate; each note plays live until its takes are ready.
-    const bake = bakeFromUrl(undefined, lightTier(this.synth.ctx));
+    // `?desk`: the desk's kept file of a name wins.
+    this.score = { piece, read, ...(desk ? { bytes: deskRecordingBytes() } : {}), w };
+    // The baked voices (the col legno; every struck voice on the slow-machine tier; `?bake=` to say) are rendered ahead, from now, at the music's context's own rate; each note plays live until its takes are ready.
+    const bake = bakeFromUrl(undefined, lightTier(this.place.ctx));
     this.bake = bake.length ? bakePiece(piece, bake, { seed: Math.floor(random() * 2 ** 31) }) : null;
-    // A timer ticks it, so its bars keep coming whatever the frame rate.
-    this.music = new MusicPlayer(this.synth.ctx, this.out, this.bake?.band ?? BAND, piece, read, {
-      pace: () => this.pace.read(w.behemoth.chassis.speed, !!w.lastStand),
-      recordings: recordings.sound,
-    }).run();
-    if (this.paused) this.music.setPaused(true);
-    void this.bake?.start(this.synth.ctx.sampleRate).then(() => {
+    this.playMusic();
+    void this.bake?.start(this.place.ctx.sampleRate).then(() => {
       for (const [, b] of this.bake?.bakes ?? []) if (b.status.error) console.warn(`The music plays its notes live: the bake failed (${b.status.error}).`);
     });
   }
 
+  /** The piece's player and its recordings, on the music's context. */
+  private playMusic(): void {
+    const { piece, read, bytes, w } = this.score!;
+    const { ctx, out } = this.place;
+    // Only this piece's sound files, from now, decoded on the context that plays them; the music doesn't wait for them.
+    const recordings = pieceRecordings(ctx, piece, bytes);
+    this.recordings = { piece, loader: recordings };
+    // A timer ticks it, so its bars keep coming whatever the frame rate.
+    this.music = new MusicPlayer(ctx, out, this.bake?.band ?? BAND, piece, read, {
+      pace: () => this.pace.read(w.behemoth.chassis.speed, !!w.lastStand),
+      recordings: recordings.sound,
+    }).run();
+    if (this.paused) this.music.setPaused(true);
+  }
+
+  /** The music's own context wouldn't start with the effects' (main.ts, `shareMusic`): the piece begins again on the effects'. */
+  private shareMusic(): void {
+    this.music?.destroy();
+    this.watch.music?.stop();
+    this.watch.music = null;
+    this.gap = undefined;
+    this.place = { ctx: this.synth.ctx, out: this.out };
+    if (this.score) this.playMusic();
+  }
+
   handle(events: readonly SimEvent[], w: World, wet: (x: number, y: number) => boolean): void {
     if (!this.heat) this.startMusic(w);
+    if (this.place.ctx !== this.synth.ctx && !musicPlace(this.synth.ctx)) this.shareMusic();
     this.heat!.observe(events, w.time);
     const b = w.behemoth;
     this.pace.observe(b.vx, w.time);
@@ -142,8 +180,19 @@ export class BattleAudio {
       }
       this.synth.play(cue.sound as SoundId, cue.size, at, cue.signal);
       const duck = duckFor(cue.sound as SoundId, cue.size, at);
-      if (duck) this.music?.duck(duck);
+      if (duck) this.music?.duck(duck, this.duckAt());
     }
+  }
+
+  /**
+   * On a context of its own the music's "now" may be heard up to an output buffer before the effects' (a buffer is
+   * worked out a quantum at a time, and the two contexts' are not at the same quantum at every moment): the duck is
+   * put that much later on the music's clock, so it lands with the sound that asks for it. None on one context.
+   */
+  private duckAt(): number | undefined {
+    if (this.place.ctx === this.synth.ctx) return undefined;
+    const gap = clockGap(this.synth.ctx, this.place.ctx);
+    return gap !== undefined && gap < 0 ? this.place.ctx.currentTime - gap : undefined;
   }
 
   update(w: World, cmd: PlayerCommand, wet: (x: number, y: number) => boolean): void {
@@ -164,6 +213,7 @@ export class BattleAudio {
     const monolith = monolithSound(w, this.listener);
     this.synth.setMonolith(monolith);
     this.sound(this.monolithWatch.check(monolith));
+    this.readGap();
     if (this.dead) return;
     const cruiseFrac = b.chassis.speed.cruise / b.chassis.speed.top;
     this.synth.update(engineState(b, cmd), wet(b.x, b.y), cruiseFrac, reactorState(b, this.fuseStart));
@@ -175,9 +225,23 @@ export class BattleAudio {
     this.sound([{ sound: 'pickup', size: Math.min(1, 0.4 + amount / 30) }]);
   }
 
-  /** The output's latency for the debug overlay: what was asked for, and what the browser gave. */
-  latencyStatus(): string {
-    return latencyLine(this.synth.ctx, latencyFromUrl());
+  /** Now and then, the music's clock against the effects': how much later a sound started now on it is heard. */
+  private readGap(): void {
+    const now = this.synth.ctx.currentTime;
+    if (!this.watch.music || now < this.nextGap) return;
+    this.nextGap = now + GAP_EVERY;
+    const gap = clockGap(this.synth.ctx, this.place.ctx);
+    if (gap !== undefined) this.gap = spread(this.gap, gap);
+  }
+
+  /** What each context has said of its own work since the battle began (for the debug overlay and `?perf`). */
+  health(): SoundHealth {
+    return { effects: this.watch.effects.read(), music: this.watch.music?.read() ?? null, ...(this.gap ? { gap: this.gap } : {}) };
+  }
+
+  /** The debug overlay's AUDIO lines: each context's latency and rate, and what each says of its work. */
+  audioStatus(): string[] {
+    return audioLines(this.synth.ctx, latencyFromUrl(), this.health());
   }
 
   /** The music's state for the debug overlay. */

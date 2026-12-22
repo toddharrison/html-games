@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { A_LITTLE_UNDER, cardName, gapStats, isSoftware, KEPT_UP, lateGap, measure, pace, reportText, verdict, type Facts, type FrameRow, type GapStats, type PassReport } from '../../src/perf/report';
+import { A_LITTLE_UNDER, cardName, gapStats, healthLine, KEPT_UP, lateGap, measure, pace, reportText, soundLines, verdict, type Facts, type FrameRow, type GapStats, type PassReport } from '../../src/perf/report';
+import type { SoundFacts } from '../../src/audio/context';
+import { startLine } from '../../src/render/lightChoice';
 import sceneSource from '../../src/scenes/TopDownBattleScene.ts?raw';
 
 const MAC = 'ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, Unspecified Version)';
 const WINDOWS = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)';
 const SWIFTSHADER = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)';
-const BASIC = 'ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)';
-const LLVMPIPE = 'llvmpipe (LLVM 15.0.7, 256 bits)';
 
 describe('the frame gaps', () => {
   it('has nothing to say of no frames', () => {
@@ -73,24 +73,7 @@ describe('the main thread by area', () => {
   });
 });
 
-describe('the software check, by the renderer\'s name', () => {
-  it('knows a card', () => {
-    expect(isSoftware(MAC)).toBe(false);
-    expect(isSoftware(WINDOWS)).toBe(false);
-  });
-
-  it('knows SwiftShader, the Basic Render Driver, and llvmpipe as software', () => {
-    expect(isSoftware(SWIFTSHADER)).toBe(true);
-    expect(isSoftware(BASIC)).toBe(true);
-    expect(isSoftware(LLVMPIPE)).toBe(true);
-    expect(isSoftware('ANGLE (Mesa, llvmpipe (LLVM 15.0.7 256 bits), OpenGL 4.5)')).toBe(true);
-  });
-
-  it('says nothing of no name', () => {
-    expect(isSoftware(null)).toBeNull();
-    expect(isSoftware('')).toBeNull();
-  });
-
+describe("a card's name", () => {
   it("names a card plainly out of its renderer's string", () => {
     expect(cardName(MAC)).toBe('Apple M5 Pro');
     expect(cardName(WINDOWS)).toBe('NVIDIA GeForce RTX 3060');
@@ -128,8 +111,8 @@ const pass = (quality: PassReport['quality'], fps: number | null): PassReport =>
   sound: 'running',
   notes: fps === null ? ['no WebGL2'] : [],
 });
-const card = { renderer: WINDOWS, caveatFree: true };
-const soft = { renderer: SWIFTSHADER, caveatFree: true };
+const card = { renderer: WINDOWS, software: false, caveatFree: true };
+const soft = { renderer: SWIFTSHADER, software: true, caveatFree: true };
 const three = (full: number, low: number, off: number) => [pass('full', full), pass('low', low), pass('off', off)];
 
 describe('the verdict, the first line', () => {
@@ -186,7 +169,7 @@ describe('the verdict, the first line', () => {
 
   it('the light in software beside a card, and a browser that names no renderer', () => {
     expect(verdict({ game: card, light: soft, passes: three(60, 60, 60), refresh: 60 })).toMatch(/^The graphics card \(NVIDIA GeForce RTX 3060\) is drawing the picture, but the light is being worked in software, on the processor\. /);
-    expect(verdict({ game: { renderer: null, caveatFree: null }, light: { renderer: null, caveatFree: null }, passes: three(60, 60, 60), refresh: 60 })).toMatch(/^This browser does not say what is drawing the picture\. /);
+    expect(verdict({ game: { renderer: null, software: null, caveatFree: null }, light: { renderer: null, software: null, caveatFree: null }, passes: three(60, 60, 60), refresh: 60 })).toMatch(/^This browser does not say what is drawing the picture\. /);
   });
 
   it('judges by the screen as measured: 100 frames a second keeps up at 60 but falls well short at 144', () => {
@@ -194,6 +177,9 @@ describe('the verdict, the first line', () => {
     expect(verdict({ game: card, light: card, passes: three(100, 100, 140), refresh: 144 })).toMatch(/With the light off the game kept up with the screen's 144 frames a second \(140\); with full light and low light it fell well short \(100 and 100\)\.$/);
   });
 });
+
+// This Mac's, as `?perf` read them (Dec 21): the quick check 32.2%, a 48 kHz device.
+const MAC_SOUND: SoundFacts = { choice: { by: 'probe', reading: 0.322, tier: 'full' }, limit: 0.45, device: 48000, rate: 48000, base: 0.021, output: 0.012 };
 
 describe('the whole report', () => {
   const facts: Facts = {
@@ -210,15 +196,17 @@ describe('the whole report', () => {
     refresh: 60,
     game: card,
     light: card,
+    start: startLine({ quality: 'full', by: 'passed', probe: 2.41, took: 12.2 }),
+    sound: null,
     passes: three(60, 60, 60),
     shaders: { game: { links: 17, ms: 41, longest: 6.1, before: 5 }, light: { links: 1, ms: 12, longest: 12, before: 1 } },
     cost: { reads: 22, perRead: 0.0001 },
   };
 
-  it('puts the verdict first, then the version, the scene, and the machine', () => {
+  it('puts the verdict first, then the version, the scene, the machine, and what the page would start at', () => {
     const lines = reportText(facts).split('\n');
     expect(lines[0]).toBe(verdict(facts));
-    expect(lines.slice(1, 9)).toEqual([
+    expect(lines.slice(1, 10)).toEqual([
       'Behemoth Protocol performance report, v0.29.0 abc1234',
       'Scene: ?seed=3&mode=assault; the first 15 s of the battle at each quality, begun again for each',
       'Browser: Google Chrome 143.0.1; A browser',
@@ -226,8 +214,24 @@ describe('the whole report', () => {
       'Screen: 1920x1080 at pixel ratio 1, refreshing 60.0 times a second (measured); the window 1920x1080; the game\'s canvas 1728x972',
       `The game's graphics (WebGL1): ${WINDOWS}; a graphics card; a context refusing a major performance caveat: granted`,
       `The light's graphics (WebGL2): ${WINDOWS}; a graphics card; a context refusing a major performance caveat: granted`,
+      facts.start,
       'Sound: playing',
     ]);
+    expect(lines[8]).toBe('The light start, with no quality in the address: full light; the light alone worked once and waited for 2.41 ms, at or under the limit of 16.7 ms (the middle of 3); the check took 12 ms.');
+  });
+
+  it('come straight after the sound\'s state, and not at all without a sound made by the game', () => {
+    const lines = reportText({ ...facts, sound: MAC_SOUND }).split('\n');
+    const at = lines.indexOf('Sound: playing');
+    expect(lines.slice(at + 1, at + 3)).toEqual(soundLines(MAC_SOUND));
+    const two: SoundFacts = { ...MAC_SOUND, music: { rate: 48000, base: 0.021, output: 0.012 } };
+    const both = reportText({ ...facts, sound: two }).split('\n');
+    expect(both.slice(at + 1, at + 4)).toEqual(soundLines(two));
+    expect(reportText(facts)).not.toContain("The sound's choice");
+  });
+
+  it('leaves the start\'s line out where no check was made', () => {
+    expect(reportText({ ...facts, start: null })).not.toContain('The light start');
   });
 
   it('gives each quality its gaps, its main thread by area, and its longest frames; the shader links and its own cost last', () => {
@@ -243,7 +247,7 @@ describe('the whole report', () => {
   });
 
   it('says plainly what could not be turned on and what the browser did not tell', () => {
-    const text = reportText({ ...facts, hints: null, memory: undefined, light: null, game: { renderer: null, caveatFree: null }, passes: [pass('full', null), pass('low', null), pass('off', 60)] });
+    const text = reportText({ ...facts, hints: null, memory: undefined, light: null, game: { renderer: null, software: null, caveatFree: null }, passes: [pass('full', null), pass('low', null), pass('off', 60)] });
     expect(text).toContain('System: 16 logical processors');
     expect(text).toContain("The game's graphics (WebGL1): not said by the browser; which kind is not said; a context refusing a major performance caveat: not asked");
     expect(text).toContain("The light's graphics (WebGL2): none (this browser has no WebGL2)");
@@ -251,9 +255,88 @@ describe('the whole report', () => {
   });
 });
 
+describe("the report's sound lines", () => {
+  it('a probed full sound', () => {
+    expect(soundLines(MAC_SOUND)).toEqual([
+      "  The sound's choice: full quality; the game's quick check at start read 32.2%, under its limit of 45.0% for the lighter sound",
+      "  The sound's rate: the device's own 48 kHz; none asked; 48 kHz given; the buffer: base 21 ms, output 12 ms",
+    ]);
+  });
+
+  it('a probed lighter sound', () => {
+    expect(soundLines({ ...MAC_SOUND, choice: { by: 'probe', reading: 0.652, tier: 'light' }, asked: 32000, rate: 32000, base: 0.032 })).toEqual([
+      "  The sound's choice: the lighter sound (32 kHz, every struck voice baked); the game's quick check at start read 65.2%, at or over its limit of 45.0% for the lighter sound",
+      "  The sound's rate: the device's own 48 kHz; 32 kHz asked; 32 kHz given; the buffer: base 32 ms, output 12 ms",
+    ]);
+  });
+
+  it('a sound asked for in the address, and one refused', () => {
+    expect(soundLines({ ...MAC_SOUND, choice: { by: 'asked', tier: 'light' }, device: 44100, asked: 32000, rate: 44100 })).toEqual([
+      "  The sound's choice: the lighter sound (32 kHz, every struck voice baked); asked for in the address (?rate=32000)",
+      "  The sound's rate: the device's own 44.1 kHz; 32 kHz asked; 44.1 kHz given (the browser refused 32 kHz); the buffer: base 21 ms, output 12 ms",
+    ]);
+    expect(soundLines({ ...MAC_SOUND, choice: { by: 'asked', tier: 'full' } })[0]).toBe("  The sound's choice: full quality; asked for in the address (?rate=device)");
+  });
+
+  it('a capped rate, and a probe that failed', () => {
+    expect(soundLines({ ...MAC_SOUND, choice: { by: 'probe', tier: 'full' }, device: 192000, asked: 48000, output: undefined })).toEqual([
+      "  The sound's choice: full quality; the game's quick check at start failed",
+      "  The sound's rate: the device's own 192 kHz; 48 kHz asked (the most the game works its sound at); 48 kHz given; the buffer: base 21 ms, output -",
+    ]);
+  });
+});
+
 describe("the battle scene's parts the tour times", () => {
   // The tour (src/perf/tour.ts) reaches these by name, from outside the scene: renamed, its readings would be lost.
   it('are still there', () => {
     for (const name of ['private world', 'private light', 'private hud', 'private audio', 'private paused', 'private render(', 'private handleEvents(', 'devHooks()']) expect(sceneSource).toContain(name);
+  });
+});
+
+describe("the report's lines on the two contexts", () => {
+  const latencies = { base: 0.021, output: 0.012 };
+
+  it('says where the music is made: two, with the music\'s rate and buffer; or one, and why', () => {
+    expect(soundLines({ ...MAC_SOUND, music: { rate: 48000, ...latencies } })[2]).toBe("  The sound's contexts: two, the music on its own, apart from the effects: 48 kHz, base 21 ms, output 12 ms");
+    expect(soundLines({ ...MAC_SOUND, choice: { by: 'probe', reading: 0.652, tier: 'light' }, asked: 32000, rate: 32000, music: { rate: 48000, asked: 32000, ...latencies } })[2]).toBe(
+      "  The sound's contexts: two, the music on its own, apart from the effects: 48 kHz (the browser refused 32 kHz), base 21 ms, output 12 ms",
+    );
+    expect(soundLines({ ...MAC_SOUND, music: { shared: 'asked' } })[2]).toBe("  The sound's contexts: one, the music and the effects together; asked for in the address (?contexts=one)");
+    expect(soundLines({ ...MAC_SOUND, music: { shared: 'unmade' } })[2]).toBe("  The sound's contexts: one, the music and the effects together; this browser would not make a second");
+    expect(soundLines({ ...MAC_SOUND, music: { shared: 'silent' } })[2]).toBe("  The sound's contexts: one, the music and the effects together; a second would not start with the first");
+    // The sound check's context, made alone: as before.
+    expect(soundLines(MAC_SOUND)).toHaveLength(2);
+  });
+
+  const clock = { wall: 15, short: 0 };
+  const gap = { first: 0.0003, last: 0.0004, min: 0.0002, max: 0.0006 };
+
+  it("gives each stretch each context's dropouts as the browser counts them (Chrome's playbackStats), and the music's clock against the effects'", () => {
+    expect(healthLine({ effects: { dropouts: { events: 0, seconds: 0 }, clock }, music: { dropouts: { events: 3, seconds: 0.0124 }, clock }, gap })).toBe(
+      "  Sound, on two contexts: the effects' output ran dry 0 times (0 ms in all); the music's output ran dry 3 times (12 ms in all); a sound on the music's context heard 0.4 ms after one on the effects' at the end (from 0.2 to 0.6 ms over the stretch)",
+    );
+  });
+
+  it('gives the clock against the wall where the browser counts nothing, and its load where it gives one', () => {
+    expect(healthLine({ effects: { clock }, music: { clock: { wall: 15, short: 0.021 }, load: { mean: 0.124, peak: 0.61, late: 0 } }, gap: { ...gap, last: -0.0011 } })).toBe(
+      "  Sound, on two contexts: the effects' clock fell 0 ms short of the wall's 15.0 s; the music's clock fell 21 ms short of the wall's 15.0 s, its load 12.4% on average and 61.0% at its busiest; a sound on the music's context heard 1.1 ms before one on the effects' at the end (from 0.2 to 0.6 ms over the stretch)",
+    );
+    expect(healthLine({ effects: { clock }, music: { clock } })).toBe("  Sound, on two contexts: the effects' clock fell 0 ms short of the wall's 15.0 s; the music's clock fell 0 ms short of the wall's 15.0 s");
+  });
+
+  it('for one context, its own word alone', () => {
+    expect(healthLine({ effects: { dropouts: { events: 1, seconds: 0.005 }, clock }, music: null })).toBe('  Sound, the music and the effects on one context: its output ran dry 1 time (5 ms in all)');
+    expect(healthLine({ effects: { clock }, music: null })).toBe("  Sound, the music and the effects on one context: its clock fell 0 ms short of the wall's 15.0 s");
+  });
+
+  it('comes last in its stretch, and not at all without a battle\'s sound', () => {
+    const health = { effects: { clock }, music: { clock }, gap };
+    const facts: Facts = { version: 'v', scene: 's', agent: 'a', hints: null, screen: { w: 1, h: 1 }, window: { w: 1, h: 1 }, canvas: { w: 1, h: 1 }, dpr: 1, refresh: 60, game: card, light: card, start: null, sound: null, passes: [], shaders: { game: { links: 0, ms: 0, longest: 0, before: 0 }, light: { links: 0, ms: 0, longest: 0, before: 0 } }, cost: { reads: 0, perRead: 0 } };
+    const text = reportText({ ...facts, passes: [{ ...pass('full', 60), health }, pass('low', 60)] }).split('\n');
+    const full = text.findIndex((l) => l.startsWith('Full light:'));
+    const low = text.findIndex((l) => l.startsWith('Low light:'));
+    expect(text[low - 1]).toBe(healthLine(health));
+    expect(text.slice(full, low).filter((l) => l.startsWith('  Sound,'))).toHaveLength(1);
+    expect(text.slice(low)).not.toContain(healthLine(health));
   });
 });

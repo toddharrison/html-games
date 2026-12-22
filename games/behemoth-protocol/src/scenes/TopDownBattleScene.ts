@@ -1902,7 +1902,7 @@ export class TopDownBattleScene extends Phaser.Scene {
       `POSTS ${w.encounter.posts.length} THREAT ${w.threat.toFixed(1)}`,
       ...(this.audio?.musicStatus() ? [this.audio.musicStatus()!] : []),
       ...(this.audio?.bakeStatus() ? [this.audio.bakeStatus()!] : []),
-      ...(this.audio ? [this.audio.latencyStatus()] : []),
+      ...(this.audio?.audioStatus() ?? []),
       ...(w.condition ? [`${w.condition.id.toUpperCase()} SIGHT ${sightRadius(w)?.toFixed(0) ?? '-'} SQUALL ${w.condition.squall.toFixed(2)}`] : []),
       `MODE ${w.objective.mode.toUpperCase()} ${w.objective.destroyed}/${w.objective.total} LOST ${w.objective.lost}`,
       ...(w.lastStand ? [`WAVE ${w.lastStand.wave} NEXT ${w.lastStand.nextWave.toFixed(1)}`] : []),

@@ -1,11 +1,11 @@
 import { bench, difference, everyStep, pauseCost, quantumFrame, same, seeded, type BenchResult, type Pcm } from '@html-games/sound';
 import { Bake, barSeconds, hz, timeline, voicesOf, type Band, type MusicInput, type Shot } from '@html-games/sound/music';
-import { CueLimiter, HOLDS, place, WEAPON_SOUNDS, type Cue, type HoldId, type SoundId } from './cues';
-import { BAKE, BAKE_DEFAULT, BAKE_VOICES, bakePiece, type BakeVoice } from './music/bake';
+import { CueLimiter, HOLDS, place, WEAPON_SOUNDS, type Cue, type EngineState, type HoldId, type SoundId } from './cues';
+import { BAKE, BAKE_DEFAULT, BAKE_LIGHT, BAKE_VOICES, bakePiece, type BakeVoice } from './music/bake';
 import { duckFor } from './music/duck';
 import { BAND, BUS, PATCH } from './music/orchestra';
 import { recordingFiles } from './music/recordings';
-import { bandFor, battle, CRUISE_FRAC, DRIVE, REACTOR, recorded, regimentFire, scripted, SKIRMISH } from './music/render';
+import { bandFor, battle, CRUISE_FRAC, DRIVE, IMMOBILIZED, REACTOR, recorded, regimentFire, scripted, SKIRMISH, standFire, type Sfx } from './music/render';
 import type { Piece, VoiceId } from './music/score';
 import { PIECES, SCORES } from './music/scores';
 import { busiestPiece, IN_STAND } from './probe';
@@ -34,6 +34,19 @@ interface Scene {
   music: boolean;
   /** Every cue of the scene, by time. */
   cues: () => { t: number; cue: Cue }[];
+  /** The music's piece and its bars: the skirmish's unless given. */
+  piece?: Piece;
+  inputs?: readonly MusicInput[];
+  /** The hull's drive: cruising (`DRIVE`) unless given. */
+  engine?: EngineState;
+  /** A battle at one of its tiers (`TIERS`): the context at that rate, the music with those voices baked and its recordings. None: 44.1 kHz, every note live. */
+  tier?: Tier;
+}
+
+interface Tier {
+  name: string;
+  rate: number;
+  bake: readonly BakeVoice[];
 }
 
 /** The Behemoth's rotary guns firing without a break, each round landing a moment later downrange. */
@@ -73,10 +86,12 @@ function barrage(): { t: number; cue: Cue }[] {
 const holdsUsed = (): { t: number; cue: Cue }[] =>
   (['beam', 'scrape', 'burn', 'flame'] as const).flatMap((sound, k) => [0.5, 12].flatMap((from) => Array.from({ length: 60 }, (_, i) => ({ t: from + k * 1.5 + i / 60, cue: { sound, size: 1, x: 40, y: 10 } })))).sort((p, q) => p.t - q.t);
 
-const skirmish = () => battle(barSeconds(PIECE)).map((e) => ({ t: e.t, cue: { sound: e.sound, size: e.size, x: e.x, y: e.y } }));
+/** A render's sound effects as the battle scene's cues. */
+const cuesOf = (sfx: readonly Sfx[]) => sfx.map((e) => ({ t: e.t, cue: { sound: e.sound, size: e.size, x: e.x, y: e.y } }));
+const skirmish = () => cuesOf(battle(barSeconds(PIECE)));
 const SKIRMISH_SECONDS = Math.ceil(SKIRMISH.length * barSeconds(PIECE) + TAIL);
 /** A full infantry regiment in reach and commanded (its fastest: 9.7 rounds a second), its rounds striking the hull. */
-const regiment = (seconds: number) => regimentFire(seconds, true).map((e) => ({ t: e.t, cue: { sound: e.sound, size: e.size, x: e.x, y: e.y } }));
+const regiment = (seconds: number) => cuesOf(regimentFire(seconds, true));
 
 const SCENES: Scene[] = [
   { name: 'the machine idling', seconds: 20, machine: true, music: false, cues: () => [] },
@@ -94,19 +109,59 @@ const SCENES: Scene[] = [
   { name: 'a barrage past the cap', seconds: 16, machine: true, music: false, cues: barrage },
 ];
 
-function time(scene: Scene, runs: number, pauseMs: number): Promise<BenchResult> {
+/** The two ways a battle plays: above the lighter tier (the col legno baked, `BAKE_DEFAULT`) and on it (32 kHz, every struck voice baked, `BAKE_LIGHT`). The note says which are baked. No comma in a name: `--only` splits on them. */
+const TIERS: Tier[] = [
+  { name: 'at 44.1 kHz', rate: 44100, bake: BAKE_DEFAULT },
+  { name: 'at 32 kHz', rate: 32000, bake: BAKE_LIGHT },
+];
+
+/**
+ * The battle's sound as two contexts would play it, the music on one and the effects on the other: the
+ * skirmish and the last stand (the busiest piece's, `IN_STAND`, as the sound check times it, with a hot fight
+ * round the Immobilized hull: `standFire`), at each tier, as the effects alone and the music alone (each a
+ * thread of its own; the music still ducked by the effects' cues, as across two contexts) and both (one
+ * thread, as today). Read each pair against its `both`.
+ */
+function twoThreads(): Scene[] {
+  const stand = busiestPiece(IN_STAND);
+  const standSeconds = Math.ceil(IN_STAND.length * barSeconds(stand) + TAIL);
+  const battles: Omit<Scene, 'name' | 'machine' | 'music'>[] = [
+    { seconds: SKIRMISH_SECONDS, cues: skirmish },
+    { seconds: standSeconds, cues: () => cuesOf(standFire(IN_STAND.length * barSeconds(stand))), piece: stand, inputs: IN_STAND, engine: IMMOBILIZED },
+  ];
+  return battles.flatMap((b, i) =>
+    TIERS.flatMap((tier) =>
+      (
+        [
+          ['effects', true, false],
+          ['music', false, true],
+          ['both', true, true],
+        ] as const
+      ).map(([part, machine, music]) => ({ ...b, name: `two threads: ${i ? 'the last stand' : 'a skirmish'} ${tier.name}: ${part}`, machine, music, tier })),
+    ),
+  );
+}
+
+async function time(scene: Scene, runs: number, pauseMs: number): Promise<BenchResult> {
+  const piece = scene.piece ?? PIECE;
+  const tier = scene.tier;
+  // A tier's bake is made before the timing starts, at its rate, and every run plays its takes (as `where`'s rows).
+  const band = scene.music && tier ? await bandFor(piece, tier.rate, tier.bake) : undefined;
+  const recordings = scene.music && tier ? await recorded(piece, tier.rate) : undefined;
   return bench(
     scene.name,
     scene.seconds,
     (ctx, watch) => {
       const was = random.use(seeded(1));
-      const synth = new Synth(ctx as unknown as AudioContext, ctx.destination);
-      if (scene.machine) synth.startMachine();
-      const music = scene.music ? scripted(ctx, ctx.destination, PIECE, SKIRMISH) : null;
+      // A tier's music alone is the music's own context: no effects on it, only their ducks.
+      const synth = scene.machine || !tier ? new Synth(ctx as unknown as AudioContext, ctx.destination) : null;
+      if (scene.machine) synth!.startMachine();
+      const music = scene.music ? scripted(ctx, ctx.destination, piece, scene.inputs ?? SKIRMISH, { band, recordings }) : null;
       const cues = scene.cues();
       const limiter = new CueLimiter();
       let next = 0;
       let asked = 0;
+      let ducked = 0;
       const refused = new Map<string, number>();
       everyStep(
         ctx,
@@ -119,17 +174,22 @@ function time(scene: Scene, runs: number, pauseMs: number): Promise<BenchResult>
           const items = frame.map((cue) => ({ cue, at: place({ x: 0, y: 0 }, cue) }));
           for (const { cue, at } of limiter.filter(items, t)) {
             if (HOLDS.has(cue.sound)) {
-              synth.hold(cue.sound as HoldId, at);
+              synth?.hold(cue.sound as HoldId, at);
               continue;
             }
-            const before = synth.voices.refused;
-            synth.play(cue.sound as SoundId, cue.size, at, cue.signal);
-            asked++;
-            if (synth.voices.refused > before) refused.set(cue.sound, (refused.get(cue.sound) ?? 0) + 1);
+            if (synth) {
+              const before = synth.voices.refused;
+              synth.play(cue.sound as SoundId, cue.size, at, cue.signal);
+              asked++;
+              if (synth.voices.refused > before) refused.set(cue.sound, (refused.get(cue.sound) ?? 0) + 1);
+            }
             const duck = duckFor(cue.sound as SoundId, cue.size, at);
-            if (duck) music?.duck(duck);
+            if (duck && music) {
+              music.duck(duck);
+              ducked++;
+            }
           }
-          if (scene.machine) synth.update(DRIVE, false, CRUISE_FRAC, REACTOR);
+          if (scene.machine) synth!.update(scene.engine ?? DRIVE, false, CRUISE_FRAC, REACTOR);
         },
         { watch },
       );
@@ -137,10 +197,11 @@ function time(scene: Scene, runs: number, pauseMs: number): Promise<BenchResult>
         random.use(was);
         const lost = [...refused].sort((p, q) => q[1] - p[1]);
         const which = lost.length ? ` (${lost.map(([sound, n]) => `${sound} ${n}`).join(', ')})` : '';
-        return asked ? `${asked} sounds, ${synth.voices.refused} refused at the cap${which}, ${synth.voices.cut} cut short; ${synth.voices.most} voices at most` : '';
+        const heard = asked ? `${asked} sounds, ${synth!.voices.refused} refused at the cap${which}, ${synth!.voices.cut} cut short; ${synth!.voices.most} voices at most` : '';
+        return tier && music ? `${tier.bake.join(', ')} baked, ${ducked} ducks${heard ? `; ${heard}` : ''}` : heard;
       };
     },
-    { runs, pauseMs },
+    { runs, pauseMs, rate: tier?.rate },
   );
 }
 
@@ -148,7 +209,7 @@ function time(scene: Scene, runs: number, pauseMs: number): Promise<BenchResult>
 export async function run(runs = 3, only: readonly string[] = []): Promise<BenchResult[]> {
   const pauseMs = await pauseCost();
   const out: BenchResult[] = [];
-  for (const scene of SCENES) if (!only.length || only.includes(scene.name)) out.push(await time(scene, runs, pauseMs));
+  for (const scene of [...SCENES, ...twoThreads()]) if (!only.length || only.includes(scene.name)) out.push(await time(scene, runs, pauseMs));
   return out;
 }
 

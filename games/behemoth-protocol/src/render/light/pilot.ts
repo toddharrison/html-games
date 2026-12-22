@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { createOpenLayer, LONGEST_SHADOW, MAX_LIGHTS, type OpenFrame, type OpenLayer, type OpenLight, type OpenLine } from '@html-games/light/webgl';
-import { lampsFromUrl, sunFromUrl, type BattleLayout, type LampKind, type LightLook, type TimeOfDay } from '../../config';
+import { battleLayout, lampsFromUrl, PERF_SCENE, RESOLUTION, seedFromUrl, sunFromUrl, type BattleLayout, type LampKind, type LightLook, type TimeOfDay } from '../../config';
 import { lightQuality, outsideKey, setLitSky } from '../lightSwitch';
 import { BIOME_IDS, type BiomeId } from '../../content/biomes';
 import { stormy } from '../../content/conditions';
@@ -360,6 +360,82 @@ export function makeLight(worked: boolean): LightPilot {
   return pilot;
 }
 
+/** The picture of heights a battle's light is handed, in game pixels: the field's view, `PAD` and a shadow's length further out on every side. */
+function fieldSize(layout: BattleLayout): { w: number; h: number } {
+  const edge = 2 * (PAD + LONGEST_SHADOW);
+  // A pixel more down the screen: the corner sits on a whole game pixel, up to a pixel above the view's.
+  return { w: layout.fieldW + edge, h: layout.height + 1 + edge };
+}
+
+/**
+ * The start's light check's frame (render/lightChoice.ts; FEATURES §12 "The light chosen at the
+ * start"): a battle's at full, of the size, look, and margin a battle's light is handed at the
+ * page's resolution (`fieldSize`, as `light()` hands it), under the sun of the performance report's
+ * battle (`PERF_SCENE`: a clear morning), with five lights of the kinds it hands ten seconds in
+ * (two blasts and two fires throwing shadows, the reactor's glow), over ground made up to stand as
+ * a temperate field's does: low and rolling, with trees, houses, and the hull on about a tenth of
+ * it. The same every visit: no dice, the battle's seed hash.
+ */
+export function probeFrame(): OpenFrame {
+  const { w, h } = fieldSize(battleLayout(RESOLUTION, TILE));
+  const heights = new ImageData(w, h);
+  const data = new Uint32Array(heights.data.buffer);
+  const stand = (i: number, px: number) => {
+    const v = Math.round((Math.min(px, LIGHT.top) / LIGHT.top) * FULL);
+    // The whole level in red, the finer part in alpha (`fine`): solid to the ground.
+    if (v > ((data[i]! & 0xff) * LEVEL + (data[i]! >>> 24))) data[i] = (((v % LEVEL) << 24) | Math.floor(v / LEVEL)) >>> 0;
+  };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) stand(y * w + x, 0.8 + 0.6 * Math.sin(x / 37) * Math.cos(y / 53) + 0.2 * Math.sin((x + y) / 11));
+  const box = (x0: number, y0: number, bw: number, bh: number, px: number) => {
+    for (let y = Math.max(0, y0); y < Math.min(h, y0 + bh); y++) for (let x = Math.max(0, x0); x < Math.min(w, x0 + bw); x++) stand(y * w + x, px);
+  };
+  // A tree in about one in four squares of 24, a house in one in twelve.
+  const CELL = 24;
+  for (let cy = 0; cy * CELL < h; cy++) {
+    for (let cx = 0; cx * CELL < w; cx++) {
+      const r = hashSeed(cx, cy, 0x11c);
+      const [ox, oy] = [cx * CELL + (r % 13), cy * CELL + ((r >>> 4) % 13)];
+      if (r % 100 < 25) {
+        const radius = 4 + ((r >>> 8) % 3);
+        const tall = 9 + ((r >>> 12) % 6);
+        for (let y = -radius; y <= radius; y++) {
+          for (let x = -radius; x <= radius; x++) {
+            const d = Math.hypot(x, y) / radius;
+            if (d <= 1 && ox + x >= 0 && ox + x < w && oy + y >= 0 && oy + y < h) stand((oy + y) * w + ox + x, tall * (1 - 0.4 * d * d));
+          }
+        }
+      } else if (r % 100 < 33) box(ox, oy, 10 + ((r >>> 8) % 5), 12 + ((r >>> 12) % 5), 11 + ((r >>> 16) % 6));
+    }
+  }
+  // The hull, where a battle's camera holds it, the reactor's glow over it.
+  const [hx, hy] = [Math.round(w / 2), Math.round(h * 0.63)];
+  box(hx - 18, hy - 28, 36, 56, 22);
+  box(hx - 8, hy - 10, 16, 20, 28);
+  const glow = (dx: number, dy: number, z: number, reach: number, strength: number, add: number, color: [number, number, number], shadows: boolean): OpenLight => ({ x: hx + dx, y: hy + dy, z, reach, strength, add, color, shadows });
+  return {
+    heights,
+    fine: true,
+    area: { x: 0, y: 0, w, h },
+    top: LIGHT.top,
+    margin: LONGEST_SHADOW,
+    sun: sunOf(timeOfDay(seedFromUrl(new URLSearchParams(PERF_SCENE)) ?? 0)),
+    lights: [
+      glow(84, 21, 12, 55, 0.5, 0.8, [1, 0.52, 0.2], true),
+      glow(77, 18, 8, 45, 0.5, 0.8, [1, 0.52, 0.2], true),
+      glow(0, 0, 30, 22, 0.24, 0.8, [0.37, 0.95, 1], false),
+      glow(48, 5, 12, 32, 0.15, 0.6, [0.97, 0.54, 0.18], true),
+      glow(-96, 133, 9, 32, 0.17, 0.6, [0.96, 0.54, 0.18], true),
+    ],
+    lines: [],
+    casters: LIGHT.casters,
+    least: LIGHT.least,
+    steps: LIGHT.steps,
+    shadow: LIGHT.shadow,
+    look: 'soft',
+    added: true,
+  };
+}
+
 /** What the pilot tells a frame's build of a thing Phaser draws. */
 type Reader = Pick<LightPilot, 'heightsOf' | 'vary' | 'stillOf' | 'rideOf' | 'groundOf' | 'coversOf'>;
 
@@ -598,9 +674,8 @@ export class BattleLight {
     world: World,
   ) {
     this.time = sunFromUrl() ?? (world.condition?.id === 'night' ? 'night' : timeOfDay(world.seed));
-    const edge = 2 * (PAD + LONGEST_SHADOW);
-    // A pixel more down the screen: the corner sits on a whole game pixel, up to a pixel above the view's.
-    this.heights = new ImageData(layout.fieldW + edge, layout.height + 1 + edge);
+    const size = fieldSize(layout);
+    this.heights = new ImageData(size.w, size.h);
     this.field = { w: this.heights.width, h: this.heights.height, data: new Uint32Array(this.heights.data.buffer) };
     this.builder = new FieldBuild(pilot, this.field);
     this.streets = new StreetLights({ w: this.field.w - 2 * LONGEST_SHADOW, h: this.field.h - 2 * LONGEST_SHADOW });

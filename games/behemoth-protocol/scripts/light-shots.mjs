@@ -259,6 +259,12 @@ const fail = (line) => {
   console.error(`FAILED: ${line}`);
 };
 
+/**
+ * A query with a quality in it: as it is; without one, asking for full. In SwiftShader a page with no quality starts
+ * with the light off by itself (render/lightChoice.ts), and these pictures and checks are of the light at full.
+ */
+const atFull = (query) => (/(^|&)quality=/.test(query) ? query : `${query}&quality=full`);
+
 /** A browser on the game, closed however `run` ends; a page error fails the script. */
 async function withBrowser(name, args, run) {
   const b = await openBrowser({ width: 1152, height: 648, args, name });
@@ -266,7 +272,7 @@ async function withBrowser(name, args, run) {
   const open = async (query) => {
     // Nothing kept from the battle before (a unit met for the first time is called out once, and remembered).
     await b.evaluate('localStorage.clear()').catch(() => {});
-    await b.goto(`${game.url}?${query}&dev`);
+    await b.goto(`${game.url}?${atFull(query)}&dev`);
     await b.waitFor('!!window.__ui && !!window.__ui.game.scene.getScenes(true).find((s) => s.world)');
     await b.evaluate(PAGE);
     await b.evaluate('window.__pilot.hold()');
@@ -354,7 +360,7 @@ if (wanted('shots')) {
       await close('rock-old.png', rock, 0, ROCK);
     }
 
-    // The pilot, with nobody at the controls (the turret swung by the pointer, as a player's would be). No quality param: full, in the game's look.
+    // The pilot, with nobody at the controls (the turret swung by the pointer, as a player's would be). At full (`atFull`), in the game's look.
     await open(`${PILOT}&god&sun=noon`);
     if (!(await js(b, `return !!s.light.pilot.layer;`))) fail('the page at full made no light layer, so the check that a page at ?quality=off makes none proves nothing');
     const look = await js(b, `return s.light.look;`);
@@ -571,7 +577,7 @@ if (wanted('shots')) {
       if (!same) fail(`the ${name}'s pictures with the light off and on are not of the same world`);
     }
 
-    // A browser with no WebGL2, asked for nothing: at off by itself, the game as it is without the light, old pictures and all.
+    // A browser with no WebGL2, asked for full (`atFull`): at off by itself, the game as it is without the light, old pictures and all.
     await b.send('Page.addScriptToEvaluateOnNewDocument', {
       source: `{ const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind === 'webgl2' ? null : real.call(this, kind, ...rest); }; }`,
     });
@@ -579,7 +585,7 @@ if (wanted('shots')) {
     const bare = await js(b, `p.to(${HELD}); return { lit: !!s.light, hash: p.hash().hash };`);
     await shot('no-webgl2.png');
     const asToday = !bare.lit && bare.hash === off;
-    console.log(`without WebGL2, no param: ${bare.lit ? 'THE LIGHT IS ON' : 'no light'}, the world at the held step ${bare.hash}: ${asToday ? 'the game as it is today (compare no-webgl2.png with noon-off.png)' : 'NOT the game as it is today'}`);
+    console.log(`without WebGL2, asked for full: ${bare.lit ? 'THE LIGHT IS ON' : 'no light'}, the world at the held step ${bare.hash}: ${asToday ? 'the game as it is today (compare no-webgl2.png with noon-off.png)' : 'NOT the game as it is today'}`);
     if (!asToday) fail('with no WebGL2 the game did not fall back to what it is today');
   });
   await withBrowser('behemoth-light-rank', REAL, async ({ b, open, close }) => {
@@ -693,7 +699,7 @@ if (wanted('cost')) {
       /** The same battle from its start each time, three seconds in before the clock starts, so every row is of the same stretch of it. */
       const start = async (query, tests, dark = false, look = null) => {
         await b.evaluate('localStorage.clear()').catch(() => {});
-        await b.goto(`${game.url}?${MEASURED}&god&bot=standard${query}&dev`);
+        await b.goto(`${game.url}?${atFull(`${MEASURED}&god&bot=standard${query}`)}&dev`);
         await b.waitFor('!!window.__ui && !!window.__ui.game.scene.getScenes(true).find((s) => s.world)');
         await b.evaluate(PAGE);
         // The looks have no URL param: set as the dev console's lever sets it.

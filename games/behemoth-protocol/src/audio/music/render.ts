@@ -4,6 +4,7 @@ import { CHASSIS } from '../../content/chassis';
 import { ENEMIES } from '../../content/enemies';
 import { ENEMY } from '../../content/tuning';
 import { WEAPONS, type BulletSpec } from '../../content/weapons';
+import { busiestPiece, IN_STAND } from '../probe';
 import { random } from '../random';
 import { CueLimiter, MONOLITH_SOUND, place, TUNNEL_SOUND, WEAPON_SOUNDS, WHISTLE_SIGNALS, type EngineState, type HoldId, type Placement, type ReactorState, type SoundId, type WhistleSignal } from '../cues';
 import { Synth } from '../synth';
@@ -280,9 +281,11 @@ async function renderTempo(piece: Piece, drive: Drive, rate: number, bake: reado
 
 /**
  * The sound effects alone (`sounds`), the instruments alone (`voices`), then every piece: its demo
- * and the scripted battle. `only` stops short: the battles are slow, and a change to one sound or
- * one voice only needs its audition. `tempo` and `laststand` render something else: every piece at
- * the tempos the Behemoth's speed gives it (`drives`), and every piece's last stand. `rate`: the sample rate
+ * and the scripted battle (and its music and its effects alone); then the busiest piece's last stand
+ * with a fight round the Immobilized hull (`<piece>-laststand-battle`, and its two parts). `only` stops
+ * short: the battles are slow, and a change to one sound or one voice only needs its audition. `tempo`
+ * and `laststand` render something else: every piece at the tempos the Behemoth's speed gives it
+ * (`drives`), and every piece's last stand. `rate`: the sample rate
  * they are rendered at (`render:music -- --rate 32000`). `bake`: the music with those voices played
  * from takes made before it starts (`render:music -- --bake`; `bandFor`). None: every note live.
  */
@@ -297,7 +300,12 @@ export async function renderAll(only?: 'sounds' | 'voices' | 'demos' | 'tempo' |
   if (only === 'voices') return out.slice(1);
   for (const { piece } of SCORES) {
     out.push(await repeatable(() => render(`${piece.id}-demo`, piece, DEMO, rate, bake)));
-    if (!only) out.push(await repeatable(() => renderBattle(piece, rate, bake)));
+    if (!only) out.push(...(await repeatable(() => renderBattle(`${piece.id}-battle`, piece, SKIRMISH, battle(barSeconds(piece)), DRIVE, rate, bake))));
+  }
+  if (!only) {
+    // The busiest piece's last stand as the sound check and the bench time it, with a battle's effects beside it.
+    const stand = busiestPiece(IN_STAND);
+    out.push(...(await repeatable(() => renderBattle(`${stand.id}-laststand-battle`, stand, IN_STAND, standFire(IN_STAND.length * barSeconds(stand)), IMMOBILIZED, rate, bake))));
   }
   return out;
 }
@@ -336,15 +344,16 @@ interface Activity {
   missiles: number;
 }
 
+/** The skirmish's hottest stretch (its bars 13 to 16), and the last stand's fight (`standFire`). */
+const HOTTEST: Activity = { enemyShots: 0.7, autos: 0.5, mainGun: 0.25, blasts: 0.3, kills: 0.15, missiles: 0.08 };
+
 /**
- * A battle's worth of real sound effects that follows `SKIRMISH`'s story bar for bar: a quiet
- * approach, the fight building, a siege tank (its gun every 5 s, a critical alarm), its death,
- * and the fight dying down. Positions are sim units from the Behemoth (+x ahead).
+ * A fight's sound effects, rolled from `rng` into `out`: `at`, one at a time and place; `stretch`, each
+ * kind of action at its rate (`Activity`) from one time to another. Positions are sim units from the
+ * Behemoth (+x ahead).
  */
-export function battle(bar: number): Sfx[] {
-  const rng = seeded(7);
+function fight(rng: () => number, out: Sfx[]) {
   const r = (lo: number, hi: number) => lo + rng() * (hi - lo);
-  const out: Sfx[] = [];
   const at = (t: number, sound: SoundId, size: number, x?: number, y?: number) => out.push({ t, sound, size, x, y });
   const ahead = (near = 120, far = 320): [number, number] => [r(near, far), r(-150, 150)];
   const stretch = (from: number, to: number, a: Activity) => {
@@ -375,13 +384,25 @@ export function battle(bar: number): Sfx[] {
       for (let i = 0; i < 4; i++) at(t + 1.2 + i * 0.15, 'explosion', 0.6, x + r(-20, 20), y + r(-20, 20));
     });
   };
+  return { at, stretch };
+}
+
+/**
+ * A battle's worth of real sound effects that follows `SKIRMISH`'s story bar for bar: a quiet
+ * approach, the fight building, a siege tank (its gun every 5 s, a critical alarm), its death,
+ * and the fight dying down.
+ */
+export function battle(bar: number): Sfx[] {
+  const rng = seeded(7);
+  const out: Sfx[] = [];
+  const { at, stretch } = fight(rng, out);
   const b = (n: number) => n * bar;
   const quiet = { enemyShots: 0.15, autos: 0.1, mainGun: 0, blasts: 0, kills: 0, missiles: 0 };
   const hot = { enemyShots: 0.5, autos: 0.4, mainGun: 0.25, blasts: 0.2, kills: 0.1, missiles: 0.05 };
   stretch(0, b(4), quiet);
   stretch(b(4), b(8), { enemyShots: 0.3, autos: 0.25, mainGun: 0.1, blasts: 0.1, kills: 0, missiles: 0 });
   stretch(b(8), b(12), hot);
-  stretch(b(12), b(16), { enemyShots: 0.7, autos: 0.5, mainGun: 0.25, blasts: 0.3, kills: 0.15, missiles: 0.08 });
+  stretch(b(12), b(16), HOTTEST);
   // The siege tank: sighted (the radio call), its big gun every 5 s, a component goes critical.
   stretch(b(16), b(28), hot);
   at(b(16) + 0.3, 'radio', 1);
@@ -396,6 +417,24 @@ export function battle(bar: number): Sfx[] {
   at(b(28) + 0.05, 'explosion', 1.2, 180, 20);
   stretch(b(28) + 1, b(32), { enemyShots: 0.3, autos: 0.3, mainGun: 0.1, blasts: 0.1, kills: 0, missiles: 0 });
   stretch(b(32), b(36), quiet);
+  return out.sort((p, q) => p.t - q.t);
+}
+
+/**
+ * The last stand's sound effects for `seconds`: the hull Immobilized (its call, and the reactor's alarm
+ * a second after), the fight round it at the skirmish's hottest all through, and a siege tank's gun
+ * every 5 s, each striking the hull.
+ */
+export function standFire(seconds: number): Sfx[] {
+  const out: Sfx[] = [];
+  const { at, stretch } = fight(seeded(19), out);
+  at(0.1, 'immobilized', 1);
+  at(1, 'alarm', 1);
+  stretch(0, seconds, HOTTEST);
+  for (let t = 3; t < seconds - 1; t += 5) {
+    at(t, 'howitzer', 0.95, 220, 30);
+    at(t + 0.4, 'hullHit', 0.9);
+  }
   return out.sort((p, q) => p.t - q.t);
 }
 
@@ -440,6 +479,8 @@ export function heard(shots: readonly Sfx[]): Sfx[] {
 }
 
 export const DRIVE: EngineState = { speed: 0.6, load: 0.5, treadWear: 0.1, running: true };
+/** The hull in its last stand: stopped dead, the treads gone, the engine out (as `engineState` has it). */
+export const IMMOBILIZED: EngineState = { speed: 0, load: 0, treadWear: 1, running: false };
 export const REACTOR: ReactorState = { charge: 0.8, damage: 0.1, meltdown: 0 };
 export const CRUISE_FRAC = 0.6;
 /** How often the battle steps (frames, a multiple of the 128-frame render quantum: ~46 ms). */
@@ -449,15 +490,16 @@ const STEP = 128 * 16;
 const ONSET = 0.15;
 
 /**
- * The scripted battle through the game's own sound effects (`Synth`) with the music (`SKIRMISH`)
- * ducking under it, rendered as stems in one pass: the sound effects on channels 1–2, the music on
- * 3–4. The render pauses every step to fire that step's sounds and update the engine loop, as
- * the battle scene would each frame. Writes their sum, and reports how far each kind of sound
- * stands above the music in the moment it lands.
+ * A scripted battle through the game's own sound effects (`Synth`) with the music ducking under it,
+ * rendered as stems in one pass: the sound effects on channels 1–2, the music on 3–4. The render
+ * pauses every step to fire that step's sounds and update the engine loop, as the battle scene would
+ * each frame. Writes their sum (`name`), and reports how far each kind of sound stands above the music
+ * in the moment it lands; and each stem alone (`name-music`, `name-effects`): what a context of the
+ * music's own and one of the effects' would make, fed the same calls with the same dice. (Two renders
+ * of their own would roll other dice, and couldn't be compared with this one sample by sample.)
  */
-async function renderBattle(piece: Piece, rate: number, bake: readonly BakeVoice[]): Promise<Render> {
-  const bar = barSeconds(piece);
-  const ctx = new OfflineAudioContext(4, Math.ceil((SKIRMISH.length * bar + TAIL_SECONDS) * rate), rate);
+async function renderBattle(name: string, piece: Piece, inputs: readonly MusicInput[], sfx: Sfx[], engine: EngineState, rate: number, bake: readonly BakeVoice[]): Promise<Render[]> {
+  const ctx = new OfflineAudioContext(4, Math.ceil((inputs.length * barSeconds(piece) + TAIL_SECONDS) * rate), rate);
   const merge = ctx.createChannelMerger(4);
   merge.connect(ctx.destination);
   ctx.destination.channelCount = 4;
@@ -473,12 +515,11 @@ async function renderBattle(piece: Piece, rate: number, bake: readonly BakeVoice
   const synth = new Synth(ctx as unknown as AudioContext, stem(0));
   synth.startMachine();
   // Bars are planned a little ahead as the render steps, as they are in the game.
-  const music = scripted(ctx, stem(2), piece, SKIRMISH, { band: await bandFor(piece, rate, bake), recordings: await recorded(piece, rate) });
-  const sfx = battle(bar);
+  const music = scripted(ctx, stem(2), piece, inputs, { band: await bandFor(piece, rate, bake), recordings: await recorded(piece, rate) });
   let next = 0;
   everyStep(ctx, STEP / SAMPLE_RATE, (t, dt) => {
     music.tick(t);
-    synth.update(DRIVE, false, CRUISE_FRAC, REACTOR);
+    synth.update(engine, false, CRUISE_FRAC, REACTOR);
     for (; next < sfx.length && sfx[next]!.t < t + dt; next++) {
       const e = sfx[next]!;
       e.t = t; // when it actually played
@@ -493,7 +534,12 @@ async function renderBattle(piece: Piece, rate: number, bake: readonly BakeVoice
   const fx = [ch[0]!, ch[1]!];
   const mu = [ch[2]!, ch[3]!];
   const sum = [0, 1].map((c) => fx[c]!.map((v, i) => v + mu[c]![i]!));
-  return { name: `${piece.id}-battle`, wav: toBase64(encodeWav(sum, audio.sampleRate)), log: audibility(sfx, fx, mu, audio.sampleRate) };
+  const part = (what: string, data: Float32Array[]): Render => ({
+    name: `${name}-${what}`,
+    wav: toBase64(encodeWav(data, audio.sampleRate)),
+    log: [`The ${what} alone of ${name}, from the same pass: what its own context would make.`],
+  });
+  return [{ name, wav: toBase64(encodeWav(sum, audio.sampleRate)), log: audibility(sfx, fx, mu, audio.sampleRate) }, part('music', mu), part('effects', fx)];
 }
 
 /** One entry of the sound effects' audition: a sound (or a burst of it), its size, how far off, and how long it gets. */

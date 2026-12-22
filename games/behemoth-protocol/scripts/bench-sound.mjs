@@ -4,10 +4,14 @@
 // timed. Per second of sound: the audio thread's work as a share of one core, and the main thread's in
 // milliseconds. And what the 48-voice cap refused, and whether letting a voice go when its own sound
 // has ended cuts anything still to be heard, and whether a baked note of each bakeable voice is the live one and the
-// change from live to baked is clean (`bakeCheck`; exits 1 if either fails). (`npm run bench` is the
-// autopilot's, with no sound.)
+// change from live to baked is clean (`bakeCheck`; exits 1 if either fails). Its last rows, `two threads: …`
+// (`twoThreads`), are the skirmish and the last stand at each tier (44.1 kHz with the col legno baked; 32 kHz
+// with every struck voice baked) as the effects alone, the music alone, and both: what each of two contexts
+// would carry against the one thread that carries both today. (`npm run bench` is the autopilot's, with no sound.)
 //
 //   npm run bench:sound [-- --runs 3 --only "two rotary guns,the machine idling"]   -> prints a table; renders/bench-sound.txt
+//   npm run bench:sound -- --only "two threads: the last stand at 32 kHz: effects,two threads: the last stand at 32 kHz: music,two threads: the last stand at 32 kHz: both"
+//                                     -> one of the two-thread groups alone (a name holds no comma)
 //   npm run bench:sound -- --music    -> where the music's cost goes, part by part; renders/bench-music.txt
 //   npm run bench:sound -- --busiest [--runs 1]
 //                                     -> the music at its busiest, before the composer's revisions and now:

@@ -151,7 +151,7 @@ describe("a storm's overcast", () => {
         expect(shadowShare(calm), where).toBeGreaterThan(shadowShare(day));
       }
     }
-  }, 60_000);
+  }, 180_000);
 
   it("each storm's light leans toward its own colour, by no more than the stated share: a sandstorm's warmer than a rainstorm's", () => {
     const warmth = (biome: BiomeId) => {

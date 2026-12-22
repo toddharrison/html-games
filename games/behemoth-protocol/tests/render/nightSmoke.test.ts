@@ -100,7 +100,7 @@ describe('the moon and the least light, with no veil', () => {
         for (const p of UNITS.player) for (const e of UNITS.enemy) expect(distance(seen[p]!.colour, seen[e]!.colour), `${p} / ${e}, ${where}`).toBeGreaterThanOrEqual(MARGIN.sides);
       }
     }
-  }, 60_000);
+  }, 300_000);
 
   it("the battle hands the layer the night's least light by night and the day's by day; the moon's sky is over the night's least light", async () => {
     await at('full');

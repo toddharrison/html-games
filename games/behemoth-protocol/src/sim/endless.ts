@@ -108,14 +108,30 @@ export function endlessLineX(line: number): number {
 }
 
 /**
+ * The range of the gap between posts past line `line`: the battle's divided by 1 + `ENDLESS.postDensity`
+ * a line, each end no closer than a post's depth (`coverDepth`), where the next would overlap it. Line 0's is the battle's.
+ */
+function stretchSpacing(line: number): [number, number] {
+  const { spacing, coverDepth } = ENCOUNTER.defenders;
+  const k = 1 + line * ENDLESS.postDensity;
+  return [Math.max(coverDepth, spacing[0] / k), Math.max(coverDepth, spacing[1] / k)];
+}
+
+/**
  * Lays the posts of the stretch past line `line`, which starts at world x `from`, behind those
  * already waiting: the battle's own planner (`planDefenders`) on a seed of the run's and the
  * stretch's, so the same run always has the same posts. Like a battle's, they keep clear of the
- * stretch's far end, so no post stands on a supply line.
+ * stretch's far end, so no post stands on a supply line. They come closer together line by line
+ * (`stretchSpacing`), and each is smaller by as much as the gap shrank, so the stretch's threat
+ * (the ramp's) is met in more places, not doubled.
  */
 export function planStretch(w: World, line: number, from: number): void {
   const forces = stretchForces(w.seed, w.terrain.recipe.biome, line);
-  w.encounter.posts.push(...planDefenders(hashSeed(w.seed, 0xe2f0, line), { ...forces, postScale: forces.postScale * MODES.assault.posts }, from, from + ENDLESS.lineSpacing));
+  const spacing = stretchSpacing(line);
+  const [lo, hi] = ENCOUNTER.defenders.spacing;
+  // The posts' mean gap over the battle's: exactly 1 at line 0, whose posts are what they always were.
+  const postScale = forces.postScale * MODES.assault.posts * ((spacing[0] + spacing[1]) / (lo + hi));
+  w.encounter.posts.push(...planDefenders(hashSeed(w.seed, 0xe2f0, line), { ...forces, postScale }, from, from + ENDLESS.lineSpacing, spacing));
 }
 
 /**

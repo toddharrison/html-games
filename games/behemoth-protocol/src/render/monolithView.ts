@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { MonolithState } from '../sim/monolith';
-import type { CommandState } from '../sim/objective';
+import type { CommandState, MobileCommand } from '../sim/objective';
 import type { Effects } from './effects';
 import { lampsShown, MONO, MONO_BAY, TREAD_RUN } from './monolithArt';
 import { lightPilot } from './lightSwitch';
@@ -82,11 +82,18 @@ export function leadReadout(lead: number | null, ceiling: number, caught: boolea
 /** The post's state as its HUD row says it (a Decapitation post's words, but a post driven past is missed). */
 const POST_WORDS: Record<CommandState, string> = { waiting: 'ahead', standing: 'standing', destroyed: 'destroyed', lost: 'missed' };
 
-/** A Pursuit's command post on the HUD: its state, and its name in full where the row has room (`chars` across). */
-export function postReadout(state: CommandState, chars: number): { label: string; value: string; color: string } {
-  const value = POST_WORDS[state];
+/**
+ * A Pursuit's command post on the HUD: its state, and its name in full where the row has room (`chars`
+ * across). The mobile one (`mobile`, every Pursuit's since Dec 22, 2026) in the words the Breach's
+ * mobile post's row uses: parked or running while it stands, escaped if it got over the line first
+ * (left behind or under the Monolith it is missed, as the static one).
+ */
+export function postReadout(state: CommandState, chars: number, mobile?: MobileCommand): { label: string; value: string; color: string } {
+  let value = POST_WORDS[state];
+  if (mobile && state === 'standing') value = mobile.state === 'running' ? 'running' : 'parked';
+  if (mobile?.state === 'escaped' && state === 'lost') value = 'escaped';
   const color = state === 'destroyed' ? PAL.glow : state === 'lost' ? PAL.bad : PAL.amber;
-  return { label: firstFit(['Command post', 'Post'], chars - value.length - 1), value, color };
+  return { label: firstFit(mobile ? ['Mobile post', 'Post'] : ['Command post', 'Post'], chars - value.length - 1), value, color };
 }
 
 /**

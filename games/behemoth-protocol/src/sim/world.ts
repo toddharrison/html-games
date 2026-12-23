@@ -323,7 +323,7 @@ export function createWorld(opts: WorldOptions): World {
   ensureTerrain(world);
   world.cityGun = planCityGun(world, startX, opts.cityGun);
   if (endless) world.endless = createEndless(world, endless.startLine);
-  if (spec) startObjective(world, spec.strength, spec.train, spec.doctrine);
+  if (spec) startObjective(world, spec);
   return world;
 }
 

@@ -1,7 +1,7 @@
 // Text audit: opens every screen in Playwright's headless Chromium, stages the states that put the
 // most text on it (every weapon, add-on, module, and upgrade for sale in the depot, and each one
 // selected; every map node's intel; every event, option, and outcome; the title's run setup and its
-// locks; the service record; the title's attract mode on each hull; the title's notice of the light off by itself, for
+// locks, and the banners of every lock opened and put back; the service record; the title's attract mode on each hull; the title's notice of the light off by itself, for
 // each cause; the summaries, an endless run's
 // too; battles in each mode, a Pursuit's calls and outcomes, the map after one, and an endless battle; a playtest bot's tag and its choices
 // on each screen it plays), and runs the page's text audit (src/dev/textAudit.ts) on each:
@@ -398,19 +398,26 @@ const BATTLE_STAGE = `
 
 /**
  * A Pursuit (SPEC §4.4): a battle's states with the lead on the HUD, then the Monolith's: caught (the
- * lead's CAUGHT and its call), the post missed (its banner), the escape over the line with the post
- * missed, the extraction with it destroyed (the Monolith gone: the lead's row says so), and the post
- * destroyed's banner. The hull can't be hurt (the Monolith would grind it down in the states before),
- * and the outro is held so the battle stays put.
+ * lead's CAUGHT and its call); its mobile command post (every Pursuit's since Dec 22, 2026) parked in
+ * view with its first-sight banner, pulling out (its banner, the HUD's row running), and got away
+ * over the line (its banner and row); the post missed (its banner), the escape over the line
+ * with the post missed, the extraction with it destroyed (the Monolith gone: the lead's row says so),
+ * and the post destroyed's banner. The hull can't be hurt (the Monolith would grind it down in the
+ * states before), and the outro is held so the battle stays put.
  */
 const PURSUIT_STAGE = `${BATTLE_STAGE}
-  const { devMonolith, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { devMonolith, devMobilePost, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { ENEMIES } = await load('/src/content/enemies.ts');
   setInvulnerable(b.world, true);
   const { completeBattle } = await load('/src/sim/run.ts');
-  const call = (what) => { b.objectiveShown = { at: b.world.time, text: b.objectiveCall(what, true, 'commandPost') }; };
+  const c = b.world.objective.command;
+  const call = (what) => { b.objectiveShown = { at: b.world.time, text: b.objectiveCall(what, true, c.mobile ? 'mobilePost' : 'commandPost') }; };
   const over = () => { b.won = { ...b.ctx, run: completeBattle(b.ctx.run, b.world) }; b.outro = Infinity; };
   state('caught', () => { b.paused = false; devMonolith(b.world, 'up'); });
-  state('post missed', () => { b.world.objective.command.state = 'lost'; b.world.objective.lost = 1; call('lost'); });
+  state('post parked, first sight', async () => { devMobilePost(b.world, 'here'); b.objectiveShown = { at: b.world.time, text: ENEMIES.mobilePost.callout.text }; await frames(2); });
+  state('post pulling out', async () => { devMobilePost(b.world, 'run'); await frames(4); });
+  state('post escaped', () => { c.state = 'lost'; c.mobile.state = 'escaped'; b.world.objective.lost = 1; call('lost'); });
+  state('post missed', () => { c.state = 'lost'; c.mobile.state = 'running'; b.world.objective.lost = 1; call('lost'); });
   state('escaped, post missed', over);
   state('extracted, post destroyed', () => { const o = b.world.objective; o.lost = 0; o.destroyed = 1; o.command.state = 'destroyed'; devMonolith(b.world, 'kill'); over(); });
   state('post destroyed', () => { b.won = null; call('destroyed'); });
@@ -661,6 +668,17 @@ const TITLE_BEST_STAGE = `
 `;
 
 /**
+ * The secret phrase's banner on the title (SPEC §9.1 "The secret phrase"), over a saved run's prompt
+ * and the score list: the phrase typed key by key through the title (`typePhrase`), on a page whose
+ * locks `?locks=` set, so what the browser keeps is never touched.
+ */
+const TITLE_PHRASE_STAGE = `
+  const t = scene('title');
+  const { PHRASE } = await load('/src/scenes/phrase.ts');
+  state('the phrase typed', () => { for (const k of PHRASE) t.typePhrase(k); });
+`;
+
+/**
  * An endless battle (SPEC §3.2): a battle's states with the endless tally on the HUD, then a supply
  * line crossed (its banner), the tally's salvage at its widest, the longest banner a line can call, and the death message's endless
  * line at its longest. The hull can't be hurt, so it stays put for each.
@@ -720,6 +738,9 @@ const visits = [
   { name: 'title machines eight', path: '/?record=all&survivors=8', stage: TITLE_MACHINES_STAGE },
   { name: 'title endless best alone', path: '/', before: `(async () => { localStorage.removeItem((await import('/src/save/scores.ts')).SCORES_KEY); localStorage.removeItem((await import('/src/save/runSave.ts')).RUN_SAVE_KEY); await ${ENDLESS_BEST}; })()`, stage: TITLE_BEST_STAGE },
   { name: 'title endless best under top runs', path: '/', before: `(async () => { await ${TITLE_SAVES}; await ${ENDLESS_BEST}; })()`, stage: TITLE_BEST_STAGE },
+  // The secret phrase's banners: every lock opened (from earned), and put back (from open).
+  { name: 'title phrase opens', path: '/?locks=earned', before: TITLE_SAVES, stage: TITLE_PHRASE_STAGE },
+  { name: 'title phrase closes', path: '/?locks=open', before: TITLE_SAVES, stage: TITLE_PHRASE_STAGE },
   // The service record: every kind and commendation's text (all), and every silhouette (fresh).
   ...['all', 'fresh'].map((r) => ({ name: `record ${r}`, path: `/?record=${r}`, stage: RECORD_STAGE })),
   // The light off by itself (render/lightChoice.ts), each cause's notice pretended (`?lightcheck=`), beside the widest hull's caption and over the score list.

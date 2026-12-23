@@ -4,14 +4,16 @@ import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { DIFFICULTIES } from '../../src/content/difficulties';
 import { DOCTRINES } from '../../src/content/doctrines';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
+import { MODES } from '../../src/content/modes';
 import { ENCOUNTER, ENDLESS, FIRE, RUN, SPAWNER, TERRAIN_GEN } from '../../src/content/tuning';
 import { demoCommand } from '../../src/input/demoBot';
 import { damageComponent, IDLE_COMMAND, type PlayerCommand } from '../../src/sim/behemoth';
 import { devExtract, devSupplyLine } from '../../src/sim/dev';
-import { encounterMix, type DefenderPost } from '../../src/sim/encounter';
+import { battleForces, encounterMix, planDefenders, type DefenderPost } from '../../src/sim/encounter';
 import { endlessDistance, endlessDoctrine, endlessLineX, endlessScore, endlessThreat, endlessWorldOptions, type EndlessOverrides } from '../../src/sim/endless';
 import type { SimEvent } from '../../src/sim/events';
 import { frameRight } from '../../src/sim/frame';
+import { hashSeed } from '../../src/sim/rng';
 import { newRun } from '../../src/sim/run';
 import { createWorld, START_X, stepWorld, type World } from '../../src/sim/world';
 
@@ -52,6 +54,9 @@ function cross(w: World): Line {
 }
 
 const threatOf = (ids: readonly EnemyId[]) => ids.reduce((s, id) => s + ENEMIES[id].threat, 0);
+
+/** The posts of the stretch a world starts in, and of the one after (laid a stretch ahead). */
+const stretchPosts = (w: World): [DefenderPost[], DefenderPost[]] => [w.encounter.posts.filter((p) => p.x < w.endless!.nextX), w.encounter.posts.filter((p) => p.x >= w.endless!.nextX)];
 
 /** What one stretch of a long drive came to: the most of each thing held at once, and what was met. */
 interface Stretch {
@@ -172,6 +177,13 @@ describe('an endless world', () => {
   });
 });
 
+/** The most posts the stretch past `line` can hold: its ground from the first post to its end, at the closest its posts may be. */
+function most(line: number): number {
+  const d = ENCOUNTER.defenders;
+  const gap = Math.max(d.coverDepth, d.spacing[0] / (1 + line * ENDLESS.postDensity));
+  return Math.floor((ENDLESS.lineSpacing - d.clearOfExit - d.first[0]) / gap) + 1;
+}
+
 describe('the field goes on', () => {
   it('far past where a battle ends: ground ahead, posts met, waves arriving, and nothing piling up', { timeout: 120_000 }, () => {
     const { w, stretches, lines, events } = longDrive();
@@ -193,14 +205,16 @@ describe('the field goes on', () => {
       expect(s.arrivals, `arrivals past line ${s.line}`).toBeGreaterThan(10);
     }
     expect(stretches[6]!.arrivals).toBeGreaterThan(0);
-    // Memory: fixed bounds from the second stretch on, however far it has come. (Seen on this drive:
-    // 5 chunks, 6 enemies, 14 posts waiting, 7 rounds, 54 fires, 28 smoke, 3 spent tiles, 10 events a step.)
+    // Memory: fixed bounds from the second stretch on, however far it has come, but for what follows the
+    // stretch: its posts, as many as its ground holds, and the live enemies, which follow its threat (the
+    // alert clock's cap is the threat × 1.75). (Seen on this drive, Dec 22, at 2.5 a line: 5 chunks, 28
+    // enemies at line 5 (18.45), 29 posts waiting at line 6, 12 rounds, 51 fires, 25 smoke, 3 spent tiles, 11 events a step.)
     for (const s of stretches.slice(1)) {
       const at = `past line ${s.line}`;
       expect(s.chunks, at).toBeLessThanOrEqual(6);
-      expect(s.enemies, at).toBeLessThanOrEqual(30);
-      // Two stretches' posts at most: the one being fought and the one laid ahead.
-      expect(s.posts, at).toBeLessThanOrEqual(18);
+      expect(s.enemies, at).toBeLessThanOrEqual(Math.max(30, 2 * s.threat));
+      // Two stretches' posts at most: the one being fought and the one laid ahead, as many as each can hold at its posts' closest.
+      expect(s.posts, at).toBeLessThanOrEqual(most(s.line) + most(s.line + 1));
       expect(s.projectiles, at).toBeLessThanOrEqual(80);
       expect(s.fires, at).toBeLessThanOrEqual(FIRE.maxTiles);
       expect(s.smoke, at).toBeLessThanOrEqual(2 * FIRE.maxTiles);
@@ -214,15 +228,19 @@ describe('the ramp', () => {
   it('raises the threat a step at every line, without a cap', { timeout: 120_000 }, () => {
     expect(endlessThreat(0)).toBe(ENCOUNTER.baseThreat * DIFFICULTIES.easy.threat);
     for (const n of [1, 2, 9, 400]) expect(endlessThreat(n)).toBeCloseTo(endlessThreat(0) + n * ENDLESS.threatStep, 9);
+    // Five times the step it was built with (the user's, Dec 22): the first line (8.45) is already past Normal's opening (6.475), the third as hard as the fifteenth was.
+    expect([1, 2, 3, 400].map((n) => endlessThreat(n))).toEqual([8.45, 10.95, 13.45, 1005.95].map((t) => expect.closeTo(t, 9)));
+    expect(endlessThreat(3)).toBeCloseTo(5.95 + 15 * 0.5, 9);
     // On the long drive: each stretch was fought at its line's threat, and each line said so.
     const { stretches, lines } = longDrive();
     expect(stretches.map((s) => s.threat)).toEqual([0, 1, 2, 3, 4, 5, 6].map(endlessThreat));
     expect(lines.map((l) => l.threat)).toEqual([1, 2, 3, 4, 5, 6].map(endlessThreat));
+    // The lines are where they were: 500 m apart.
+    expect(lines.map((l) => l.x)).toEqual([1, 2, 3, 4, 5, 6].map(endlessLineX));
+    expect([1, 2, 6].map(endlessLineX)).toEqual([1, 2, 6].map((n) => START_X + n * 5000));
   });
 
   it('sizes a stretch’s posts by its own threat and doctrine, the same every time for a seed', () => {
-    /** The posts of the stretch a world starts in, and of the one after (laid a stretch ahead). */
-    const stretchPosts = (w: World): [DefenderPost[], DefenderPost[]] => [w.encounter.posts.filter((p) => p.x < w.endless!.nextX), w.encounter.posts.filter((p) => p.x >= w.endless!.nextX)];
     const d = ENCOUNTER.defenders;
     for (const start of [0, 3, 40]) {
       const w = quiet(5, 'class2', { startLine: start });
@@ -251,6 +269,73 @@ describe('the ramp', () => {
     expect(ahead.map((p) => p.units)).toEqual(stretchPosts(quiet(5, 'class2', { startLine: 1 }))[1].map((p) => p.units));
     // Another seed lays other posts.
     expect(quiet(6).encounter.posts).not.toEqual(quiet(5).encounter.posts);
+  });
+
+  it('lays more posts a stretch line by line, never overlapping, never on a line, until the ground is full', () => {
+    const d = ENCOUNTER.defenders;
+    const counts = (seed: number, line: number) => stretchPosts(quiet(seed, 'class2', { startLine: line })).map((ps) => ps.length);
+    for (const seed of [1, 2, 3, 4]) {
+      // The opening stretch holds what a battle of its ground holds: posts the battle's gap apart.
+      const [first] = stretchPosts(quiet(seed));
+      for (let i = 1; i < first.length; i++) expect(first[i]!.x - first[i - 1]!.x).toBeGreaterThanOrEqual(d.spacing[0]);
+      // Then more a stretch as the lines go by, still rising well past the fifth, and full far out.
+      const [n0, n1] = counts(seed, 0) as [number, number];
+      const [n5, n10, n20] = [5, 10, 20].map((line) => counts(seed, line)[0]!);
+      expect(n1, `seed ${seed}`).toBeGreaterThan(n0);
+      expect(n5, `seed ${seed}`).toBeGreaterThan(n1);
+      expect(n10, `seed ${seed}`).toBeGreaterThan(n5!);
+      expect(n20, `seed ${seed}`).toBeGreaterThan(n10!);
+      for (const line of [0, 1, 5, 10, 20, 30, 400]) {
+        const w = quiet(seed, 'class2', { startLine: line });
+        const posts = w.encounter.posts;
+        // Every post on its stretch's ground: clear of the line behind, its troops' depth clear of the line ahead.
+        stretchPosts(w).forEach((ps, k) => {
+          const lo = endlessLineX(line + k);
+          for (const p of ps) {
+            expect(p.x).toBeGreaterThanOrEqual(lo + d.first[0]);
+            expect(p.x).toBeLessThan(lo + ENDLESS.lineSpacing - d.clearOfExit);
+            expect(p.x + d.coverDepth).toBeLessThan(lo + ENDLESS.lineSpacing);
+          }
+        });
+        // None overlaps the next: a post's troops dig in up to its depth beyond its line.
+        for (let i = 1; i < posts.length; i++) expect(posts[i]!.x - posts[i - 1]!.x, `seed ${seed}, line ${line}`).toBeGreaterThanOrEqual(d.coverDepth - 1e-9);
+        if (line < 30) continue;
+        // Full: every gap is a post's depth, from the first post to the end of the ground.
+        const [ps] = stretchPosts(w);
+        for (let i = 1; i < ps.length; i++) expect(ps[i]!.x - ps[i - 1]!.x).toBeCloseTo(d.coverDepth, 6);
+        expect(ps.at(-1)!.x + d.coverDepth).toBeGreaterThanOrEqual(endlessLineX(line) + ENDLESS.lineSpacing - d.clearOfExit);
+        expect(ps[0]!.x).toBeLessThanOrEqual(endlessLineX(line) + d.first[1]);
+      }
+    }
+    // Full from line 26 (0.2 a line): its gap and the 400th's are the same.
+    expect(ENDLESS.postDensity).toBe(0.2);
+    const gaps = (line: number) => {
+      const [ps] = stretchPosts(quiet(2, 'class2', { startLine: line }));
+      return ps.slice(1).map((p, i) => p.x - ps[i]!.x);
+    };
+    expect(gaps(26).every((g) => Math.abs(g - d.coverDepth) < 1e-6)).toBe(true);
+    expect(gaps(25).some((g) => g > d.coverDepth + 1)).toBe(true);
+  });
+
+  it('spreads a stretch’s threat over its posts: the ramp’s, met in more places, not doubled', () => {
+    // What the battle's planner would lay on the stretch, at its gap: the stretch's threat as the ramp gives it.
+    const battle = (seed: number, line: number) => {
+      const w = quiet(seed, 'class2', { startLine: line });
+      const f = battleForces(endlessThreat(line), endlessDoctrine(seed, line), w.terrain.recipe.biome, null);
+      const from = endlessLineX(line);
+      return planDefenders(hashSeed(seed, 0xe2f0, line), { ...f, postScale: f.postScale * MODES.assault.posts }, from, from + ENDLESS.lineSpacing);
+    };
+    const laid = (ps: DefenderPost[]) => ps.reduce((s, p) => s + threatOf(p.units), 0);
+    for (const line of [5, 10, 20]) {
+      let ours = 0;
+      let theirs = 0;
+      for (const seed of [1, 2, 3, 4, 5, 6]) {
+        ours += laid(stretchPosts(quiet(seed, 'class2', { startLine: line }))[0]);
+        theirs += laid(battle(seed, line));
+      }
+      expect(ours / theirs, `line ${line}`).toBeGreaterThan(0.75);
+      expect(ours / theirs, `line ${line}`).toBeLessThan(1.25);
+    }
   });
 
   it('draws the doctrine again at each line, from the seed and the line', () => {
@@ -449,7 +534,7 @@ describe('the score', () => {
     // Whole metres: a part's fraction is dropped.
     const odd = endlessScore({ distance: 7, salvage: 3, blastKills: 0 });
     expect(Number.isInteger(odd.salvage) && Number.isInteger(odd.total)).toBe(true);
-    expect([ENDLESS.salvage, ENDLESS.blastKill, ENDLESS.threatStep, ENDLESS.repair, ENDLESS.lineSpacing]).toEqual([0.75, 50, 0.5, 0.35, 5000]);
+    expect([ENDLESS.salvage, ENDLESS.blastKill, ENDLESS.threatStep, ENDLESS.repair, ENDLESS.lineSpacing, ENDLESS.postDensity]).toEqual([0.75, 50, 2.5, 0.35, 5000, 0.2]);
   });
 
   it('kills add nothing of their own: a run with many kills and no salvage scores its distance and its blast', () => {

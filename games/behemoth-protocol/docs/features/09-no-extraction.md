@@ -11,11 +11,11 @@ The user (Dec 15, 2026): an endless mode that starts easy and ramps up forever o
 
 **The score** was the distance in whole metres + 5 m a kill + 50 m more for each kill the final blast makes; since Dec 19 it is the distance + the salvage banked at 0.75 m a point + 50 m a blast kill, kills scoring nothing of their own (§9 "No extraction scores salvage", below). One best is kept (`behemoth-protocol/endless`), only when strictly beaten, and only by a run that was real at every moment (rolled out from the title, no bot, no dev switch, no URL that reshapes the battle, as `countsAsReal` says). Erasing the service record deletes it with the scores. An endless run never touches the run save, the top runs, or `endRun`/`recordRun`/`recordScore`. It is not saved: closing the page ends it with no score. R before the blast retries on the same seed (in a real run as in practice).
 
-**The service record** counts a real endless run as a real run's: its kills by kind, the detonation (best blast, Parting gift), and `endlessEnded` (a run, never a complete one). A sighting identifies only once the ramp has reached Normal's opening threat (`IDENTIFY_THREAT`, 6.475, from the second supply line on). Nothing can be won in it (no battle, objective, sector, or Directive). Details in §9 "The service record".
+**The service record** counts a real endless run as a real run's: its kills by kind, the detonation (best blast, Parting gift), and `endlessEnded` (a run, never a complete one). A sighting identifies only once the ramp has reached Normal's opening threat (`IDENTIFY_THREAT`, 6.475; from the first supply line on since Dec 22, whose 8.45 is past it, where the gentler ramp reached it at the second). Nothing can be won in it (no battle, objective, sector, or Directive). Details in §9 "The service record".
 
 ### The sim (the field, the ramp, supply lines, the score)
-- `src/sim/endless.ts` holds every rule: `endlessWorldOptions(seed, hull, frameWidth, fieldRows, over?)` (`over`: `behemoth`, `biome`, `condition`, `startLine`; it doesn't take `discovered`, so a caller spreads that onto the result), `endlessThreat(line)` (Easy's opening threat, 7 × 0.85 = 5.95, + 0.5 a line, no cap), `endlessDoctrine(seed, line)` (combined arms first, then a weighted draw each line), `planStretch` (the battle's own `planDefenders` over a 500 m stretch, so no line falls inside a post), `createEndless`, `stepSupplyLine` (called by `stepWorld` after the extraction check), `endlessDistance(w)` (floored metres from `START_X`, a start line's included), `endlessScore`, `endlessLineX`.
-- `World.endless: { line, nextX, startLine, doctrine } | null`; `World.threat`, `mix`, and `encounter.waveScale` are the current stretch's. `World.exitX` is `Infinity` and `extractedAt` stays null. `sim/encounter.ts` is unchanged.
+- `src/sim/endless.ts` holds every rule: `endlessWorldOptions(seed, hull, frameWidth, fieldRows, over?)` (`over`: `behemoth`, `biome`, `condition`, `startLine`; it doesn't take `discovered`, so a caller spreads that onto the result), `endlessThreat(line)` (Easy's opening threat, 7 × 0.85 = 5.95, + 2.5 a line since Dec 22 (0.5 before), no cap), `endlessDoctrine(seed, line)` (combined arms first, then a weighted draw each line), `planStretch` (the battle's own `planDefenders` over a 500 m stretch, so no line falls inside a post; since Dec 22 its posts closer together a line at a time and each smaller to match, §9 "No extraction ramps five times faster", below), `createEndless`, `stepSupplyLine` (called by `stepWorld` after the extraction check), `endlessDistance(w)` (floored metres from `START_X`, a start line's included), `endlessScore`, `endlessLineX`.
+- `World.endless: { line, nextX, startLine, doctrine } | null`; `World.threat`, `mix`, and `encounter.waveScale` are the current stretch's. `World.exitX` is `Infinity` and `extractedAt` stays null. `sim/encounter.ts` was unchanged until Dec 22, when `planDefenders` took an optional gap range (the endless run's only).
 - Event `supplyLine { line, x, rearmed, repaired, threat, doctrine }` (`line` counted from the run's start; `rearmed` counts weapons, bunkers, and a refilled drone pool).
 - **Rearm:** every munitions weapon and ammo bunker to full, as an event's rearm does, and a repair drone bay's pool back to its full patch (the play packet's addition: the pool is "a battle's" and an endless run is one battle). Drones lost aren't replaced; the capacitor and a hunter bay's magazines aren't ammo. **Repair:** every part above zero gets 0.35 of its *full* integrity back, capped (core parts, armor zones, mounts, add-ons, deck bays, a trailer in tow); a part at zero stays at zero. **The clock:** the wave count and countdown go back to the start (next wave is wave 1 in 30 s); units already on the field stay.
 - **A start at line n** (`over.startLine`, `?endless=n`): the hull starts on that line's ground with its threat, doctrine, and distance.
@@ -44,7 +44,8 @@ The user (Dec 15, 2026): an endless mode that starts easy and ramps up forever o
 | --- | --- | --- |
 | `lineSpacing` | 5000 | world units between supply lines (500 m) |
 | `unitsPerMetre` | 10 | world units to a metre |
-| `threatStep` | 0.5 | threat added at each line, no cap |
+| `threatStep` | 2.5 | threat added at each line, no cap (0.5 until Dec 22, below) |
+| `postDensity` | 0.2 | past line n the gap between posts is the battle's ÷ (1 + 0.2 n), no closer than a post's depth (140); each post smaller to match (Dec 22, below) |
 | `repair` | 0.35 | share of full integrity each working part gets back at a line |
 | `salvage` | 0.75 | metres a point of salvage banked is worth (Dec 19, below; it replaced `kill`, 5 m a kill) |
 | `blastKill` | 50 | metres a final-blast kill is worth |
@@ -114,7 +115,7 @@ Scores move by 1–7%; the Dreadnought gains most (its kills are the big, well-p
 - **Gotcha:** if an endless world is ever given a difficulty bonus (`salvageScale`), the salvage scored grows with it: decide then whether the score should count salvage before the bonus.
 
 ## Survivors in No extraction
-`M3` · `023bebf` · `playtest: pending` · SPEC §3.2, §15 "Survivors in No extraction (Dec 22)", §16 Q93
+`M3` · `023bebf` · `playtest: approved` · SPEC §3.2, §15 "Survivors in No extraction (Dec 22)", §16 Q93
 
 The user (Dec 22, 2026): "using behemoths that survive their runs in the no-extraction runs. anyone that survives can be used there with it's full setup from when its run ended"; then, the same day: "it should open the select machine window when you select endless run".
 
@@ -139,3 +140,58 @@ The user (Dec 22, 2026): "using behemoths that survive their runs in the no-extr
 - **Gotcha:** the window has no scroll. It is as tall as its rows: 207 of 270 pixels at 480 with six hulls and eight survivors, and room for seven rows more. Raising `ENDLESS.survivors` past 15 needs one.
 - **Gotcha:** a page with `?record=` or `?commend=` (no `?survivors=`) still keeps a real run's survivor, as it still writes the score list and the run save; only `?survivors=` holds the survivors' save still.
 - **Limits:** no way to dismiss or rename one; no best of their own (a survivor's run competes for the one Endless best); never offered for a Directive run; the run summary says nothing about the machine being kept (a line under the verdict would move the rule and both columns down).
+
+## No extraction ramps five times faster
+`M3` · `uncommitted` · `playtest: pending` · SPEC §3.2 "The ramp", §15 "No extraction ramps five times faster (Dec 22)", §16 Q65
+
+The user (Dec 22, 2026), after playing 0.33.0: "let's make the endless mode (no extraction) escallate 5 times faster, not the speed of refresh lines, just the difficulty"; then, a few minutes later: "the number of encounter generations can be increased per supply line for the higher difficult". Built the same day.
+
+**What the player gets.** The defenders' threat still opens at 5.95 and still rises in one jump at each supply line, without a cap, but by 2.5 a line where it was 0.5: 8.45 past the first line, 10.95 past the second, 13.45 past the third (as hard as the fifteenth was). The lines are where they were, every 500 m, and give what they gave (the rearm, the 35% repair, the alert clock back to the start). Everything that follows the threat follows the new one: the posts, the alert waves and their cap, the doctrine drawn at each line, and identifying (from the first supply line on, where it was the second). **A stretch holds more posts as the ramp climbs**: the opening stretch holds what it always did (6 or 7 posts), and each line after packs them closer, about a fifth of the opening's count more a line (9 past line 2, 13 past line 5, 19 past line 10, 28 past line 20), until the ground between two lines is full at line 26 (31 or 32 posts, a post's depth apart). The threat a stretch lays is the ramp's, spread over its posts: each post is smaller by as much as the count grew, so the higher threat comes as more fights along the 500 m, each still heavier than the last stretch's (a post past line 10 carries about one and a half times what one past line 0 does, past line 20 about twice). The banner, the HUD, the score, the summary, survivors, and the Select machine window are unchanged. A start at line n (`?endless=n`) has that line's threat and its count of posts.
+
+**What decides a stretch's count** (before this, confirmed from the code): `planDefenders` lays a post at `first` (350-550 units) from the stretch's start, then one every `spacing` (550-850) until `clearOfExit` (250) short of its end, so a 5000-unit stretch held 6 or 7 whatever its threat; each post spends its own roll of `share` (0.45-0.7) × the threat × the doctrine's split. A richer stretch got the same number of bigger posts.
+
+- `src/sim/endless.ts`: `stretchSpacing(line)` (private): the battle's gap range ÷ (1 + `ENDLESS.postDensity` × line), each end no less than `ENCOUNTER.defenders.coverDepth`; `planStretch` passes it to `planDefenders` and scales the posts' size by the new mean gap over the battle's (exactly 1 at line 0, so the opening stretch's posts are the ones it always had, draw for draw).
+- `src/sim/encounter.ts`: `planDefenders(seed, forces, startX, exitX, spacing?)`: the gap range, the battle's when absent (every caller but the endless run), with the same draws, so a Directive battle plans exactly the posts it did.
+- `src/content/tuning.ts` `ENDLESS.threatStep` 2.5 (was 0.5), `ENDLESS.postDensity` 0.2 (new; provisional, §16 Q65).
+
+**Full**, in units: two posts are a post's depth apart (`coverDepth`, 140): a post's troops dig in up to that far beyond its line, so any closer and the next post's ground lies inside its own. The first post still keeps `first` from the line behind and the last `clearOfExit` from the line ahead, so a post's depth never reaches a supply line (the last starts under 4,750 and its depth ends under 4,890 of 5,000).
+
+**Numbers from the planner alone** (no battles; seeds 1-6, the mean and the range; "laid" is the threat of every unit, guard, tower, APC load, and jeep the stretch's posts hold; the last column is what the stretch would lay if each post kept today's size, the reading not taken):
+
+| line | threat before / after | posts before | posts after | laid before | laid after | least gap after | laid at today's post size |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | 5.95 / 5.95 | 6.5 (6-7) | 6.5 (6-7) | 20.0 (18-22) | 20.0 (18-22) | 553 | 20.0 (18-22) |
+| 2 | 6.95 / 10.95 | 6.7 (6-7) | 9.0 (8-10) | 22.7 (17-27) | 35.1 (23-45) | 394 | 52.3 (40-66) |
+| 5 | 8.45 / 18.45 | 6.7 (6-7) | 12.8 (12-14) | 29.5 (26-33) | 60.7 (53-68) | 281 | 128.8 (123-134) |
+| 10 | 10.95 / 30.95 | 7.0 (7-7) | 19.2 (18-20) | 37.6 (26-48) | 96.4 (71-113) | 184 | 300.0 (211-364) |
+| 20 | 15.95 / 55.95 | 6.8 (6-7) | 28.3 (28-29) | 63.6 (56-69) | 196.2 (173-217) | 140 | 953.0 (872-1018) |
+
+**The bench** (Dec 22, 2026; `npm run bench -- --endless --count 8`, stock fits, the standard bot, to the detonation; the same eight seeds a hull as the Dec 19 table). Before, on the gentler ramp (0.5 a line, 6 or 7 posts a stretch), on the code as it stood that day (the laser tower in, unlike the Dec 19 table):
+
+| hull | distance | best | lines | kills | salvage | blast kills | score | best | ended: reactor / last stand |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Class II | 5138 | 6253 | 9.6 | 259 | 1957 | 10.5 | 7130 | 8284 | 0 / 8 |
+| Lance | 1870 | 2927 | 3.1 | 73 | 611 | 3.5 | 2503 | 3953 | 3 / 5 |
+| Strider | 5536 | 6466 | 10.5 | 277 | 1922 | 12.1 | 7584 | 8758 | 0 / 8 |
+| Skimmer | 1475 | 2330 | 2.4 | 65 | 492 | 11.6 | 2425 | 3390 | 0 / 8 |
+| Dreadnought | 4661 | 6423 | 8.6 | 275 | 2460 | 6.0 | 6805 | 9050 | 6 / 2 |
+| Carrier | 4310 | 5962 | 8.0 | 197 | 1413 | 13.9 | 6063 | 8048 | 0 / 8 |
+
+After, on the steeper ramp (2.5 a line, more posts a stretch):
+
+| hull | distance | best | lines | kills | salvage | blast kills | score | best | ended: reactor / last stand |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Class II | 2354 | 3227 | 4.0 | 162 | 1164 | 12.5 | 3851 | 4903 | 0 / 8 |
+| Lance | 1768 | 2794 | 2.9 | 94 | 742 | 6.8 | 2661 | 4043 | 2 / 6 |
+| Strider | 2692 | 3674 | 4.9 | 175 | 1215 | 10.8 | 4140 | 5722 | 0 / 8 |
+| Skimmer | 1181 | 1765 | 1.6 | 55 | 396 | 8.3 | 1890 | 2505 | 0 / 8 |
+| Dreadnought | 2523 | 3127 | 4.5 | 212 | 1773 | 7.5 | 4227 | 5167 | 6 / 2 |
+| Carrier | 2290 | 2961 | 4.0 | 150 | 1033 | 16.8 | 3902 | 4535 | 0 / 8 |
+
+The hulls that went furthest lose about half their distance (Class II 5,138 to 2,354 m, Dreadnought 4,661 to 2,523) and now die past line 4 or 5, where the threat is 15.95 to 18.45, about what the old ramp reached at line 20 to 25; the Lance, which died early on either ramp, barely moves (and scores a little more: more of its kills come before it dies). The score's blast share grows (a shorter run, the same final blast). Nothing was tuned toward these. (The siege tank's firing from below the frame, another change of the same day, moved only the Carrier's numbers on the old ramp, by under 2% in distance.)
+
+**Tests:** `tests/sim/endless.test.ts` "the ramp" (the step pinned: 8.45, 10.95, 13.45 at lines 1-3; the lines where they were on the long drive), "lays more posts a stretch line by line…" (more at lines 1, 5, 10, and 20 than the line before, for four seeds; no two posts closer than a post's depth; none within `first` of the line behind or a post's depth of the line ahead; every gap a post's depth at lines 30 and 400, full from line 26 and not at 25), "spreads a stretch's threat over its posts…" (at lines 5, 10, and 20 a stretch lays within a quarter of what the battle's planner lays at the same threat with today's gap), the tuning pin; the long drive's bounds for posts waiting (two stretches, each as many as it can hold at its line's closest gap) and live enemies (30, or twice the stretch's threat once that is more, past line 4) now follow the stretch. `tests/sim/encounter.test.ts` "posts are spread from the start to short of the exit" still holds a battle's gaps to 550-850.
+
+- **Gotcha:** a best set on the gentler ramp is kept and compared as stored (§16 Q65): on the bench a best from before is about twice what the same hull reaches now.
+- **Gotcha:** more posts a stretch means more posts waiting at once (29 on the long drive past line 6, 64 at most when two full stretches are laid) and more groups coming in close together; nothing else holds a post count.
+- **Gotcha:** `postDensity` 0 brings back the old count exactly (the gap is the battle's and the posts' size unchanged), the way to measure the ramp alone.

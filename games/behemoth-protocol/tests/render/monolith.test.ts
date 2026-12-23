@@ -3,7 +3,7 @@ import { battleLayout } from '../../src/config';
 import { charsIn } from '../../src/render/textLayout';
 import { hullHalf, lampsShown, MONO, MONO_LAMPS } from '../../src/render/monolithArt';
 import { leadReadout, LEAD_STEPS, postReadout, prowInFrame, prowTop } from '../../src/render/monolithView';
-import type { CommandState } from '../../src/sim/objective';
+import type { CommandState, MobileCommand } from '../../src/sim/objective';
 
 /** The Monolith on screen (render/monolithView.ts): the HUD's lead and post rows, and where the prow is drawn. */
 
@@ -44,10 +44,13 @@ describe("the HUD's lead and post rows fit the left panel", () => {
       const chars = charsIn(fieldX - 12);
       const leads = [leadReadout(4180, 4180, false), leadReadout(0, 312, true), leadReadout(null, 312, false)];
       for (const r of leads) expect(`${r.label} ${r.value}`.length, `${r.label} ${r.value}`).toBeLessThanOrEqual(chars);
+      const mobiles: (MobileCommand | undefined)[] = [undefined, { state: 'parked' }, { state: 'running' }, { state: 'escaped' }];
       for (const state of ['waiting', 'standing', 'destroyed', 'lost'] as CommandState[]) {
-        const r = postReadout(state, chars);
-        expect(`${r.label} ${r.value}`.length, `${r.label} ${r.value}`).toBeLessThanOrEqual(chars);
-        expect(r.label.endsWith('..')).toBe(false);
+        for (const mobile of mobiles) {
+          const r = postReadout(state, chars, mobile);
+          expect(`${r.label} ${r.value}`.length, `${r.label} ${r.value}`).toBeLessThanOrEqual(chars);
+          expect(r.label.endsWith('..')).toBe(false);
+        }
       }
     });
   }
@@ -56,6 +59,18 @@ describe("the HUD's lead and post rows fit the left panel", () => {
     expect(postReadout('waiting', 27)).toMatchObject({ label: 'Command post', value: 'ahead' });
     expect(postReadout('lost', 27).value).toBe('missed');
     expect(postReadout('destroyed', 21)).toMatchObject({ label: 'Post', value: 'destroyed' });
+  });
+
+  it('the mobile post (a Pursuit’s since Dec 22) in the words of the Breach’s mobile post: ahead, parked, running, destroyed, escaped, or missed', () => {
+    const say = (state: CommandState, mobile: MobileCommand) => postReadout(state, 27, mobile);
+    expect(say('waiting', { state: 'parked' })).toMatchObject({ label: 'Mobile post', value: 'ahead' });
+    expect(say('standing', { state: 'parked' }).value).toBe('parked');
+    expect(say('standing', { state: 'running' }).value).toBe('running');
+    expect(say('destroyed', { state: 'running' }).value).toBe('destroyed');
+    expect(say('lost', { state: 'escaped' }).value).toBe('escaped');
+    // Left behind, or gone under the Monolith.
+    expect(say('lost', { state: 'running' }).value).toBe('missed');
+    expect(say('lost', { state: 'parked' }).value).toBe('missed');
   });
 });
 

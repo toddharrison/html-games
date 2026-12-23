@@ -121,9 +121,10 @@ export function homeMix(mix: Partial<Record<EnemyId, number>>, biome: BiomeId): 
  * sixth (`drawUnit`'s `own`), and an APC (SPEC §7.10) and a command jeep (SPEC §7.13) each from one of
  * each post's own, so a battle with none of them in it draws exactly the posts it did without them. (But for a regiment drawn and then
  * given up to pay for a tower, an APC, a guard, or a radar bought beside it: its draw was on its own
- * stream, so the post's main one draws on from elsewhere.)
+ * stream, so the post's main one draws on from elsewhere.) `spacing`, the range of the gap between
+ * posts, is the battle's but in the endless run, whose posts come closer a line at a time (`sim/endless.ts`).
  */
-export function planDefenders(seed: number, forces: Forces, startX: number, exitX: number): DefenderPost[] {
+export function planDefenders(seed: number, forces: Forces, startX: number, exitX: number, spacing: readonly [number, number] = ENCOUNTER.defenders.spacing): DefenderPost[] {
   const { threat, mix, postScale } = forces;
   const d = ENCOUNTER.defenders;
   const rng = new Rng(hashSeed(seed, 0xde7e));
@@ -134,7 +135,7 @@ export function planDefenders(seed: number, forces: Forces, startX: number, exit
   const regimentRng = new Rng(hashSeed(seed, REGIMENT_SALT.posts));
   const floor = cheapest(mix);
   const posts: DefenderPost[] = [];
-  for (let x = startX + rng.range(d.first[0], d.first[1]), k = 0; x < exitX - d.clearOfExit; x += rng.range(d.spacing[0], d.spacing[1]), k++) {
+  for (let x = startX + rng.range(d.first[0], d.first[1]), k = 0; x < exitX - d.clearOfExit; x += rng.range(spacing[0], spacing[1]), k++) {
     const share = threat * postScale * rng.range(d.share[0], d.share[1]);
     let budget = share;
     const units: EnemyId[] = [];

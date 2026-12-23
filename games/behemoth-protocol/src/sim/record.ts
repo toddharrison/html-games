@@ -1,4 +1,4 @@
-import { CHASSIS } from '../content/chassis';
+import { CHASSIS, type ChassisId } from '../content/chassis';
 import { COMMENDATION_IDS, COMMENDATIONS, type CommendationGoal, type CommendationId, type Unlock } from '../content/commendations';
 import { DIFFICULTIES, DIFFICULTY_IDS, type DifficultyId } from '../content/difficulties';
 import { DIRECTIVES, NO_EXTRACTION, type DirectiveId } from '../content/directives';
@@ -216,8 +216,9 @@ export function progressOf(record: ServiceRecord, id: CommendationId): { have: n
 
 /**
  * What keeps a hull, a Directive, a difficulty, a run length, or No extraction out of the run setup: the commendation that opens
- * it, and the line that says so. Null when it's open (nothing locks it, or its commendation is earned).
- * A choice held back (`held`) is locked whatever is earned, unless a dev switch has `released` its commendation.
+ * it, and the line that says so. Null when it's open (nothing locks it, its commendation is earned, or it is `released`).
+ * A choice held back (`held`) is locked whatever is earned, unless its commendation is `released`: by a dev switch, or
+ * with every lock open (SPEC §9.1 "The secret phrase"), when the page releases every commendation and nothing here is locked.
  */
 export function lockFor(record: ServiceRecord, choice: Unlock, released: readonly CommendationId[] = []): { commendation: CommendationId; line: string } | null {
   // Each is one key and its value.
@@ -225,7 +226,7 @@ export function lockFor(record: ServiceRecord, choice: Unlock, released: readonl
   const held = COMMENDATION_IDS.find((c) => is(COMMENDATIONS[c].held));
   if (held) return released.includes(held) ? null : { commendation: held, line: 'Locked. Not yet authorized.' };
   const id = COMMENDATION_IDS.find((c) => is(COMMENDATIONS[c].authorizes));
-  if (!id || isEarned(record, id)) return null;
+  if (!id || isEarned(record, id) || released.includes(id)) return null;
   const progress = progressOf(record, id);
   return { commendation: id, line: `Locked. ${COMMENDATIONS[id].deed}${progress ? `: ${progress.have} of ${progress.need}` : ''}.` };
 }
@@ -274,11 +275,29 @@ export function isAuthorized(record: ServiceRecord, weapon: WeaponId): boolean {
 /**
  * What a new run's depots may sell, and the trials begun (SPEC §9.2): the weapons open from the
  * start, those whose trial was passed, and the guns every hull the record has open comes with.
+ * `everything`: every lock open (SPEC §9.1 "The secret phrase"), and with it every weapon a field
+ * trial would authorize; what has been counted toward each trial is the record's all the same.
  */
-export function arsenalOf(record: ServiceRecord): Arsenal {
+export function arsenalOf(record: ServiceRecord, everything = false): Arsenal {
   const hulls = Object.values(CHASSIS).filter((c) => !lockFor(record, { hull: c.id }));
-  const open = new Set<WeaponId>([...OPEN_WEAPONS, ...record.authorized.map((a) => a.id), ...hulls.flatMap((c) => Object.values(c.loadout))]);
+  const open = new Set<WeaponId>([...OPEN_WEAPONS, ...record.authorized.map((a) => a.id), ...hulls.flatMap((c) => Object.values(c.loadout)), ...(everything ? TRIAL_IDS : [])]);
   return { open: [...open], progress: { ...record.trials } };
+}
+
+/**
+ * A run under way's arsenal as it is picked up again (SPEC §9.1 "The secret phrase"), so its next
+ * depot goes by the locks as they stand. With every lock open (`everything`), every weapon a field
+ * trial would authorize is open too. With them back as earned, a trial weapon stays open only where
+ * the record has it open now (`arsenalOf`), the run's own hull came with it, or the run passed its
+ * trial. What has been counted toward each trial is never touched, so a trial opened this way and
+ * closed again is as far along as it was. The same arsenal back when nothing changes.
+ */
+export function resumedArsenal(arsenal: Arsenal, record: ServiceRecord, hull: ChassisId, everything: boolean): Arsenal {
+  const earned = new Set<WeaponId>([...arsenalOf(record, everything).open, ...Object.values(CHASSIS[hull].loadout)]);
+  const passed = (w: WeaponId) => (arsenal.progress[w] ?? 0) >= (TRIALS[w]?.need ?? Infinity);
+  const open = [...arsenal.open.filter((w) => !TRIALS[w] || earned.has(w) || passed(w)), ...(everything ? TRIAL_IDS.filter((w) => !arsenal.open.includes(w)) : [])];
+  // It only takes away (closed) or only adds (open): the same length is the same list.
+  return open.length === arsenal.open.length ? arsenal : { ...arsenal, open };
 }
 
 /** The weapons the run with this seed had authorized, in the order it did. */

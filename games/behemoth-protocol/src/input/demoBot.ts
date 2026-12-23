@@ -47,7 +47,9 @@ import { DRIVE, planLine, steerPlan, type DriveFacts, type LineFight } from './b
  *   shoot it, it steers onto the post to plow it.
  * - A mobile command post that has pulled out (SPEC §7.9) is chased: it surges after it while it is
  *   far ahead (holding cruise into what it would pay for), then sits on its tail, its guns on the post's
- *   rear, braking to let it back in front rather than overrun it; it shoots it as any target.
+ *   rear, braking to let it back in front rather than overrun it; it shoots it as any target. In a
+ *   Pursuit it never brakes for it (the Monolith is behind), and with nothing aboard that could shoot
+ *   it, it surges onto it to ram it again and again.
  */
 
 export const BOT = {
@@ -153,7 +155,10 @@ export function botCommand(w: World, style: BotStyleId): PlayerCommand {
   else if ((w.objective.mode === 'chase' || w.objective.mode === 'intercept') && objectivesAhead.length > 0) throttle = walled ? 0 : 1;
   // A mobile command post that has pulled out (SPEC §7.9) runs slower than the hull's cruise: run it
   // down, surging while it is far ahead, then sit on its tail where the guns are on its rear, braking
-  // to let it back out in front if the hull has come up level with it.
+  // to let it back out in front if the hull has come up level with it. In a Pursuit (the Monolith's
+  // post) it never brakes for it, which would hand the Monolith its lead, and a hull with nothing to
+  // shoot it surges into it to ram it.
+  else if (chasing && w.monolith) throttle = (plow || chasing.x - nose >= BOT.chase.far) && !walled ? 1 : 0;
   else if (chasing) throttle = chasing.x - nose < BOT.chase.near ? -1 : chasing.x - nose < BOT.chase.far || walled ? 0 : 1;
   else if (w.objective.mode === 'breach' && objectivesAhead.some((e) => e.x < top)) throttle = -1;
   // Fighting from reach: a gun ahead just outside its own reach, and inside the hull's, is fought from there.

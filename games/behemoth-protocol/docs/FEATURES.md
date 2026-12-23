@@ -82,13 +82,13 @@ Run loop · Battle modes: Breach and Chase · Directives and sector objectives �
 Difficulty · Run length and the run setup · The hull choice · Title attract mode
 
 ## [9. Run loop and saves: the service record](features/09-service-record.md)
-The service record
+The service record · The secret phrase
 
 ## [9. Run loop and saves: field trials](features/09-field-trials.md)
 Field trials
 
 ## [9. Run loop and saves: No extraction, the endless run](features/09-no-extraction.md)
-No extraction · No extraction scores salvage · Survivors in No extraction
+No extraction · No extraction scores salvage · Survivors in No extraction · No extraction ramps five times faster
 
 ## [9. Run loop and saves: the armored train, its cars, the railway gun, the rework](features/09-train.md)
 Armored train (the Intercept mode) · Armored train: armed cars and building a train · Armored train: the railway gun · Armored train rework: longer, faster, wrecks and pileups, more guns · The armored trains under the light
@@ -96,7 +96,7 @@ Armored train (the Intercept mode) · Armored train: armed cars and building a t
 ## [9. Run loop and saves: trains at close quarters, the blue flame, attack trains, the Gauntlet](features/09-train-attack.md)
 Trains at close quarters: engine flamethrowers, troops on car roofs, ambush cars, plowing wrecks, an engine against the hull · Blue flame: the fire that burns the hull · Attack trains, the Gauntlet mode, bigger wrecks, a shield car · Attack trains: twice the hull's speed, then staying with it; mostly one at a time, now and then a pair
 
-## [9. Run loop and saves: the Monolith and Pursuit](features/09-pursuit.md)
+## [9. Run loop and saves: the Monolith and Pursuit](features/09-pursuit.md) · The Monolith's command post is mobile
 The Monolith and Pursuit · The Monolith's batteries and bays · The Monolith's entrance and its heavy rocket · The Monolith on screen: the prow, the lead, the banners · The Monolith on the map: Decapitation's last objective · The Monolith under the light
 
 ## [9. Run loop and saves: the sector map, events, callsigns](features/09-sector-map.md)

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DIRECTIVES, DIRECTIVE_IDS } from '../../src/content/directives';
 import { ENEMIES } from '../../src/content/enemies';
 import { RECOGNITION } from '../../src/content/recognition';
-import { DIRECTIVE, OBJECTIVE, RAM } from '../../src/content/tuning';
+import { DIRECTIVE, OBJECTIVE, RAM, TERRAIN_GEN } from '../../src/content/tuning';
+import { frameRight } from '../../src/sim/frame';
 import { BOT, botCommand } from '../../src/input/demoBot';
 import { IDLE_COMMAND, ramRating } from '../../src/sim/behemoth';
 import { battleWorldOptions } from '../../src/sim/battleSetup';
@@ -19,6 +20,8 @@ import { parseRun, RUN_SAVE_VERSION, serializeRun } from '../../src/save/runSave
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const MOBILE: ObjectiveSpec = { mode: 'breach', strength: 'objective', command: true, mobile: true };
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+/** Decapitation's objective Breaches on seeds 1 to 12's maps, two a map, drawn mobile (M) or static (s), as they were before the Monolith's post went mobile. */
+const FIRST_DRAWS = 'MsMsMMssssssssssMsMsMsMs';
 
 /** A quiet field (no posts, no waves) and a Behemoth that can't break. */
 function world(opts: Partial<WorldOptions> = {}): World {
@@ -55,7 +58,7 @@ function atObjective(run: RunState, s: number): RunState {
 }
 
 describe('the mobile command post: the draw', () => {
-  it('about half of Decapitation’s objective Breaches; never another battle, another Directive’s, or a Pursuit', () => {
+  it('about half of Decapitation’s objective Breaches; never another battle or another Directive’s; every Pursuit, with no draw', () => {
     let breaches = 0;
     let mobile = 0;
     for (let seed = 1; seed <= 200; seed++) {
@@ -66,6 +69,11 @@ describe('the mobile command post: the draw', () => {
             const intel = n.battle;
             if (!intel) continue;
             const drawn = mobileCommand(directive, intel);
+            // The Monolith's post is always the mobile one (the user, Dec 22, 2026).
+            if (intel.mode === 'pursuit') {
+              expect(drawn).toBe(true);
+              continue;
+            }
             if (directive !== 'decapitation' || intel.strength !== 'objective' || intel.mode !== 'breach') {
               expect(drawn).toBe(false);
               continue;
@@ -79,8 +87,27 @@ describe('the mobile command post: the draw', () => {
     expect(breaches).toBe(400);
     expect(mobile / breaches).toBeGreaterThan(0.42);
     expect(mobile / breaches).toBeLessThan(0.58);
-    // On Easy the last objective is a Breach too, and may draw it; the Monolith's Pursuit never does.
-    expect(mobileCommand('decapitation', { ...objectiveNode(generateMap(1, 'decapitation', 1), 0)!.battle!, mode: 'pursuit' })).toBe(false);
+    // On Easy the last objective is a Breach too, and may draw it; the Monolith's Pursuit always has it.
+    expect(mobileCommand('decapitation', { ...objectiveNode(generateMap(1, 'decapitation', 1), 0)!.battle!, mode: 'pursuit' })).toBe(true);
+  });
+
+  it('the Breaches draw what they drew before the Monolith’s post went mobile: 979 of 2,000 over 1,000 seeds’ maps', { timeout: 30_000 }, () => {
+    let breaches = 0;
+    let mobile = 0;
+    let first = '';
+    for (let seed = 1; seed <= 1000; seed++) {
+      for (const n of generateMap(seed, 'decapitation', 3).sectors.flatMap((s) => s.nodes)) {
+        if (n.battle?.strength !== 'objective' || n.battle.mode !== 'breach') continue;
+        breaches++;
+        const drawn = mobileCommand('decapitation', n.battle);
+        if (drawn) mobile++;
+        if (seed <= 12) first += drawn ? 'M' : 's';
+      }
+    }
+    expect(breaches).toBe(2000);
+    expect(mobile).toBe(979);
+    // The first twelve seeds' two Breaches each, as they were drawn on Dec 22, 2026.
+    expect(first).toBe(FIRST_DRAWS);
   });
 
   it('the map’s intel and the battle agree, for every seed tried, and a saved run draws as it did', { timeout: 20_000 }, () => {
@@ -112,6 +139,11 @@ describe('the mobile command post: the draw', () => {
     expect(battleObjective(run, undefined, undefined, 'static').mobile).toBeUndefined();
     const other = atObjective(newRun(4, 'class2', [], {}, [], undefined, 'interdiction'), 0);
     expect(battleObjective(other, 'breach', undefined, 'mobile').mobile).toBeUndefined();
+    // A Pursuit's is the mobile one unless the static one is asked for; its spec names only that.
+    expect(battleObjective(run, 'pursuit').mobile).toBeUndefined();
+    expect(battleObjective(run, 'pursuit', undefined, 'mobile').mobile).toBeUndefined();
+    expect(battleObjective(run, 'pursuit', undefined, 'static').mobile).toBe(false);
+    expect(battleObjective(other, 'pursuit', undefined, 'static').mobile).toBe(false);
   });
 
   it('the ask names it', () => {
@@ -145,7 +177,7 @@ describe('the mobile command post in battle', () => {
       expect(c.mobile!.state).toBe('running');
       expect(events).toContainEqual(expect.objectContaining({ type: 'postRunning', id: e.id, objective: true }));
       // It pulled out because the hull came: through the wall, or in its sight.
-      const through = b.x + b.chassis.length / 2 >= c.mobile!.wall;
+      const through = b.x + b.chassis.length / 2 >= c.mobile!.wall!;
       const near = Math.hypot(b.x - e.x, b.y - e.y) <= (e.def.behavior.kind === 'getaway' ? e.def.behavior.sight : 0);
       expect(through || near, `seed ${seed}`).toBe(true);
       // Up the field, never faster than four fifths of the hull's rated cruise.
@@ -291,6 +323,35 @@ describe('the mobile command post, around the battle', () => {
       expect(at(BOT.chase.near + 30, false), `seed ${seed}`).toBe(-1);
     }
     expect(surged).toBeGreaterThanOrEqual(4);
+  });
+
+  it('in a Pursuit the autopilot never brakes for it, which would hand the Monolith its lead; with no gun aboard it surges into it to ram it', () => {
+    const TS = TERRAIN_GEN.tileSize;
+    for (const seed of SEEDS.slice(0, 6)) {
+      for (const gunless of [false, true]) {
+        const w = createWorld({ ...OPTS, seed, objective: { mode: 'pursuit', strength: 'normal', monolith: { lead: 1e9, battery: 0, bays: 0, rocket: 0 } } });
+        w.encounter.posts = [];
+        w.encounter.alert.next = 1e9;
+        w.enemies.length = 0;
+        const b = w.behemoth;
+        if (gunless) for (const h of b.hardpoints) Object.assign(h, { weapon: null, ammo: null, shell: null, binding: null });
+        // Open ground, so nothing on its line holds it back.
+        for (let col = Math.floor(b.x / TS) - 2; col < Math.floor((frameRight(w.frame) + 200) / TS); col++)
+          for (let row = 0; row < w.terrain.rows; row++) Object.assign(w.terrain.tile(col, row)!, { mat: 'ground', state: 'intact', seen: false });
+        const e = spawnEnemy(w, 'mobilePost', b.x + 100, b.y);
+        Object.assign(e, { objective: true, hidden: false });
+        e.ai.running = true;
+        const nose = b.x + b.chassis.length / 2;
+        const at = (ahead: number) => {
+          e.x = nose + ahead;
+          e.y = b.y;
+          return botCommand(w, 'standard').throttle;
+        };
+        for (const ahead of [BOT.chase.near / 2, (BOT.chase.near + BOT.chase.far) / 2]) expect(at(ahead), `seed ${seed}, ${ahead} ahead${gunless ? ', no guns' : ''}`).toBe(gunless ? 1 : 0);
+        expect(at(-20), `seed ${seed}, level`).toBeGreaterThanOrEqual(0);
+        expect(at(BOT.chase.far + 60), `seed ${seed}`).toBe(1);
+      }
+    }
   });
 
   it('is a field unit in the service record, its own kind', () => {

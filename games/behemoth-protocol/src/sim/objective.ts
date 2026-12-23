@@ -36,11 +36,13 @@ import type { DoctrineId } from '../content/doctrines';
  *   targets; one that reaches the far end has escaped; one left stranded behind a wreck counts as
  *   destroyed (`objectiveStranded`); a train stopped any other way (derailed) pays the rest of the
  *   bonus at once (`objectiveStopped`).
- * - **Pursuit:** the Monolith comes on behind (`sim/monolith.ts`), and its command post stands late
- *   on the route, on the lane, with the nearest defenders' post for a garrison (`planPost`). The
- *   post is the mode's one target and is tracked as a Decapitation post is (`ObjectiveState.command`):
- *   destroyed, it pays the mode's bonus, stops the alert clock, and the Monolith destroys itself;
- *   left behind the frame (or under the Monolith), it's lost.
+ * - **Pursuit:** the Monolith comes on behind (`sim/monolith.ts`), and its command post waits late
+ *   on the route, on the lane, with the nearest defenders' post for a garrison (`planPost`). It is
+ *   the mobile command post (SPEC §4.4, §7.9; the static one only when asked for, practice): it pulls
+ *   out when the hull comes and runs up the field. The post is the mode's one target and is tracked
+ *   as a Decapitation post is (`ObjectiveState.command`): destroyed, it pays the mode's bonus, stops
+ *   the alert clock, and the Monolith destroys itself; over the extraction line, left behind the
+ *   frame, or under the Monolith, it's lost.
  * A target left behind the frame is lost. Each one destroyed pays its share of the mode's bonus
  * (`objectiveBonus`); missing some never stops the battle.
  *
@@ -57,7 +59,10 @@ export interface ObjectiveSpec {
   strength: Strength;
   /** Breach only: a command post stands behind the wall (a Decapitation objective, SPEC §3). */
   command?: boolean;
-  /** With `command`: the post is the mobile one (SPEC §7.9), waiting on the pad to run. */
+  /**
+   * The command post is the mobile one (SPEC §7.9), waiting to run. A Breach's (with `command`) only
+   * when `true`; a Pursuit's always unless `false` (practice: the static post, `?post=static`).
+   */
   mobile?: boolean;
   /** Intercept only: the train's vehicles, front to back (a practice layout); default built from the node's threat. */
   train?: readonly TrainCarId[];
@@ -78,11 +83,12 @@ export type CommandState = 'waiting' | 'standing' | 'destroyed' | 'lost';
 
 /**
  * A mobile command post (SPEC §7.9) beside its `CommandState`: the wall's column it waits behind
- * (`wall`, world x), and whether it is still parked, running, or got away over the extraction line
- * (`escaped`; a post left behind the frame is lost but not escaped).
+ * (`wall`, world x; none in a Pursuit, which has no wall), and whether it is still parked, running,
+ * or got away over the extraction line (`escaped`; a post left behind the frame or under the
+ * Monolith is lost but not escaped).
  */
 export interface MobileCommand {
-  wall: number;
+  wall?: number;
   state: 'parked' | 'running' | 'escaped';
 }
 
@@ -209,9 +215,9 @@ export function createObjective(spec: ObjectiveSpec | null, terrain: Terrain, b:
 }
 
 /** Sets the battle's objective going once the world exists: a Chase convoy starts just ahead, an Intercept's train pulls out, a Pursuit's command post is given its place. */
-export function startObjective(w: World, strength: Strength, layout?: readonly TrainCarId[], doctrine?: DoctrineId): void {
+export function startObjective(w: World, { strength, train: layout, doctrine, mobile }: ObjectiveSpec): void {
   if (MODES[w.objective.mode].train) startTrain(w, strength, layout, doctrine);
-  if (MODES[w.objective.mode].monolith) planPost(w);
+  if (MODES[w.objective.mode].monolith) planPost(w, mobile !== false);
   const c = MODES[w.objective.mode].convoy;
   if (!c) return;
   // Haulers ahead, then the mine layers; each hauler with its own guards.
@@ -363,11 +369,12 @@ function startTrain(w: World, strength: Strength, layout?: readonly TrainCarId[]
  * A Pursuit's command post (SPEC §4.4): where it will stand, and who holds it. Its place is
  * `PURSUIT.post.at` of the way from the hull's start to the extraction line, on the guaranteed lane,
  * or the nearest open, dry ground a few tiles along it or rows off it; it's known from the start
- * (`ObjectiveState.command`, `waiting`) and the post is put there when the frame reaches it. Its
+ * (`ObjectiveState.command`, `waiting`) and the post is put there when the frame reaches it: the
+ * mobile one, parked (`mobile`; the user, Dec 22, 2026), or the static one (practice). Its
  * garrison is the battle's own: the defenders' post planned nearest it moves up to stand just
  * before it, and comes in as any post does. No random draw: a seed always has the same post.
  */
-function planPost(w: World): void {
+function planPost(w: World, mobile: boolean): void {
   const p = PURSUIT.post;
   const t = w.terrain;
   const ts = t.tileSize;
@@ -380,7 +387,7 @@ function planPost(w: World): void {
     at = laneSpot(w, 'commandPost', x, t.laneY(x));
   }
   at ??= { x: want, y: t.laneY(want) };
-  w.objective.command = { ...at, state: 'waiting' };
+  w.objective.command = { ...at, state: 'waiting', ...(mobile ? { mobile: { state: 'parked' as const } } : {}) };
   w.objective.total = 1;
   const posts = w.encounter.posts;
   const near = posts.reduce<(typeof posts)[number] | null>((best, q) => (!best || Math.abs(q.x - at.x) < Math.abs(best.x - at.x) ? q : best), null);
@@ -406,8 +413,10 @@ export function isCommandPost(id: EnemyId): boolean {
 /**
  * A getaway still parked (SPEC §7.9, the mobile command post) pulls out once the hull comes: it has
  * the hull in sight within its `sight` (on screen, with a line to it, by the rules units fire by),
- * it is hit, or (the battle's post) the hull's nose is through the wall it waits behind. From then
- * it runs (`AiMemory.running`, read by its behavior); the battle's post is called.
+ * it is hit, or (the battle's post) the hull's nose is through the wall it waits behind, or, in a
+ * Pursuit, which has no wall, level with the post itself (one that never saw it: night, smoke, a
+ * squall, or the hull wide of it). From then it runs (`AiMemory.running`, read by its behavior);
+ * the battle's post is called.
  */
 function stepGetaway(w: World): void {
   const b = w.behemoth;
@@ -416,7 +425,7 @@ function stepGetaway(w: World): void {
     const d = e.def.behavior;
     if (!e.alive || d.kind !== 'getaway' || e.ai.running || e.stunned) continue;
     const post = e.objective && c?.mobile && c.state === 'standing' ? c.mobile : null;
-    const through = !!post && b.x + b.chassis.length / 2 >= post.wall;
+    const through = !!post && b.x + b.chassis.length / 2 >= (post.wall ?? e.x);
     const seen = inFrame(w.frame, e) && Math.hypot(b.x - e.x, b.y - e.y) <= d.sight && enemyCanSee(w, e) && !w.terrain.lineBlocked(e.x, e.y, b.x, b.y, legged(b));
     if (through || seen || e.hp < e.def.hp) pullOut(w, e);
   }

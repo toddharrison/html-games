@@ -56,6 +56,8 @@ The Strider's deed was *Threat library* (identify 10 kinds) as first built; one 
 
 **Practice and dev:** practice URLs that name a hull or a mode ignore the locks, as do the title's preview and the bots. The mission builder can open everything, wipe the record, and grant or take back any one commendation.
 
+**The secret phrase** (the user, Dec 22, 2026: "a secret keystroke on the start screen that unlocks everything \"allyourbasearebelongtous\""; §15 "The secret phrase (Dec 22)", §16 Q94). Typed on the title, letter by letter, **allyourbasearebelongtous** opens everything a lock holds: every hull, every Directive (the two held back included), No extraction, every difficulty and run length, and every weapon a field trial would authorize. Nothing on screen hints at it. The title answers with a banner when it takes. It is kept with the record, so it is still open on the next visit. Mine and provisional: it opens and does not award, so the commendations and counts stay what was really earned and the Recognition pages stay honest; typing it again closes it, and the locks go back to what the record has earned; *Erase record* clears it with everything else; runs played with it count as any run does. It is not in the README or the release notes.
+
 ## 9.2 Field trials
 
 *The user's (Dec 16, 2026): "i wanted to make the weapons unlocks as well, so the player is not overwhelmed with all the immediate variety", then "would there be a way to incorporate into the game the player running with the weapon to get a feel for how they all work?", and to the design below, "yes! love it". That weapons unlock, and by being carried, are the user's; which are open, the goals, the order, and every number are mine and provisional (§15 "Field trials (Dec 16)", §16 Q69).*

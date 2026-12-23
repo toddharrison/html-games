@@ -1943,8 +1943,17 @@ export const ENDLESS = {
   lineSpacing: 5000,
   /** World units to a metre of distance. */
   unitsPerMetre: 10,
-  /** Threat added at every supply line, without a cap. */
-  threatStep: 0.5,
+  /** Threat added at every supply line, without a cap (2.5 since Dec 22, five times the 0.5 it was built with: the user's). */
+  threatStep: 2.5,
+  /**
+   * A stretch's posts come closer together a line at a time (§16 Q65, provisional): past line n the
+   * battle's gap between posts (`ENCOUNTER.defenders.spacing`) is divided by 1 + `postDensity` × n,
+   * each end no closer than a post's depth (`ENCOUNTER.defenders.coverDepth`, where two posts would
+   * overlap), so a stretch holds about 1 + `postDensity` × n times the opening's posts until the
+   * ground is full (both ends at the depth: line 26 at 0.2). The stretch's threat is spread over them:
+   * each post is that much smaller, and the stretch lays what the ramp gives it, as before.
+   */
+  postDensity: 0.2,
   /** A supply line gives every part still working this share of its full integrity back. */
   repair: 0.35,
   /**

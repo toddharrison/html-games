@@ -502,9 +502,11 @@ function aimGun(w: World, e: Enemy, g: EnemyGun, m: GunMount, dt: number, pace: 
     return;
   }
   // Fairness: never fire from off-screen. Leaving the frame mid-aim cancels the shot (and the
-  // rest of a volley). The one exception is a railway gun's area fire (`EnemyDef.offscreen`): its
-  // marked zone is the warning.
-  const onScreen = inFrame(w.frame, e) && e.y >= 0 && e.y <= w.terrain.height;
+  // rest of a volley). Two exceptions: a railway gun's area fire (`EnemyDef.offscreen`), whose
+  // marked zone is the warning; and the tank the brake brought (`Enemy.chaser`, SPEC §7.14), every
+  // gun of it, from below the frame's foot: the brake's warning and the edge arrow are its warning.
+  const below = e.chaser && e.x < frameRight(w.frame);
+  const onScreen = (below || inFrame(w.frame, e)) && e.y >= 0 && e.y <= w.terrain.height;
   if (!onScreen && !(e.def.offscreen && weapon.barrage)) {
     g.windup = 0;
     g.salvoLeft = 0;

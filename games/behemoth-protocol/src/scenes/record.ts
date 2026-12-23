@@ -1,9 +1,9 @@
-import { commendFromUrl, recordFromUrl } from '../config';
+import { commendFromUrl, locksFromUrl, recordFromUrl } from '../config';
 import { COMMENDATION_IDS, COMMENDATIONS, type CommendationId } from '../content/commendations';
 import { DIRECTIVES, type DirectiveId } from '../content/directives';
 import { MODES, type BattleModeId } from '../content/modes';
 import type { WeaponId } from '../content/weapons';
-import { eraseSaves, loadRecord, saveRecord, storedRecord } from '../save/record';
+import { eraseSaves, loadLocksOpen, loadRecord, saveLocksOpen, saveRecord, storedRecord } from '../save/record';
 import { applyDeed, emptyRecord, erasedRecord, isSeen, markViewed, mergeRecords, withCommendation, withEverything, withWeapon, type Deed, type ServiceRecord } from '../sim/record';
 
 /**
@@ -14,6 +14,10 @@ import { applyDeed, emptyRecord, erasedRecord, isSeen, markViewed, mergeRecords,
  * **The dev switches** (`?record=all|fresh`, `?commend=id,-id`; `setCommendation`): while one is on,
  * the page's record is the switched one and nothing saved is read again or written, not even by
  * erasing it.
+ *
+ * **Every lock open** (SPEC §9.1 "The secret phrase"; `locksOpen`): the browser's own setting, apart
+ * from the record, which it never changes. It opens every lock through `releasedLocks`, which every
+ * lock in the run setup is asked with; `?locks=open|earned` sets it for the page, and nothing about it is saved then.
  */
 
 let page: ServiceRecord | null = null;
@@ -27,6 +31,9 @@ const takenBack = new Set<CommendationId>();
  */
 const released = new Set<CommendationId>();
 const isHeld = (id: CommendationId) => !!COMMENDATIONS[id].held;
+/** Every lock open, for the page: null until read; `forced`, `?locks=` set it, and it is never saved. */
+let open: boolean | null = null;
+let forced = false;
 
 export function pageRecord(): ServiceRecord {
   if (page) return page;
@@ -51,10 +58,30 @@ export function pageRecord(): ServiceRecord {
   return (page = r);
 }
 
-/** The held-back choices' commendations a dev switch has opened for the page (`lockFor`'s `released`). */
-export function heldReleased(): CommendationId[] {
+/**
+ * The commendations whose locks are open on the page whatever is earned (`lockFor`'s `released`):
+ * every one with every lock open; otherwise the held-back choices' a dev switch has opened.
+ */
+export function releasedLocks(): CommendationId[] {
   pageRecord();
-  return [...released];
+  return locksOpen() ? [...COMMENDATION_IDS] : [...released];
+}
+
+/** Every lock open (SPEC §9.1 "The secret phrase"): as `?locks=` says, else as this browser keeps it. */
+export function locksOpen(): boolean {
+  if (open === null) {
+    const url = locksFromUrl();
+    forced = url !== undefined;
+    open = url ?? loadLocksOpen();
+  }
+  return open;
+}
+
+/** Opens every lock or puts them back as earned, and keeps it in the browser (with `?locks=` set, for the page only). */
+export function setLocksOpen(on: boolean): void {
+  locksOpen();
+  open = on;
+  if (!forced) saveLocksOpen(on);
 }
 
 /** A dev switch is on: the page's record is not the saved one, and nothing is saved. */
@@ -93,14 +120,17 @@ export function markRecordViewed(): void {
 
 /**
  * Starting over (SPEC §9.1): the record is erased for good, and with it the saved discoveries, the
- * score list, and a run under way (`eraseSaves`); settings stay. With a dev switch on, only the
+ * score list, every lock open, and a run under way (`eraseSaves`); settings stay. The page's locks
+ * close too, whatever `?locks=` says, until it is loaded again. With a dev switch on, only the
  * page's record is emptied, as with everything else the page does to it then: nothing saved is
  * touched (the run under way and the score list stay too), and a reload has the switched record back.
  */
 export function eraseRecord(): void {
   takenBack.clear();
+  locksOpen();
   page = recordOverridden() ? erasedRecord(pageRecord()) : eraseSaves();
   released.clear();
+  open = false;
 }
 
 /** Dev: grants a commendation or takes it back, for the page's life. From then on nothing is saved. */

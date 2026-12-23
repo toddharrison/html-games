@@ -440,25 +440,29 @@ export function battleEnemy(run: RunState, recipe: TerrainRecipe = battleRecipe(
 /**
  * The battle's mode and strength (SPEC §4.4), which set its objective; `mode` overrides it (practice).
  * A Decapitation objective's fortress holds a command post (SPEC §3), the mobile one if the battle
- * draws it (`mobileCommand`, SPEC §7.9); `post` forces it one way or the other (practice).
+ * draws it (`mobileCommand`, SPEC §7.9); `post` forces it one way or the other (practice). A
+ * Pursuit's post is the mobile one with no draw (the sim's own rule, `planPost`); `post` 'static'
+ * stands the static one there.
  */
 export function battleObjective(run: RunState, mode?: BattleModeId, doctrine?: DoctrineId, post?: 'mobile' | 'static'): ObjectiveSpec {
   const b = currentBattle(run);
   const m = mode ?? b.mode;
   const command = isObjectiveBattle(run) && m === 'breach' && DIRECTIVES[run.directive].goal.kind === 'command';
   const mobile = command && (post ? post === 'mobile' : mobileCommand(run.directive, b, m));
+  const fixed = MODES[m].monolith && post === 'static';
   // An Intercept's train is armed by the defenders' doctrine (SPEC §T6); `doctrine` replaces the node's (practice).
   const train = MODES[m].train ? { doctrine: doctrine ?? b.doctrine } : {};
-  return { mode: m, strength: b.strength, ...(command ? { command } : {}), ...(mobile ? { mobile } : {}), ...train, ...(isFinalBattle(run) ? { unpaid: true } : {}) };
+  return { mode: m, strength: b.strength, ...(command ? { command } : {}), ...(mobile ? { mobile } : {}), ...(fixed ? { mobile: false } : {}), ...train, ...(isFinalBattle(run) ? { unpaid: true } : {}) };
 }
 
 /**
- * Whether a battle's command post is the mobile one (SPEC §7.9): a Decapitation objective fought as
- * a Breach (never a Pursuit, so never the Monolith's post), `DIRECTIVE.mobile` of the time, drawn
- * from the battle's own seed, which the run keeps, so the map's intel and the battle always agree.
- * `mode`: the mode it is fought in (the node's).
+ * Whether a battle's command post is the mobile one (SPEC §7.9): a Pursuit's always, with no draw
+ * (the Monolith's post; the user, Dec 22, 2026), and a Decapitation objective fought as a Breach
+ * `DIRECTIVE.mobile` of the time, drawn from the battle's own seed, which the run keeps, so the
+ * map's intel and the battle always agree. `mode`: the mode it is fought in (the node's).
  */
 export function mobileCommand(directive: DirectiveId, intel: BattleIntel, mode: BattleModeId = intel.mode): boolean {
+  if (MODES[mode].monolith) return true;
   if (intel.strength !== 'objective' || mode !== 'breach' || DIRECTIVES[directive].goal.kind !== 'command') return false;
   // The salt keeps the static post in the battles tests/sim/directives.test.ts pins (seed 4's sector 2, seed 6's last on Easy).
   return new Rng(hashSeed(intel.seed, 0x30cc)).chance(DIRECTIVE.mobile);

@@ -16,13 +16,14 @@ import { TRAILER_MODULES } from '../content/trailer';
 import { WEAPONS } from '../content/weapons';
 import type { ScoreEntry } from '../sim/scores';
 import { newRun, runWhere, type RunState } from '../sim/run';
-import { arsenalOf, hasNews, lockFor, type ServiceRecord } from '../sim/record';
+import { arsenalOf, hasNews, lockFor, resumedArsenal, type ServiceRecord } from '../sim/record';
 import type { BaySnapshot } from '../sim/run';
 import type { Survivor } from '../sim/survivors';
 import type { CommendationId, Unlock } from '../content/commendations';
 import { grouped } from './endless';
 import { checkpoint, enterNode, randomSeed, startEndless, type RunContext } from './flow';
-import { heldReleased, pageRecord } from './record';
+import { locksOpen, pageRecord, recordOverridden, releasedLocks, setLocksOpen } from './record';
+import { phraseBanner, phraseKey } from './phrase';
 import { pageSurvivors } from './recordHooks';
 import { botDriving } from '../input/botSwitch';
 import { fitCamera } from './screen';
@@ -35,6 +36,14 @@ import { VERSION } from '../version';
 
 /** The gap the title's centered lines keep from the screen's sides. */
 const MARGIN = 8;
+
+/** How long the secret phrase's banner stays up (SPEC §9.1 "The secret phrase": "gone after a few seconds"). */
+const BANNER_MS = 3000;
+
+/** What the title's keys are bound on: the scene's keyboard, or a test's stand-in. */
+interface KeySource {
+  on(event: string, fn: (e: KeyboardEvent) => void): unknown;
+}
 
 /** Whether this visit has shown a title yet: the light's notice is on the first one only. */
 let titled = false;
@@ -243,6 +252,11 @@ export class TitleScene extends Phaser.Scene {
   private lockPlates!: Phaser.GameObjects.Graphics;
   /** The service record's entry, under the prompt. */
   private recordEntry!: Phaser.GameObjects.BitmapText;
+  /** Letters of the secret phrase typed so far on the title (`phraseKey`). */
+  private typed = 0;
+  /** The phrase's banner while it is up, and what takes it down. */
+  private banner: Phaser.GameObjects.BitmapText[] = [];
+  private bannerTimer: Phaser.Time.TimerEvent | null = null;
 
   constructor() {
     super('title');
@@ -263,6 +277,9 @@ export class TitleScene extends Phaser.Scene {
     this.lengths = [];
     this.hulls = [];
     this.focus = 0;
+    this.typed = 0;
+    this.banner = [];
+    this.bannerTimer = null;
     this.hull = HULL_CHOICES[0]!;
     this.difficulty = DEFAULT_DIFFICULTY;
     this.sectors = SECTOR_MAP.sectors;
@@ -360,21 +377,38 @@ export class TitleScene extends Phaser.Scene {
     for (const p of this.picker) p.setVisible(false);
     this.refresh();
 
-    const kb = this.input.keyboard!;
-    const go = () => (this.machine !== null ? this.rollOutMachine() : this.abandoning !== null ? this.answer() : this.choosing !== null ? this.startRun() : this.saved ? this.continueRun() : this.openPicker());
-    kb.on('keydown-ENTER', go);
-    kb.on('keydown-SPACE', go);
-    kb.on('keydown-C', () => this.choosing === null && this.saved && this.continueRun());
-    // A new run: the setup opens straight away, saved run or not (the question waits for a Directive run's roll-out).
-    const fresh = () => this.choosing === null && this.openPicker();
-    kb.on('keydown-N', fresh);
-    // The service record: from the title itself, not the run setup or the question over a saved run.
-    const record = () => this.choosing === null && this.openRecord();
-    kb.on('keydown-R', record);
+    const { go, back, fresh, record, press } = this.bindKeys(this.input.keyboard!);
     // Back from the record: the title as it was, its mark brought up to date.
     const woke = () => this.refresh();
     this.events.on(Phaser.Scenes.Events.WAKE, woke);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.WAKE, woke));
+    // The pad: A (or Start) as Enter, B as Esc, Y as N, X as R, the D-pad or left stick to choose.
+    padMenu(
+      this,
+      { a: go, start: go, b: back, y: fresh, x: record, up: () => press('up'), down: () => press('down'), left: () => press('left'), right: () => press('right') },
+      () => this.refresh(),
+    );
+  }
+
+  /**
+   * The title's keys, bound on `kb` (the keyboard hears a key's own binding first, then any key's),
+   * and what the pad shares with them. The secret phrase (SPEC §9.1) listens to every key on the title
+   * itself (`phraseKey`); R and N hold back while they carry it on, so typing it never leaves the title.
+   */
+  private bindKeys(kb: KeySource) {
+    const go = () => (this.machine !== null ? this.rollOutMachine() : this.abandoning !== null ? this.answer() : this.choosing !== null ? this.startRun() : this.saved ? this.continueRun() : this.openPicker());
+    kb.on('keydown-ENTER', go);
+    kb.on('keydown-SPACE', go);
+    kb.on('keydown-C', () => this.choosing === null && this.saved && this.continueRun());
+    // Whether the title holds back what this key does, as the next letter of the phrase.
+    const phrase = (e: KeyboardEvent) => this.onTitle() && phraseKey(this.typed, e.key).held;
+    // A new run: the setup opens straight away, saved run or not (the question waits for a Directive run's roll-out).
+    const fresh = () => this.choosing === null && this.openPicker();
+    kb.on('keydown-N', (e) => phrase(e) || fresh());
+    // The service record: from the title itself, not the run setup or the question over a saved run.
+    const record = () => this.choosing === null && this.openRecord();
+    kb.on('keydown-R', (e) => phrase(e) || record());
+    kb.on('keydown', (e) => this.typePhrase(e.key));
     // Back: from the question to the setup as it was (the run kept); from the setup to the title.
     const back = () => {
       if (this.machine !== null) this.closeMachines();
@@ -412,13 +446,47 @@ export class TitleScene extends Phaser.Scene {
     for (const k of ['DOWN', 'S']) kb.on(`keydown-${k}`, () => press('down'));
     for (const k of ['LEFT', 'A']) kb.on(`keydown-${k}`, () => press('left'));
     for (const k of ['RIGHT', 'D']) kb.on(`keydown-${k}`, () => press('right'));
-    // The pad: A (or Start) as Enter, B as Esc, Y as N, X as R, the D-pad or left stick to choose.
-    padMenu(
-      this,
-      { a: go, start: go, b: back, y: fresh, x: record, up: () => press('up'), down: () => press('down'), left: () => press('left'), right: () => press('right') },
-      () => this.refresh(),
-    );
     for (let i = 0; i < SETUP_ENTRIES; i++) kb.on(`keydown-${['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'][i]}`, () => this.choosing !== null && this.abandoning === null && this.machine === null && this.choose(i));
+    return { go, back, fresh, record, press };
+  }
+
+  /** The title itself is up: no run setup, question, or Select machine window over it (the record puts it to sleep, and it hears nothing then). */
+  private onTitle(): boolean {
+    return this.choosing === null && this.abandoning === null && this.machine === null;
+  }
+
+  /**
+   * A key toward the secret phrase (SPEC §9.1 "The secret phrase"), heard only on the title itself:
+   * anywhere else it starts over. Whole, it opens every lock, or puts them back as earned, and says so.
+   */
+  private typePhrase(key: string): void {
+    const step = this.onTitle() ? phraseKey(this.typed, key) : { typed: 0, whole: false };
+    this.typed = step.typed;
+    if (!step.whole) return;
+    setLocksOpen(!locksOpen());
+    this.showBanner(locksOpen());
+  }
+
+  /**
+   * The phrase's banner: its two lines centered between the title's name and the prompt, in the
+   * title's letters, for `BANNER_MS`; hidden with the title's own lines while the setup is up.
+   */
+  private showBanner(open: boolean): void {
+    this.clearBanner();
+    const { width, height } = RESOLUTION;
+    // Just under the rule beneath "Protocol" (`create`'s `top` + 62).
+    const y = Math.round(height * 0.28) + 67;
+    const [head, line] = phraseBanner(open);
+    const text = (at: number, s: string, color: string, scale: number) => uiText(this, width / 2, at, s, { color, scale, align: 'center', width: width - 2 * MARGIN, lines: 1 });
+    this.banner = [text(y, head, PAL.glow, 2), text(y + 14, line, PAL.hudText, 1)];
+    this.bannerTimer = this.time.delayedCall(BANNER_MS, () => this.clearBanner());
+  }
+
+  private clearBanner(): void {
+    this.bannerTimer?.remove();
+    this.bannerTimer = null;
+    for (const t of this.banner) t.destroy();
+    this.banner = [];
   }
 
   /**
@@ -509,7 +577,7 @@ export class TitleScene extends Phaser.Scene {
 
   /** A choice's lock (`lockFor`); none while a bot is at the controls, which no lock stops. */
   private lockOf(choice: Unlock): { line: string } | null {
-    return botDriving() ? null : lockFor(pageRecord(), choice, heldReleased());
+    return botDriving() ? null : lockFor(pageRecord(), choice, releasedLocks());
   }
 
   /**
@@ -601,7 +669,7 @@ export class TitleScene extends Phaser.Scene {
     // The Select machine window stands in the setup's place, the title put by too.
     const selecting = this.machine !== null;
     const picking = this.choosing !== null && !asking && !selecting;
-    for (const o of this.titleText) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(!picking && !selecting);
+    for (const o of [...this.titleText, ...this.banner]) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(!picking && !selecting);
     for (const p of this.picker) p.setVisible(picking);
     this.pickerBack.setVisible(picking);
     this.lockMarks.setVisible(picking);
@@ -635,9 +703,17 @@ export class TitleScene extends Phaser.Scene {
     this.scene.sleep();
   }
 
+  /**
+   * Picks up the saved run, its arsenal brought in line with the locks as they stand (`resumedArsenal`,
+   * SPEC §9.1 "The secret phrase"): every trial weapon open while every lock is, the trials back once
+   * not. A dev switch's record is never what the run's weapons are taken back to.
+   */
   private continueRun(): void {
-    if (!this.saved) return;
-    const ctx: RunContext = { run: this.saved, persist: true };
+    const run = this.saved;
+    if (!run) return;
+    const open = locksOpen();
+    const arsenal = run.arsenal && (open || !recordOverridden()) ? resumedArsenal(run.arsenal, pageRecord(), run.behemoth.chassis, open) : run.arsenal;
+    const ctx: RunContext = { run: arsenal === run.arsenal ? run : { ...run, arsenal }, persist: true };
     enterNode(this, ctx);
   }
 
@@ -648,7 +724,7 @@ export class TitleScene extends Phaser.Scene {
    */
   private startRun(): void {
     const directive = this.endless() ? null : DIRECTIVE_IDS[this.choosing ?? 0]!;
-    if (startRefusal(pageRecord(), { hull: this.hull, directive, difficulty: this.difficulty, sectors: this.sectors }, botDriving() !== null, heldReleased())) {
+    if (startRefusal(pageRecord(), { hull: this.hull, directive, difficulty: this.difficulty, sectors: this.sectors }, botDriving() !== null, releasedLocks())) {
       this.refuse();
       return;
     }
@@ -781,8 +857,8 @@ export class TitleScene extends Phaser.Scene {
   private rollOut(directive: DirectiveId): void {
     const seed = randomSeed();
     const run = newRun(seed, this.hull, [], {}, [], undefined, directive, this.difficulty, this.sectors);
-    // What the record has open is what the run's depots sell (SPEC §9.2); a bot has no locks.
-    const ctx: RunContext = { run: botDriving() ? run : { ...run, arsenal: arsenalOf(pageRecord()) }, persist: true };
+    // What the record has open is what the run's depots sell (SPEC §9.2), every trial weapon with every lock open (§9.1); a bot has no locks.
+    const ctx: RunContext = { run: botDriving() ? run : { ...run, arsenal: arsenalOf(pageRecord(), locksOpen()) }, persist: true };
     // Saved straight away, so the run exists from its first battle (and a stale save is replaced).
     checkpoint(ctx);
     enterNode(this, ctx);

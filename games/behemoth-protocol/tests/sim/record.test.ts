@@ -8,6 +8,12 @@ import { kindAdvice, kindName, RECOGNITION, RECORD_KINDS, type RecordKind } from
 import { TRAIN_CARS } from '../../src/content/trainCars';
 import { ENCOUNTER, SECTOR_MAP } from '../../src/content/tuning';
 import { parseScores } from '../../src/save/scores';
+import { DEPOT_WEAPONS } from '../../src/content/depot';
+import { TRIAL_IDS, TRIALS } from '../../src/content/trials';
+import type { WeaponId } from '../../src/content/weapons';
+import { openDepot } from '../../src/sim/depot';
+import type { Arsenal } from '../../src/sim/trials';
+import { newRun } from '../../src/sim/run';
 import {
   announceLines,
   applyDeed,
@@ -23,6 +29,8 @@ import {
   isSeen,
   killsOf,
   lockFor,
+  arsenalOf,
+  resumedArsenal,
   markViewed,
   mergeRecords,
   progressOf,
@@ -753,6 +761,102 @@ describe('credit from the saves of a browser that has played before', () => {
       const deep = creditFromOldSaves([], [entry({ reached: 3 })]);
       expect(deep.earned.map((e) => e.id)).toEqual(['firstExtraction', 'deepStrike']);
       expect(open(deep).directives).toEqual(['decapitation']);
+    });
+  });
+});
+
+describe('every lock open (SPEC §9.1 "The secret phrase")', () => {
+  /** Every choice any commendation opens or holds back, from the table: a lock added to it is here too. */
+  const LOCKED: Unlock[] = COMMENDATION_IDS.flatMap((id) => [COMMENDATIONS[id].authorizes, COMMENDATIONS[id].held].filter((u): u is Unlock => !!u));
+  /** Records from nothing earned to everything, with the counts on the way. */
+  const RECORDS: ServiceRecord[] = [
+    emptyRecord(),
+    after([kills({ hovercraft: 4 }), { kind: 'battleWon', mode: 'breach', taken: true }]).record,
+    after([won('decapitation', 1, 'normal'), kills({ lightTank: 120 })]).record,
+    withEverything(emptyRecord()),
+  ];
+
+  it('the table locks something: hulls, Directives, difficulties, a run length, and No extraction', () => {
+    expect(LOCKED.length).toBeGreaterThanOrEqual(11);
+    for (const kind of ['hull', 'directive', 'difficulty', 'sectors', 'noExtraction']) expect(LOCKED.some((u) => kind in u), kind).toBe(true);
+  });
+
+  it('opens every lock in the table, on any record, with every commendation released; with none, each reads as earned', () => {
+    for (const record of RECORDS) {
+      for (const choice of LOCKED) {
+        expect(lockFor(record, choice, COMMENDATION_IDS), JSON.stringify(choice)).toBeNull();
+        // Off again: what the record earned, the held-back two locked.
+        const earned = lockFor(record, choice);
+        const by = COMMENDATION_IDS.find((id) => JSON.stringify(COMMENDATIONS[id].authorizes) === JSON.stringify(choice));
+        if (by) expect(earned === null, JSON.stringify(choice)).toBe(isEarned(record, by));
+        else expect(earned?.line, JSON.stringify(choice)).toBe('Locked. Not yet authorized.');
+      }
+    }
+  });
+
+  it('awards nothing: the record is the same before and after its locks are read open', () => {
+    for (const record of RECORDS) {
+      const before = structuredClone(record);
+      for (const choice of LOCKED) lockFor(record, choice, COMMENDATION_IDS);
+      arsenalOf(record, true);
+      resumedArsenal(arsenalOf(record), record, 'class2', true);
+      expect(record).toEqual(before);
+    }
+  });
+
+  it("a new run's depots may sell every weapon a depot sells, and the trials counted stay the record's; off, the record's own", () => {
+    const record = { ...emptyRecord(), trials: { railgun: 2 }, authorized: [{ id: 'flakCannon' as WeaponId, run: 1 }] };
+    const open = arsenalOf(record, true);
+    expect(open.open).toEqual(expect.arrayContaining(Object.keys(DEPOT_WEAPONS)));
+    for (const id of TRIAL_IDS) expect(open.open, id).toContain(id);
+    expect(open.progress).toEqual({ railgun: 2 });
+    expect(arsenalOf(record, false)).toEqual(arsenalOf(record));
+    expect(arsenalOf(record).open).not.toContain('railgun');
+  });
+
+  describe("a run under way's arsenal, as it is picked up again", () => {
+    // A run begun on a record with one trial passed, part way through another, and having passed one of its own.
+    const record = { ...emptyRecord(), trials: { flakCannon: 6 }, authorized: [{ id: 'flakCannon' as WeaponId, run: 1 }] };
+    const own = TRIAL_IDS.find((id) => id !== 'flakCannon' && id !== 'railgun')!;
+    const started = arsenalOf(record);
+    const run: Arsenal = { ...started, open: [...started.open, own], progress: { ...started.progress, railgun: 2, [own]: TRIALS[own]!.need } };
+
+    it('opens every trial weapon, and gives back exactly the trials it had once the locks are back', () => {
+      const opened = resumedArsenal(run, record, 'class2', true);
+      for (const id of TRIAL_IDS) expect(opened.open, id).toContain(id);
+      expect(opened.progress).toEqual(run.progress);
+      const closed = resumedArsenal(opened, record, 'class2', false);
+      expect([...closed.open].sort()).toEqual([...run.open].sort());
+      expect(closed.progress).toEqual(run.progress);
+      expect(closed.open).not.toContain('railgun');
+      // The one it passed itself, and the record's, stay open.
+      expect(closed.open).toContain(own);
+      expect(closed.open).toContain('flakCannon');
+    });
+
+    it("keeps the guns its own hull came with, opened on a record that hasn't that hull", () => {
+      const carried = Object.values(CHASSIS.lance.loadout).filter((w) => TRIALS[w]);
+      expect(carried.length).toBeGreaterThan(0);
+      const lance = { ...run, open: [...new Set([...run.open, ...carried])] };
+      expect(lockFor(record, { hull: 'lance' })).not.toBeNull();
+      for (const w of carried) expect(resumedArsenal(lance, record, 'lance', false).open).toContain(w);
+    });
+
+    it('the same arsenal back when nothing changes', () => {
+      expect(resumedArsenal(run, record, 'class2', false)).toBe(run);
+      const opened = resumedArsenal(run, record, 'class2', true);
+      expect(resumedArsenal(opened, record, 'class2', true)).toBe(opened);
+    });
+
+    it('its next depot sells the trial weapons and lends none; closed again, it sells none of them and lends one', () => {
+      const base = { ...newRun(5, 'class2'), arsenal: run };
+      const depots = (arsenal: Arsenal) => Array.from({ length: 40 }, (_, key) => openDepot({ ...base, arsenal }, base.behemoth, key + 1, key % 5));
+      const opened = depots(resumedArsenal(run, record, 'class2', true));
+      expect(opened.some((d) => d.stock.some((i) => TRIAL_IDS.includes(i.weapon) && !run.open.includes(i.weapon)))).toBe(true);
+      expect(opened.every((d) => !d.trial)).toBe(true);
+      const closed = depots(resumedArsenal(resumedArsenal(run, record, 'class2', true), record, 'class2', false));
+      for (const d of closed) for (const i of d.stock) expect(run.open, i.weapon).toContain(i.weapon);
+      expect(closed.some((d) => d.trial)).toBe(true);
     });
   });
 });

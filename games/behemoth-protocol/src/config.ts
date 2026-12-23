@@ -377,6 +377,17 @@ export function commendFromUrl(p: URLSearchParams = params): { grant: Commendati
 }
 
 /**
+ * Dev tool: every lock open for the page (`?locks=open`: every hull, Directive, difficulty, run
+ * length, No extraction, and field-trial weapon, nothing awarded) or as the record earned
+ * (`earned`), whatever this browser keeps (SPEC §9.1 "The secret phrase"). Not a practice run; while
+ * it's set, the browser's own setting is neither read nor written (`scenes/record.ts`).
+ */
+export function locksFromUrl(p: URLSearchParams = params): boolean | undefined {
+  const l = p.get('locks');
+  return l === 'open' ? true : l === 'earned' ? false : undefined;
+}
+
+/**
  * Playtest shortcut: every battle's look (`?look=autumn`; render/looks.ts ids, for whichever biome
  * has it). Cosmetic, so it doesn't make a practice run; a look the biome doesn't have is ignored.
  */

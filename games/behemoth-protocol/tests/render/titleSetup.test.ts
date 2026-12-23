@@ -13,7 +13,9 @@ import { wrapText } from '../../src/render/textLayout';
 import { checkpoint, enterNode, startEndless } from '../../src/scenes/flow';
 import { pageSurvivors } from '../../src/scenes/recordHooks';
 import { sampleSurvivors } from '../../src/sim/survivors';
-import { setCommendation } from '../../src/scenes/record';
+import { locksOpen, pageRecord, releasedLocks, setCommendation } from '../../src/scenes/record';
+import { PHRASE } from '../../src/scenes/phrase';
+import { COMMENDATION_IDS } from '../../src/content/commendations';
 import { TitleScene } from '../../src/scenes/TitleScene';
 import { newRun, type RunState } from '../../src/sim/run';
 
@@ -521,5 +523,86 @@ describe('the Select machine window (the user, Dec 22: "it should open the selec
     expect(survivorFit(strider!)).toMatch(/^Hvy laser, .*\. {2}4 add-ons\. {2}Deck: Drones\. {2}1 grade, 1 mod\.$/);
     expect(survivorFit(carrier!)).toMatch(/\. {2}4 add-ons\. {2}Trailer: Bunker, Msl pod, Drones\. {2}Deck: Drones, Hunters, Sentinels\. {2}2 grades, 1 mod\.$/);
     expect(survivorFit(dreadnought!)).toMatch(/^Titan, .*\. {2}7 add-ons\. {2}Trailer: Bunker, Drones, Hunters, Msl pod\. {2}3 grades, 3 mods\.$/);
+  });
+});
+
+describe('the secret phrase on the title (SPEC §9.1 "The secret phrase"), typed through the title\u2019s own key bindings', () => {
+  const SAVED = newRun(5, 'class2', [], {}, [], undefined, 'decapitation', 'normal', 3);
+
+  /** The title itself (no setup, question, or window), its keys bound on a stand-in keyboard, and what would leave it watched. */
+  function typing(choosing: number | null = null) {
+    const t = title(SAVED, 0) as ReturnType<typeof title> & Record<string, unknown>;
+    const watched = { openRecord: vi.fn(), openPicker: vi.fn(), continueRun: vi.fn(), showBanner: vi.fn() };
+    Object.assign(t, { choosing, focus: 0 }, watched);
+    const bound = new Map<string, ((e: KeyboardEvent) => void)[]>();
+    (t.bindKeys as (kb: unknown) => unknown).call(t, { on: (event: string, fn: (e: KeyboardEvent) => void) => bound.set(event, [...(bound.get(event) ?? []), fn]) });
+    /** Keys as Phaser hands them on: a key's own binding first ("keydown-R"), then any key's. */
+    const type = (...keys: string[]) => {
+      for (const key of keys) {
+        const e = { key } as KeyboardEvent;
+        for (const fn of [...(bound.get(`keydown-${key.toUpperCase()}`) ?? []), ...(bound.get('keydown') ?? [])]) fn(e);
+      }
+    };
+    return { t, type, ...watched };
+  }
+  const left = () => [checkpoint, enterNode, startEndless].map((f) => vi.mocked(f).mock.calls.length);
+
+  it('the whole phrase opens every lock and stays on the title: no run, no record, no setup, nothing erased; typed again, the locks are back', () => {
+    expect(locksOpen()).toBe(false);
+    const { t, type, openRecord, openPicker, continueRun, showBanner } = typing();
+    const record = structuredClone(pageRecord());
+    type(...PHRASE);
+    expect(locksOpen()).toBe(true);
+    expect(releasedLocks()).toEqual(COMMENDATION_IDS);
+    expect(showBanner.mock.calls).toEqual([[true]]);
+    // R (twice) and N are letters of it: neither opened anything.
+    expect([openRecord, openPicker, continueRun].map((f) => f.mock.calls.length)).toEqual([0, 0, 0]);
+    expect(left()).toEqual([0, 0, 0]);
+    expect([t.choosing, t.abandoning, t.machine, t.saved]).toEqual([null, null, null, SAVED]);
+    expect(pageRecord()).toEqual(record);
+    // Again, in capitals with Shift held for each: closed, and still on the title.
+    type(...[...PHRASE.toUpperCase()].flatMap((k) => ['Shift', k]));
+    expect(locksOpen()).toBe(false);
+    expect(releasedLocks()).toEqual([]);
+    expect(showBanner.mock.calls).toEqual([[true], [false]]);
+    expect([openRecord, openPicker, continueRun].map((f) => f.mock.calls.length)).toEqual([0, 0, 0]);
+    expect(left()).toEqual([0, 0, 0]);
+    expect(pageRecord()).toEqual(record);
+  });
+
+  it('an R or an N that is not the next letter does what it always did', () => {
+    const { type, openRecord, openPicker } = typing();
+    // R after "a" alone opens the record; N after "allyou" (R was next) opens the setup.
+    type('a', 'r');
+    expect(openRecord).toHaveBeenCalledTimes(1);
+    type('a', 'l', 'l', 'y', 'o', 'u', 'n');
+    expect(openPicker).toHaveBeenCalledTimes(1);
+    type('r', 'n');
+    expect([openRecord.mock.calls.length, openPicker.mock.calls.length]).toEqual([2, 2]);
+    expect(locksOpen()).toBe(false);
+  });
+
+  it('a wrong key starts it over, and an "a" starts it again at one', () => {
+    const { type, showBanner } = typing();
+    type(...'allyourbasearXebelongtous');
+    type(...'allyourbaseare1belongtous');
+    type('a', 'l', 'l', 'ArrowUp', ...'yourbasearebelongtous');
+    expect(locksOpen()).toBe(false);
+    type(...'aallyourbasearebelongtous');
+    expect(locksOpen()).toBe(true);
+    // The second "a" of "basea" is wrong where "r" comes next: it starts again at one.
+    type(...'allyourbaseaallyourbasearebelongtous');
+    expect(locksOpen()).toBe(false);
+    expect(showBanner.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('is heard only on the title itself: not in the run setup, its question, or the Select machine window', () => {
+    for (const over of [{ choosing: 0 }, { choosing: 0, abandoning: 0 }, { choosing: NO_EXTRACTION_ENTRY, machine: 0 }]) {
+      const { t, type, showBanner } = typing(over.choosing);
+      Object.assign(t, over, { refresh: vi.fn(), choose: vi.fn(), setFocus: vi.fn(), moveMachine: vi.fn(), setHull: vi.fn() });
+      type(...PHRASE);
+      expect(locksOpen()).toBe(false);
+      expect(showBanner).not.toHaveBeenCalled();
+    }
   });
 });

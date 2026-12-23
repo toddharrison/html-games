@@ -1177,6 +1177,8 @@ export interface BenchRow {
 export interface PursuitStats {
   /** The command post was destroyed (the Monolith with it). */
   post: boolean;
+  /** How the post was lost, if it was: over the extraction line ahead of the hull (the mobile post), or behind it (left behind the frame, or under the Monolith). */
+  lost: 'away' | 'behind' | null;
   /** The drive gave out at some point (with the Monolith alive the hull is then overrun, and destroyed). */
   immobilized: boolean;
   /** Seconds with the prow on the machine. */
@@ -1240,7 +1242,7 @@ export function runBench(opts: Partial<BenchOptions> = {}): BenchRow[] {
     const w = benchWorld(played, field, o.doctrine);
     const startX = w.behemoth.x;
     const cruise = speedLimits(w.behemoth).cruise;
-    const p: PursuitStats | null = pursuit ? { post: false, immobilized: false, caught: 0, low: Infinity, leadSum: 0, leadSteps: 0 } : null;
+    const p: PursuitStats | null = pursuit ? { post: false, lost: null, immobilized: false, caught: 0, low: Infinity, leadSum: 0, leadSteps: 0 } : null;
     const tally = newTally();
     let last = 0;
     let reversals = 0;
@@ -1266,7 +1268,11 @@ export function runBench(opts: Partial<BenchOptions> = {}): BenchRow[] {
         }
       }
     }
-    if (p) p.post = w.objective.command?.state === 'destroyed';
+    if (p) {
+      const c = w.objective.command;
+      p.post = c?.state === 'destroyed';
+      if (c?.state === 'lost') p.lost = c.mobile?.state === 'escaped' ? 'away' : 'behind';
+    }
     const seconds = steps * SIM_DT;
     rows.push({
       clip: played,
@@ -1340,6 +1346,8 @@ export function benchAllReport(all: readonly { hull: ChassisId; rows: readonly B
  * drive gave out at some point, so with the Monolith alive the hull was then overrun: it is counted
  * under destroyed too); then means a battle of the seconds caught, the lowest lead (each battle's,
  * from `PURSUIT_BENCH.settle` s in), the lead over all the time the Monolith lived, treads, and armor.
+ * Under it, a line a hull of the posts lost: got away over the extraction line, and left behind (the
+ * frame, or the Monolith).
  */
 export function pursuitReport(all: readonly { hull: ChassisId; rows: readonly BenchRow[] }[]): string {
   const pad = (v: string | number, n: number) => String(v).padEnd(n);
@@ -1359,5 +1367,7 @@ export function pursuitReport(all: readonly { hull: ChassisId; rows: readonly Be
     );
   }
   lines.push('', `Leads in seconds of the hull's cruise as it entered the battle (its entrance ends at a lead of ${PURSUIT.lead} s; its ceiling is ${PURSUIT.ceiling} s). low: each battle's lowest from ${PURSUIT_BENCH.settle} s in, the mean of those.`);
+  lines.push('', 'Posts lost. away: over the extraction line ahead of the hull; behind: left behind the frame or under the Monolith.', `${pad('hull', 13)}${pad('away', 6)}behind`);
+  for (const { hull, rows } of all) lines.push(`${pad(CHASSIS[hull].name, 13)}${pad(rows.filter((r) => r.pursuit!.lost === 'away').length, 6)}${rows.filter((r) => r.pursuit!.lost === 'behind').length}`);
   return lines.join('\n');
 }

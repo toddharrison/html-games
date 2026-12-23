@@ -4,7 +4,7 @@ import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import type { MaterialId } from '../../src/content/terrain';
 import { MODES } from '../../src/content/modes';
 import { WEAPONS, type ShellSpec } from '../../src/content/weapons';
-import { CAMERA, PURSUIT, TERRAIN_GEN } from '../../src/content/tuning';
+import { CAMERA, OBJECTIVE, PURSUIT, TERRAIN_GEN } from '../../src/content/tuning';
 import { damageTreads, hitched, hullWidth, IDLE_COMMAND, speedLimits, towedFootprint, type PlayerCommand } from '../../src/sim/behemoth';
 import { ENEMIES } from '../../src/content/enemies';
 import { devMonolith } from '../../src/sim/dev';
@@ -15,8 +15,12 @@ import { spawnPool } from '../../src/sim/pools';
 import { spillOil } from '../../src/sim/spills';
 import type { SimEvent } from '../../src/sim/events';
 import { bayMouths, clearTime, destroyMonolith, pursuitLead, type MonolithSetup, type MonolithState } from '../../src/sim/monolith';
-import { objectiveBonus } from '../../src/sim/objective';
-import { completeBattle, enterMapNode, newRun } from '../../src/sim/run';
+import { isCommandPost, objectiveBonus, pullOut } from '../../src/sim/objective';
+import { battleWorldOptions } from '../../src/sim/battleSetup';
+import { completeBattle, enterMapNode, mobileCommand, newRun, type RunState } from '../../src/sim/run';
+import { objectiveNode } from '../../src/sim/sectorMap';
+import { RUN_SAVE_VERSION } from '../../src/save/runSave';
+import type { Enemy } from '../../src/sim/entities';
 import { createWorld, START_X, stepWorld, threatBehind, type World, type WorldOptions } from '../../src/sim/world';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
@@ -30,11 +34,13 @@ interface Setup extends Partial<WorldOptions> {
   monolith?: MonolithSetup;
   /** Units of plain open ground laid from behind the hull forward (0: the seed's own terrain). */
   open?: number;
+  /** `false`: the static command post (practice, `?post=static`); missing, a Pursuit's own, the mobile one. */
+  mobile?: false;
 }
 
 /** A Pursuit on a quiet field (no posts, no waves, and the Monolith's batteries, bays, and rockets off unless asked for), the hull holding its fire, on open ground. */
-function pursuit({ hull = 'class2', addons = [], monolith, open = 1600, ...opts }: Setup = {}): World {
-  const w = createWorld({ ...OPTS, behemoth: newRun(1, hull, addons).behemoth, objective: { mode: 'pursuit', strength: 'normal', monolith: { battery: 0, bays: 0, rocket: 0, ...monolith } }, ...opts });
+function pursuit({ hull = 'class2', addons = [], monolith, open = 1600, mobile, ...opts }: Setup = {}): World {
+  const w = createWorld({ ...OPTS, behemoth: newRun(1, hull, addons).behemoth, objective: { mode: 'pursuit', strength: 'normal', monolith: { battery: 0, bays: 0, rocket: 0, ...monolith }, ...(mobile === false ? { mobile } : {}) }, ...opts });
   w.encounter.posts = [];
   w.encounter.alert.next = 1e9;
   w.behemoth.autoEnabled.fill(false);
@@ -79,10 +85,10 @@ function unbreakable(w: World): World {
   w.behemoth.invulnerable = true;
   return w;
 }
-/** Steps (surging) until the command post stands on the field, and returns it. */
+/** Steps (surging) until the command post stands on the field, and returns it (either kind). */
 function reachPost(w: World) {
   for (let i = 0; i < 60 * 120 && w.objective.command?.state === 'waiting'; i++) run(w, 1 / 60, { throttle: 1 });
-  return w.enemies.find((e) => e.def.id === 'commandPost' && e.alive)!;
+  return w.enemies.find((e) => e.objective && isCommandPost(e.def.id) && e.alive)!;
 }
 
 describe('the Monolith’s pace', () => {
@@ -341,16 +347,21 @@ describe('the command post', () => {
       const xs = w.encounter.posts.map((p) => p.x);
       expect(xs).toContain(c.x - PURSUIT.post.garrison);
       expect(xs).toEqual([...xs].sort((a, b) => a - b));
-      // The same seed, the same post.
+      // The same seed, the same post; the mobile one, parked, and the static one in the same place (practice).
       expect(createWorld({ ...OPTS, seed, objective: { mode: 'pursuit', strength: 'normal' } }).objective.command).toEqual(c);
+      expect(c.mobile).toEqual({ state: 'parked' });
+      const fixed = createWorld({ ...OPTS, seed, objective: { mode: 'pursuit', strength: 'normal', mobile: false } });
+      expect(fixed.objective.command).toEqual({ x: c.x, y: c.y, state: 'waiting' });
+      expect(fixed.encounter.posts).toEqual(w.encounter.posts);
     }
   });
 
   it('is put on the field when the frame reaches it, and its garrison comes in with it', () => {
     const w = unbreakable(createWorld({ ...OPTS, ...short, objective: { mode: 'pursuit', strength: 'normal' } }));
     w.encounter.alert.next = 1e9;
-    expect(w.enemies.some((e) => e.def.id === 'commandPost')).toBe(false);
+    expect(w.enemies.some((e) => isCommandPost(e.def.id))).toBe(false);
     const post = reachPost(w);
+    expect(post.def.id).toBe('mobilePost');
     expect(post.objective).toBe(true);
     expect(w.objective.command).toMatchObject({ x: post.x, y: post.y, state: 'standing' });
     expect(w.enemies.filter((e) => e.alive && e !== post).length).toBeGreaterThan(0);
@@ -358,7 +369,7 @@ describe('the command post', () => {
   });
 
   it('destroyed: the Monolith stops and destroys itself, the bonus is paid, the lead ends, and the alert clock is cut', () => {
-    const w = unbreakable(pursuit({ ...short, open: 0 }));
+    const w = unbreakable(pursuit({ ...short, open: 0, mobile: false }));
     const post = reachPost(w);
     const m = mono(w);
     const before = w.stats.salvage;
@@ -399,7 +410,7 @@ describe('the command post', () => {
 
   it('driven past: lost with no bonus, the Monolith follows, and extraction is an escape the report calls a miss', () => {
     const run0 = enterMapNode(newRun(3), { sector: 0, node: 0 });
-    const w = unbreakable(pursuit({ ...short, open: 0 }));
+    const w = unbreakable(pursuit({ ...short, open: 0, mobile: false }));
     const c = w.objective.command!;
     // Wide of the post: the hull's own track would plow through it.
     w.behemoth.y = c.y < w.terrain.height / 2 ? w.terrain.height - 30 : 30;
@@ -426,10 +437,179 @@ describe('the command post', () => {
 
   it('a won battle with the post destroyed reports it, and the bonus it paid', () => {
     const run0 = enterMapNode(newRun(3), { sector: 0, node: 0 });
-    const w = unbreakable(pursuit({ ...short, open: 0 }));
+    const w = unbreakable(pursuit({ ...short, open: 0, mobile: false }));
     destroyEnemy(w, reachPost(w), 'shot');
     w.extractedAt = w.time;
     expect(completeBattle(run0, w).lastBattle!.objective).toEqual({ mode: 'pursuit', destroyed: 1, total: 1, salvage: MODES.pursuit.bonus });
+  });
+});
+
+describe('the mobile command post in a Pursuit (Dec 22)', () => {
+  // The user (Dec 22, 2026): "one more thing, the monolity command base should always be mobile".
+  const short = { battleLength: 800 };
+  const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
+
+  /** The run at Decapitation's last objective, the Monolith's battle, on the map. */
+  function finale(seed: number): RunState {
+    const run = newRun(seed, 'class2', [], {}, [], undefined, 'decapitation', 'normal', 3);
+    const at = { sector: 2, node: objectiveNode(run.map, 2)!.id };
+    return { ...run, at, path: [at], next: 'battle' };
+  }
+
+  /** Steps until the post pulls out (or `seconds` pass), holding `cmd`; returns the hull's nose and the post's x when it did, or null. */
+  function untilRunning(w: World, post: Enemy, seconds: number, cmd: Partial<PlayerCommand> = {}): { nose: number; x: number } | null {
+    for (let i = 0; i < seconds * 60; i++) {
+      run(w, 1 / 60, cmd);
+      if (post.ai.running) return { nose: w.behemoth.x + w.behemoth.chassis.length / 2, x: post.x };
+    }
+    return null;
+  }
+
+  it('is the post on every path to a Pursuit, for every seed: the map’s finale, ?mode=pursuit, and a bare Pursuit; ?post=static stands the old one', { timeout: 30_000 }, () => {
+    for (const seed of SEEDS) {
+      const fin = finale(seed);
+      const intel = objectiveNode(fin.map, 2)!.battle!;
+      expect(intel.mode).toBe('pursuit');
+      expect(mobileCommand('decapitation', intel), `seed ${seed}`).toBe(true);
+      const paths = [
+        createWorld(battleWorldOptions(fin, OPTS.frameWidth, OPTS.fieldRows)),
+        createWorld(battleWorldOptions(newRun(seed), OPTS.frameWidth, OPTS.fieldRows, { mode: 'pursuit' })),
+        createWorld(battleWorldOptions(newRun(seed), OPTS.frameWidth, OPTS.fieldRows, { mode: 'pursuit', post: 'mobile' })),
+        createWorld({ ...OPTS, seed, objective: { mode: 'pursuit', strength: 'normal' } }),
+      ];
+      for (const w of paths) expect(w.objective.command, `seed ${seed}`).toMatchObject({ state: 'waiting', mobile: { state: 'parked' } });
+      const fixed = [
+        createWorld(battleWorldOptions(fin, OPTS.frameWidth, OPTS.fieldRows, { post: 'static' })),
+        createWorld(battleWorldOptions(newRun(seed), OPTS.frameWidth, OPTS.fieldRows, { mode: 'pursuit', post: 'static' })),
+      ];
+      fixed.forEach((w, i) => {
+        // The static one, in the same place either way.
+        const { x, y } = paths[i]!.objective.command!;
+        expect(w.objective.command, `seed ${seed}`).toEqual({ x, y, state: 'waiting' });
+      });
+    }
+    // The run save is untouched: nothing new is drawn or kept.
+    expect(RUN_SAVE_VERSION).toBe(18);
+  });
+
+  it('waits where the static post would stand, behind the same garrison, known from the start, and is parked when the frame reaches it', () => {
+    const w = unbreakable(createWorld({ ...OPTS, ...short, objective: { mode: 'pursuit', strength: 'normal' } }));
+    w.encounter.alert.next = 1e9;
+    const c = w.objective.command!;
+    const fixed = createWorld({ ...OPTS, ...short, objective: { mode: 'pursuit', strength: 'normal', mobile: false } }).objective.command!;
+    expect({ x: c.x, y: c.y }).toEqual({ x: fixed.x, y: fixed.y });
+    expect(w.encounter.posts.map((p) => p.x)).toContain(c.x - PURSUIT.post.garrison);
+    for (let i = 0; i < 60 * 60 && c.state === 'waiting'; i++) run(w, 1 / 60);
+    const post = w.enemies.find((e) => e.def.id === 'mobilePost')!;
+    expect(post).toMatchObject({ objective: true, x: c.x, y: c.y, vx: 0 });
+    expect(post.ai.running).toBeFalsy();
+    expect(c).toMatchObject({ state: 'standing', mobile: { state: 'parked' } });
+  });
+
+  it('pulls out on sight of the hull, called, and runs up the field slower than its cruise', () => {
+    const w = unbreakable(pursuit({ ...short }));
+    const c = w.objective.command!;
+    w.behemoth.y = c.y;
+    const post = reachPost(w);
+    const events: SimEvent[] = [];
+    const at = untilRunning(w, post, 60);
+    expect(at).not.toBeNull();
+    expect(c.mobile!.state).toBe('running');
+    // In its sight (220), and well before the hull drew level.
+    expect(Math.hypot(w.behemoth.x - post.x, w.behemoth.y - post.y)).toBeLessThanOrEqual(220);
+    expect(at!.x - at!.nose).toBeGreaterThan(100);
+    run(w, 1 / 60, {}, events);
+    const from = post.x;
+    run(w, 10, { throttle: -1 }, events);
+    expect(post.x - from).toBeGreaterThan(100);
+    expect(post.x - from).toBeLessThanOrEqual(0.8 * w.behemoth.chassis.speed.cruise * 10 + 1);
+  });
+
+  it('a post that never sees the hull pulls out as the hull draws level with it: wide of its sight, and by night', () => {
+    // Wide of it: across the field, further than it can see.
+    const wide = unbreakable(pursuit({ ...short }));
+    const c = wide.objective.command!;
+    c.y = 24;
+    wide.behemoth.y = wide.terrain.height - 24;
+    expect(wide.behemoth.y - c.y).toBeGreaterThan(220);
+    const post = reachPost(wide);
+    const at = untilRunning(wide, post, 60);
+    expect(at).not.toBeNull();
+    expect(at!.nose).toBeGreaterThanOrEqual(at!.x);
+    expect(at!.nose - at!.x).toBeLessThan(2);
+    // By night, in the hull's own lane, holding its fire: no later than level.
+    const night = unbreakable(pursuit({ ...short, condition: 'night' }));
+    night.behemoth.y = night.objective.command!.y;
+    const dark = reachPost(night);
+    const seen = untilRunning(night, dark, 60);
+    expect(seen).not.toBeNull();
+    expect(seen!.nose).toBeLessThanOrEqual(seen!.x + 1);
+  });
+
+  it('killed by gunfire: the objective is taken and the Monolith destroys itself in the same step', () => {
+    const w = unbreakable(pursuit({ ...short, open: 0 }));
+    const post = reachPost(w);
+    pullOut(w, post);
+    run(w, 2);
+    const before = w.stats.salvage;
+    w.events.length = 0;
+    destroyEnemy(w, post, 'shot');
+    const events = w.events.splice(0);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'objective', what: 'destroyed', enemy: 'mobilePost', done: true }));
+    expect(events.some((e) => e.type === 'monolithDestroyed')).toBe(true);
+    expect(mono(w).alive).toBe(false);
+    expect(w.objective).toMatchObject({ total: 1, destroyed: 1, lost: 0, command: { state: 'destroyed', mobile: { state: 'running' } } });
+    expect(w.stats.salvage - before).toBe(MODES.pursuit.bonus + post.def.salvage);
+    expect(w.encounter.alert).toMatchObject({ cut: true, queue: 0 });
+  });
+
+  it('killed by a ram: the same', () => {
+    const w = unbreakable(pursuit({ ...short }));
+    const b = w.behemoth;
+    const post = reachPost(w);
+    pullOut(w, post);
+    // Its last few points, just ahead of the nose on the hull's line.
+    post.hp = 40;
+    post.x = b.x + b.chassis.length / 2 + post.def.radius + 4;
+    post.y = b.y;
+    const events: SimEvent[] = [];
+    for (let i = 0; i < 60 * 10 && post.alive; i++) run(w, 1 / 60, { throttle: 1 }, events);
+    expect(post.alive).toBe(false);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'enemyDestroyed', enemy: 'mobilePost' }));
+    expect(events).toContainEqual(expect.objectContaining({ type: 'objective', what: 'destroyed', enemy: 'mobilePost' }));
+    expect(events.some((e) => e.type === 'monolithDestroyed')).toBe(true);
+    expect(mono(w).alive).toBe(false);
+  });
+
+  it('over the extraction line first: missed, escaped, and the Monolith follows the hull to the line', () => {
+    const w = unbreakable(pursuit({ ...short, open: 0 }));
+    const post = reachPost(w);
+    pullOut(w, post);
+    post.x = w.exitX + OBJECTIVE.escapeBeyond + 1;
+    const events: SimEvent[] = [];
+    run(w, 1 / 60, {}, events);
+    expect(post.alive).toBe(false);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'objective', what: 'lost', enemy: 'mobilePost', done: true }));
+    expect(w.objective).toMatchObject({ destroyed: 0, lost: 1, command: { state: 'lost', mobile: { state: 'escaped' } } });
+    for (let i = 0; i < 60 * 60 && w.extractedAt === null; i++) run(w, 1 / 60, { throttle: 1 }, events);
+    expect(w.extractedAt).not.toBeNull();
+    expect(mono(w).alive).toBe(true);
+    expect(pursuitLead(w)).not.toBeNull();
+    expect(events.some((e) => e.type === 'monolithDestroyed')).toBe(false);
+  });
+
+  it('passed by and gone under the prow: missed, not escaped', () => {
+    const w = unbreakable(pursuit({ monolith: { lead: 0 } }));
+    const e = spawnEnemy(w, 'mobilePost', w.behemoth.x, 30);
+    e.objective = true;
+    w.objective.command = { x: e.x, y: e.y, state: 'standing', mobile: { state: 'running' } };
+    e.ai.running = true;
+    e.x = mono(w).x - 2;
+    const events = run(w, 1 / 60);
+    expect(e.alive).toBe(false);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'objective', what: 'lost', enemy: 'mobilePost' }));
+    expect(w.objective.command).toMatchObject({ state: 'lost', mobile: { state: 'running' } });
+    expect(mono(w).alive).toBe(true);
   });
 });
 

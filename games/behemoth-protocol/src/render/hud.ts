@@ -383,7 +383,7 @@ export class Hud {
     this.objective.value.setVisible(showObjective);
     if (showObjective && w.monolith && o.command) {
       // A Pursuit's one target: the command post, by its state, as a Decapitation post's row says it.
-      const r = postReadout(o.command.state, this.objective.chars);
+      const r = postReadout(o.command.state, this.objective.chars, o.command.mobile);
       updateRow(this.objective, r.label, r.value).value.setTint(hex(r.color));
     } else if (showObjective) {
       const open = o.total - o.destroyed - o.lost;

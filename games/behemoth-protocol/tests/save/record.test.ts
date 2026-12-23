@@ -7,7 +7,7 @@ import { DIRECTIVE_IDS } from '../../src/content/directives';
 import { RECORD_KINDS } from '../../src/content/recognition';
 import { DISCOVERIES_KEY, loadDiscoveries, saveDiscoveries } from '../../src/save/discoveries';
 import { ENDLESS_KEY, loadEndlessBest, offerEndlessBest } from '../../src/save/endless';
-import { eraseSaves, loadRecord, parseRecord, RECORD_KEY, RECORD_VERSION, saveRecord, storedRecord } from '../../src/save/record';
+import { eraseSaves, loadLocksOpen, loadRecord, LOCKS_OPEN_KEY, parseRecord, RECORD_KEY, RECORD_VERSION, saveLocksOpen, saveRecord, storedRecord } from '../../src/save/record';
 import { loadRun, RUN_SAVE_KEY, saveRun } from '../../src/save/runSave';
 import { loadScores, recordScore, SCORES_KEY } from '../../src/save/scores';
 import type { StorageLike } from '../../src/save/store';
@@ -65,13 +65,13 @@ function oldBrowser() {
   return s;
 }
 
-/** What is locked on this record, with these held-back choices released (a page's `heldReleased`). */
+/** What is locked on this record, with these commendations released (a page's `releasedLocks`). */
 const locked = (r: ServiceRecord, released: readonly CommendationId[] = []) => [
-  ...HULLS.filter((hull) => lockFor(r, { hull })),
+  ...HULLS.filter((hull) => lockFor(r, { hull }, released)),
   ...DIRECTIVE_IDS.filter((directive) => lockFor(r, { directive }, released)),
-  ...DIFFICULTY_IDS.filter((difficulty) => lockFor(r, { difficulty })),
-  ...SECTOR_MAP.sectorChoices.filter((sectors) => lockFor(r, { sectors })),
-  ...(lockFor(r, { noExtraction: true }) ? ['noExtraction'] : []),
+  ...DIFFICULTY_IDS.filter((difficulty) => lockFor(r, { difficulty }, released)),
+  ...SECTOR_MAP.sectorChoices.filter((sectors) => lockFor(r, { sectors }, released)),
+  ...(lockFor(r, { noExtraction: true }, released) ? ['noExtraction'] : []),
 ];
 const EVERY_LOCK = ['lance', 'strider', 'skimmer', 'dreadnought', 'carrier', 'interdiction', 'breakthrough', 'hard', 'veryHard', 5, 'noExtraction'];
 
@@ -239,6 +239,43 @@ describe('the service record save', () => {
   });
 });
 
+describe('every lock open, kept beside the record (SPEC §9.1 "The secret phrase")', () => {
+  it('is a key of its own, true while open and gone while not', () => {
+    const s = memory();
+    expect(LOCKS_OPEN_KEY).toBe('behemoth-protocol/locksOpen');
+    saveLocksOpen(true, s);
+    expect(s.data.get(LOCKS_OPEN_KEY)).toBe('true');
+    expect(loadLocksOpen(s)).toBe(true);
+    saveLocksOpen(false, s);
+    expect(s.data.has(LOCKS_OPEN_KEY)).toBe(false);
+    expect(loadLocksOpen(s)).toBe(false);
+  });
+
+  it('no key (a new browser, or one from before it), a broken one, or no storage reads as closed, and never throws', () => {
+    expect(loadLocksOpen(memory())).toBe(false);
+    expect(loadLocksOpen(oldBrowser())).toBe(false);
+    for (const text of ['not json', '', '1', '"true"', 'false', '{}', '{"open":true}']) {
+      const s = memory();
+      s.data.set(LOCKS_OPEN_KEY, text);
+      expect(loadLocksOpen(s), text).toBe(false);
+    }
+    expect(loadLocksOpen(null)).toBe(false);
+    expect(() => saveLocksOpen(true, null)).not.toThrow();
+  });
+
+  it('leaves the record file and the run save as they were, so an older build reads both as before', () => {
+    const s = oldBrowser();
+    saveRecord(played(), s);
+    saveRun(newRun(11), s);
+    const before = new Map(s.data);
+    saveLocksOpen(true, s);
+    saveLocksOpen(false, s);
+    saveLocksOpen(true, s);
+    expect(new Map([...s.data].filter(([k]) => k !== LOCKS_OPEN_KEY))).toEqual(before);
+    expect(JSON.parse(s.data.get(RECORD_KEY)!).version).toBe(RECORD_VERSION);
+  });
+});
+
 describe('starting over (erasing the record)', () => {
   /** A browser with a record, discoveries, scores, an endless best, survivors, a run under way, and mute set. */
   function fullBrowser() {
@@ -247,6 +284,7 @@ describe('starting over (erasing the record)', () => {
     saveRun(newRun(11), s);
     for (const v of sampleSurvivors(3)) keepSurvivor(v, s);
     offerEndlessBest({ score: 4210, distance: 2100, callsign: 'Belial', hull: 'class2', seed: 11, date: '2026-12-15' }, s);
+    saveLocksOpen(true, s);
     s.data.set(MUTE_KEY, '1');
     return s;
   }
@@ -273,6 +311,8 @@ describe('starting over (erasing the record)', () => {
     expect(loadEndlessBest(s)).toBeNull();
     expect(loadSurvivors(s)).toEqual([]);
     expect(loadRun(s)).toBeNull();
+    // Every lock open (SPEC §9.1 "The secret phrase") goes with it.
+    expect(loadLocksOpen(s)).toBe(false);
     expect([s.data.has(DISCOVERIES_KEY), s.data.has(SCORES_KEY), s.data.has(ENDLESS_KEY), s.data.has(SURVIVORS_KEY), s.data.has(RUN_SAVE_KEY)]).toEqual([false, false, false, false, false]);
     // What isn't progress stays.
     expect(s.data.get(MUTE_KEY)).toBe('1');
@@ -459,8 +499,8 @@ describe("the page's record (scenes/record.ts)", () => {
       expect(identified(r)).toEqual({ have: RECORD_KINDS.length, of: RECORD_KINDS.length });
       for (const id of COMMENDATION_IDS) expect(isEarned(r, id), id).toBe(true);
       // The held-back Directives too: ?record=all releases both.
-      expect(page.heldReleased()).toEqual(['firstExtraction', 'deepStrike']);
-      expect(locked(r, page.heldReleased())).toEqual([]);
+      expect(page.releasedLocks()).toEqual(['firstExtraction', 'deepStrike']);
+      expect(locked(r, page.releasedLocks())).toEqual([]);
       expect(killsOf(r, 'hovercraft')).toBe(4);
       expect(hasNews(r)).toBe(true);
       // Whatever the page does, the saved record is as it was.
@@ -483,8 +523,8 @@ describe("the page's record (scenes/record.ts)", () => {
       expect(locked(page.pageRecord())).toEqual(EVERY_LOCK);
       expect(page.noteDeed({ kind: 'battleWon', mode: 'assault', taken: false }, { run: 9 })).toEqual(['firstExtraction']);
       // Earned in play, it opens nothing: Interdiction is held back.
-      expect(page.heldReleased()).toEqual([]);
-      expect(lockFor(page.pageRecord(), { directive: 'interdiction' }, page.heldReleased())!.line).toBe('Locked. Not yet authorized.');
+      expect(page.releasedLocks()).toEqual([]);
+      expect(lockFor(page.pageRecord(), { directive: 'interdiction' }, page.releasedLocks())!.line).toBe('Locked. Not yet authorized.');
       expect(s.writes).toEqual([]);
       expect(storedRecord(s)).toEqual(played());
     });
@@ -498,7 +538,7 @@ describe("the page's record (scenes/record.ts)", () => {
       expect(page.recordOverridden()).toBe(true);
       expect(page.pageRecord().earned).toEqual([{ id: 'skirtChaser', run: null }]);
       expect(lockFor(page.pageRecord(), { hull: 'skimmer' })).toBeNull();
-      expect(lockFor(page.pageRecord(), { directive: 'interdiction' }, page.heldReleased())!.line).toBe('Locked. Not yet authorized.');
+      expect(lockFor(page.pageRecord(), { directive: 'interdiction' }, page.releasedLocks())!.line).toBe('Locked. Not yet authorized.');
       // Its deed still holds (a battle was won), but it stays taken back while other deeds are earned.
       expect(page.noteDeed({ kind: 'battleWon', mode: 'breach', taken: true }, { run: 2 })).toEqual(['objectiveTaken']);
       expect(isEarned(page.pageRecord(), 'firstExtraction')).toBe(false);
@@ -510,12 +550,12 @@ describe("the page's record (scenes/record.ts)", () => {
       // The old id is no commendation.
       expect((await open('?commend=threatLibrary', s)).recordOverridden()).toBe(false);
       const all = await open('?record=all&commend=-skirtChaser', s);
-      expect(locked(all.pageRecord(), all.heldReleased())).toEqual(['skimmer']);
+      expect(locked(all.pageRecord(), all.releasedLocks())).toEqual(['skimmer']);
       // Granting a held-back Directive's commendation releases that Directive alone; taking it back holds it again.
       const one = await open('?commend=firstExtraction', s);
-      expect(one.heldReleased()).toEqual(['firstExtraction']);
-      expect(locked(one.pageRecord(), one.heldReleased()).filter((c) => c === 'interdiction' || c === 'breakthrough')).toEqual(['breakthrough']);
-      expect((await open('?record=all&commend=-deepStrike', s)).heldReleased()).toEqual(['firstExtraction']);
+      expect(one.releasedLocks()).toEqual(['firstExtraction']);
+      expect(locked(one.pageRecord(), one.releasedLocks()).filter((c) => c === 'interdiction' || c === 'breakthrough')).toEqual(['breakthrough']);
+      expect((await open('?record=all&commend=-deepStrike', s)).releasedLocks()).toEqual(['firstExtraction']);
       // A URL that names no known commendation switches nothing.
       expect((await open('?commend=nonsense', s)).recordOverridden()).toBe(false);
     });
@@ -529,9 +569,9 @@ describe("the page's record (scenes/record.ts)", () => {
       expect(page.recordOverridden()).toBe(true);
       // The console's grant of a held-back Directive's commendation releases it; taking it back holds it again.
       page.setCommendation('deepStrike', true);
-      expect(page.heldReleased()).toEqual(['deepStrike']);
+      expect(page.releasedLocks()).toEqual(['deepStrike']);
       page.setCommendation('deepStrike', false);
-      expect(page.heldReleased()).toEqual([]);
+      expect(page.releasedLocks()).toEqual([]);
       expect(lockFor(page.pageRecord(), { sectors: 5 })).toBeNull();
       page.setCommendation('longCampaign', false);
       expect(lockFor(page.pageRecord(), { sectors: 5 })).not.toBeNull();
@@ -556,7 +596,7 @@ describe("the page's record (scenes/record.ts)", () => {
       expect(loadSurvivors(s)).toEqual([...sampleSurvivors(2)].reverse());
       expect(page.pageRecord().seen).toEqual([]);
       expect(page.pageRecord().earned).toEqual([]);
-      expect(locked(page.pageRecord(), page.heldReleased())).toEqual(EVERY_LOCK);
+      expect(locked(page.pageRecord(), page.releasedLocks())).toEqual(EVERY_LOCK);
       expect(page.recordOverridden()).toBe(true);
       // It fills again as an erased record would, still unsaved.
       expect(page.noteDeed({ kind: 'battleWon', mode: 'assault', taken: false }, { run: 3 })).toEqual(['firstExtraction']);
@@ -565,8 +605,97 @@ describe("the page's record (scenes/record.ts)", () => {
       expect(loadRun(s)).not.toBeNull();
       expect(loadScores(s)).toHaveLength(1);
       const again = await open('?record=all', s);
-      expect(locked(again.pageRecord(), again.heldReleased())).toEqual([]);
+      expect(locked(again.pageRecord(), again.releasedLocks())).toEqual([]);
       expect((await open('', s)).pageRecord()).toEqual(loadRecord(s));
     });
+  });
+});
+
+describe('every lock open on the page (scenes/record.ts, SPEC §9.1 "The secret phrase")', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  async function open(search: string, storage: StorageLike | null) {
+    vi.resetModules();
+    vi.stubGlobal('window', { location: { search } });
+    vi.stubGlobal('localStorage', storage ?? undefined);
+    return { ...(await import('../../src/scenes/record')), config: await import('../../src/config') };
+  }
+
+  it('opens every lock and awards nothing: the record, its file, and the run save stay as they were; it is kept for the next visit, and closed again the same way', async () => {
+    const s = oldBrowser();
+    saveRecord(played(), s);
+    saveRun(newRun(11), s);
+    const page = await open('', s);
+    expect(page.locksOpen()).toBe(false);
+    const earned = locked(page.pageRecord(), page.releasedLocks());
+    expect(earned.length).toBeGreaterThan(0);
+    const record = structuredClone(page.pageRecord());
+    const stored = new Map(s.data);
+    s.writes.length = 0;
+    page.setLocksOpen(true);
+    expect(page.releasedLocks()).toEqual(COMMENDATION_IDS);
+    expect(locked(page.pageRecord(), page.releasedLocks())).toEqual([]);
+    // Commendations, counts, kinds identified, trials, and weapons authorized: as earned.
+    expect(page.pageRecord()).toEqual(record);
+    expect(s.writes).toEqual([LOCKS_OPEN_KEY]);
+    expect(new Map([...s.data].filter(([k]) => k !== LOCKS_OPEN_KEY))).toEqual(stored);
+    // The next visit has it open.
+    const next = await open('', s);
+    expect(next.locksOpen()).toBe(true);
+    expect(locked(next.pageRecord(), next.releasedLocks())).toEqual([]);
+    expect(next.pageRecord()).toEqual(record);
+    next.setLocksOpen(false);
+    expect(locked(next.pageRecord(), next.releasedLocks())).toEqual(earned);
+    expect(s.data.has(LOCKS_OPEN_KEY)).toBe(false);
+    expect((await open('', s)).locksOpen()).toBe(false);
+  });
+
+  it('?locks=open and ?locks=earned set it for the page whatever the browser keeps, which is neither read nor written; neither makes a practice run', async () => {
+    const s = memory();
+    saveLocksOpen(true, s);
+    s.writes.length = 0;
+    const earned = await open('?locks=earned', s);
+    expect(earned.config.PRACTICE).toBe(false);
+    expect(earned.locksOpen()).toBe(false);
+    expect(earned.releasedLocks()).toEqual([]);
+    earned.setLocksOpen(true);
+    expect(earned.locksOpen()).toBe(true);
+    earned.setLocksOpen(false);
+    const forced = await open('?locks=open', memory());
+    expect(forced.locksOpen()).toBe(true);
+    expect(forced.releasedLocks()).toEqual(COMMENDATION_IDS);
+    // (The page made the browser its record file from its old saves, as any first page does.)
+    expect(s.writes.filter((k) => k === LOCKS_OPEN_KEY)).toEqual([]);
+    expect(loadLocksOpen(s)).toBe(true);
+    expect((await open('?locks=sideways', s)).config.locksFromUrl()).toBeUndefined();
+  });
+
+  it('erasing the record closes it, on the page and in the browser; with a record dev switch on, on the page only', async () => {
+    const s = oldBrowser();
+    saveLocksOpen(true, s);
+    const page = await open('', s);
+    expect(page.locksOpen()).toBe(true);
+    page.eraseRecord();
+    expect(page.locksOpen()).toBe(false);
+    expect(page.releasedLocks()).toEqual([]);
+    expect(loadLocksOpen(s)).toBe(false);
+    expect((await open('', s)).locksOpen()).toBe(false);
+    // A dev switch's erase touches nothing saved.
+    saveLocksOpen(true, s);
+    const switched = await open('?record=all', s);
+    switched.eraseRecord();
+    expect(switched.locksOpen()).toBe(false);
+    expect(loadLocksOpen(s)).toBe(true);
+  });
+
+  it('a browser with no storage has it closed, and keeps it for the life of the page once typed', async () => {
+    const page = await open('', null);
+    expect(page.locksOpen()).toBe(false);
+    page.setLocksOpen(true);
+    expect(page.locksOpen()).toBe(true);
+    expect(locked(page.pageRecord(), page.releasedLocks())).toEqual([]);
   });
 });

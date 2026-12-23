@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
-import { CHASER } from '../../src/content/tuning';
+import { CHASER, CONDITION } from '../../src/content/tuning';
 import { demoCommand } from '../../src/input/demoBot';
 import { damageComponent, hullBox, IDLE_COMMAND, speedLimits, treadSets, type PlayerCommand } from '../../src/sim/behemoth';
 import { fillTime, warn } from '../../src/sim/chaser';
@@ -347,6 +347,103 @@ describe('where it comes', () => {
     expect(fillTime(w.chaser)).toBe(CHASER.fill);
     expect(e.alive).toBe(true);
     expect(w.chaser.tank?.id).toBe(e.id);
+  });
+});
+
+describe('firing from below the frame', () => {
+  /** How far below the frame's foot the tank is held: wholly out of the frame, its guns' reach on the hull. */
+  const BELOW = 60;
+
+  /** The brake's tank of `kind` (warned of, then on the field), or with `ordinary` one of its kind as a wave sends it (`spawnEnemy`, no chaser). */
+  function tankOf(w: World, kind: EnemyId, ordinary = false): Enemy {
+    if (ordinary) return spawnEnemy(w, kind, w.frame.left - BELOW, w.behemoth.y);
+    warn(w, kind);
+    run(w, CHASER.warning + 0.1, -1);
+    const e = tank(w)!;
+    expect(e.def.id).toBe(kind);
+    return e;
+  }
+
+  /**
+   * Steps `s` seconds with `e` held `below` the frame's foot on the hull's line, every gun ready and
+   * laid on the hull (the left-behind clock held too, so a long volley can finish); returns the events,
+   * checking at each of its shots that it is wholly below the frame.
+   */
+  function held(w: World, e: Enemy, s: number, below = BELOW): SimEvent[] {
+    const b = w.behemoth;
+    for (const g of [e, ...e.guns]) {
+      g.cooldown = 0;
+      g.turret = 0;
+    }
+    const log: SimEvent[] = [];
+    for (let i = 0; i < Math.round(s * STEPS); i++) {
+      Object.assign(e, { x: w.frame.left - below, y: b.y, vx: 0, vy: 0, heading: 0 });
+      if (w.chaser.tank) w.chaser.tank.unseen = 0;
+      stepWorld(w, cmd(w, 0));
+      for (const ev of w.events) if (ev.type === 'fire' && ev.owner === 'enemy') expect(e.x + e.def.radius).toBeLessThan(w.frame.left);
+      log.push(...w.events);
+      w.events.length = 0;
+    }
+    return log;
+  }
+
+  const fired = (log: SimEvent[]) => new Set(of(log, 'fire').filter((ev) => ev.owner === 'enemy').map((ev) => ev.weapon));
+
+  it('the siege tank, wholly below the foot, fires both turrets on the hull, and the cannon hits it', () => {
+    const w = quiet();
+    const e = tankOf(w, 'siegeTank');
+    const log = held(w, e, 2.5);
+    expect(inFrame(w.frame, e)).toBe(false);
+    expect(Math.hypot(w.behemoth.x - e.x, w.behemoth.y - e.y)).toBeLessThan(ENEMIES.siegeTank.fireRange);
+    expect(fired(log)).toEqual(new Set(['siegeCannon', 'siegeAutocannon']));
+    expect(of(log, 'behemothHit').length).toBeGreaterThan(0);
+  });
+
+  it('the twin siege tank fires both barrels from below the foot, and they hit', () => {
+    const w = quiet();
+    const e = tankOf(w, 'twinSiegeTank');
+    const log = held(w, e, 2.5);
+    expect(of(log, 'fire').filter((ev) => ev.owner === 'enemy' && ev.weapon === 'twinSiegeCannon')).toHaveLength(2);
+    expect(of(log, 'behemothHit').length).toBeGreaterThan(1);
+  });
+
+  it('the barrage tank ripples its pod and fires its autocannon from below the foot, and the missiles hit', () => {
+    const w = quiet();
+    const e = tankOf(w, 'barrageTank');
+    const log = held(w, e, 4);
+    expect(Math.hypot(w.behemoth.x - e.x, w.behemoth.y - e.y)).toBeGreaterThan(ENEMIES.barrageTank.minRange!);
+    expect(fired(log)).toEqual(new Set(['barragePod', 'siegeAutocannon']));
+    expect(of(log, 'fire').filter((ev) => ev.owner === 'enemy' && ev.weapon === 'barragePod')).toHaveLength(6);
+    expect(of(log, 'behemothHit').length).toBeGreaterThan(1);
+  });
+
+  it('a siege tank, twin, or barrage tank met the ordinary way, in the same place, holds its fire', () => {
+    for (const kind of CHASER.kinds) {
+      const w = quiet();
+      const e = tankOf(w, kind, true);
+      expect(e.chaser).toBeUndefined();
+      const log = held(w, e, 4);
+      expect(fired(log), kind).toEqual(new Set());
+      expect(of(log, 'behemothHit'), kind).toHaveLength(0);
+    }
+  });
+
+  it('below the frame it still keeps its guns\' rules: at night, in range but past its sight, it holds its fire', () => {
+    const w = createWorld({ ...OPTS, behemoth: newRun(1, 'class2').behemoth, battleLength: 1e6, condition: 'night' });
+    w.encounter.off = true;
+    w.behemoth.autoEnabled.fill(false);
+    setInvulnerable(w, true);
+    flatten(w);
+    const e = tankOf(w, 'siegeTank');
+    const below = 140;
+    expect(below).toBeLessThan(CHASER.dropAt);
+    const log = held(w, e, 2.5, below);
+    const b = w.behemoth;
+    expect(Math.hypot(b.x - e.x, b.y - e.y)).toBeLessThan(ENEMIES.siegeTank.fireRange);
+    expect(Math.hypot(b.x - e.x, b.y - e.y) - b.chassis.length / 2).toBeGreaterThan(CONDITION.night.enemySight);
+    expect(fired(log)).toEqual(new Set());
+    // Brought within its sight, still below the frame, it fires.
+    expect(fired(held(w, e, 2.5))).toContain('siegeCannon');
   });
 });
 

@@ -105,7 +105,7 @@ import { endlessWorldOptions } from '../sim/endless';
 import { DIRECTIVES } from '../content/directives';
 import { ENEMIES, type EnemyId } from '../content/enemies';
 import { MODES } from '../content/modes';
-import { objectiveBonus, objectiveComplete, objectivePercent } from '../sim/objective';
+import { isCommandPost, objectiveBonus, objectiveComplete, objectivePercent } from '../sim/objective';
 import { FONT_KEY, fontText } from '../render/pixelFont';
 import { updateText, uiText } from '../render/uiText';
 import { hex, PAL } from '../render/palette';
@@ -490,7 +490,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.conditionAt = null;
     if (shown !== this.world.objective.mode) {
       this.withheld = this.objectiveShown?.text ?? null;
-      const ask = this.objectiveBattle() ? `${head}\n${directiveAsk(run.directive, run.behemoth.chassis, this.par(), shown)}` : `${MODES[shown].name}\nDestroy the command post ahead`;
+      const ask = this.objectiveBattle() ? `${head}\n${directiveAsk(run.directive, run.behemoth.chassis, this.par(), shown, !!this.world.objective.command?.mobile)}` : `${MODES[shown].name}\nDestroy the command post ahead`;
       this.objectiveShown = { at: 0, text: ask };
     }
     // No extraction: what it is, called at the start (from a later line, which one).
@@ -996,11 +996,10 @@ export class TopDownBattleScene extends Phaser.Scene {
   private objectiveCall(what: 'destroyed' | 'lost', done: boolean, enemy: EnemyId, stranded = 0): string {
     const o = this.world.objective;
     const names = MODES[o.mode].target ?? ['target', 'targets'];
-    if (enemy === 'commandPost' && this.world.monolith) {
-      // A Pursuit's post: the Monolith was run from it.
-      return what === 'destroyed'
-        ? `Command post destroyed${o.unpaid ? '' : `: +${objectiveBonus(o, this.world.salvageScale)}`}\nThe Monolith destroys itself`
-        : 'Command post missed\nThe Monolith keeps coming: make for the extraction line';
+    if (isCommandPost(enemy) && this.world.monolith) {
+      // A Pursuit's post (the mobile one since Dec 22, 2026; the static one in practice): the Monolith was run from it.
+      if (what === 'destroyed') return `Command post destroyed${o.unpaid ? '' : `: +${objectiveBonus(o, this.world.salvageScale)}`}\nThe Monolith destroys itself`;
+      return `${o.command?.mobile?.state === 'escaped' ? 'Mobile command post escaped' : 'Command post missed'}\nThe Monolith keeps coming: make for the extraction line`;
     }
     if (enemy === 'commandPost') return what === 'destroyed' ? 'Command post destroyed\nReinforcements cut off' : 'Command post bypassed\nObjective missed';
     // The mobile one (SPEC §7.9): got away over the extraction line, or left behind.

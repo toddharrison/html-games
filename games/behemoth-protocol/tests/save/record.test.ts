@@ -15,6 +15,7 @@ import { keepSurvivor, loadSurvivors, SURVIVORS_KEY } from '../../src/save/survi
 import { sampleSurvivors } from '../../src/sim/survivors';
 import { applyDeed, creditFromOldSaves, emptyRecord, hasNews, identified, isEarned, killsOf, lockFor, markViewed, recordTotals, type Deed, type ServiceRecord } from '../../src/sim/record';
 import { newRun, summarizeRun } from '../../src/sim/run';
+import { pageSetup } from '../../src/config';
 
 const MUTE_KEY = 'behemoth-protocol/muted';
 const HULLS = Object.keys(CHASSIS) as ChassisId[];
@@ -366,12 +367,13 @@ describe("the page's record (scenes/record.ts)", () => {
     vi.resetModules();
   });
 
-  /** A page opened at this URL over this storage (null: a browser with none). */
+  /** A page opened at this URL (its setup, handed down as main.ts hands it) over this storage (null: a browser with none). */
   async function open(search: string, storage: StorageLike | null) {
     vi.resetModules();
-    vi.stubGlobal('window', { location: { search } });
     vi.stubGlobal('localStorage', storage ?? undefined);
-    return { ...(await import('../../src/scenes/record')), config: await import('../../src/config') };
+    const setup = pageSetup(new URLSearchParams(search));
+    (await import('../../src/scenes/page')).openPage(setup);
+    return { ...(await import('../../src/scenes/record')), setup };
   }
 
   it('is loaded once, and a deed is saved as it is noted', async () => {
@@ -480,12 +482,12 @@ describe("the page's record (scenes/record.ts)", () => {
   describe('the dev switches', () => {
     it("?record= and ?commend= don't make a practice run: the page keeps the title", async () => {
       const page = await open('?record=all&commend=skirtChaser,-deepStrike', memory());
-      expect(page.config.PRACTICE).toBe(false);
-      expect(page.config.TERRAIN_PREVIEW).toBe(false);
-      expect(page.config.recordFromUrl()).toBe('all');
-      expect(page.config.commendFromUrl()).toEqual({ grant: ['skirtChaser'], revoke: ['deepStrike'] });
+      expect(page.setup.practice).toBe(false);
+      expect(page.setup.values.terrain).toBe(false);
+      expect(page.setup.values.record).toBe('all');
+      expect(page.setup.values.commend).toEqual({ grant: ['skirtChaser'], revoke: ['deepStrike'] });
       // A practice param beside them still makes one.
-      expect((await open('?record=fresh&mode=chase', memory())).config.PRACTICE).toBe(true);
+      expect((await open('?record=fresh&mode=chase', memory())).setup.practice).toBe(true);
     });
 
     it('?record=all: everything identified and earned over the saved record, and nothing written', async () => {
@@ -619,9 +621,10 @@ describe('every lock open on the page (scenes/record.ts, SPEC §9.1 "The secret 
 
   async function open(search: string, storage: StorageLike | null) {
     vi.resetModules();
-    vi.stubGlobal('window', { location: { search } });
     vi.stubGlobal('localStorage', storage ?? undefined);
-    return { ...(await import('../../src/scenes/record')), config: await import('../../src/config') };
+    const setup = pageSetup(new URLSearchParams(search));
+    (await import('../../src/scenes/page')).openPage(setup);
+    return { ...(await import('../../src/scenes/record')), setup };
   }
 
   it('opens every lock and awards nothing: the record, its file, and the run save stay as they were; it is kept for the next visit, and closed again the same way', async () => {
@@ -658,7 +661,7 @@ describe('every lock open on the page (scenes/record.ts, SPEC §9.1 "The secret 
     saveLocksOpen(true, s);
     s.writes.length = 0;
     const earned = await open('?locks=earned', s);
-    expect(earned.config.PRACTICE).toBe(false);
+    expect(earned.setup.practice).toBe(false);
     expect(earned.locksOpen()).toBe(false);
     expect(earned.releasedLocks()).toEqual([]);
     earned.setLocksOpen(true);
@@ -670,7 +673,7 @@ describe('every lock open on the page (scenes/record.ts, SPEC §9.1 "The secret 
     // (The page made the browser its record file from its old saves, as any first page does.)
     expect(s.writes.filter((k) => k === LOCKS_OPEN_KEY)).toEqual([]);
     expect(loadLocksOpen(s)).toBe(true);
-    expect((await open('?locks=sideways', s)).config.locksFromUrl()).toBeUndefined();
+    expect((await open('?locks=sideways', s)).setup.values.locks).toBeUndefined();
   });
 
   it('erasing the record closes it, on the page and in the browser; with a record dev switch on, on the page only', async () => {

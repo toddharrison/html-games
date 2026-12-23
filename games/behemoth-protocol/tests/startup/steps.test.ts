@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { advance, FAILURES, lineOf, planOf, START, STEPS, type Bar, type FirstScreen, type StepId } from '../../src/startup/steps';
+import type { FirstScreen } from '../../src/config';
+import { advance, FAILURES, lineOf, planOf, START, STEPS, type Bar, type StepId } from '../../src/startup/steps';
 import page from '../../index.html?raw';
 import fontSource from '../../src/render/pixelFont.ts?raw';
 

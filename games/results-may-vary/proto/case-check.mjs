@@ -2,7 +2,7 @@
 // the slip says, and writes screenshots to renders/proto/. Run from anywhere: node proto/case-check.mjs
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { openBrowser, sleep } from '../../../packages/sound/scripts/browser.mjs';
+import { openBrowser, sleep } from '@html-games/tools';
 const OUT = fileURLToPath(new URL('../renders/proto/', import.meta.url)); mkdirSync(OUT, { recursive: true });
 const b = await openBrowser({ width: 1366, height: 768, name: 'rmv-proto-case' });
 // In the page: build a firing device round one core, by routing conduits from mounts to its inlets and from an

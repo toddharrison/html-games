@@ -1,4 +1,3 @@
-import { battleLengthFromUrl, DEV_ENABLED, devSwitchesFromUrl, monolithFromUrl, survivorsFromUrl, trainFromUrl } from '../config';
 import type { CommendationId } from '../content/commendations';
 import type { DifficultyId } from '../content/difficulties';
 import type { BattleModeId } from '../content/modes';
@@ -12,6 +11,7 @@ import type { TrialState } from '../sim/trials';
 import { keepSurvivor, loadSurvivors } from '../save/survivors';
 import type { World } from '../sim/world';
 import type { RunContext } from './flow';
+import { page } from './page';
 import { noteDeed, pageRecord } from './record';
 
 /**
@@ -51,18 +51,16 @@ export function countsAsReal(s: DeedSetting): boolean {
 }
 
 /**
- * The page's URL changes what a battle asks without making a practice run: the extraction line's
- * distance (`?exit`), an Intercept's train (`?train`), or a Pursuit's Monolith (`?lead`, `?monolith`,
- * `?battery`, `?bays`, `?rocket`). A 10 m battle is a free win. `?speed` and the rest only change how a
- * battle runs, looks, or sounds, and count.
+ * Off the battle: the dev switches as the page's setup has them (they act only with the dev console
+ * on), and whether its address changes what a battle asks without making a practice run (`shaped`):
+ * the extraction line's distance (`?exit`), an Intercept's train (`?train`), or a Pursuit's Monolith
+ * (`?lead`, `?monolith`, `?battery`, `?bays`, `?rocket`). A 10 m battle is a free win. `?speed` and
+ * the rest only change how a battle runs, looks, or sounds, and count.
  */
-const SHAPED_BY_URL = battleLengthFromUrl() !== null || trainFromUrl() !== undefined || monolithFromUrl() !== undefined;
-/** The dev switches the URL turns on (they act only with the dev console on). */
-const URL_SWITCHES = DEV_ENABLED ? devSwitchesFromUrl() : null;
-
-/** Off the battle: the dev switches as the URL sets them. */
 export function pageSetting(persist: boolean): DeedSetting {
-  return { persist, bot: botDriving() !== null, god: !!URL_SWITCHES?.god, freeze: !!URL_SWITCHES?.freeze, noSpawns: !!URL_SWITCHES?.nospawns, shaped: SHAPED_BY_URL };
+  const { values: v, monolith, dev, switches } = page();
+  const shaped = v.exit !== null || v.train !== undefined || monolith !== undefined;
+  return { persist, bot: botDriving() !== null, god: dev && switches.god, freeze: dev && switches.freeze, noSpawns: dev && switches.nospawns, shaped };
 }
 
 /** In battle: the dev switches as the world has them, set from the URL or the dev console. */
@@ -70,16 +68,14 @@ export function battleSetting(persist: boolean, w: World): DeedSetting {
   return { ...pageSetting(persist), god: !!w.behemoth.invulnerable, freeze: w.dev.frozen, noSpawns: w.encounter.off };
 }
 
-/** `?survivors=N`: the page's survivors are that many samples; null without it. */
-const SAMPLE_SURVIVORS = survivorsFromUrl();
-
 /**
  * The survivors this page offers for No extraction (SPEC §3.2 "Survivors"), the newest first: the
  * ones kept in the browser, or, with `?survivors=N`, that many samples in their place (`samples`),
  * with nothing stored read or written.
  */
 export function pageSurvivors(): { list: Survivor[]; samples: boolean } {
-  return SAMPLE_SURVIVORS === null ? { list: loadSurvivors(), samples: false } : { list: sampleSurvivors(SAMPLE_SURVIVORS), samples: true };
+  const samples = page().values.survivors;
+  return samples === null ? { list: loadSurvivors(), samples: false } : { list: sampleSurvivors(samples), samples: true };
 }
 
 /** The run's end, for the record. */
@@ -182,7 +178,7 @@ export class BattleRecord {
     if (this.endless) return [];
     const ended = run.next === 'won' || run.next === 'failed' ? runEnded(run, run.next) : null;
     // The run is over with its machine alive: kept as a survivor (SPEC §3.2), if the battle counted, as its end is told to the record.
-    const survivor = !this.over && this.counts && SAMPLE_SURVIVORS === null ? survivorOf(run, new Date().toISOString().slice(0, 10)) : null;
+    const survivor = !this.over && this.counts && page().values.survivors === null ? survivorOf(run, new Date().toISOString().slice(0, 10)) : null;
     if (survivor) keepSurvivor(survivor);
     return this.uncalled(this.end([{ kind: 'battleWon', mode, taken: run.lastBattle?.taken === true }, ...(ended ? [ended] : [])]));
   }

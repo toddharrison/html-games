@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bindingsFromUrl } from '../../src/config';
 import { loadoutOf, slotRows, writeLoadout } from '../../src/dev/scenario';
-import { paramDef, PRACTICE_KEYS } from '../../src/params';
+import { paramDef, paramValue, PRACTICE_KEYS } from '../../src/params';
 import { bindingOf, channelsOf } from '../../src/sim/depot';
 import { applyBindings, practiceBehemoth, practiceRun } from '../../src/sim/practice';
 import type { BehemothSnapshot } from '../../src/sim/run';
@@ -14,7 +13,7 @@ describe('?bindings= (what fires a weapon, by slot)', () => {
   it('is declared, parsed, and makes a practice run like ?shells=', () => {
     expect(paramDef('bindings')).toBeDefined();
     expect(PRACTICE_KEYS).toContain('bindings');
-    expect(bindingsFromUrl(new URLSearchParams({ bindings: 'flankL:auto,turret:rmb' }))).toEqual({ flankL: 'auto', turret: 'rmb' });
+    expect(paramValue('bindings', new URLSearchParams({ bindings: 'flankL:auto,turret:rmb' }))).toEqual({ flankL: 'auto', turret: 'rmb' });
     expect(loadoutOf(new URLSearchParams({ bindings: 'prow:auto' })).bindings).toEqual({ prow: 'auto' });
   });
 

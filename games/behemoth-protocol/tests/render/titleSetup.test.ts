@@ -3,8 +3,8 @@ import { CHASSIS } from '../../src/content/chassis';
 import { DIFFICULTIES, DIFFICULTY_IDS } from '../../src/content/difficulties';
 import { SECTOR_MAP } from '../../src/content/tuning';
 import { DIRECTIVE_IDS, DIRECTIVES, NO_EXTRACTION } from '../../src/content/directives';
-import { difficultyFromUrl, directiveFromUrl, loadoutFromUrl, sectorsFromUrl } from '../../src/config';
-import { PARAM_DEFS } from '../../src/params';
+import { loadoutFrom } from '../../src/config';
+import { PARAM_DEFS, paramValue, paramValues } from '../../src/params';
 import { endlessSummary, HULL_CHOICES, machineHint, NO_EXTRACTION_ENTRY, NO_SURVIVORS, SETUP_ENTRIES, setupCursor, setupHint, setupSummary, startRefusal, stockSummary, survivorEnded, survivorFit, survivorName, survivorSummary, type Machine, type SetupKey } from '../../src/scenes/TitleScene';
 import { practiceRun } from '../../src/sim/practice';
 import { emptyRecord, lockFor, withCommendation, withEverything } from '../../src/sim/record';
@@ -130,7 +130,7 @@ describe('locks in the run setup (SPEC §9.1)', () => {
     for (const hull of HULL_CHOICES) {
       for (const directive of DIRECTIVE_IDS) {
         const p = new URLSearchParams(`chassis=${hull}&directive=${directive}`);
-        const run = practiceRun(3, loadoutFromUrl(p), { directive: directiveFromUrl(p) });
+        const run = practiceRun(3, loadoutFrom(paramValues(p)), { directive: paramValue('directive', p) });
         expect(run.behemoth.chassis).toBe(hull);
         expect(run.directive).toBe(directive);
       }
@@ -139,7 +139,7 @@ describe('locks in the run setup (SPEC §9.1)', () => {
     const p = new URLSearchParams('difficulty=veryHard&sectors=5');
     expect(lockFor(emptyRecord(), { difficulty: 'hard' })).not.toBeNull();
     expect(lockFor(emptyRecord(), { sectors: 5 })).not.toBeNull();
-    const run = practiceRun(3, loadoutFromUrl(p), { difficulty: difficultyFromUrl(p), sectors: sectorsFromUrl(p) });
+    const run = practiceRun(3, loadoutFrom(paramValues(p)), { difficulty: paramValue('difficulty', p), sectors: paramValue('sectors', p) });
     expect([run.difficulty, run.map.sectors.length]).toEqual(['veryHard', 5]);
     expect(lockFor(emptyRecord(), { difficulty: 'veryHard' })).not.toBeNull();
     // All of them make a practice run, which goes straight to battle and never meets the setup's locks.

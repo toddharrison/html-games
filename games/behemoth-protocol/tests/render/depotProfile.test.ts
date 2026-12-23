@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { addonsFromUrl, trailerFromUrl, wearFromUrl, weaponsFromUrl } from '../../src/config';
+import { paramValue } from '../../src/params';
 import { ADDONS } from '../../src/content/addons';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { drawProfile, onHull, PROFILE_BOX, PROFILE_ORIGIN, type ProfileFrame } from '../../src/render/depotProfile';
@@ -35,8 +35,8 @@ function recorder() {
 
 function state(query: string, chassis: ChassisId = 'class2'): BehemothSnapshot {
   const p = new URLSearchParams(query);
-  const s = practiceBehemoth({ chassis, addons: addonsFromUrl(p), bays: trailerFromUrl(p), weapons: weaponsFromUrl(p), shells: {}, grades: {}, mods: {} });
-  applyWear(s, wearFromUrl(p));
+  const s = practiceBehemoth({ chassis, addons: paramValue('addons', p), bays: paramValue('trailer', p), weapons: paramValue('weapons', p), shells: {}, grades: {}, mods: {} });
+  applyWear(s, paramValue('wear', p));
   return s;
 }
 

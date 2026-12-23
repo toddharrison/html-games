@@ -8,9 +8,12 @@ Four pages, each with its own entry: `index.html` → `src/main.ts` (the game); 
 
 ```
 src/
-  main.ts           # the game's start: the start-up steps, the light, the sound's contexts, Phaser, the scenes
-  config.ts         # every URL param parsed (`…FromUrl`), the resolution, the battle's layout on the screen
-  params.ts         # every URL param declared once (`PARAM_DEFS`): config.ts parses them, the mission builder draws them
+  main.ts           # the game's start: the page's address read once into its setup, then the start-up steps, the light, the sound's contexts, Phaser, the scenes
+  config.ts         # the page's setup (`pageSetup`: the table's record and what is made of it, built once from the address main.ts reads), the functions of the record
+                    #   (`recipeFrom`, `loadoutFrom`, …, for the setup and for whatever has params of its own), the resolution, the battle's layout on the screen
+  params.ts         # every URL param declared once (`PARAM_DEFS`): each row's builder control (or none: `dev`, `terrain`) and its parse, the value's type; the mission builder draws them.
+                    #   Imports only `content/`, `sim/`, and urlParams.ts: the looks' and the baked voices' lists are named (`selectFrom`) and made by the builder, the music reads to a piece's id
+  urlParams.ts      # the rows' machinery: a row's shape, reading one or the whole table, the common kinds of parse; names nothing of the game's
   viewTransform.ts  # how the battle sits on the screen (sim +x is screen up): render, input, and the sound's left and right
   version.ts        # the build's version stamp
   content/          # typed data tables; imports only itself
@@ -20,6 +23,7 @@ src/
     modes.ts  directives.ts  doctrines.ts  difficulties.ts  depot.ts  mapEvents.ts  callsigns.ts
     commendations.ts  recognition.ts  trials.ts      # the service record and field trials
     botStyles.ts  botPolicy.ts                       # the playtest bots' styles, as data
+    sound.ts          # the sound's choices by name, for the URL params: the pieces' ids, the output buffers, the sample rates asked for
   sim/              # pure TS: no Phaser, no package, no clock, no browser. Two things live here:
     # 1. the battle: one `World` (world.ts) and `stepWorld`, which calls each system's step in a fixed order
     world.ts          # the battle's whole state, `createWorld`, `stepWorld`
@@ -58,7 +62,7 @@ src/
     effects.ts  flameField.ts  flameLayer.ts  statusFx.ts  weatherView.ts  …View.ts (one a kind of thing drawn)
     eventEffects.ts                                  # what each sim event draws: a table by event type, and the list of the types that draw nothing
   scenes/           # Phaser scenes: Boot, Title, Map, TopDownBattle (and DemoBattle, the title's preview), Depot, Event, Summary, Record, TerrainPreview;
-                    #   flow.ts (scene to scene, and the saves at node boundaries), demo.ts, record.ts, recordHooks.ts, battleBanner.ts (what the battle's banner and status line say, and when; pure),
+                    #   page.ts (the page's setup, where the scenes find it and hand it on), flow.ts (scene to scene, and the saves at node boundaries), demo.ts, record.ts, recordHooks.ts, battleBanner.ts (what the battle's banner and status line say, and when; pure),
                     #   endless.ts, phrase.ts, screen.ts
   startup/          # the start-up screen: steps.ts (pure), screen.ts, warm.ts (the shaders linked under it)
   dev/              # console.ts, builder.ts and scenario.ts (the mission builder), tweaks.ts, textAudit.ts: on the page, with `?dev`;
@@ -69,7 +73,7 @@ band/               # the orchestra in C++ for the sound package's DAW plugin
 tests/              # by the same folders as src/, plus layers.test.ts; helpers that aren't tests: sim/trainHelpers.ts, render/nightMeasure.ts, render/lit/support.ts
 ```
 
-- **The layers** are checked by `tests/layers.test.ts`, and its `LAYERS` table is the rule: `content/` imports only itself; `sim/` only itself and `content/`, with no package, clock, browser API, or `Math.random`; `save/` reads `sim/` and `content/`; `audio/`, `input/`, and `render/` read `sim/`, `content/`, `config.ts`, and `viewTransform.ts`, plus `audio/` → `save/` (mute's setting) and `render/` → `input/gamepad` (the HUD's key names). **Not in the table, so nothing checks them:** `scenes/`, `dev/`, `perf/`, `startup/`, and the files at the top of `src/`. Of those, `config.ts` and `params.ts` themselves import from `audio/` (the latencies, the bake, the pieces) and `render/looks.ts`, for their option lists.
+- **The layers** are checked by `tests/layers.test.ts`, and its `LAYERS` table is the rule, with a row for every folder of `src/` and every file at its top (a new one without a row fails the test): `content/` imports only itself; `sim/` only itself and `content/`, with no package, clock, browser API, or `Math.random`; `save/` reads `sim/` and `content/`; `audio/`, `input/`, and `render/` read `sim/`, `content/`, `config.ts`, and `viewTransform.ts`, plus `audio/` → `save/` (mute's setting) and `render/` → `input/gamepad` (the HUD's key names). `params.ts` reads only `content/`, `sim/apc`, and `urlParams.ts`; `config.ts` only `content/`, three files of `sim/` (types), and `params.ts`; `urlParams.ts`, `viewTransform.ts`, and `version.ts` nothing; so what reads `config.ts` reaches nothing else through it. The rest are written to what they read, a folder whole or by its files where only one to three are reached: `scenes/` (the sim, the content, the saves, `render/`, `input/`, `config.ts`, `viewTransform.ts`, `version.ts`, and two files each of `audio/` and `startup/`; not the params table, which the scenes read through the page's setup), `dev/` (the sim, the content, the table, `render/`, and named files of `input/`, `scenes/`, `save/`, and `audio/`), `perf/`, `startup/` (only `config.ts`, for the type `FirstScreen`), `main.ts`, and the pages of their own. A second check in that test, `ADDRESS`, says for every part whether it may read an address: nothing names the page's `location` but `main.ts` (once, into the page's setup), `config.ts` (`RESOLUTION`), the terrain preview, the mission builder, the dev console's reloads, and the picture desk's and the sound check's pages; the params table's readers (`paramValue`, `paramValues`, `pageSetup`, `pageParams`, `isPractice`) and `URLSearchParams` besides those only in `params.ts`, `urlParams.ts`, `scenes/page.ts` (which holds the setup), and the builder's model (`dev/scenario.ts`); each named with its reason, and a line goes when its file no longer reads one.
 - **The battle is plain data and step functions:** one `World` object, entities as plain records (`sim/entities.ts`), and `stepWorld` calling each system in a fixed order. A unit kind with rules of its own is an optional block on its `EnemyDef` (`sappers`, `jump`, `apc`, `regiment`, `laser`, `trapdoor`, …) and a file in `sim/`, called from `stepEnemies` and wherever else the kind matters; its per-unit state is optional fields on `AiMemory`. How a unit moves is its behavior, a piece picked by `BehaviorDef.kind` from one table (`STEPS`, `sim/ai/index.ts`). No ECS library.
 - **A frame** (`TopDownBattleScene.update`): input to a `PlayerCommand` (or a bot's, `input/botSwitch.ts`); whole sim steps by `frameSteps` (the core package; 60 Hz, at most 5 a frame), the leftover fraction kept for drawing between steps (`render/interp.ts`); then the sound (`audio/cues.ts` through `BattleAudio`), the scene's own `handleEvents` (the service record; then for each event its banner call asked of `scenes/battleBanner.ts`, the scene's own bookkeeping, and what it draws, by the table in `render/eventEffects.ts`), the views, the light, and the HUD. **A new event type gets a handler in that table or a line in its draws-nothing list: the two cover `SimEvent['type']`, and the typecheck fails until they do.** **The sim appends to `World.events` and the scene empties it** in `handleEvents`, once every event has been walked; every reader that frame sees the same list.
 - Saves happen only at node boundaries (no mid-battle saves in v1).

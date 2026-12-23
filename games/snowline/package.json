@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "@html-games/sound": "*",
+    "@html-games/tools": "*",
     "@types/node": "^26.6.6",
     "fast-check": "^4.11.0",
     "typescript": "^7.0.2",

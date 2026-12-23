@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import type { OpenFrame, OpenLight, OpenLine, Sun } from '@html-games/light/webgl';
-import { lightRateCheckFromUrl, lightRateFromUrl, type LampKind, type LightCause, type LightRate, type Quality, type TimeOfDay } from '../config';
+import type { LampKind, LightCause, LightRate, LightRateCheck, Quality, TimeOfDay } from '../config';
 import { LIGHT } from '../content/tuning';
 import type { LightPilot } from './light/pilot';
 import { chooseLight, type LightChoice } from './lightChoice';
@@ -24,7 +24,7 @@ let start: LightChoice | null = null;
 let byItself = false;
 
 /**
- * The page's light at `quality` (`qualityFromUrl`, full where none is asked for, until `checkLight`
+ * The page's light at `quality` (the page's setup's, full where none is asked for, until `checkLight`
  * chooses): the pilot's code is fetched (`load`) and made, with a light layer at full or low; where
  * one can't be made (no WebGL2) the page is at off, with no error.
  */
@@ -125,15 +125,26 @@ export function setLightQuality(quality: Quality, textures: Phaser.Textures.Text
 
 /**
  * How often a battle's light is worked and shown (render/light/rate.ts): asked for (`?lightrate=` at
- * the start, the dev console's lever live), obeyed with nothing timed; or, with none asked (null),
- * chosen by itself once a visit (`choice`) from the hand-overs timed at every (`timed`), and kept for
- * every battle after. Nothing at off.
+ * the start, `startLightRate`; the dev console's lever live), obeyed with nothing timed; or, with
+ * none asked (null), chosen by itself once a visit (`choice`) from the hand-overs timed at every
+ * (`timed`), and kept for every battle after. Nothing at off.
  */
-let rateAsked: LightRate | null = lightRateFromUrl();
+let rateAsked: LightRate | null = null;
 let askedBy: 'address' | 'lever' = 'address';
-const pretend = lightRateCheckFromUrl();
+let pretend: LightRateCheck | null = null;
 let choice: RateChoice | null = null;
 const timed: number[] = [];
+
+/**
+ * The page starts (main.ts, before the game is made): the rate its address asks for (`?lightrate=`;
+ * null, chosen by itself) and what the timing of the hand-over is pretended to find
+ * (`?lightratecheck=`; null, what it reads). Handed the page's setup's: nothing here reads the address.
+ */
+export function startLightRate(rate: LightRate | null, check: LightRateCheck | null): void {
+  rateAsked = rate;
+  askedBy = 'address';
+  pretend = check;
+}
 
 /** The rate a battle's light is at: as asked, as chosen by itself, or every while it is being chosen. In force wherever the light is worked (not at off). */
 export function lightRate(): LightRate {

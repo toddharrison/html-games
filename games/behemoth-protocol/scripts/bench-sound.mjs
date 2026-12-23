@@ -27,7 +27,8 @@
 // Read the rows against each other, and against the last run's: it's one machine's numbers, not a promise.
 
 import { resolve } from 'node:path';
-import { openBrowser, reportBench, serve } from '@html-games/sound/tools';
+import { reportBench } from '@html-games/sound/tools';
+import { openBrowser, serve } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);

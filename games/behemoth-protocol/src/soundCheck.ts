@@ -1,9 +1,10 @@
 import { everyStep, follow, pauseCost, ranFrom, stopwatch, watchContext, type ContextWatch } from '@html-games/sound';
 import { AT_FULL, busiestPiece, IN_STAND, time, timed, twoThreads } from './audio/soundBench';
 import { probe } from './audio/probe';
-import { chooseTier, DEFAULT_LATENCY, LIGHT_RATE, makeAudioContexts, soundFacts, type TierChoice } from './audio/context';
+import { chooseTier, LIGHT_RATE, makeAudioContexts, soundFacts, type TierChoice } from './audio/context';
 import { ROUNDS, SMALL, smallTiming, type SmallFigures, type SmallId } from './audio/smallTimings';
 import { contextsOf, MISSED, onTierWhat, probeLine, probeMissedLine, resultText, timingLine, verdictOf, type Check, type Live, type Scene, type Timing } from './audio/soundCheck';
+import { DEFAULT_LATENCY } from './content/sound';
 import { VERSION } from './version';
 
 // The sound check's page (soundcheck.html; FEATURES §1 "Sound check"): times this machine playing the game's sound at

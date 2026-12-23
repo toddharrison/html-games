@@ -103,7 +103,7 @@ Dev server only, behind `import.meta.env.DEV`, so none of it ships (Deadhead's `
 - **The dev panel** (backquote): speeds, skip to evening or dawn, pass days, the state hash, Copy replay (`npm run replay`), and cheats that mark the run dev-touched: components of any kind, reveal the laws, ink a page, spawn a hero, flood a room, set a body's stats.
 - **Every feature is reachable from the dev panel or a scene in the change that adds it** (Behemoth Protocol's rule); a test plays every scene.
 - **`npm run tour`** (Deadhead's `scripts/tour.mjs`): headless screenshots by section, from scenes, failing on page errors; `--changed` lists shots that differ.
-- **Headless browsers** open only through `openBrowser` from `@html-games/sound/tools`, which kills its browser however the script ends. After any run, `pgrep -fl chrome-headless-shell` shows none (root `CLAUDE.md`).
+- **Headless browsers** open only through `openBrowser` from `@html-games/tools`, which kills its browser however the script ends. After any run, `pgrep -fl chrome-headless-shell` shows none (root `CLAUDE.md`).
 
 ## 18.11 Performance
 60 frames a second at 1366 × 768 on a mid-range laptop, with the whole island on screen (SPEC 19.2) and the night's fast pace running.
@@ -120,7 +120,7 @@ Dev server only, behind `import.meta.env.DEV`, so none of it ships (Deadhead's `
 
 | What | Reused (imported) | Copied, then this game's own | New here |
 |---|---|---|---|
-| Setup | `@html-games/sound`; `openBrowser`, `sleep` from `@html-games/sound/tools` | Deadhead's tsconfigs, `vite.config.ts` and version stamp, `vitest.sweep.config.ts`, scripts | |
+| Setup | `@html-games/sound`; `openBrowser`, `sleep` from `@html-games/tools` | Deadhead's tsconfigs, `vite.config.ts` and version stamp, `vitest.sweep.config.ts`, scripts | |
 | Determinism | | `sim/rng.ts` (Deadhead's integer `chance`, Snowline's `hash2` and `shuffle`), `sim/math.ts`, `sim/hash.ts`, Deadhead's determinism guard | Integer units for mass, heat, and power |
 | The step | | `sim/step.ts`'s `run` and `replay`, `sim/commands.ts`, `Recorded`, `platform/loop.ts`, Snowline's `platform/input.ts` | A body driven by held keys among many that work on their own |
 | Moving | | `sim/path.ts`, `sim/walk.ts` | A side-on grid with gravity; walking, climbing by grip, swimming, digging; bodies of many sizes, some changing size mid-run |

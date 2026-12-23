@@ -2,7 +2,7 @@ import type Phaser from 'phaser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fnv1a } from '@html-games/core';
 import { lightHeights, type OpenFrame, type OpenLight, type Rgb } from '@html-games/light/webgl';
-import { battleLayout, RESOLUTION } from '../../src/config';
+import { battleLayout, pageSetup, RESOLUTION } from '../../src/config';
 import { LIGHT } from '../../src/content/tuning';
 import { NOTHING_DRAWN, type Drawn, type DrawnBeam } from '../../src/render/light/drawn';
 import { BattleLight, type LightPilot } from '../../src/render/light/pilot';
@@ -457,7 +457,8 @@ describe('the lever and ?lamps=', () => {
       ['?lamps=street:on', 'noon', true],
     ] as const) {
       vi.resetModules();
-      vi.stubGlobal('window', { location: { search } });
+      // The battle's light is handed the lamps of that address's setup, as the battle scene hands them: it reads no address.
+      const { lamps, sun } = pageSetup(new URLSearchParams(search)).values;
       const { BattleLight: Fresh } = await import('../../src/render/light/pilot');
       const fresh = await import('../../src/render/lightSwitch');
       const pilot = { look: 'soft', layer: { render: () => {} } } as unknown as LightPilot;
@@ -465,7 +466,7 @@ describe('the lever and ?lamps=', () => {
       const w = battle(time === 'night' ? 'night' : undefined);
       const posts = street(w, 8);
       standInImageData();
-      const light = new Fresh(pilot, { textures: { exists: () => false } } as unknown as Phaser.Scene, LAYOUT, w);
+      const light = new Fresh(pilot, { textures: { exists: () => false } } as unknown as Phaser.Scene, LAYOUT, w, { lamps, sun });
       light.time = time;
       const [x0, y0] = corner(w);
       light.light(x0, y0, w, DT, { ...NOTHING_DRAWN, street: posts });

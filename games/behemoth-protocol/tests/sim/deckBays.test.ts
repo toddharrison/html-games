@@ -5,7 +5,8 @@ import { DEPOT_MODULES } from '../../src/content/depot';
 import { DEPOT, TRAILER_MINE } from '../../src/content/tuning';
 import { moduleBlurb, TRAILER_MODULES, type DroneBayModule, type HunterBayModule, type ModuleId } from '../../src/content/trailer';
 import { WEAPONS, type WeaponId } from '../../src/content/weapons';
-import { loadoutFromUrl } from '../../src/config';
+import { loadoutFrom } from '../../src/config';
+import { paramValues } from '../../src/params';
 import { parseRun, serializeRun } from '../../src/save/runSave';
 import bootSource from '../../src/scenes/BootScene.ts?raw';
 import {
@@ -368,12 +369,12 @@ describe("the modules' words", () => {
 
 describe('the practice param', () => {
   it('?deck= fills the deck bays of the run a practice URL starts (- empties one; without it, the hull\'s own)', () => {
-    const deck = (q: string) => practiceRun(3, loadoutFromUrl(new URLSearchParams(q))).behemoth.deck?.map((b) => b?.module ?? null);
+    const deck = (q: string) => practiceRun(3, loadoutFrom(paramValues(new URLSearchParams(q)))).behemoth.deck?.map((b) => b?.module ?? null);
     expect(deck('chassis=carrier&deck=missilePod,-,hunterBay')).toEqual(['missilePod', null, 'hunterBay']);
     expect(deck('chassis=carrier')).toEqual(['droneBay', 'sentinelBay', 'hunterBay']);
     expect(deck('chassis=strider&deck=ammoBunker')).toEqual(['ammoBunker']);
     // The boot scene (Phaser, not run here) builds its practice run from the same reading of the URL.
-    expect(bootSource).toMatch(/practiceRun\(\s*seed,\s*loadoutFromUrl\(\)/);
+    expect(bootSource).toMatch(/\{[^}]*\bloadout\b[^}]*\} = page\(\);[\s\S]*practiceRun\(\s*seed,\s*loadout,/);
   });
 });
 

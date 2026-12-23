@@ -1114,7 +1114,7 @@ describe('the sim knows nothing of the light', () => {
     const problems: string[] = [];
     for (const [file, text] of pure) {
       for (const spec of imports(text)) if (/@html-games\/light|render\/|lightSwitch|\/config$/.test(spec)) problems.push(`${file} imports ${spec}`);
-      if (/\b(qualityFromUrl|sunFromUrl|lightPilot|lightQuality|timeOfDay|sunOf)\b/.test(code(text))) problems.push(`${file} names a reader of the light`);
+      if (/\b(qualityFrom|LightAsk|lightPilot|lightQuality|timeOfDay|sunOf)\b/.test(code(text))) problems.push(`${file} names a reader of the light`);
     }
     expect(pure.length).toBeGreaterThan(20);
     expect(pure.flatMap(([, text]) => imports(text)).length).toBeGreaterThan(50);

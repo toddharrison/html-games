@@ -1,31 +1,20 @@
-// For a game's scripts that render its sound to listen to or measure (`@html-games/sound/tools`): a dev
-// server on the game, a headless browser to render in, and the numbers and pictures for each render.
-// (What needs no Node is in `@html-games/sound` itself, for scripts as for pages: `decodeWav`, `soundStats`...)
+// For a game's scripts that render its sound to listen to or measure (`@html-games/sound/tools`): the
+// numbers and pictures for each render, a benchmark's report, and the DAW plugin's releases. The dev server
+// and the headless browser to render in are `@html-games/tools`'s. (What needs no Node is in
+// `@html-games/sound` itself, for scripts as for pages: `decodeWav`, `soundStats`...)
 //
-//   const game = await serve(root);            // the game's own source, served by Vite
-//   const b = await openBrowser();
-//   await b.goto(game.url);                    // then `b.evaluate(...)` runs the game's render code
 //   const about = describeWav(bytes);          // level, peak, left/right, and the bands, as text
 //   spectrogram(file);                         // and a picture of it beside the WAV
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createServer } from 'vite';
 import { benchLines } from '../src/bench.ts';
 import { soundStats, statLines, summaryLine } from '../src/stats.ts';
 import { decodeWav } from '../src/wav.ts';
 
-export { openBrowser, sleep } from './browser.mjs';
 // The DAW plugin's releases, for a game's composer kit: the newest one's Windows build, and whether it is behind.
 export { behindLines, fetchWindowsPlugin, newestRelease } from './bandstand.mjs';
-
-/** A Vite dev server on a game's folder, on any free port. */
-export async function serve(root) {
-  const server = await createServer({ root, logLevel: 'error', server: { port: 0 } });
-  await server.listen();
-  return { url: server.resolvedUrls.local[0], close: () => server.close() };
-}
 
 /**
  * Draws a WAV's spectrogram beside it (`x.wav` → `x.png`), for looking at a sound that can't be heard.

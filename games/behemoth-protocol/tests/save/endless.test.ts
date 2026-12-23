@@ -139,7 +139,6 @@ describe('starting an endless run from the title (flow.startEndless)', () => {
   /** The page over `storage`, with the scene that rolls out watched. */
   async function page(storage: StorageLike) {
     vi.resetModules();
-    vi.stubGlobal('window', { location: { search: '' } });
     vi.stubGlobal('localStorage', storage);
     const flow = await import('../../src/scenes/flow');
     const hooks = await import('../../src/scenes/recordHooks');

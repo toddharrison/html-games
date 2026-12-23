@@ -10,7 +10,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { decodeWav, difference, flaws, same } from '@html-games/sound';
-import { describeWav, openBrowser, serve, spectrogram } from '@html-games/sound/tools';
+import { describeWav, spectrogram } from '@html-games/sound/tools';
+import { openBrowser, serve } from '@html-games/tools';
 import { TUNES } from '../src/content/music.ts';
 import { tuneMidi, tuneSeconds } from '../src/platform/music.ts';
 

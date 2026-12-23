@@ -7,7 +7,7 @@
 // Starts Vite on the game's folder and prints the page's address. Ctrl-C stops it.
 
 import { resolve } from 'node:path';
-import { serve } from '@html-games/sound/tools';
+import { serve } from '@html-games/tools';
 
 const game = await serve(resolve(import.meta.dirname, '..'));
 console.log(`The picture desk: ${new URL('pictures.html', game.url)}`);

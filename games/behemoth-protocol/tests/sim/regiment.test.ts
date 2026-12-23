@@ -490,7 +490,6 @@ describe('the record hears one kill', () => {
 
   it('its kills by kind: one regiment, whatever its sixteen did', async () => {
     vi.resetModules();
-    vi.stubGlobal('window', { location: { search: '' } });
     vi.stubGlobal('localStorage', undefined);
     const { BattleRecord } = await import('../../src/scenes/recordHooks');
     const { pageRecord } = await import('../../src/scenes/record');

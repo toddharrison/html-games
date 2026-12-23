@@ -1,10 +1,10 @@
 import { barEvents, hz, timeline, type MusicInput } from '@html-games/sound/music';
 import { describe, expect, it } from 'vitest';
-import { BAKE, BAKE_DEFAULT, BAKE_VOICES, bakeLine, bakePiece, pieceNotes } from '../../src/audio/music/bake';
+import { BAKE, BAKE_DEFAULT, BAKE_VOICES, bakeLine, bakePiece, bakeVoices, pieceNotes } from '../../src/audio/music/bake';
 import { BAND, BUS } from '../../src/audio/music/orchestra';
 import { LAST_STAND, SCORES } from '../../src/audio/music/scores';
-import { bakeFromUrl } from '../../src/config';
-import { paramDef } from '../../src/params';
+import { selectOptions } from '../../src/dev/scenario';
+import { paramDef, paramValue } from '../../src/params';
 
 const bars = (n: number, heat: number, themes: string[] = [], ended: string[] = []): MusicInput[] => Array.from({ length: n }, (_, i) => ({ heat, themes, ended: i === 0 ? ended : [] }));
 
@@ -53,20 +53,20 @@ describe('the bake (?bake=)', () => {
   });
 
   it('?bake names the voices to bake: the col legno unless asked, none, a list, or all', () => {
-    expect(bakeFromUrl(new URLSearchParams(''))).toEqual(['legno']);
-    expect(bakeFromUrl(new URLSearchParams('bake=none'))).toEqual([]);
-    expect(bakeFromUrl(new URLSearchParams('bake='))).toEqual([]);
-    expect(bakeFromUrl(new URLSearchParams('bake=legno'))).toEqual(['legno']);
-    expect(bakeFromUrl(new URLSearchParams('bake=strings'))).toEqual([]);
-    expect(bakeFromUrl(new URLSearchParams('bake=strings,legno'))).toEqual(['legno']);
-    expect(bakeFromUrl(new URLSearchParams('bake=anvil,timpani'))).toEqual(['timpani', 'anvil']);
-    expect(bakeFromUrl(new URLSearchParams('bake=all'))).toEqual(BAKE_VOICES);
+    expect(bakeVoices(paramValue('bake', new URLSearchParams('')), false)).toEqual(['legno']);
+    expect(bakeVoices(paramValue('bake', new URLSearchParams('bake=none')), false)).toEqual([]);
+    expect(bakeVoices(paramValue('bake', new URLSearchParams('bake=')), false)).toEqual([]);
+    expect(bakeVoices(paramValue('bake', new URLSearchParams('bake=legno')), false)).toEqual(['legno']);
+    expect(bakeVoices(paramValue('bake', new URLSearchParams('bake=strings')), false)).toEqual([]);
+    expect(bakeVoices(paramValue('bake', new URLSearchParams('bake=strings,legno')), false)).toEqual(['legno']);
+    expect(bakeVoices(paramValue('bake', new URLSearchParams('bake=anvil,timpani')), false)).toEqual(['timpani', 'anvil']);
+    expect(bakeVoices(paramValue('bake', new URLSearchParams('bake=all')), false)).toEqual(BAKE_VOICES);
     // On the slow-machine tier, every voice unless the URL says.
-    expect(bakeFromUrl(new URLSearchParams(''), true)).toEqual(BAKE_VOICES);
-    expect(bakeFromUrl(new URLSearchParams('bake=none'), true)).toEqual([]);
-    expect(bakeFromUrl(new URLSearchParams('bake=legno'), true)).toEqual(['legno']);
+    expect(bakeVoices(paramValue('bake', new URLSearchParams('')), true)).toEqual(BAKE_VOICES);
+    expect(bakeVoices(paramValue('bake', new URLSearchParams('bake=none')), true)).toEqual([]);
+    expect(bakeVoices(paramValue('bake', new URLSearchParams('bake=legno')), true)).toEqual(['legno']);
     const def = paramDef('bake')!;
     expect(def.practice).toBe(false);
-    expect(def.input.kind === 'select' && def.input.options().map(([v]) => v)).toEqual(['none', ...BAKE_VOICES, 'all']);
+    expect(def.input.kind === 'selectFrom' && selectOptions(def.input).slice(1).map(([v]) => v)).toEqual(['none', ...BAKE_VOICES, 'all']);
   });
 });

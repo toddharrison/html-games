@@ -35,7 +35,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { deflateSync, inflateSync } from 'node:zlib';
-import { openBrowser, serve } from '@html-games/sound/tools';
+import { openBrowser, serve } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 const out = resolve(root, 'renders/light');

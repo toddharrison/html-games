@@ -1,6 +1,6 @@
 import { railLine } from '../sim/world';
 import Phaser from 'phaser';
-import { battleLayout, lookFromUrl, renderScale, RESOLUTION } from '../config';
+import { battleLayout, renderScale, RESOLUTION } from '../config';
 import { APPROACH_IDS, type ApproachId } from '../content/approaches';
 import { BIOME_IDS, type BiomeId } from '../content/biomes';
 import { LOOKS } from '../render/looks';
@@ -10,15 +10,17 @@ import { TILE } from '../render/tileArt';
 import { TerrainView } from '../render/terrainView';
 import { hashSeed } from '../sim/rng';
 import { Terrain } from '../sim/terrain';
+import { page } from './page';
 import { fitCamera } from './screen';
 
 /**
  * Dev tool (`?terrain`): a battle's terrain with nothing on it, to look over the tile art (SPEC
  * §4.6). The same seed, biome, approach, and look URL params as a battle (`?terrain&seed=3&biome=
  * desert&approach=urban&look=redSand`, `&col=N` to start N tiles in, `&zoom=2` zoomed out); the
- * terrain is the one that battle would get. Keys: up/down
- * or W/S (Shift: faster) or the wheel to scroll, Z to zoom out, [ and ] for the seed, B for the
- * biome, A for the approach, L for the look.
+ * terrain is the one that battle would get. The look comes from the page's setup; the rest it reads
+ * off the address itself, in its own way, and `col` and `zoom` are its own, which it writes back.
+ * Keys: up/down or W/S (Shift: faster) or the wheel to scroll, Z to zoom out, [ and ] for the seed,
+ * B for the biome, A for the approach, L for the look.
  */
 export class TerrainPreviewScene extends Phaser.Scene {
   private terrain!: Terrain;
@@ -42,7 +44,7 @@ export class TerrainPreviewScene extends Phaser.Scene {
     // `mode=intercept`: with an armored train's rail line (SPEC §4.4).
     const line = params.get('mode') === 'intercept' || params.get('mode') === 'gauntlet' ? { line: railLine() } : {};
     this.terrain = new Terrain(hashSeed(seed, 0x7e44), layout.fieldTiles, { biome, approach, ...line });
-    this.view = new TerrainView(this, this.terrain, lookFromUrl());
+    this.view = new TerrainView(this, this.terrain, page().values.look);
     this.left = Number(params.get('col') ?? 0) * TILE;
     this.zoomOut = params.get('zoom') === '2' ? 2 : 1;
     fitCamera(this);

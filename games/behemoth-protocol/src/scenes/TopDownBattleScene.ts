@@ -3,45 +3,7 @@ import Phaser from 'phaser';
 import { TRAIN_CARS } from '../content/trainCars';
 import { BattleAudio } from '../audio/battleAudio';
 import { toggleMute } from '../audio/mute';
-import {
-  attractFromUrl,
-  discoveriesFromUrl,
-  battleLayout,
-  battleLengthFromUrl,
-  conditionFromUrl,
-  cookOffAtFromUrl,
-  DEV_ENABLED,
-  devSwitchesFromUrl,
-  doctrineFromUrl,
-  endlessFromUrl,
-  guardFromUrl,
-  postFromUrl,
-  cityGunFromUrl,
-  laserFromUrl,
-  apcFromUrl,
-  regimentFromUrl,
-  fireFromUrl,
-  squallFromUrl,
-  jeepFromUrl,
-  chaserFromUrl,
-  immobilizeAtFromUrl,
-  jumpTroopsFromUrl,
-  lookFromUrl,
-  mixFromUrl,
-  modeFromUrl,
-  monolithFromUrl,
-  paceFromUrl,
-  PERF,
-  radarFromUrl,
-  recipeFromUrl,
-  RESOLUTION,
-  sappersFromUrl,
-  spawnFromUrl,
-  strengthFromUrl,
-  threatFromUrl,
-  trainFromUrl,
-  type BattleLayout,
-} from '../config';
+import { battleLayout, RESOLUTION, type BattleLayout } from '../config';
 import { loadDiscoveries, saveDiscoveries } from '../save/discoveries';
 import { Controls } from '../input/controls';
 import { GroundMarks } from '../render/compositor';
@@ -113,6 +75,7 @@ import type { ConditionId } from '../content/conditions';
 import type { CommendationId } from '../content/commendations';
 import { devApc, devChaserSetup, devFire, devJeep, devPlasma, devRegiment, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devSpawn, devSquall, devWreck, setInvulnerable } from '../sim/dev';
 import { fitCamera } from './screen';
+import { page } from './page';
 import { BattleRecord, battleSetting, countsAsReal, realFor, runAuthorized, runEarned } from './recordHooks';
 import { endEndless, type EndlessSummary } from './endless';
 import { shownMode } from './record';
@@ -216,6 +179,9 @@ export class TopDownBattleScene extends Phaser.Scene {
   /** Dev console: sim speed multiplier, and a single step asked for while paused. */
   private devTimeScale = 1;
   private devStep = false;
+  /** Practice (`?immobilize=N`, `?cookoff=N`): seconds into the battle at which the treads, and the magazine, are destroyed; null for neither. Read as the battle is made. */
+  private wreckAt: number | null = null;
+  private cookAt: number | null = null;
   private readonly interp = new Interp();
   private smokeTimer = 0;
   /** The latest call on the banner (a target destroyed or lost, the objective done, a sighting) and when (sim time); the text audit sets it by name. */
@@ -287,6 +253,10 @@ export class TopDownBattleScene extends Phaser.Scene {
     const run = this.ctx.run;
     const endless = !demo && !!this.ctx.endless;
     this.record = demo ? null : new BattleRecord(run.seed, run.difficulty, endless ? { endless: true } : null);
+    // What the page's address asks of every battle (its setup, read once here); the attract mode takes only its light's lamps and sun.
+    const { values: v, recipe, monolith } = page();
+    this.wreckAt = v.immobilize;
+    this.cookAt = v.cookoff;
 
     // The sim's frame runs along the direction of travel (screen height); its lateral rows span
     // the battlefield column.
@@ -299,39 +269,39 @@ export class TopDownBattleScene extends Phaser.Scene {
       prerollDemo(this.world, demo, this.posts, this.buildings, this.search);
     } else if (endless) {
       // No extraction (SPEC §3.2): the run's hull as it starts, on the seed's ground and weather, or a practice URL's, from its supply line.
-      const over = { behemoth: run.behemoth, biome: recipeFromUrl().biome, condition: conditionFromUrl(), startLine: endlessFromUrl() ?? 0 };
-      this.world = createWorld({ ...endlessWorldOptions(run.seed, run.behemoth.chassis, height, this.layout.fieldTiles, over), ...discoveredFor(discoveriesFromUrl()) });
+      const over = { behemoth: run.behemoth, biome: recipe.biome, condition: v.condition, startLine: v.endless ?? 0 };
+      this.world = createWorld({ ...endlessWorldOptions(run.seed, run.behemoth.chassis, height, this.layout.fieldTiles, over), ...discoveredFor(v.discoveries) });
       this.applyUrlSetup();
     } else {
       const opts = battleWorldOptions(run, height, this.layout.fieldTiles, {
-        recipe: recipeFromUrl(),
-        mix: mixFromUrl(),
-        threat: threatFromUrl(),
-        doctrine: doctrineFromUrl(),
-        battleLength: battleLengthFromUrl() ?? undefined,
-        alertPace: paceFromUrl(),
-        mode: modeFromUrl(),
-        strength: strengthFromUrl(),
-        train: trainFromUrl(),
-        monolith: monolithFromUrl(),
-        post: postFromUrl(),
-        cityGun: cityGunFromUrl(),
-        condition: conditionFromUrl(),
-        ...discoveredFor(discoveriesFromUrl()),
+        recipe,
+        mix: v.mix,
+        threat: v.threat,
+        doctrine: v.doctrine,
+        battleLength: v.exit ?? undefined,
+        alertPace: v.pace,
+        mode: v.mode,
+        strength: v.strength,
+        train: v.train,
+        monolith,
+        post: v.post,
+        cityGun: v.citygun,
+        condition: v.condition,
+        ...discoveredFor(v.discoveries),
       });
       // Practice: the gun trucks on guard forced on or off (SPEC §7.6), and a laser tower on every Breach wall (SPEC §7.11).
-      const guard = guardFromUrl();
-      const wall = laserFromUrl() === 'wall';
+      const guard = v.guard;
+      const wall = v.laser === 'wall';
       this.world = createWorld((guard || wall) && opts.objective ? { ...opts, objective: { ...opts.objective, ...(guard && { guard }), ...(wall && { laser: 'on' as const }) } } : opts);
       this.applyUrlSetup();
     }
     this.carry = 0;
     if (!demo) this.controls = new Controls(this);
-    this.terrainView = new TerrainView(this, this.world.terrain, demo ? undefined : lookFromUrl());
+    this.terrainView = new TerrainView(this, this.world.terrain, demo ? undefined : v.look);
     // The lit pictures onto the terrain's sheets, just made if this is the first battle on them: as they are where the light is worked, lit once at off.
     const pilot = lightPilot();
     pilot?.swap(this.textures);
-    this.light = pilot?.battle(this, this.layout, this.world) ?? null;
+    this.light = pilot?.battle(this, this.layout, this.world, { lamps: v.lamps, sun: v.sun }) ?? null;
     if (!demo) {
       this.posts = new StreetPosts(this.world.terrain);
       this.buildings = new LitBuildings(this.world.terrain, this.posts.ground);
@@ -377,7 +347,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.fires = new FireView(this.flames);
     this.landing = this.add.graphics().setDepth(5);
     // The attract mode is silent: the title shouldn't blare before anyone has asked to play.
-    this.audio = demo ? null : BattleAudio.create(this);
+    this.audio = demo ? null : BattleAudio.create(this, { music: v.music, heat: v.heat, desk: v.desk, bake: v.bake, latency: v.latency });
     this.status = new ComponentFx();
     this.unitFx = new UnitFx();
     this.hud = demo
@@ -585,8 +555,7 @@ export class TopDownBattleScene extends Phaser.Scene {
       const steps = stepOnce ? 1 : this.advance(deltaMs, this.simTimeScale());
       const player = this.controls.command(this.cameras.main);
       if (!botDriving()) this.lastCmd = player;
-      const wreckAt = immobilizeAtFromUrl();
-      const cookAt = cookOffAtFromUrl();
+      const { wreckAt, cookAt } = this;
       for (let i = 0; i < steps; i++) {
         this.capture();
         // Once: a revive by the drones must not be undone straight away.
@@ -701,35 +670,27 @@ export class TopDownBattleScene extends Phaser.Scene {
   }
 
   /**
-   * The practice URL's setup that acts on the built world (`?spawn`), and the dev console's switches
-   * from the start (`?god&freeze&nospawns&debug&speed`, only with the console on, or on the
-   * performance report's page, `?perf`, which plays with `god`). The console keeps them on from then
-   * (it starts from the same params).
+   * The page's setup that acts on the built world (`?spawn`), and the dev console's switches from the
+   * start (`?god&freeze&nospawns&debug&speed`, only with the console on, or on the performance
+   * report's page, `?perf`, which plays with `god`). The console keeps them on from then (it starts
+   * from the same setup).
    */
   private applyUrlSetup(): void {
     const w = this.world;
-    for (const [id, n] of Object.entries(spawnFromUrl())) for (let i = 0; i < n; i++) devSpawn(w, id as EnemyId, 'near');
-    const sappers = sappersFromUrl();
-    if (sappers) devSappers(w, sappers.state, sappers.component);
-    const jump = jumpTroopsFromUrl();
-    if (jump) devJumpTroops(w, jump);
-    const radar = radarFromUrl();
-    if (radar) devRadar(w, radar);
-    const laser = laserFromUrl();
-    if (laser === 'near' || laser === 'far') devLaser(w, laser);
-    const apc = apcFromUrl();
+    const { values: v, apc, dev: consoleOn, switches: dev } = page();
+    for (const [id, n] of Object.entries(v.spawn)) for (let i = 0; i < n; i++) devSpawn(w, id as EnemyId, 'near');
+    if (v.sappers) devSappers(w, v.sappers.state, v.sappers.component);
+    if (v.jumptroops) devJumpTroops(w, v.jumptroops);
+    if (v.radar) devRadar(w, v.radar);
+    if (v.laser === 'near' || v.laser === 'far') devLaser(w, v.laser);
     if (apc) devApc(w, apc.how, apc.load);
-    const regiment = regimentFromUrl();
-    if (regiment) devRegiment(w, regiment);
-    const jeep = jeepFromUrl();
-    if (jeep) devJeep(w, jeep);
-    const chaser = chaserFromUrl();
-    if (chaser) devChaserSetup(w, chaser);
+    if (v.regiment) devRegiment(w, v.regiment);
+    if (v.jeep) devJeep(w, v.jeep);
+    if (v.chaser) devChaserSetup(w, v.chaser);
     const alight = { ahead: devFire, wreck: devWreck, plasma: devPlasma };
-    for (const a of fireFromUrl()) alight[a](w);
-    if (squallFromUrl()) devSquall(w, 'now');
-    if (!DEV_ENABLED && !PERF) return;
-    const dev = devSwitchesFromUrl();
+    for (const a of v.fire) alight[a](w);
+    if (v.squall) devSquall(w, 'now');
+    if (!consoleOn && !v.perf) return;
     // Only what's asked for: a readout or speed set from the console carries on into the next battle.
     if (dev.god) setInvulnerable(w, true);
     if (dev.freeze) w.dev.frozen = true;
@@ -1148,7 +1109,7 @@ export class TopDownBattleScene extends Phaser.Scene {
         break;
       case 'sighted':
         // A discovery is saved at once (never by the performance report's page); its call is queued.
-        if (ENEMIES[ev.enemy].callout?.per === 'first' && !PERF) saveDiscoveries([ev.enemy]);
+        if (ENEMIES[ev.enemy].callout?.per === 'first' && !page().values.perf) saveDiscoveries([ev.enemy]);
         break;
     }
   }
@@ -1214,7 +1175,7 @@ export class DemoBattleScene extends TopDownBattleScene {
 
   override init(): void {
     // `?attract=` holds the show on one hull (for testing); otherwise the hulls take turns.
-    const clip = demoClip(DemoBattleScene.next++, randomSeed(), attractFromUrl());
+    const clip = demoClip(DemoBattleScene.next++, randomSeed(), page().values.attract);
     super.init({ run: demoRun(clip), persist: false, demo: clip });
   }
 }

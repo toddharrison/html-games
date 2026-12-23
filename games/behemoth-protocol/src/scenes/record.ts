@@ -1,9 +1,9 @@
-import { commendFromUrl, locksFromUrl, recordFromUrl } from '../config';
 import { COMMENDATION_IDS, COMMENDATIONS, type CommendationId } from '../content/commendations';
 import { DIRECTIVES, type DirectiveId } from '../content/directives';
 import { MODES, type BattleModeId } from '../content/modes';
 import type { WeaponId } from '../content/weapons';
 import { eraseSaves, loadLocksOpen, loadRecord, saveLocksOpen, saveRecord, storedRecord } from '../save/record';
+import { page as openedPage } from './page';
 import { applyDeed, emptyRecord, erasedRecord, isSeen, markViewed, mergeRecords, withCommendation, withEverything, withWeapon, type Deed, type ServiceRecord } from '../sim/record';
 
 /**
@@ -37,8 +37,8 @@ let forced = false;
 
 export function pageRecord(): ServiceRecord {
   if (page) return page;
-  const whole = recordFromUrl();
-  const { grant, revoke } = commendFromUrl();
+  const { record: whole, commend } = openedPage().values;
+  const { grant, revoke } = commend;
   overridden = whole !== undefined || grant.length + revoke.length > 0;
   const made = !overridden && !storedRecord();
   let r = whole === 'fresh' ? emptyRecord() : whole === 'all' ? withEverything(loadRecord()) : loadRecord();
@@ -70,7 +70,7 @@ export function releasedLocks(): CommendationId[] {
 /** Every lock open (SPEC §9.1 "The secret phrase"): as `?locks=` says, else as this browser keeps it. */
 export function locksOpen(): boolean {
   if (open === null) {
-    const url = locksFromUrl();
+    const url = openedPage().values.locks;
     forced = url !== undefined;
     open = url ?? loadLocksOpen();
   }

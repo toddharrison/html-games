@@ -15,7 +15,8 @@
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describeWav, serve, spectrogram } from '@html-games/sound/tools';
+import { describeWav, spectrogram } from '@html-games/sound/tools';
+import { serve } from '@html-games/tools';
 import { DAY, MIN, START_MINUTE } from '../src/content/balance.ts';
 import { ALL } from '../src/sim/weather.ts';
 import { openBrowser, sleep } from './browser.mjs';

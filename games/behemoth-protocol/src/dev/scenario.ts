@@ -1,16 +1,19 @@
 import { ADDONS, type AddonId } from '../content/addons';
+import { BIOME_IDS } from '../content/biomes';
 import { CHASSIS, type HardpointSize } from '../content/chassis';
 import { ENEMIES, type EnemyId } from '../content/enemies';
 import { DEPOT } from '../content/tuning';
 import { TRAILER_MODULES } from '../content/trailer';
 import { TRACKS, trackMax, ARMOR_PARTS, type TrackId } from '../content/upgrades';
 import { SHELL_TYPES, shellsOf, WEAPONS, type Binding, type WeaponId } from '../content/weapons';
-import { chassisFromUrl, loadoutFromUrl, WEAR_PARTS } from '../config';
+import { loadoutFrom, WEAR_PARTS } from '../config';
 import { allowedBindings } from '../sim/behemoth';
 import { bindingOf, channelsOf, fits, loadOf, slotsOf, tracksOf, trailerDef } from '../sim/depot';
 import { practiceBehemoth, type PracticeLoadout } from '../sim/practice';
 import { CORE_COMPONENTS } from '../sim/upgrades';
-import { PARAM_DEFS, PASSTHROUGH_KEYS } from '../params';
+import { BAKE, BAKE_VOICES } from '../audio/music/bake';
+import { LOOKS } from '../render/looks';
+import { PARAM_DEFS, PASSTHROUGH_KEYS, paramValue, paramValues, type Option, type OptionListId, type ParamInput } from '../params';
 
 /**
  * The mission builder's model (`builder.ts` draws it): a scenario is the URL params it launches
@@ -18,10 +21,24 @@ import { PARAM_DEFS, PASSTHROUGH_KEYS } from '../params';
  * the address bar too. Pure (no DOM), so it's tested.
  */
 
-/** The query string for a scenario: registry params in its order, then the passthrough ones (`dev`); flags bare (`?god`). */
+/**
+ * The option lists the builder makes for a row that names one (`selectFrom`, params.ts), from tables
+ * the params table may not import. The typecheck holds it to every `OptionListId`.
+ */
+const OPTION_LISTS: Record<OptionListId, () => readonly Option[]> = {
+  looks: () => BIOME_IDS.flatMap((b) => LOOKS[b].map((l): Option => [l.id, `${l.name} (${b})`])),
+  bakeVoices: () => [['none', 'none: every note live'], ...BAKE_VOICES.map((v): Option => [v, BAKE[v].name]), ['all', 'all of them']],
+};
+
+/** What a select row's control offers, as the builder draws it: its default (no param), then its options. */
+export function selectOptions(input: Extract<ParamInput, { kind: 'select' | 'selectFrom' }>): readonly Option[] {
+  return [['', '— default'], ...(input.kind === 'select' ? input.options() : OPTION_LISTS[input.list]())];
+}
+
+/** The query string for a scenario: the params with a control in the registry's order, then the passthrough ones (`dev`); flags bare (`?god`). */
 export function toQuery(p: URLSearchParams): string {
   const parts: string[] = [];
-  const keys = [...PARAM_DEFS.map((d) => d.key), ...PASSTHROUGH_KEYS];
+  const keys = [...PARAM_DEFS.filter((d) => d.input.kind !== 'none').map((d) => d.key), ...PASSTHROUGH_KEYS];
   for (const key of keys) {
     if (!p.has(key)) continue;
     const v = p.get(key) ?? '';
@@ -46,7 +63,7 @@ export function put(p: URLSearchParams, key: string, value: string | null): void
 
 /** The Behemoth the scenario's params build (as `BootScene` builds it). */
 export function loadoutOf(p: URLSearchParams): PracticeLoadout {
-  return loadoutFromUrl(p);
+  return loadoutFrom(paramValues(p));
 }
 
 /** The add-ons that aren't trailers (the trailer is picked by its bays). */
@@ -54,7 +71,7 @@ export const BOLT_ONS = (Object.keys(ADDONS) as AddonId[]).filter((id) => ADDONS
 
 /** The add-ons (trailers too) the scenario's hull can be given: the ones it takes, less what it's built with. */
 export function addonsFor(p: URLSearchParams): AddonId[] {
-  const c = CHASSIS[chassisFromUrl(p) ?? 'class2'];
+  const c = CHASSIS[paramValue('chassis', p) ?? 'class2'];
   return (Object.keys(ADDONS) as AddonId[]).filter((id) => c.addonMounts[id] && !c.builtIn?.includes(id));
 }
 
@@ -63,7 +80,7 @@ export function addonsFor(p: URLSearchParams): AddonId[] {
  * after `treads`, each of its own drive sets after the first, by id.
  */
 export function wearPartsFor(p: URLSearchParams): string[] {
-  const c = CHASSIS[chassisFromUrl(p) ?? 'class2'];
+  const c = CHASSIS[paramValue('chassis', p) ?? 'class2'];
   const sets = c.drive.sets.slice(1).map((d) => d.id);
   return WEAR_PARTS.filter((part) => part !== 'outerTreads' || c.addonMounts.outerTreads).flatMap((part) => (part === 'treads' ? [part, ...sets] : [part]));
 }

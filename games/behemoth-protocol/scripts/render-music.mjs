@@ -28,11 +28,11 @@
 // sound, render before and after and `node ../../packages/sound/scripts/compare.mjs before/ after/`.
 //
 // Needs the headless shell (`npx playwright install chromium-headless-shell`), or set
-// CHROME_HEADLESS to any Chromium binary (the browser is packages/sound/scripts/browser.mjs).
+// CHROME_HEADLESS to any Chromium binary (the browser is packages/tools/src/browser.mjs).
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { openBrowser, serve } from '@html-games/sound/tools';
+import { openBrowser, serve } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);

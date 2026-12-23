@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BOT_STYLE_IDS } from '../../src/content/botStyles';
 import { botCommand } from '../../src/input/demoBot';
-import { BotPace, botDriving, botLine, botLog, commandFor, setBot } from '../../src/input/botSwitch';
+import { BotPace, botDriving, botLine, botLog, commandFor, setBot, startBot } from '../../src/input/botSwitch';
+import { pageSetup } from '../../src/config';
 import { IDLE_COMMAND, type PlayerCommand } from '../../src/sim/behemoth';
 import { createWorld, stepWorld } from '../../src/sim/world';
 import { paramDef } from '../../src/params';
@@ -13,9 +14,8 @@ const OPTS = { seed: 4, frameWidth: 324, fieldRows: 36 };
 const PLAYER: PlayerCommand = { ...IDLE_COMMAND, throttle: -1, steer: 1, aimX: 0, aimY: 0, fireMain: true, fireSecondary: true, fireMissile: true, toggleAuto: 2, selfDestruct: true, jettison: true };
 
 afterEach(() => {
-  setBot(null);
+  startBot(null, 1);
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
 
 describe('the bot switch', () => {
@@ -37,14 +37,28 @@ describe('the bot switch', () => {
     expect(botLine('anything')).toBe('');
   });
 
-  it('?bot=<style> sets it from the page\'s URL at load', async () => {
-    vi.stubGlobal('window', { location: { search: '?bot=cautious' } });
+  it('?bot=<style> sets it from the page\'s URL as the page starts', async () => {
+    // The page's setup of that address, handed to the switch as main.ts hands it (`openPage`): the switch reads no address.
     vi.resetModules();
     const fresh = await import('../../src/input/botSwitch');
+    const setup = pageSetup(new URLSearchParams('?bot=cautious'));
+    fresh.startBot(setup.bot, setup.values.speed);
     expect(fresh.botDriving()).toBe('cautious');
-    vi.unstubAllGlobals();
     vi.resetModules();
     expect((await import('../../src/input/botSwitch')).botDriving()).toBeNull();
+  });
+
+  it('takes its driver and the page\'s speed as they are handed to it at the start, and logs nothing: it is not the lever', () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    startBot('aggressive', 4);
+    expect(botDriving()).toBe('aggressive');
+    expect(info).not.toHaveBeenCalled();
+    startBot(null, 4);
+    expect(botDriving()).toBeNull();
+    expect(info).not.toHaveBeenCalled();
+    // The lever from there on is as ever.
+    setBot('cautious');
+    expect(info.mock.calls.map(([line]) => line)).toEqual(['[bot cautious] lever: takes the controls']);
   });
 
   it("the builder's Bot control offers off (its blank default, no param) and every style, and launches with it", () => {
@@ -116,6 +130,21 @@ describe('the pause on each of the bot\'s choices', () => {
     expect(firstDue(0.25)).toBeCloseTo(1.5, 1);
     expect(firstDue(4)).toBeCloseTo(0.375, 1);
     expect(firstDue(100)).toBeCloseTo(0.25, 1);
+  });
+
+  it("paces by the page's speed where a screen gives none: the speed handed in at the start (?speed), 1 before any", () => {
+    /** Seconds until `due` first says go with no speed given, a 60 Hz frame at a time. */
+    const firstDue = () => {
+      const pace = new BotPace();
+      for (let f = 1; f < 60 * 60; f++) if (pace.due(1 / 60)) return f / 60;
+      return Infinity;
+    };
+    startBot('standard', 1);
+    expect(firstDue()).toBeCloseTo(1.5, 1);
+    startBot('standard', 4);
+    expect(firstDue()).toBeCloseTo(0.375, 1);
+    startBot('standard', 0.25);
+    expect(firstDue()).toBeCloseTo(1.5, 1);
   });
 
   it('starts over after each choice, and stops counting once the controls are taken back', () => {

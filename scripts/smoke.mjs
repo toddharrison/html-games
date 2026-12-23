@@ -11,7 +11,7 @@
 
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { openBrowser, sleep } from '@html-games/sound/tools';
+import { openBrowser, sleep } from '@html-games/tools';
 import { preview } from 'vite';
 
 const root = resolve(import.meta.dirname, '..');

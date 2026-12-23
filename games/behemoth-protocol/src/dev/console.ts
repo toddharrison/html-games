@@ -18,7 +18,7 @@ import { MATERIALS } from '../content/terrain';
 import { TRAILER_MODULES } from '../content/trailer';
 import { GRADES, TRACKS } from '../content/upgrades';
 import { WEAPONS, type WeaponId } from '../content/weapons';
-import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl, parseApcLoad, qualityFromUrl, type LampKind, type LampLever, type SapperSetup, type TimeOfDay } from '../config';
+import { parseApcLoad, type LampKind, type LampLever, type PageSetup, type SapperSetup, type TimeOfDay } from '../config';
 import { MissionBuilder } from './builder';
 import { LAMP_KINDS, LIGHT_LOOKS, LIGHT_RATES, QUALITIES } from '../params';
 import { startLine } from '../render/lightChoice';
@@ -44,17 +44,13 @@ import { button, checkbox, h, num, row, section, select } from './dom';
 
 /**
  * The dev console: an HTML panel over the right of the page, opened with `\` (or the DEV tab).
- * On in the dev server, or anywhere with `?dev` in the URL. It drives the live battle (time, the
+ * On in the dev server, or anywhere with `?dev` in the URL (the page's setup's `dev`: main.ts makes
+ * it then, and hands it the setup). It drives the live battle (time, the
  * Behemoth, enemies, weather), relaunches a battle with any of the practice URL params, and
  * edits the tuning and content tables live (kept in localStorage, `tweaks.ts`).
  *
  * Keys typed into the panel never reach the game: it stops them before Phaser's window listener.
  */
-
-/** The dev console is available: the dev server, or `?dev` in the URL. */
-export function devEnabled(): boolean {
-  return DEV_ENABLED;
-}
 
 /** Persistent tables the Tweaks section edits (every object in tuning.ts, then the content tables). */
 function tweakTables(): Record<string, object> {
@@ -124,10 +120,10 @@ export class DevConsole {
   private readonly status: HTMLDivElement;
   private readonly battleOnly: HTMLFieldSetElement[] = [];
   private readonly tweaks: TweakStore;
-  /** Sticky switches, put back on every new battle. */
-  private god = devSwitchesFromUrl().god;
-  private frozen = devSwitchesFromUrl().freeze;
-  private noSpawns = devSwitchesFromUrl().nospawns;
+  /** Sticky switches, put back on every new battle: as the page's setup has them at the start (`?god`, `?freeze`, `?nospawns`). */
+  private god: boolean;
+  private frozen: boolean;
+  private noSpawns: boolean;
   private builder: MissionBuilder | null = null;
   private world: World | null = null;
   private liveChassis: TweakStore | null = null;
@@ -142,8 +138,11 @@ export class DevConsole {
   private fpsAt = performance.now();
   private game!: Phaser.Game;
 
-  /** Applies the saved tweaks right away, before the game is made; call `attach` once it is. */
-  constructor() {
+  /** Applies the saved tweaks right away, before the game is made; call `attach` once it is. `setup`: the page's. */
+  constructor(private readonly setup: PageSetup) {
+    this.god = setup.switches.god;
+    this.frozen = setup.switches.freeze;
+    this.noSpawns = setup.switches.nospawns;
     this.tweaks = new TweakStore(tweakTables(), safeStorage());
     this.tweaks.apply();
     document.head.append(h('style', {}, CSS));
@@ -233,7 +232,7 @@ export class DevConsole {
     const a = w.encounter.alert;
     this.status.textContent =
       `${scenes}  ${this.fps} fps  t ${w.time.toFixed(2)}s  ×${dev.timeScale}${dev.paused ? '  PAUSED' : ''}\n` +
-      `seed ${w.seed}  ${w.terrain.recipe.biome}${w.terrain.recipe.approach ? '/' + w.terrain.recipe.approach : ''}  ${lookFor(w.terrain.recipe.biome, w.terrain.seed, lookFromUrl()).id}  ${w.objective.mode}  ${w.condition?.id ?? 'clear'}\n` +
+      `seed ${w.seed}  ${w.terrain.recipe.biome}${w.terrain.recipe.approach ? '/' + w.terrain.recipe.approach : ''}  ${lookFor(w.terrain.recipe.biome, w.terrain.seed, this.setup.values.look).id}  ${w.objective.mode}  ${w.condition?.id ?? 'clear'}\n` +
       `${this.distanceLine(w)}  ${Math.round(b.vx)} u/s  enemies ${live}  threat ${w.threat}\n` +
       `alert wave ${a.wave}, next ${a.cut ? 'cut' : a.next.toFixed(1) + 's'}  kills ${w.stats.kills}  salvage ${w.stats.salvage}` +
       this.monolithLine(w);
@@ -754,7 +753,7 @@ export class DevConsole {
       }`;
       state.textContent = `${lightQuality() !== 'off'
         ? `Full, low, and off change at once (low: no more than ${TUNING.LIGHT.lowCasters} lights throw shadows, for ${TUNING.LIGHT.casters}; off: no light worked, every picture lit once by a fixed light from the upper left, the veil, the haze, and the lightning's white sheet as before the light). The sun's arc (how high it stands at noon, and how far along it each time of day is), what each of the battle's lights adds of its own colour, the spotlights' and the headlights' reach, spread, strength, and colour (lamps, headlights), what burns (fire and plasma: how many lights at most, how they gather, their strength, reach, colour, and breath), the beams' light by kind (beams), the reactor's glow (reactor), the EMP's (emp), the detonation's and its white sheet (detonation), the flames on damaged vehicles, the hull, a flamethrower's stream, and the Monolith's wreck (flames), the fade's length and the places kept for flashes (fade), steps, shadow, and the least light are LIGHT in Tweaks below: they show as you change them. Soft is the game's look; stepped and smooth are for comparison.`
-        : !lightPilot()?.layer && (qualityFromUrl() !== 'off' || refused)
+        : !lightPilot()?.layer && (this.setup.quality !== 'off' || refused)
           ? 'Off: this browser has no WebGL2, so the light cannot be worked. Every picture is lit once by a fixed light from the upper left.'
           : `Off${offBy() ? ' by itself at the start (below; the title said why)' : ''}: no light worked a frame; every picture lit once by a fixed light from the upper left (LIGHT.once in Tweaks, for what is lit after a change), the veil, the haze, and the white sheet as before the light. Full or low bring the light back at once.`}${start ? ` ${startLine(start)} Its limit is LIGHT.tooSlow in Tweaks; ?lightcheck=software, slow, or nowebgl2 pretends each cause.` : ''}${rated}`;
     });

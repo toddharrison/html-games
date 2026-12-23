@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { follow } from '@html-games/sound';
-import { contextsFromUrl, deskFromUrl, firstScreenFromUrl, latencyFromUrl, lightCheckFromUrl, PERF, perfScene, qualityAskedFromUrl, rateFromUrl, RESOLUTION, renderScale, slowStartFromUrl } from './config';
+import { pageSetup, RESOLUTION, renderScale } from './config';
 import { chooseTier, makeAudioContexts, shareMusic, soundFacts } from './audio/context';
 import { followMute } from './audio/mute';
 import { probe } from './audio/probe';
@@ -14,54 +14,61 @@ import { EventScene } from './scenes/EventScene';
 import { TitleScene } from './scenes/TitleScene';
 import { TerrainPreviewScene } from './scenes/TerrainPreviewScene';
 import { DemoBattleScene, TopDownBattleScene } from './scenes/TopDownBattleScene';
-import { DevConsole, devEnabled } from './dev/console';
+import { DevConsole } from './dev/console';
 import { exposeTextAudit } from './dev/textAudit';
 import { isSoftware, startLine } from './render/lightChoice';
 import { rendererOf } from './render/lightProbe';
 import { checkLight, lightPilot, lightQuality, setLightQuality, startLight } from './render/lightSwitch';
+import { openPage } from './scenes/page';
 import { VERSION } from './version';
 import { startUp, step } from './startup/screen';
 
+// The page's address, read here, once: into the page's setup (config.ts `pageSetup`), which is handed down from here
+// (scenes/page.ts `openPage`). The scenes find it there and hand a battle's sound and light what each needs; the bot
+// switch and the light's rate, the page's own state in their layers, are handed theirs as the page is opened.
+const setup = pageSetup(new URLSearchParams(window.location.search));
+const asked = setup.values;
+openPage(setup);
+
 // The start-up screen (index.html, startup/): up since the page's first paint; each step of the start below is reported to
 // it as it is done, through the boot's (BootScene) to the first screen's first frame, which it fades off.
-startUp(firstScreenFromUrl(), slowStartFromUrl());
+startUp(setup.firstScreen, asked.slowstart);
 await step('code');
 
 // Before the game is made: it puts saved tuning tweaks back first.
-const dev = devEnabled() ? new DevConsole() : null;
+const dev = setup.dev ? new DevConsole(setup) : null;
 
 // `?desk`: the sound desk's saved settings go onto the sound's tables before anything plays (audio/deskSession.ts).
-if (deskFromUrl()) {
+if (asked.desk) {
   deskSession();
   for (const problem of deskProblems()) console.warn(`sound desk: ${problem}`);
 }
 
 // `?perf` (src/perf/tour.ts): a chunk of its own, fetched only then, and first, so it can time every shader the page links.
-const perf = PERF ? await import('./perf/tour') : null;
+const perf = asked.perf ? await import('./perf/tour') : null;
 perf?.watchShaders();
 
 // The light (render/light/pilot.ts), at the page's quality (`?quality`; full without it, until the check below). Its
 // code, the lit pictures (as they are and lit once), and the light package are a chunk of their own, fetched now at
 // every quality. At full and low the pilot makes its light layer; at off, or in a browser without WebGL2, it makes
 // none, and a battle draws the pictures lit once with no light worked a frame.
-const quality = qualityAskedFromUrl();
 const pilotCode = () => import('./render/light/pilot');
-await startLight(quality ?? 'full', pilotCode);
+await startLight(setup.quality, pilotCode);
 await step('pictures');
 
 // The start's light check (render/lightChoice.ts): with no quality asked for, a browser drawing in software, a light
 // too slow on this machine, or no WebGL2 starts the page at off, and its first title says why (`?lightcheck=` pretends
 // each). Asked for, nothing is checked. Under `?perf` it is worked out and reported, not acted on.
-const lightChoice = await checkLight(quality, lightCheckFromUrl(), !PERF, (await pilotCode()).probeFrame);
+const lightChoice = await checkLight(asked.quality, asked.lightcheck, !asked.perf, (await pilotCode()).probeFrame);
 await step('check');
 
 const rs = renderScale(RESOLUTION);
 // Our own context, so the output buffer and the sample rate are ours to choose (audio/context.ts); Phaser unlocks it on the
 // first click as it would its own. Its rate can't change once it is made: the probe (a few tens of ms) decides the sound first.
 // Beside it, made by the same choice, the music's own (`?contexts=one`: none), so the two are worked on two threads.
-const tier = await chooseTier(rateFromUrl(), probe);
+const tier = await chooseTier(asked.rate, probe);
 await step('sound');
-const sound = makeAudioContexts(latencyFromUrl(), tier, contextsFromUrl());
+const sound = makeAudioContexts(asked.latency, tier, asked.contexts);
 const context = sound?.effects;
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -93,7 +100,7 @@ if (sound?.music) {
   if (game.isBooted) followMute(game.sound, music.out);
   else game.events.once(Phaser.Core.Events.BOOT, () => followMute(game.sound, music.out));
 }
-perf?.tour(game, { scene: perfScene(), version: VERSION, pilot: lightPilot, quality: lightQuality, setQuality: setLightQuality, start: startLine(lightChoice), rendererOf, isSoftware, soundFacts });
+perf?.tour(game, { scene: setup.perfScene, version: VERSION, pilot: lightPilot, quality: lightQuality, setQuality: setLightQuality, start: startLine(lightChoice), rendererOf, isSoftware, soundFacts });
 if (dev) exposeTextAudit(game);
 
 // Scenes listen for the scale manager's resize event and re-apply the camera zoom.

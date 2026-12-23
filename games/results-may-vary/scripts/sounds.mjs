@@ -14,7 +14,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createServer } from 'vite';
 import { decodeWav, difference, flaws, same, soundStats, summaryLine } from '@html-games/sound';
-import { openBrowser, spectrogram } from '@html-games/sound/tools';
+import { spectrogram } from '@html-games/sound/tools';
+import { openBrowser } from '@html-games/tools';
 import { HUMS } from '../src/content/looks.ts';
 import { FIRE, SOUNDS } from '../src/content/sound.ts';
 

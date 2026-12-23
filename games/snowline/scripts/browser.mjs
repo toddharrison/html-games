@@ -1,10 +1,10 @@
 // A locally installed headless Chromium for the scripts that need a real browser (check-browser.mjs,
-// shots.mjs, listen.mjs...). The browser itself is the shared one (packages/sound/scripts/browser.mjs:
+// shots.mjs, listen.mjs...). The browser itself is the shared one (packages/tools/src/browser.mjs:
 // Playwright's cached headless shell, or CHROME_HEADLESS); this adds what only Snowline's pages need.
 
-import { openBrowser as open, sleep } from '@html-games/sound/tools';
+import { openBrowser as open, sleep } from '@html-games/tools';
 
-export { sleep } from '@html-games/sound/tools';
+export { sleep } from '@html-games/tools';
 
 /**
  * Start the browser and open one page. Returns helpers: `goto(url)`, `evaluate(js)`, `waitFor(js)`,

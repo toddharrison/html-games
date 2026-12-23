@@ -12,7 +12,8 @@
 // Read the rows against each other, and against the last run's: it's one machine's numbers, not a promise.
 
 import { resolve } from 'node:path';
-import { reportBench, serve } from '@html-games/sound/tools';
+import { reportBench } from '@html-games/sound/tools';
+import { serve } from '@html-games/tools';
 import { openBrowser } from './browser.mjs';
 import { BEDS } from './solo.mjs';
 

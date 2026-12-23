@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { battleLayout, RESOLUTION } from '../../src/config';
+import { battleLayout, pageSetup, RESOLUTION } from '../../src/config';
 import { LIGHT_RATES } from '../../src/params';
 import { LIGHT_DEPTH } from '../../src/render/light/order';
 import { BattleLight, type LightPilot, type Thing } from '../../src/render/light/pilot';
@@ -341,13 +341,13 @@ describe("the battle's light choosing its rate", () => {
   let clock = 0;
   let each = 0;
 
-  /** The page's modules afresh (nothing chosen yet), with `search` as the address. */
+  /** The page's modules afresh (nothing chosen yet), with `search` as the address: the rate and the pretended check of its setup handed to the light's switch, as main.ts hands them (`openPage`). */
   async function page(search = '') {
-    vi.stubGlobal('window', { location: { search } });
     vi.resetModules();
     const sw = await import('../../src/render/lightSwitch');
     const { BattleLight: Light } = await import('../../src/render/light/pilot');
-    vi.unstubAllGlobals();
+    const asked = pageSetup(new URLSearchParams(search)).values;
+    sw.startLightRate(asked.lightrate, asked.lightratecheck);
     vi.spyOn(performance, 'now').mockImplementation(() => Math.floor(clock));
     /** A battle on this page, its hand-over taking `ms`. */
     const battle = async (ms: number) => {

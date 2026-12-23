@@ -11,7 +11,7 @@
 // A Vite dev server on the game and the shared headless browser, which is killed however this ends.
 
 import { resolve } from 'node:path';
-import { openBrowser, serve, sleep } from '@html-games/sound/tools';
+import { openBrowser, serve, sleep } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 // In SwiftShader a page with no quality starts with the light off by itself (render/lightChoice.ts): full, as before, unless the query asks.

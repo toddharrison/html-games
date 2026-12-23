@@ -20,7 +20,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
-import { openBrowser, sleep } from '@html-games/sound/tools';
+import { openBrowser, sleep } from '@html-games/tools';
 import { TOOL_IDS, TOOLS } from '../src/content/bench.ts';
 import { isCoreLook } from '../src/content/looks.ts';
 import { linesOf } from '../src/sim/hook/lines.ts';

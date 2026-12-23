@@ -1,4 +1,5 @@
 import type { BiomeId } from '../../content/biomes';
+import type { PieceId } from '../../content/sound';
 import { layer, parse, transpose } from '@html-games/sound/music';
 import type { Layer, Piece, Stinger, Theme, VoiceId } from './score';
 
@@ -1952,6 +1953,16 @@ export const SCORES: readonly { piece: Piece; where: string }[] = [
   ...Object.entries(PIECES).map(([biome, piece]) => ({ piece, where: `the ${biome} biome` })),
   { piece: JUGGERNAUT, where: 'a Pursuit' },
 ];
+
+/**
+ * The piece a battle plays: the one asked for by its id (`?music=`, content/sound.ts `PIECE_IDS`), else the
+ * Monolith's in a Pursuit, else the biome's own. Asked for `off`, the one it would have played (its heat gauge
+ * reads that piece's themes; nothing is heard).
+ */
+export function battlePiece(asked: PieceId | 'off' | undefined, pursuit: boolean, biome: BiomeId): Piece {
+  if (asked !== undefined && asked !== 'off') return SCORES.find((s) => s.piece.id === asked)!.piece;
+  return pursuit ? JUGGERNAUT : PIECES[biome];
+}
 
 /** The stinger for the Monolith destroying itself: the score's one bright chord, the siege tank's (every piece has it). */
 export const MONOLITH_DOWN = 'siegeTankDown';

@@ -2,7 +2,7 @@ import type Phaser from 'phaser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fnv1a } from '@html-games/core';
 import type { OpenFrame, OpenLight } from '@html-games/light/webgl';
-import { battleLayout, RESOLUTION, type LampKind } from '../../src/config';
+import { battleLayout, pageSetup, RESOLUTION, type LampKind } from '../../src/config';
 import { LIGHT } from '../../src/content/tuning';
 import { demoCommand } from '../../src/input/demoBot';
 import { NOTHING_DRAWN, type Drawn, type DrawnBeam } from '../../src/render/light/drawn';
@@ -412,7 +412,8 @@ describe('the levers', () => {
 describe('?lamps= acted on where the light\'s battle is made', () => {
   it('a battle opened with ?lamps=traffic:on,hull:off has those levers from its first frame', async () => {
     vi.resetModules();
-    vi.stubGlobal('window', { location: { search: '?lamps=traffic:on,hull:off' } });
+    // The battle's light is handed the lamps of that address's setup, as the battle scene hands them: it reads no address.
+    const { lamps, sun } = pageSetup(new URLSearchParams('?lamps=traffic:on,hull:off')).values;
     const { BattleLight: Fresh } = await import('../../src/render/light/pilot');
     const fresh = await import('../../src/render/lightSwitch');
     const pilot = { look: 'soft', layer: { render: () => {} } } as unknown as LightPilot;
@@ -420,12 +421,47 @@ describe('?lamps= acted on where the light\'s battle is made', () => {
     const w = allKinds();
     standInImageData();
     const scene = { textures: { exists: () => false } } as unknown as Phaser.Scene;
-    const light = new Fresh(pilot, scene, LAYOUT, w);
+    const light = new Fresh(pilot, scene, LAYOUT, w, { lamps, sun });
     light.time = 'noon';
     expect(light.lamps.levers).toEqual({ traffic: 'on', hull: 'off' });
     for (let i = 0; i < 30; i++) light.light(-104, Math.floor(viewY(w.behemoth.x) - 0.75 * LAYOUT.height) - 104, w, DT);
     expect(KINDS.filter((k) => light.lastKeys.lights.some((key) => KEY[k].test(key)))).toEqual(['traffic']);
     vi.resetModules();
+  });
+});
+
+describe("the battle's light takes what it is handed (cleanup step 3b)", () => {
+  const made = (w: World, asked?: ConstructorParameters<typeof BattleLight>[4]) => {
+    standInImageData();
+    return new BattleLight({ look: 'soft', layer: { render: () => {} } } as unknown as LightPilot, { textures: { exists: () => false } } as unknown as Phaser.Scene, LAYOUT, w, asked);
+  };
+
+  it("the time of day handed in (?sun=) is its time; with none, the battle's own: night by night, else drawn from its seed", () => {
+    const night = battle('night');
+    expect(made(night).time).toBe('night');
+    expect(made(night, {}).time).toBe('night');
+    expect(made(night, { sun: null }).time).toBe('night');
+    expect(made(night, { sun: 'noon' }).time).toBe('noon');
+    const clear = battle(undefined, 7);
+    expect(made(clear, { sun: null }).time).toBe(made(clear).time);
+    expect(made(clear).time).not.toBe('night');
+    expect(made(clear, pageSetup(new URLSearchParams('sun=afternoon&lamps=hull:off')).values).time).toBe('afternoon');
+  });
+
+  it('the lamps handed in (?lamps=) are its levers from the start; with none, every kind is as the battle has it', () => {
+    expect(made(battle('night')).lamps.levers).toEqual({});
+    expect(made(battle('night'), { lamps: { search: 'on', street: 'off' } }).lamps.levers).toEqual({ search: 'on', street: 'off' });
+  });
+
+  it("its levers are its own copy: the dev console's lever on one battle leaves the page's setup, and the next battle, as the address has them", () => {
+    const asked = pageSetup(new URLSearchParams('lamps=hull:off,traffic:on')).values;
+    const w = battle('night');
+    const first = made(w, asked);
+    first.lamps.levers.hull = 'on';
+    first.lamps.levers.enemy = 'off';
+    expect(first.lamps.levers).toEqual({ hull: 'on', traffic: 'on', enemy: 'off' });
+    expect(asked.lamps).toEqual({ hull: 'off', traffic: 'on' });
+    expect(made(w, asked).lamps.levers).toEqual({ hull: 'off', traffic: 'on' });
   });
 });
 

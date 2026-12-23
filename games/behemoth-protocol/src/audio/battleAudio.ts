@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { stormy } from '../content/conditions';
+import type { Latency, PieceId } from '../content/sound';
 import type { PlayerCommand } from '../sim/behemoth';
 import type { SimEvent } from '../sim/events';
 import type { World } from '../sim/world';
@@ -8,13 +9,12 @@ import { clockGap, watchContext, type ContextWatch } from '@html-games/sound';
 import { MusicPlayer, type MusicInput, type RecordingLoader } from '@html-games/sound/music';
 import { duckFor } from './music/duck';
 import { HeatGauge } from './music/heat';
-import { bakeLine, bakePiece, type PieceBake } from './music/bake';
+import { bakeLine, bakePiece, bakeVoices, type PieceBake } from './music/bake';
 import { BAND } from './music/orchestra';
 import { PaceGauge } from './music/pace';
 import { pieceRecordings, recordingStatus } from './music/recordings';
 import type { Piece, VoiceId } from './music/score';
-import { JUGGERNAUT, MONOLITH_DOWN, PIECES } from './music/scores';
-import { bakeFromUrl, deskFromUrl, heatFromUrl, latencyFromUrl, musicFromUrl } from '../config';
+import { battlePiece, MONOLITH_DOWN } from './music/scores';
 import { audioLines, lightTier, musicPlace, spread, type SoundHealth, type Spread } from './context';
 import { deskPiece, deskRecordingBytes, deskSession, deskStatus } from './deskSession';
 import { random } from './random';
@@ -37,6 +37,23 @@ const MUSIC_OUTRO = 3;
 const FINALE_DELAY = 3;
 /** Seconds between readings of the music's clock against the effects' (the effects' clock). */
 const GAP_EVERY = 1;
+
+/**
+ * What the page asks of a battle's sound, handed in by the scene that makes it from the page's
+ * setup: nothing here reads the address.
+ */
+export interface SoundAsk {
+  /** `?music=`: another piece by its id, or none (`off`); undefined, the battle's own. The piece is found where the music starts (`battlePiece`). */
+  music: PieceId | 'off' | undefined;
+  /** `?heat=`: the music's heat held at this; undefined, read off the battle. */
+  heat: number | undefined;
+  /** `?desk`: the piece as the sound desk last saved it. */
+  desk: boolean;
+  /** `?bake=` as written (null without it): the voices are worked out here (`bakeVoices`), where the music's context's tier is known. */
+  bake: string | null;
+  /** `?latency=`: the output buffer asked for, for the debug overlay's line. */
+  latency: Latency;
+}
 
 export class BattleAudio {
   private readonly alarms = new AlarmWatch();
@@ -69,16 +86,17 @@ export class BattleAudio {
   private constructor(
     private readonly synth: Synth,
     private readonly out: AudioNode,
+    private readonly asked: SoundAsk,
   ) {
     synth.startMachine();
     this.place = musicPlace(synth.ctx) ?? { ctx: synth.ctx, out };
     this.watch = { effects: watchContext(synth.ctx), music: this.place.ctx === synth.ctx ? null : watchContext(this.place.ctx) };
   }
 
-  static create(scene: Phaser.Scene): BattleAudio | null {
+  static create(scene: Phaser.Scene, asked: SoundAsk): BattleAudio | null {
     const sm = scene.sound;
     if (!(sm instanceof Phaser.Sound.WebAudioSoundManager)) return null;
-    const audio = new BattleAudio(new Synth(sm.context, sm.destination), sm.destination);
+    const audio = new BattleAudio(new Synth(sm.context, sm.destination), sm.destination, asked);
     // Nothing of the battle is left connected or running on either context.
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       audio.synth.destroy();
@@ -93,21 +111,21 @@ export class BattleAudio {
   /** The music starts with the first frame, once the battle's biome is known. */
   private startMusic(w: World): void {
     // Practice: `?music` picks another piece (or none), `?heat` holds the heat.
-    const chosen = musicFromUrl();
+    const chosen = this.asked.music;
     // A Pursuit plays the Monolith's piece, whatever the biome.
-    const shipped = chosen && chosen !== 'off' ? chosen : w.monolith ? JUGGERNAUT : PIECES[w.terrain.recipe.biome];
+    const shipped = battlePiece(chosen, Boolean(w.monolith), w.terrain.recipe.biome);
     // `?desk`: the piece as the sound desk last saved it (its settings went onto the tables at boot).
-    const desk = deskFromUrl() ? deskSession() : null;
+    const desk = this.asked.desk ? deskSession() : null;
     const piece = desk ? deskPiece(shipped, desk) : shipped;
     const heat = new HeatGauge((id) => id in piece.themes);
     this.heat = heat;
     if (chosen === 'off') return;
-    const held = heatFromUrl();
+    const held = this.asked.heat;
     const read = held === undefined ? () => heat.read(w) : () => ({ ...heat.read(w), heat: w.lastStand ? 1 : held });
     // `?desk`: the desk's kept file of a name wins.
     this.score = { piece, read, ...(desk ? { bytes: deskRecordingBytes() } : {}), w };
     // The baked voices (the col legno; every struck voice on the slow-machine tier; `?bake=` to say) are rendered ahead, from now, at the music's context's own rate; each note plays live until its takes are ready.
-    const bake = bakeFromUrl(undefined, lightTier(this.place.ctx));
+    const bake = bakeVoices(this.asked.bake, lightTier(this.place.ctx));
     this.bake = bake.length ? bakePiece(piece, bake, { seed: Math.floor(random() * 2 ** 31) }) : null;
     this.playMusic();
     void this.bake?.start(this.place.ctx.sampleRate).then(() => {
@@ -241,7 +259,7 @@ export class BattleAudio {
 
   /** The debug overlay's AUDIO lines: each context's latency and rate, and what each says of its work. */
   audioStatus(): string[] {
-    return audioLines(this.synth.ctx, latencyFromUrl(), this.health());
+    return audioLines(this.synth.ctx, this.asked.latency, this.health());
   }
 
   /** The music's state for the debug overlay. */
@@ -252,7 +270,7 @@ export class BattleAudio {
     const { input, plan, pace } = m.last;
     const extra = [...input.themes, ...plan.stingers.map((s) => `[${s.id}]`)].join(' ');
     const recorded = this.recordings ? recordingStatus(this.recordings.piece, this.recordings.loader, plan.layers) : '';
-    return `MUSIC L${plan.level}${plan.leaving.length ? ' FADE' : ''} HEAT ${input.heat.toFixed(2)} TEMPO ${Math.round(pace * 100)}%${m.playing ? '' : ' OFF'}${recorded}${extra ? ` ${extra}` : ''}${deskFromUrl() ? ` ${deskStatus()}` : ''}`;
+    return `MUSIC L${plan.level}${plan.leaving.length ? ' FADE' : ''} HEAT ${input.heat.toFixed(2)} TEMPO ${Math.round(pace * 100)}%${m.playing ? '' : ' OFF'}${recorded}${extra ? ` ${extra}` : ''}${this.asked.desk ? ` ${deskStatus()}` : ''}`;
   }
 
   /** `?bake`'s state for the debug overlay, or null when nothing is baked. */

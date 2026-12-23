@@ -5,8 +5,7 @@ import { MODES, type BattleModeId } from '../content/modes';
 import { TRAILER_MODULES } from '../content/trailer';
 import { TRAIN_CAR_IDS, TRAIN_CARS } from '../content/trainCars';
 import { SHELL_TYPES, WEAPONS, type Binding, type ShellType } from '../content/weapons';
-import { bindingsFromUrl, gradesFromUrl, modsFromUrl, wearFromUrl } from '../config';
-import { PARAM_DEFS, PARAM_GROUPS, PASSTHROUGH_KEYS, paramDef, type ParamDef, type ParamGroup, type WidgetId } from '../params';
+import { PARAM_DEFS, PARAM_GROUPS, PASSTHROUGH_KEYS, paramDef, paramValue, type ParamDef, type ParamGroup, type WidgetId } from '../params';
 import { gameStore } from '../save/store';
 import { button, h, select } from './dom';
 import {
@@ -20,6 +19,7 @@ import {
   MODULE_IDS,
   partRows,
   put,
+  selectOptions,
   slotRows,
   toQuery,
   TRAILERS,
@@ -203,6 +203,8 @@ export class MissionBuilder {
       const drawn = new Set<WidgetId>();
       const kids: HTMLElement[] = [];
       for (const def of PARAM_DEFS.filter((d) => d.group === group)) {
+        // The page's own (`?dev`, `?terrain`): no control; the launch carries them over (`href`).
+        if (def.input.kind === 'none') continue;
         if (def.input.kind === 'widget') {
           if (drawn.has(def.input.widget)) continue;
           drawn.add(def.input.widget);
@@ -268,8 +270,9 @@ function paramRow(c: Ctx, def: ParamDef): HTMLElement {
   let control: HTMLElement;
   const input = def.input;
   switch (input.kind) {
-    case 'select': {
-      const s = select([['', '— default'], ...input.options()], c.p.get(def.key) ?? '');
+    case 'select':
+    case 'selectFrom': {
+      const s = select(selectOptions(input), c.p.get(def.key) ?? '');
       s.addEventListener('change', () => (c.set(def.key, s.value), mark(), c.rebuild()));
       control = s;
       break;
@@ -294,6 +297,8 @@ function paramRow(c: Ctx, def: ParamDef): HTMLElement {
     }
     case 'widget':
       throw new Error(`?${def.key} is drawn by its widget`);
+    case 'none':
+      throw new Error(`?${def.key} has no control`);
   }
   const clear = button('×', () => (c.set(def.key, null), c.rebuild()), 'Back to the default');
   clear.className = 'x';
@@ -365,7 +370,7 @@ function loadoutWidget(c: Ctx): HTMLElement {
     weapons: Object.fromEntries(rows.filter((r) => !r.pod).map((r) => [r.id, r.weapon ?? '-'])),
     shells: Object.fromEntries(rows.flatMap((r) => (r.shell ? [[r.id, r.shell]] : []))),
     // The URL's own, in its order: a new one goes last, so it's the one the channels refuse.
-    bindings: bindingsFromUrl(c.p),
+    bindings: paramValue('bindings', c.p),
   });
   const write = (change: Partial<ReturnType<typeof current>> & { deck?: (string | null)[] }) => {
     writeLoadout(c.p, { ...current(), ...change });
@@ -447,11 +452,11 @@ function loadoutWidget(c: Ctx): HTMLElement {
   );
 
   // Grades
-  const grades = gradesFromUrl(c.p);
+  const grades = paramValue('grades', c.p);
   const gradePicks = CORE_COMPONENTS.map((comp) => {
     const s = select([['1', 'Gen 1'], ['2', 'Gen 2'], ['3', 'Gen 3']], grades[comp] ?? '1');
     s.addEventListener('change', () => {
-      const next = { ...gradesFromUrl(c.p), [comp]: s.value };
+      const next = { ...paramValue('grades', c.p), [comp]: s.value };
       if (s.value === '1') delete next[comp];
       c.set('grades', encodePairs(next));
       c.rebuild();
@@ -471,7 +476,7 @@ function loadoutWidget(c: Ctx): HTMLElement {
         ...part.tracks.map((t) => {
           const i = h('input', { type: 'number', class: 'n', min: 0, max: t.max, step: 1, value: t.level, title: `${part.id}.${t.id}: 0 to ${t.max}` });
           i.addEventListener('input', () => {
-            const next: Record<string, string> = { ...modsFromUrl(c.p) };
+            const next: Record<string, string> = { ...paramValue('mods', c.p) };
             const n = Math.min(t.max, Math.max(0, Math.floor(Number(i.value) || 0)));
             if (n > 0) next[`${part.id}.${t.id}`] = String(n);
             else delete next[`${part.id}.${t.id}`];
@@ -498,7 +503,7 @@ function loadoutWidget(c: Ctx): HTMLElement {
     slotTable,
     h('div', { class: 'sub' }, 'Grades'),
     h('div', { class: 'row' }, ...gradePicks),
-    h('details', {}, h('summary', {}, `Mods (${Object.keys(modsFromUrl(c.p)).length} set)`), h('table', {}, ...modRows)),
+    h('details', {}, h('summary', {}, `Mods (${Object.keys(paramValue('mods', c.p)).length} set)`), h('table', {}, ...modRows)),
   );
 }
 
@@ -555,7 +560,7 @@ function trainWidget(c: Ctx): HTMLElement {
 
 /** Integrity left at the start, by part, in percent. */
 function wearWidget(c: Ctx): HTMLElement {
-  const wear = wearFromUrl(c.p);
+  const wear = paramValue('wear', c.p);
   return h(
     'div',
     { title: '?wear: integrity left at the start, in percent' },
@@ -566,7 +571,7 @@ function wearWidget(c: Ctx): HTMLElement {
       ...wearPartsFor(c.p).map((part) => {
         const i = h('input', { type: 'number', class: 'n', min: 0, max: 100, step: 5, value: wear[part] ?? '', placeholder: '100' });
         i.addEventListener('input', () => {
-          const next: Record<string, string | number> = { ...wearFromUrl(c.p) };
+          const next: Record<string, string | number> = { ...paramValue('wear', c.p) };
           if (i.value.trim() === '' || Number(i.value) >= 100) delete next[part];
           else next[part] = Math.max(0, Number(i.value));
           c.set('wear', encodePairs(next));

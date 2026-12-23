@@ -16,7 +16,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { openBrowser, sleep } from '@html-games/sound/tools';
+import { openBrowser, sleep } from '@html-games/tools';
 import { createServer } from 'vite';
 
 const root = resolve(import.meta.dirname, '..');

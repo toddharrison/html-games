@@ -1,26 +1,6 @@
 import Phaser from 'phaser';
-import {
-  commendFromUrl,
-  depotFromUrl,
-  difficultyFromUrl,
-  directiveFromUrl,
-  endlessFromUrl,
-  survivorFromUrl,
-  sectorsFromUrl,
-  eventFromUrl,
-  loadoutFromUrl,
-  mapFromUrl,
-  objectiveFromUrl,
-  PRACTICE,
-  recipeFromUrl,
-  salvageFromUrl,
-  seedFromUrl,
-  summaryFromUrl,
-  TERRAIN_PREVIEW,
-  trialFromUrl,
-  wearFromUrl,
-} from '../config';
 import { applySavedMute } from '../audio/mute';
+import type { BiomeId } from '../content/biomes';
 import { CHASSIS } from '../content/chassis';
 import { hullArt } from '../render/hulls';
 import { generatePlaceholderArt } from '../render/placeholder';
@@ -37,12 +17,14 @@ import { MAP_EVENT_IDS } from '../content/mapEvents';
 import { endlessScore } from '../sim/endless';
 import type { EndlessSummary } from './endless';
 import { enterNode, randomSeed, showSummary, type RunContext } from './flow';
+import { page } from './page';
 import { drawn, step } from '../startup/screen';
 import { warmShaders } from '../startup/warm';
 
 /**
  * Generates all placeholder textures in code, then opens the title screen (or, for a URL-parameter
- * playtest, goes straight into a throwaway run's opening battle, or its depot with `?depot`). Its
+ * playtest, goes straight into a throwaway run's opening battle, or its depot with `?depot`), as the
+ * page's setup says (`page()`, read once here). Its
  * parts are steps of the start-up screen (startup/), each reported as it is done and a frame let
  * through between them where one is due; the first screen's first frame drawn takes the screen off.
  */
@@ -80,59 +62,59 @@ export class BootScene extends Phaser.Scene {
     await step('lit');
     applySavedMute(this.sound);
     this.handOver();
-    if (TERRAIN_PREVIEW) {
+    const { values: v, practice, loadout, recipe, trial } = page();
+    if (v.terrain) {
       this.scene.start('terrainPreview');
       return;
     }
-    if (PRACTICE) {
-      const seed = seedFromUrl() ?? randomSeed();
+    if (practice) {
+      const seed = v.seed ?? randomSeed();
       let run: RunState = practiceRun(
         seed,
-        loadoutFromUrl(),
-        { directive: directiveFromUrl(), difficulty: difficultyFromUrl(), sectors: sectorsFromUrl() },
+        loadout,
+        { directive: v.directive, difficulty: v.difficulty, sectors: v.sectors },
       );
-      const salvage = salvageFromUrl();
+      const salvage = v.salvage;
       if (salvage !== undefined) run = { ...run, salvage };
-      applyWear(run.behemoth, wearFromUrl());
-      const trial = trialFromUrl();
+      applyWear(run.behemoth, v.wear);
       // A depot with nothing counted offers it; anywhere else it is on loan already.
-      if (trial) run = practiceTrial(run, trial.weapon, trial.have ?? (depotFromUrl() !== null ? null : 0));
-      const summary = summaryFromUrl();
+      if (trial) run = practiceTrial(run, trial.weapon, trial.have ?? (v.depot !== null ? null : 0));
+      const summary = v.summary;
       if (summary === 'endless') {
-        showSummary(this, { endless: previewEndless(run), shot: null, earned: commendFromUrl().grant });
+        showSummary(this, { endless: previewEndless(run, recipe.biome), shot: null, earned: v.commend.grant });
         return;
       }
       if (summary) {
         // It lists the commendations `?commend=` grants, as the ones the run earned.
-        showSummary(this, { ...previewSummary(run, summary), earned: commendFromUrl().grant });
+        showSummary(this, { ...previewSummary(run, summary), earned: v.commend.grant });
         return;
       }
-      const survivor = survivorFromUrl();
-      if (endlessFromUrl() !== null || survivor !== null) {
-        // An endless run (SPEC §3.2): the battle reads its start line, ground, and weather from the URL.
+      const survivor = v.survivor;
+      if (v.endless !== null || survivor !== null) {
+        // An endless run (SPEC §3.2): the battle reads its start line, ground, and weather from the page's setup.
         // `?survivor=K`: as the K-th survivor on the page's list, if there is one; else on the URL's hull.
         const machine = survivor !== null ? pageSurvivors().list[survivor - 1] : undefined;
         if (machine) run = survivorRun(machine, seed);
         this.scene.start('battle', { run: enterMapNode(run, reachable(run.map, null)[0]!), persist: false, endless: { real: false } } satisfies RunContext);
         return;
       }
-      const objective = objectiveFromUrl();
+      const objective = v.objective;
       if (objective !== null) {
         // Straight into sector N's objective battle (the Directive's battle).
         const s = Math.min(objective, run.map.sectors.length) - 1;
-        const biome = recipeFromUrl().biome;
+        const biome = recipe.biome;
         if (biome) run.map.sectors[s]!.biome = biome;
         const at = { sector: s, node: objectiveNode(run.map, s)!.id };
         run = { ...run, at, path: [at], next: 'battle', objectives: Array<boolean>(s).fill(true) };
         enterNode(this, { run, persist: false });
         return;
       }
-      const event = eventFromUrl();
+      const event = v.event;
       if (event !== null) {
         // An event node of the first sector, turned into the one asked for, entered from the opening
         // battle. The Behemoth comes worn, so the repairs and the rearm show what they do (unless `?wear` says how).
         const b = structuredClone(run.behemoth);
-        if (Object.keys(wearFromUrl()).length === 0) applyWear(b, PRACTICE_EVENT_WEAR);
+        if (Object.keys(v.wear).length === 0) applyWear(b, PRACTICE_EVENT_WEAR);
         run = { ...run, salvage: salvage ?? PRACTICE_EVENT_SALVAGE, behemoth: b };
         const start = reachable(run.map, null)[0]!;
         run = { ...run, at: start, path: [start] };
@@ -145,11 +127,11 @@ export class BootScene extends Phaser.Scene {
         enterNode(this, { run: enterMapNode(run, pos), persist: false });
         return;
       }
-      const map = mapFromUrl();
+      const map = v.map;
       if (map !== null) {
         // The map, at the start of sector N (just past the objective before it).
         const s = Math.min(map, run.map.sectors.length) - 1;
-        const biome = recipeFromUrl().biome;
+        const biome = recipe.biome;
         if (biome) run.map.sectors[s]!.biome = biome;
         if (s > 0) {
           const prev = run.map.sectors[s - 1]!;
@@ -161,7 +143,7 @@ export class BootScene extends Phaser.Scene {
       }
       // Straight into the run's opening battle (the map comes after it).
       run = enterMapNode(run, reachable(run.map, null)[0]!);
-      const depot = depotFromUrl();
+      const depot = v.depot;
       // Two battles to a sector, for what the depot stocks (generations rise with the sector).
       if (depot !== null) {
         const sector = Math.floor((depot - 1) / 2);
@@ -200,13 +182,13 @@ function previewSummary(run: RunState, outcome: 'won' | 'failed' | 'destroyed') 
   return { summary: summarizeRun(played, final), shot: null };
 }
 
-/** A made-up endless summary for `?summary=endless` (practice): a run that beat the best before it. */
-function previewEndless(run: RunState): EndlessSummary {
+/** A made-up endless summary for `?summary=endless` (practice): a run that beat the best before it, on the biome asked for (`?biome=`). */
+function previewEndless(run: RunState, biome: BiomeId | undefined): EndlessSummary {
   const [distance, kills, salvage, blastKills] = [5818, 330, 2310, 14];
   return {
     callsign: run.callsign,
     hull: run.behemoth.chassis,
-    biome: recipeFromUrl().biome ?? 'temperate',
+    biome: biome ?? 'temperate',
     condition: null,
     seed: run.seed,
     distance,

@@ -9,7 +9,7 @@ It holds the core both games' sound is built on (`src/noise.ts`, `impulse.ts`, `
 - **Compare** two renders sample by sample. Renders are seeded, so the same code gives the same sound and any difference is a real change (`src/random.ts`, `scripts/compare.mjs`).
 - **Benchmark** what a game's sound costs: the audio thread's share of a core and the main thread's milliseconds, per second of sound (`src/bench.ts`).
 
-A game imports the page-side code from `@html-games/sound`, music from `@html-games/sound/music`, and the Node tools from `@html-games/sound/tools`.
+A game imports the page-side code from `@html-games/sound`, music from `@html-games/sound/music`, and the Node tools for sound from `@html-games/sound/tools` (the headless browser a render runs in is `@html-games/tools`').
 
 [plugin/](plugin/README.md) is apart from the rest: the games' instruments as a VST3 and Audio Unit for a DAW, in C++.
 

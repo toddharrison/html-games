@@ -1,4 +1,5 @@
-import { advance, lineOf, planOf, START, type Bar, type FirstScreen, type StepId } from './steps';
+import type { FirstScreen } from '../config';
+import { advance, lineOf, planOf, START, type Bar, type StepId } from './steps';
 
 /**
  * The start-up screen's page part (docs/features/01-project-and-deploy.md "The start-up screen"): the screen is

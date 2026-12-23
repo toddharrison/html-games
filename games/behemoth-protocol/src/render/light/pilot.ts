@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { createOpenLayer, LONGEST_SHADOW, MAX_LIGHTS, type OpenFrame, type OpenLayer, type OpenLight, type OpenLine } from '@html-games/light/webgl';
-import { battleLayout, lampsFromUrl, PERF_SCENE, RESOLUTION, seedFromUrl, sunFromUrl, type BattleLayout, type LampKind, type LightLook, type LightRate, type TimeOfDay } from '../../config';
+import { battleLayout, PERF_SEED, RESOLUTION, type BattleLayout, type LampKind, type LampLever, type LightLook, type LightRate, type TimeOfDay } from '../../config';
 import { lightQuality, lightRate, noteHandOver, outsideKey, rateSource, setLitSky } from '../lightSwitch';
 import { BIOME_IDS, type BiomeId } from '../../content/biomes';
 import { stormy } from '../../content/conditions';
@@ -159,9 +159,9 @@ export class LightPilot {
     return rateLine(rateSource(), LIGHT.slowHandOver);
   }
 
-  /** A battle's light, for the scene that draws it. */
-  battle(scene: Phaser.Scene, layout: BattleLayout, world: World): BattleLight {
-    return new BattleLight(this, scene, layout, world);
+  /** A battle's light, for the scene that draws it, with what the page asks of it (`asked`). */
+  battle(scene: Phaser.Scene, layout: BattleLayout, world: World, asked: LightAsk = {}): BattleLight {
+    return new BattleLight(this, scene, layout, world, asked);
   }
 
   /**
@@ -429,7 +429,7 @@ export function probeFrame(): OpenFrame {
     area: { x: 0, y: 0, w, h },
     top: LIGHT.top,
     margin: LONGEST_SHADOW,
-    sun: sunOf(timeOfDay(seedFromUrl(new URLSearchParams(PERF_SCENE)) ?? 0)),
+    sun: sunOf(timeOfDay(PERF_SEED)),
     lights: [
       glow(84, 21, 12, 55, 0.5, 0.8, [1, 0.52, 0.2], true),
       glow(77, 18, 8, 45, 0.5, 0.8, [1, 0.52, 0.2], true),
@@ -630,6 +630,17 @@ export class FieldBuild {
   }
 }
 
+/**
+ * What the page asks of a battle's light (`?lamps=`, `?sun=`), handed in by the scene that makes it
+ * from the page's setup: nothing here reads the address. Left out, as an address without them.
+ */
+export interface LightAsk {
+  /** Kinds of lamp set on or off from the start; a kind not named is as the battle has it. */
+  lamps?: Readonly<Partial<Record<LampKind, LampLever>>>;
+  /** The time of day; null: the battle's own. */
+  sun?: TimeOfDay | null;
+}
+
 /** One battle under the light: its time of day, its lights, its picture of heights, and the light picture over the field. */
 export class BattleLight {
   /** The explosions and flashes alight; the effects add to them (render/effects.ts). */
@@ -657,8 +668,8 @@ export class BattleLight {
   time: TimeOfDay;
   /** The dev console's eight test lights, riding round the hull. */
   tests = false;
-  /** The lamps' levers, one a kind, and the one answer to "are they on?" (render/light/lamps.ts): `?lamps=` at the start, the dev console live. */
-  readonly lamps = new Lamps(lampsFromUrl());
+  /** The lamps' levers, one a kind, and the one answer to "are they on?" (render/light/lamps.ts): `?lamps=` at the start (a copy of what is handed in: the levers are this battle's), the dev console live. */
+  readonly lamps: Lamps;
   /** The look, for the page (the dev console switches it live). */
   get look(): LightLook {
     return this.pilot.look;
@@ -698,8 +709,10 @@ export class BattleLight {
     private readonly scene: Phaser.Scene,
     private readonly layout: BattleLayout,
     world: World,
+    asked: LightAsk = {},
   ) {
-    this.time = sunFromUrl() ?? (world.condition?.id === 'night' ? 'night' : timeOfDay(world.seed));
+    this.lamps = new Lamps({ ...asked.lamps });
+    this.time = asked.sun ?? (world.condition?.id === 'night' ? 'night' : timeOfDay(world.seed));
     const size = fieldSize(layout);
     this.heights = new ImageData(size.w, size.h);
     this.field = { w: this.heights.width, h: this.heights.height, data: new Uint32Array(this.heights.data.buffer) };

@@ -1,6 +1,6 @@
 # Cleanup: the architecture review of Dec 22, 2026, step by step
 
-The user asked for a review of Behemoth's code architecture and its documented architecture (Dec 22, 2026): "correct where the docs are wrong since you use that for orchestrating. let's look where this can be made better, more organized, follow better patterns, more performant, etc. and where pieces should be moved off to the common libraries". This file is what the review found and the steps it proposes that are still to do (seven at first, numbered 1 to 7, with a step 0 for the docs that were wrong; 3 to 7 are left). **He clears the context between steps and points a fresh session at one step here.** Each step's section stands on its own.
+The user asked for a review of Behemoth's code architecture and its documented architecture (Dec 22, 2026): "correct where the docs are wrong since you use that for orchestrating. let's look where this can be made better, more organized, follow better patterns, more performant, etc. and where pieces should be moved off to the common libraries". This file is what the review found and the steps it proposes that are still to do (seven at first, numbered 1 to 7, with a step 0 for the docs that were wrong; the second half of 4, and 5 to 7, are left). **He clears the context between steps and points a fresh session at one step here.** Each step's section stands on its own.
 
 Reviewed at 0.34.0 (`0f5436a`). Numbers below were measured then; the commands that measure them again are at the end. Paths are relative to `games/behemoth-protocol/` unless they start with `packages/` or name the repo root.
 
@@ -14,12 +14,11 @@ Reviewed at 0.34.0 (`0f5436a`). Numbers below were measured then; the commands t
 
 ## Status
 
-Done and removed from this file (FEATURES §1 "The architecture review's cleanup"): step 0, the docs that were wrong; step 1, the session docs slimmed (1a to 1c and the first section of 1d built; the rest closed unbuilt on his word, Dec 23: "move on to step 2. clear out the rest of step 1"; what it left over the size rules is in that entry's Limits, and its open calls are a task in `docs/TODO.md` "Code health"); step 2, the battle scene split (Dec 23: 2a, what the battle's banner says, in `src/scenes/battleBanner.ts`; 2b with 2c in it, what each sim event draws, a table by event type in `src/render/eventEffects.ts`, and every event type ruled on; the scene 1,978 lines to 1,226; his played battle on it is asked for in `docs/PLAYTEST.md`).
+Done and removed from this file (FEATURES §1 "The architecture review's cleanup"): step 0, the docs that were wrong; step 1, the session docs slimmed (1a to 1c and the first section of 1d built; the rest closed unbuilt on his word, Dec 23: "move on to step 2. clear out the rest of step 1"; what it left over the size rules is in that entry's Limits, and its open calls are a task in `docs/TODO.md` "Code health"); step 2, the battle scene split (Dec 23: 2a, what the battle's banner says, in `src/scenes/battleBanner.ts`; 2b with 2c in it, what each sim event draws, a table by event type in `src/render/eventEffects.ts`, and every event type ruled on; the scene 1,978 lines to 1,226; his played battle on it is asked for in `docs/PLAYTEST.md`); step 3, the URL params as one table parsed once (Dec 23: 3a, every row of the params table carries its parse; 3b, the page's address read once into one setup and handed down, and the 76 `…FromUrl` doors gone; 3c, `params.ts`, `config.ts`, and `urlParams.ts` import only `content/`, `sim/`, and each other, `?music` reads to a piece's id, and the layers test has a row for every folder and top-level file of `src/`; his practice links on all three are asked for in `docs/PLAYTEST.md`); step 4a, the tools package with the browser moved (Dec 23: `packages/tools`, `@html-games/tools`, holds the headless browser, `sleep`, and `serve`, and every script in the repo takes them from it).
 
 | # | Step | Touches | Risk | State |
 |---|---|---|---|---|
-| 3 | URL params: one table, parsed once | `params.ts`, `config.ts`, their callers, the layers test | low to medium | not started |
-| 4 | A tools package | `packages/`, every game's `scripts/` | low | not started |
+| 4 | A tools package | `packages/tools`, Behemoth's `scripts/` | low | 4a built (Dec 23); 4b not started |
 | 5 | The slow-machine lessons into the light package | `packages/light`, `render/` | low | not started |
 | 6 | Unit kinds as one table of hooks | `sim/`, `render/unitViews.ts` | **the highest here** | not started |
 | 7 | `sim/terrain.ts` split, `render/` regrouped | `sim/`, `render/`, imports everywhere | low, wide | not started; waits on the old pictures' removal for its second half |
@@ -29,11 +28,11 @@ The order is the order recommended: 6 is last because it is the one that can cha
 ## Rules for every step
 
 - **Nothing in play changes.** Every step is a restructuring. No number in `content/` moves, no save changes shape or key, no seeded battle draws differently. A step that finds a bug writes it in `docs/TODO.md` "Known bugs and gaps" and leaves it.
-- **The gates, each step:** root `npm run typecheck`; `npm test -w behemoth-protocol` (3,414 tests at 0.34.0; on a busy machine rerun timeouts with `--maxWorkers=3`); `npm run build`; `npm run smoke` at the root. After anything that touches screen text, `npm run audit:text`.
+- **The gates, each step:** root `npm run typecheck`; `npm test -w behemoth-protocol` (3,687 tests after step 3c; a step that touches a package or another game's scripts runs the root `npm test`, 8,439 tests after step 4a; on a busy machine rerun timeouts with `--maxWorkers=3`); `npm run build`; `npm run smoke` at the root. After anything that touches screen text, `npm run audit:text`.
 - **For a step that touches `sim/` (6, 7):** the autopilot bench before and after, the same seeds, **every row identical** (`npm run bench`; FEATURES §1 "Autopilot bench"). That, with the seeded tests, is the proof that no draw moved. The CI runner is x64 and plays seeded battles differently from this Mac: "identical here" is the claim, and the deploy's test run is the second check.
 - **No headless screenshot tours unless he asks.** After any headless run, `pgrep -fl chrome-headless-shell` shows none.
 - **Leave changes uncommitted**; no version bump (a restructuring is not a release).
-- **The layers table** (`tests/layers.test.ts` `LAYERS`) is changed on purpose and only where a step says so.
+- **The layers table** (`tests/layers.test.ts` `LAYERS`) is changed on purpose and only where a step says so. Since step 3c it covers all of `src/`: a new folder or top-level file needs a row in `LAYERS` and a line in `ADDRESS` (`{}` if it reads no address) before the test passes, and a file that starts or stops reading the page's address changes `ADDRESS`.
 - **Docs follow the code in the same change:** SPEC §12 ([spec/12-architecture.md](spec/12-architecture.md)) is the map of the source, corrected on Dec 22; a step that moves or renames files updates it, `CLAUDE.md`, and every `docs/features/` pointer to the old path (grep for the file's name).
 - **The orchestra's second copy** (`band/Band.cpp`) is not touched by any step here.
 
@@ -43,60 +42,34 @@ The order is the order recommended: 6 is last because it is the one that can cha
 - **Seeded randomness with a stream a subsystem** (`World.rng`, `droneRng`, `ecmRng`, `fireRng`, `rareRng`, `regimentRng`): a battle without a feature draws as it did before the feature.
 - **Content as typed tables**, tuning in one file, behaviors picked from one table (`STEPS`, `sim/ai/index.ts`).
 - **`audio/cues.ts`**: sim events to placed cues as a pure, tested function. Step 2 copied this shape (`render/eventEffects.ts`).
-- **The URL params declared once** (`PARAM_DEFS`) with the mission builder drawn from them. Step 3 finishes the idea.
+- **The URL params declared once** (`PARAM_DEFS`) with the mission builder drawn from them, parsed by their own rows and read once into the page's setup (step 3, done).
 - **Performance work done by measuring first** (`npm run profile`, `?perf`, the baseline). See "Not recommended".
 
 ---
 
-## Step 3. URL params: one table, parsed once
+## Step 4. A tools package (4a is built; 4b is left)
 
-**Why.** A param lives in three places that have to agree, and the page's address is read from everywhere.
+**Built, Dec 23 (4a; its record is FEATURES §1 "The architecture review's cleanup", "Step 4a").** `packages/tools` (`@html-games/tools`) holds the headless browser (`openBrowser`, `findShell`), `sleep`, and `serve`, moved word for word from the sound package, with a test that a browser is gone however its script ends. Every script that took them from the sound package takes them from there, and the rules that named the old path name the new one.
 
-- `src/params.ts` declares each (`PARAM_DEFS`, 86 keys: label, help, group, the builder's control). `src/config.ts` (897 lines) parses them in 76 hand-written `…FromUrl()` functions. `tests/dev/params.test.ts` exists to catch the two drifting apart, and FEATURES §1 "Practice URL parameters" lists them a third time.
-- **Callers outside `config.ts`:** `scenes/TopDownBattleScene.ts` 36 calls (`immobilizeAtFromUrl()` and `cookOffAtFromUrl()` every frame), `scenes/BootScene.ts` 22, `main.ts` 8, `dev/builder.ts` 7, `audio/battleAudio.ts` 6, `scenes/recordHooks.ts` 5, `dev/console.ts` 5, and a few more.
-- **Three checked layers read the address themselves**, a hidden input the layers table allows through `config`: `audio/battleAudio.ts` (`bake`, `desk`, `heat`, `latency`, `music`), `input/botSwitch.ts` (`bot`, the dev switches), `render/light/pilot.ts` (`lamps`, `seed`, `sun`), `render/lightSwitch.ts` (the light's rate and its check).
-- **A loop the test can't see:** `config.ts` imports `audio/context`, `audio/music/scores`, `audio/music/bake`, and `startup/steps` (a type); `params.ts` imports the same three audio files and `render/looks.ts`, for their option lists. `audio/` and `render/` import `config.ts` back.
-- Four values are read when the module loads: `PERF`, `TERRAIN_PREVIEW`, `PRACTICE`, `DEV_ENABLED`; and `RESOLUTION`.
-- Half of the answer exists: `sim/practice.ts` (a practice hull from plain values) and `sim/battleSetup.ts` (what a battle is fought with in place of its node's) are already typed setup objects the scenes fill from the parsers.
+**Why (what is left).** Behemoth's scripts paste what the package should hold:
 
-**What to do.**
-- **Each row parses itself.** A `ParamDef` carries its `parse` (the address's text to a typed value, unknown values dropped as now), so one table gives the builder's control, the parser, and the value's type. A param is then added in one place, and the "declared but not parsed" test is true by construction.
-- **Parsed once into one setup object** when the page starts, handed down: `main.ts` to the scenes (through the registry or the `RunContext` they already pass), the scenes to `BattleAudio`, the light, and the bot switch as arguments. After this `audio/`, `input/`, and `render/` import no parser; they may still import the layout and resolution.
-- **The option lists stop pulling `audio/` and `render/` into the table:** the lists the builder needs (`LATENCIES`, the pieces, the bake's voices, `LOOKS`) are given to the table from a file that may import them (the builder's side, `dev/`), or the ids move to where `content/` can hold them. The lead picks; the result is that `config.ts` and `params.ts` import only `content/` and `sim/` types.
-- **The layers table covers all of `src/`:** rows for `scenes/`, `dev/`, `perf/`, `startup/`, and the top-level files, written to what is true once the loop is gone. (`@html-games/core/guard`'s `layerProblems` takes folders only, which is why this test has its own loop; teaching it single files would let the test be the table alone. Small, optional, and a change to a package another game's tests use.)
+- **Ten paste a Phaser stand-in** (a `phaser-stub` so render code loads in Node), and the copies differ: four lack `FilterMode` and `Scenes.Events`, and two lack `GameObjects.Image`. One fuller stand-in could change what a script does where code tests for a name, so only a before and after of each script's output proves the swap.
+- **Six paste the same markdown table printer** (the review counted seven). A second, plain-text padded table is pasted twice (`scripts/fire-light-cost.mjs`, `scripts/battle-light-cost.mjs`).
+- **15 of the 21 scripts start a Vite server themselves** (`createServer`), most to load the game's TypeScript in Node.
 
-**What must not change.** Every param's name and meaning; every practice link in `docs/PLAYTEST.md` and FEATURES §1 keeps working; the mission builder's controls, order, and presets (`behemoth-protocol/dev-scenarios`); `?perf`'s `pageParams` filling in the standard scene; **the parsers stay callable with a `URLSearchParams` of the caller's own**: eight test files and the builder's model (`dev/scenario.ts`) do that.
+**What to do (4b).**
+- **The package gains a Node loader for a game's TypeScript** (Vite's `ssrLoadModule` with stand-ins for what can't load in Node, the stand-ins the game's to give: the package names no engine) **and the markdown table printer**, in its one entry beside the browser.
+- **Behemoth's scripts take them from the package:** the ten pasted stand-ins become one file in the game's `scripts/` (it names Phaser's shapes, so it is the game's); the six printers become the package's; `text-audit.mjs` goes onto `serve`.
+- **The lead's rulings, made with 4a (Dec 23):** the bench family (`bench`, `run-bench`, `weapon-lab`) moves to the loader only if its cheap seeded runs print the same before and after, wall-clock figures aside, since the bench is the proof tool for steps 6 and 7; the plain-text table moves only if it prints the same characters; `playtest.mjs` keeps its own server (it serves a page and loads modules from the same server, which neither `serve` nor the loader does alone); `tests/render/nightMeasure.ts` stays where it is (six scripts and two tests load it, and `tests/` is where it is typechecked).
+- **The docs follow** (4c's remainder): the package's `CLAUDE.md` and FEATURES for the loader and the printer, the root `CLAUDE.md`'s line for the package, and this step out of this file.
 
-**Not in this step.** A params or mission-builder package. No other game has a registry or a builder (Deadhead's `platform/builder.ts` is a ship builder). Shape the registry so nothing in it names Behemoth, and it can be lifted when a second game wants it.
-
-**Sections.** 3a the rows parse themselves, `config.ts`'s functions becoming thin or going. 3b the setup object, and the three layers no longer reading the address. 3c the loop broken and the layers table over all of `src/`.
-
-**Proof.** The gates; `tests/dev/params.test.ts`, `lightParams.test.ts`, `bindingsParam.test.ts` unchanged in what they assert; a handful of practice links opened by him.
-
----
-
-## Step 4. A tools package
-
-**Why.** What every game's scripts need sits in the sound package, and is copied where it isn't.
-
-- **The headless browser** is `packages/sound/scripts/browser.mjs` (`openBrowser`, `sleep`, `findShell`), re-exported with `serve` (a Vite dev server on a game) from `packages/sound/scripts/tools.mjs`, the package's `./tools` export. **22 files import `@html-games/sound/tools`** (in Behemoth, Deadhead, Half a Share, Results May Vary, the light package, and the root `scripts/smoke.mjs`), **and ten more of Snowline's go through its own `scripts/browser.mjs`**, which wraps the package's. Most have nothing to do with sound (tours, screenshots, the text audit, the smoke test, the picture desk).
-- The root `CLAUDE.md`'s rule on headless browsers, and Half a Share's and Results May Vary's `CLAUDE.md`, name the sound package's path.
-- **32 scripts across the repo start a Vite server themselves** (`createServer`). In Behemoth's 21 scripts: 15 call `createServer`, **10 paste the same Phaser stand-in plugin** (a `phaser-stub` so render code loads in Node), and 7 paste the same markdown table printer.
-- `tests/render/nightMeasure.ts` is a measuring helper that lives in `tests/` and is loaded by two scripts.
-
-**What to do.**
-- **A new workspace, `packages/tools`** (`@html-games/tools`; the name is his to change): the browser, `sleep`, `serve`, a Node loader for a game's TypeScript (Vite's `ssrLoadModule` with stand-ins for what can't load in Node, the stand-ins the game's to give), and the table printer. Node only; a `CLAUDE.md`, docs, and tests as the other packages have.
-- **The sound package keeps what is about sound** (`spectrogram`, `describeWav`, `reportBench`, the Bandstand release helpers) and imports the browser from the new package. Whether `@html-games/sound/tools` keeps re-exporting `openBrowser`, `sleep`, and `serve` for a while, or every importer is moved in this change, is the lead's call; moving the 22 is mechanical (Snowline's ten follow its wrapper).
-- **Behemoth's scripts** take the loader and the printer from the package: the ten pasted stand-ins become one, in the game (the stand-in names Phaser's shapes, so it is the game's).
-- **The rule follows:** the root `CLAUDE.md`'s headless-browser rule, the two games' `CLAUDE.md`, and the root's Packages list name the new package. (The assistant's own memory note "Close headless browsers" names the old path too.)
-
-**What must not change.** A browser never outlives its script, however the script ends (the helper's whole point: keep its kill-on-exit exactly). Every script's output. `CHROME_HEADLESS` and the cached headless shell still found the same way.
+**What must not change.** Every script's output. No other game's scripts (their pasted servers are listed under "Small things found").
 
 **Not in this step.** A shared tour or screenshot harness (the five `tour.mjs` are 210 to 1,250 lines and each is its game's); the text audit as a package (it is Phaser's and this game's); `botPool.ts` in Deadhead and Results May Vary (two near-copies, another game's business).
 
-**Sections.** 4a the package, with the browser, `serve`, and `sleep` moved and every importer following. 4b the loader and the printer, and Behemoth's scripts on them. 4c the docs and rules.
+**The brief is written.** The lead cut 4b as one packet when it planned 4a; the requirements and the brief are kept at `~/.claude/projects/-Users-todd-Projects-html-games/behemoth-cleanup/step4/` (`requirements.md`, `briefs/4b-loader-and-printer.md`). A fresh session dispatches one `implementer` on that brief after checking it against the code as it then is; no new lead is needed unless the scripts have moved.
 
-**Proof.** Root typecheck and tests; one script of each kind run in each game (a tour or shots script, a sound render, Behemoth's `npm run lit:night` and `npm run audit:text`), the root `npm run smoke`, then `pgrep -fl chrome-headless-shell` showing none.
+**Proof.** The gates; each changed script run before and after by its builder with the outputs equal (every line that differs listed: several print timings); `npm run lit:night` and `npm run audit:text` printing what they print today. The counts: `grep -l "CanvasTexture" scripts/*.mjs` lists one file, the stand-in; `grep -c "'---'" scripts/*.mjs | grep -v ':0$'` prints nothing; `grep -l createServer scripts/*.mjs` lists only the servers left alone, each with its reason. Then `pgrep -fl chrome-headless-shell` showing none.
 
 ---
 
@@ -120,7 +93,7 @@ Half a Share draws with the same package (`createLightLayer`, `games/half-a-shar
 
 **What must not change.** What Behemoth chooses at the start on any machine, what it says, and when it shows the light a frame late; `tests/render/lightChoice.test.ts`, `lightRate.test.ts`, and `tests/dev/lightParams.test.ts` keep what they assert (those that test the moved code move with it into the package, pinned as literals: a package never imports from a game).
 
-**Depends on.** Step 3 touches the same types in `config.ts`; do 3 first, or keep this step's types in the package from the start so 3 has less to move.
+**Depends on.** Nothing now: step 3, which touched the same types in `config.ts`, is done. Those types come from constants in `params.ts`, which imports only `content/`, `sim/`, and `urlParams.ts`.
 
 **Candidates for later, not in this step** (one user each today): the start-up screen's steps and weights (`startup/steps.ts`, pure), the shader warming (`startup/warm.ts`, Phaser's), and the `?perf` report (`perf/tour.ts`, `perf/report.ts`, 1,050 lines, already handed everything it needs through one `App` object, so it lifts cleanly when a second game has a slow machine to diagnose).
 
@@ -180,7 +153,9 @@ It is two things in one file. **Lines 1 to about 2,098 are generation**: pure fu
 - **The dev console ships to every player.** `main.ts` imports `dev/console.ts` outright, so the console, the mission builder, the tweak store, and the text audit's hook (about 100 KB of source, and `sim/dev.ts`) are in the main chunk on a public visit, where only `?dev` uses them. `perf/tour.ts` shows the cure (a chunk fetched only with its param). Small: about 3% of the game's source.
 - **Six save modules validate by hand** (`save/scores.ts`, `endless.ts`, `survivors.ts`, `discoveries.ts`, `record.ts`, `runSave.ts`): each has its own `typeof` chains for a stored file's fields. A few pure checkers (a number, a string, an id in a table, a versioned file) would shorten each, and `@html-games/core` already holds the save envelope, so they could live there if another game's saves want the same. Not looked at in the other games: a lead would check before proposing it.
 - **The built chunks are named by accident** (`weatherView-*.js` is Phaser's 1.7 MB; `viewTransform-*.js` holds the sim and content). Nothing is wrong with what loads; named chunks would only make a build's listing readable.
-- **`tests/render/nightMeasure.ts`** is a measuring helper, not a test, and two scripts load it (step 4 may give it a better home).
+- **`tests/render/nightMeasure.ts`** is a measuring helper, not a test. Ruled on in step 4 (Dec 23): it stays. Six scripts and two tests load it, `tests/` is where it is typechecked (the game's `scripts/` isn't), and `src/` would put a test helper in the shipped source.
+- **Left by step 4a: other games' scripts that start their own Vite server.** Seven of Snowline's (`places`, `feel`, `seasons`, `shots`, `kidmap`, `tour`, `sheet`) paste exactly the package's `serve` and could call it. Eight more start one with other settings (`watch: null`, `hmr: false`, `appType: 'mpa'`): Deadhead's `tour`; Half a Share's `desk`, `play`, `screen`, `tour`; Results May Vary's `sounds`, `tour`, `check-save`; and the light package's `shots`. `serve` would need options before they could. Each is its game's business, on his word.
+- **Left by step 4a: the browser helper's two gotchas**, kept as they were in the move (`packages/tools/docs/FEATURES.md` 2): `close()` always takes its full 2 s, and a browser killed at the script's exit leaves its throwaway profile in the temp folder.
 - **`packages/core/docs/TODO.md`'s hand-off notes are stale** (left by step 0): they still say the package is uncommitted, that Results May Vary is its only user, and that the root docs don't list it.
 
 ## Not recommended, and why
@@ -199,9 +174,9 @@ From `games/behemoth-protocol/` unless said.
 
 - File sizes: `wc -l src/**/*.ts | sort -rn | head -30`; the docs: `wc -c docs/*.md docs/features/*.md docs/spec/*.md | sort -rn | head -30`.
 - The scene's event cases against the sim's event types: `grep -o "type: '[a-zA-Z]*'" src/sim/events.ts | sort -u | wc -l` and `grep -o "case '[a-zA-Z]*'" src/scenes/TopDownBattleScene.ts | sort -u | wc -l`.
-- The parsers' callers: `grep -rno "[a-zA-Z]*FromUrl(" src | grep -v "^src/config.ts" | awk -F: '{print $1}' | sort | uniq -c | sort -rn`.
+- What the params' files import from outside `content/` and `sim/` (nothing, since step 3c, and the layers test holds it): `grep -nE "^import .* from '\./(audio|render|startup|scenes|dev|input)" src/config.ts src/params.ts src/urlParams.ts`. No `…FromUrl` is left (`grep -rn "FromUrl" src tests` finds nothing since step 3b).
 - Unit-kind tests: `grep -rnoE "\b[a-z]+\.def\.(sappers|jump|apc|regiment|laser|trapdoor|masked|bomb|radar|command|shield)\b" src | awk -F: '{print $1}' | sort | uniq -c | sort -rn`.
-- Who imports the browser helper (repo root): `grep -rl "openBrowser" games/*/scripts packages/*/scripts scripts`.
+- Who imports the browser helper (repo root): `grep -rl "openBrowser" games/*/scripts packages/*/scripts scripts`; none from the sound package since step 4a: `grep -rnE --exclude-dir=node_modules --exclude-dir=dist "(openBrowser|sleep|serve|findShell).*(@html-games/sound/tools|packages/sound/scripts)" games packages scripts` prints nothing.
 - Pointers to a features file by path (repo root): `git grep --untracked -n "03-city"` (any file's name, without `.md` to catch a bare name; `--untracked` while new docs are uncommitted; `git grep` keeps out of `renders/`).
 - Bare screen text: `grep -rn "bitmapText(" src`.
-- What the public entry pulls in, and the folder-to-folder imports: there is no script kept for these; the review walked `import` lines from `src/main.ts`. `tests/layers.test.ts` is the place to make such a check permanent (step 3c).
+- What the public entry pulls in, and the folder-to-folder imports: there is no script kept for these; the review walked `import` lines from `src/main.ts`. `tests/layers.test.ts` holds the folder-to-folder imports for all of `src/` since step 3c.

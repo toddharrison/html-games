@@ -1,5 +1,4 @@
 import { BOT_STYLES, type BotStyleId } from '../content/botStyles';
-import { botFromUrl, devSwitchesFromUrl } from '../config';
 import type { PlayerCommand } from '../sim/behemoth';
 import type { World } from '../sim/world';
 import { botCommand } from './demoBot';
@@ -7,8 +6,9 @@ import { botCommand } from './demoBot';
 /**
  * Watching a bot on the real page (dev; SPEC §12 "Playtest bots", FEATURES §1 "Dev console"): the
  * page's one switch saying which play style is at the controls, or null for the player. `?bot=<style>`
- * sets it at load (only with the dev console on); the dev console's Bot lever hands the controls over
- * and takes them back, for the rest of the page's life.
+ * sets it as the page starts (only with the dev console on; `startBot`, handed the page's setup's by
+ * main.ts: nothing here reads the address); the dev console's Bot lever hands the controls over and
+ * takes them back, for the rest of the page's life.
  *
  * While it's on, a battle steps the sim with the bot's command (`commandFor`) in place of the
  * player's, and the map, depot, event, and summary screens make the bot's choices (`input/botRun.ts`)
@@ -17,7 +17,19 @@ import { botCommand } from './demoBot';
  * <choice>` (`botLog`); the real-page playtest reads those lines.
  */
 
-let driver: BotStyleId | null = botFromUrl();
+let driver: BotStyleId | null = null;
+/** The sim speed the page was launched with (`?speed`): the screens between battles pace the bot by it. */
+let pageSpeed = 1;
+
+/**
+ * The page starts (main.ts, before the game is made): the style its address puts at the controls
+ * (`?bot=`; null, the player) and the sim speed it was launched with (`?speed`). Not the lever:
+ * nothing is logged.
+ */
+export function startBot(style: BotStyleId | null, speed: number): void {
+  driver = style;
+  pageSpeed = speed;
+}
 
 /** The style at the controls; null while the player has them. */
 export function botDriving(): BotStyleId | null {
@@ -57,16 +69,13 @@ export function botLine(why: string | null): string {
  */
 const BOT_PAUSE = { seconds: 1.5, floor: 0.25 } as const;
 
-/** The sim speed the page was launched with (`?speed`): the screens between battles pace the bot by it. */
-const PAGE_SPEED = devSwitchesFromUrl().speed;
-
 /** Paces a screen's bot: one choice each pause, counted from when the bot is (or comes) on. */
 export class BotPace {
   /** Seconds to the next choice; null while no bot drives. */
   wait: number | null = null;
 
   /** Once a frame with its real seconds: true when the bot's next choice is due (the pause then starts over). */
-  due(dt: number, speed: number = PAGE_SPEED): boolean {
+  due(dt: number, speed: number = pageSpeed): boolean {
     if (!driver) {
       this.wait = null;
       return false;

@@ -12,6 +12,7 @@ import { directiveAsk, newRun, type RunState } from '../../src/sim/run';
 import { MODE_IDS } from '../../src/content/modes';
 import { createWorld, type World } from '../../src/sim/world';
 import type { DeedSetting } from '../../src/scenes/recordHooks';
+import { pageSetup } from '../../src/config';
 import { quietBattle } from '../sim/trainHelpers';
 import { loadSurvivors, SURVIVORS_KEY } from '../../src/save/survivors';
 import type { StorageLike } from '../../src/save/store';
@@ -28,11 +29,11 @@ afterEach(() => {
   vi.resetModules();
 });
 
-/** A page opened at this URL in a browser with no storage: the record lives in memory, for the page. */
+/** A page opened at this URL (its setup handed down as main.ts hands it, `openPage`) in a browser with no storage: the record lives in memory, for the page. */
 async function open(search = '') {
   vi.resetModules();
-  vi.stubGlobal('window', { location: { search } });
   vi.stubGlobal('localStorage', undefined);
+  (await import('../../src/scenes/page')).openPage(pageSetup(new URLSearchParams(search)));
   return { ...(await import('../../src/scenes/recordHooks')), ...(await import('../../src/scenes/record')), ...(await import('../../src/input/botSwitch')) };
 }
 
@@ -524,8 +525,8 @@ describe('survivors (SPEC §3.2 "Survivors"): a machine that comes through a rea
   /** A page opened at this URL over `storage`. */
   async function page(storage: StorageLike, search = '') {
     vi.resetModules();
-    vi.stubGlobal('window', { location: { search } });
     vi.stubGlobal('localStorage', storage);
+    (await import('../../src/scenes/page')).openPage(pageSetup(new URLSearchParams(search)));
     return { ...(await import('../../src/scenes/recordHooks')), ...(await import('../../src/scenes/flow')) };
   }
 
@@ -639,7 +640,6 @@ describe('survivors (SPEC §3.2 "Survivors"): a machine that comes through a rea
 
   it('a browser with no storage keeps none and never throws', async () => {
     vi.resetModules();
-    vi.stubGlobal('window', { location: { search: '' } });
     vi.stubGlobal('localStorage', undefined);
     const { BattleRecord, pageSurvivors } = await import('../../src/scenes/recordHooks');
     expect(() => new BattleRecord(SEED, 'normal').extracted('assault', ended('won'))).not.toThrow();

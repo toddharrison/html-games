@@ -16,26 +16,20 @@
  * on a context of its own"), so each is worked on its own thread in Chrome and Edge: a machine whose one sound thread
  * filled at the busiest moments has a dozen more sitting idle. Both are made by the same choice, at the same rate and
  * buffer; `?contexts=one` puts both on one, as before.
+ *
+ * What can be asked for, the buffers (`LATENCIES`, `DEFAULT_LATENCY`) and the rates (`RATES`), is named in
+ * `content/sound.ts`, where the URL params read it without reaching in here.
  */
 
 import type { ContextHealth } from '@html-games/sound';
+import type { Latency, RateAsk } from '../content/sound';
 import { LIMITS, tierOf, type Tier } from './soundCheck';
-
-export const LATENCIES = ['interactive', 'balanced', 'playback'] as const;
-export type Latency = (typeof LATENCIES)[number];
-
-/** The game's choice: `?latency=` can change it to compare (FEATURES §1 "Practice URL parameters"). */
-export const DEFAULT_LATENCY: Latency = 'playback';
 
 /** The rate a slow machine plays at (Hz). */
 export const LIGHT_RATE = 32000;
 
 /** The most the sound is ever worked at (Hz): a device set higher (96, 192 kHz) is asked for this instead. */
 export const MAX_RATE = 48000;
-
-/** `?rate=`: the full sound (the device's own rate, at most `MAX_RATE`), or 32 kHz; anything else (the default) lets the probe decide. */
-export const RATES = ['device', '32000'] as const;
-export type RateAsk = (typeof RATES)[number] | 'auto';
 
 /**
  * The sound the context is made for and why: asked for in the URL, or by the probe's reading (an estimate of the

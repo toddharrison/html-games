@@ -5,8 +5,7 @@
  * `screen.ts`; the screen itself is in `index.html`, there before any of the game's code.
  */
 
-/** Where the start ends: the title, a practice link's battle, or a practice link's other screen (the map, a depot, an event, a summary, the terrain preview). */
-export type FirstScreen = 'title' | 'battle' | 'screen';
+import type { FirstScreen } from '../config';
 
 export type StepId = 'code' | 'pictures' | 'check' | 'sound' | 'engine' | 'art' | 'lit' | 'warm' | FirstScreen;
 

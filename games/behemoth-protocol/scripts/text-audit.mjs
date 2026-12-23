@@ -19,8 +19,7 @@
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { createServer } from 'vite';
-import { openBrowser, sleep } from '@html-games/tools';
+import { openBrowser, serve, sleep } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -847,8 +846,7 @@ let errors = 0;
 const found = new Map();
 let checked = 0;
 
-const server = await createServer({ root, logLevel: 'error', server: { port: 0 } });
-await server.listen();
+const server = await serve(root);
 // Twice the internal resolution, so the game draws at an integer scale of 2. The browser is the
 // shared helper's: it kills its browser however this script ends.
 const browser = await openBrowser({ width: gameW * 2, height: gameH * 2, args: WEBGL, name: 'behemoth-text-audit' });
@@ -869,7 +867,7 @@ try {
   const shot = async (name) => {
     writeFileSync(join(outDir, `${String(++shots).padStart(3, '0')}-${name.replace(/[^a-z0-9]+/gi, '-')}.png`), await browser.screenshot());
   };
-  const base = server.resolvedUrls.local[0].replace(/\/$/, '');
+  const base = server.url.replace(/\/$/, '');
   const open = async (path) => {
     // In SwiftShader a page with no quality starts with the light off by itself, its title saying why (render/lightChoice.ts):
     // each visit asks for full, as it was audited before, but the ones that pretend a cause (`lightcheck`) to see that notice.

@@ -28,7 +28,7 @@ import { fork } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { resolve } from 'node:path';
-import { createServer } from 'vite';
+import { loadGame } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -39,19 +39,19 @@ const opt = (name, dflt) => {
 
 // Vite compiles the TypeScript sim for Node; nothing is served.
 async function load(path) {
-  const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
-  return { server, mod: await server.ssrLoadModule(path) };
+  const game = await loadGame(root);
+  return { game, mod: await game.load(path) };
 }
 
 const patch = opt('patch') === undefined ? undefined : JSON.parse(readFileSync(opt('patch'), 'utf8'));
 
 if (process.env.RUN_BENCH_WORKER) {
   // A worker: play the runs it's sent (with the patch, which it reads for itself), answer each with its result.
-  const { server, mod } = await load('/src/dev/runBench.ts');
-  const { withBenchPatch } = await server.ssrLoadModule('/src/dev/bench.ts');
+  const { game, mod } = await load('/src/dev/runBench.ts');
+  const { withBenchPatch } = await game.load('/src/dev/bench.ts');
   process.on('message', (job) => {
     if (job === 'done') {
-      server.close().then(() => process.exit(0));
+      game.close().then(() => process.exit(0));
       return;
     }
     try {
@@ -62,12 +62,12 @@ if (process.env.RUN_BENCH_WORKER) {
   });
   process.send('ready');
 } else {
-  const { server, mod: bench } = await load('/src/dev/runBench.ts');
-  const { CHASSIS } = await server.ssrLoadModule('/src/content/chassis.ts');
-  const { BOT_STYLES, BOT_STYLE_IDS, DEFAULT_BOT_STYLE } = await server.ssrLoadModule('/src/content/botStyles.ts');
-  const { DIFFICULTIES } = await server.ssrLoadModule('/src/content/difficulties.ts');
-  const { DIRECTIVES } = await server.ssrLoadModule('/src/content/directives.ts');
-  await server.close();
+  const { game, mod: bench } = await load('/src/dev/runBench.ts');
+  const { CHASSIS } = await game.load('/src/content/chassis.ts');
+  const { BOT_STYLES, BOT_STYLE_IDS, DEFAULT_BOT_STYLE } = await game.load('/src/content/botStyles.ts');
+  const { DIFFICULTIES } = await game.load('/src/content/difficulties.ts');
+  const { DIRECTIVES } = await game.load('/src/content/directives.ts');
+  await game.close();
 
   const d = bench.RUN_BENCH_DEFAULTS;
   const runs = Number(opt('runs'));

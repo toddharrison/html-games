@@ -16,52 +16,35 @@
 
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { createServer } from 'vite';
+import { loadGame, printTable } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 
-/** Phaser for the pilot in Node (as scripts/street-table.mjs). */
-const phaserStub = {
-  name: 'phaser-stub',
-  enforce: 'pre',
-  resolveId: (id) => (id === 'phaser' ? '\0phaser-stub' : null),
-  load: (id) =>
-    id === '\0phaser-stub'
-      ? "export default { Textures: { CanvasTexture: class {}, FilterMode: { LINEAR: 1 } }, GameObjects: { Image: class {} }, BlendModes: { ADD: 1, NORMAL: 0, MULTIPLY: 2, SCREEN: 3 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scenes: { Events: { POST_UPDATE: 'postupdate', SHUTDOWN: 'shutdown' } }, Scene: class {} };"
-      : null,
-};
-
-const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [phaserStub], ssr: { noExternal: ['phaser'] } });
+const game = await loadGame(root, { phaser: '/scripts/phaser-stand-in.mjs' });
 try {
-  const m = await server.ssrLoadModule('/tests/render/nightMeasure.ts');
-  const { LIGHT_MAX } = await server.ssrLoadModule('@html-games/light/webgl');
-  const { BattleLight } = await server.ssrLoadModule('/src/render/light/pilot.ts');
-  const { Pools } = await server.ssrLoadModule('/src/render/light/pools.ts');
-  const { StreetPosts } = await server.ssrLoadModule('/src/render/streetLamps.ts');
-  const { LitBuildings } = await server.ssrLoadModule('/src/render/litBuildings.ts');
-  const { NOTHING_DRAWN } = await server.ssrLoadModule('/src/render/light/drawn.ts');
-  const { startLight } = await server.ssrLoadModule('/src/render/lightSwitch.ts');
-  const { battleLayout, RESOLUTION } = await server.ssrLoadModule('/src/config.ts');
-  const { TILE } = await server.ssrLoadModule('/src/render/tileFrames.ts');
-  const { LIGHT } = await server.ssrLoadModule('/src/content/tuning.ts');
-  const { LOOKS, lookPalette } = await server.ssrLoadModule('/src/render/looks.ts');
-  const { createWorld, stepWorld } = await server.ssrLoadModule('/src/sim/world.ts');
-  const { newRun } = await server.ssrLoadModule('/src/sim/run.ts');
-  const { spawnEnemy } = await server.ssrLoadModule('/src/sim/enemies.ts');
-  const { demoCommand } = await server.ssrLoadModule('/src/input/demoBot.ts');
-  const { viewX, viewY } = await server.ssrLoadModule('/src/viewTransform.ts');
+  const m = await game.load('/tests/render/nightMeasure.ts');
+  const { LIGHT_MAX } = await game.load('@html-games/light/webgl');
+  const { BattleLight } = await game.load('/src/render/light/pilot.ts');
+  const { Pools } = await game.load('/src/render/light/pools.ts');
+  const { StreetPosts } = await game.load('/src/render/streetLamps.ts');
+  const { LitBuildings } = await game.load('/src/render/litBuildings.ts');
+  const { NOTHING_DRAWN } = await game.load('/src/render/light/drawn.ts');
+  const { startLight } = await game.load('/src/render/lightSwitch.ts');
+  const { battleLayout, RESOLUTION } = await game.load('/src/config.ts');
+  const { TILE } = await game.load('/src/render/tileFrames.ts');
+  const { LIGHT } = await game.load('/src/content/tuning.ts');
+  const { LOOKS, lookPalette } = await game.load('/src/render/looks.ts');
+  const { createWorld, stepWorld } = await game.load('/src/sim/world.ts');
+  const { newRun } = await game.load('/src/sim/run.ts');
+  const { spawnEnemy } = await game.load('/src/sim/enemies.ts');
+  const { demoCommand } = await game.load('/src/input/demoBot.ts');
+  const { viewX, viewY } = await game.load('/src/viewTransform.ts');
 
   m.standInImageData();
   const layout = battleLayout(RESOLUTION, TILE);
   const pilot = { look: 'soft', layer: { render: () => {} } };
   const KINDS = { hull: /^lamp:/, enemy: /^head:/, traffic: /^car:/, street: /^street:/, building: /^building:/ };
   const f3 = (v) => v.toFixed(3);
-  const table = (head, rows) => {
-    console.log(`| ${head.join(' | ')} |`);
-    console.log(`|${head.map(() => '---').join('|')}|`);
-    for (const r of rows) console.log(`| ${r.join(' | ')} |`);
-    console.log('');
-  };
   const B = LIGHT.building;
   const S = LIGHT.street;
   const SORTS = ['wall', 'yard', 'roof'];
@@ -228,13 +211,13 @@ try {
   }
 
   console.log('Each at the moment in its first minute (the standard bot driving) with the most lit buildings\' pools on the screen; the light worked 2 s there, the hull held:\n');
-  table(['scene', 'at', 'buildings on the field', 'could be lit', 'lit', 'share', 'hurt (never lit)'], counts);
+  printTable(['scene', 'at', 'buildings on the field', 'could be lit', 'lit', 'share', 'hurt (never lit)'], counts);
   console.log(`Their pools by sort (wall / yard / roof), and how many are a lantern's (the wasteland's):\n`);
-  table(['scene', 'on the field', "lanterns'", 'on the screen', "lanterns'"], pooled);
+  printTable(['scene', 'on the field', "lanterns'", 'on the screen', "lanterns'"], pooled);
   console.log(`The lights handed by kind (none is ever a building's), the buildings' lever as the battle has it and off, and the buildings' pools held:\n`);
-  table(['scene', 'lever', "hull's", "enemy's", "traffic's", 'streetlights (full)', "buildings'", 'everything else', 'all', 'building pools', 'handed off against as battle'], handed);
+  printTable(['scene', 'lever', "hull's", "enemy's", "traffic's", 'streetlights (full)', "buildings'", 'everything else', 'all', 'building pools', 'handed off against as battle'], handed);
   console.log("Brightness (0 to 1) under the moon: at a lit wall's foot and 9 px straight out from it, its pool alone, each against the same ground (open ground or road) under the moon alone; and the brightest paved road on the screen where a building's pool falls, with every building's pool and every steady streetlight's (as a pool: a full lamp is the same on bare road, section 8), against the moonlit road:\n");
-  table(['scene', 'where', 'at the foot / the brightest', '9 px out / the streetlights alone there', 'the moonlit ground (foot / out)', 'against it'], brightness);
+  printTable(['scene', 'where', 'at the foot / the brightest', '9 px out / the streetlights alone there', 'the moonlit ground (foot / out)', 'against it'], brightness);
 
   // The big buildings and a roof light: the night city's first eight chunks of ground (2048 px), placed as the battle places them.
   {
@@ -258,7 +241,7 @@ try {
       const at = (dx) => m.pooledGroundAt(colour, { x: o.x + dx, y: o.y }, m.MOON, p);
       const moon = m.groundAt(colour, o, m.MOON);
       console.log(`A roof light (${pick.key}, ${pick.kind}), on temperate roofA ${lookPalette(biome, LOOKS[biome][0]).roofA}, as level ground:\n`);
-      table(
+      printTable(
         ['where', 'brightness', 'against the moonlit roof'],
         [
           ['at the light', f3(at(0)), `${(at(0) / moon).toFixed(2)}×`],
@@ -315,7 +298,7 @@ try {
       rows.push([what, `${r.pools}`, `${r.ms.toFixed(3)} ms`]);
     }
     console.log(`The battle's light a frame (\`BattleLight.light\`, the heights not built, the layer stood in for), the night city from 9.2 s in, the bot driving on, the median of ${FRAMES} frames at full, Node ${process.version}:\n`);
-    table(['scene', 'building pools held (last frame)', 'light() a frame'], rows);
+    printTable(['scene', 'building pools held (last frame)', 'light() a frame'], rows);
   }
 
   // What lighting a city's buildings adds to a battle's start and to a sim step.
@@ -332,5 +315,5 @@ try {
     console.log(`LitBuildings in the night city: its first step, placing the buildings of the ground the battle starts with, ${starts[4].toFixed(2)} ms (the median of 9 starts, ${starts[0].toFixed(2)} to ${starts[8].toFixed(2)}); after, ${step.toFixed(4)} ms a step (the median over the first minute), ${worst.toFixed(2)} ms at most (a chunk of ground placed).`);
   }
 } finally {
-  await server.close();
+  await game.close();
 }

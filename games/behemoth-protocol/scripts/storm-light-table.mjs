@@ -11,43 +11,26 @@
 
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { createServer } from 'vite';
+import { loadGame, printTable } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 
-/** Phaser for the pilot in Node (as scripts/night-light-table.mjs). */
-const phaserStub = {
-  name: 'phaser-stub',
-  enforce: 'pre',
-  resolveId: (id) => (id === 'phaser' ? '\0phaser-stub' : null),
-  load: (id) =>
-    id === '\0phaser-stub'
-      ? "export default { Textures: { CanvasTexture: class {}, FilterMode: { LINEAR: 1 } }, GameObjects: { Image: class {} }, BlendModes: { ADD: 1, NORMAL: 0, MULTIPLY: 2, SCREEN: 3 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scenes: { Events: { POST_UPDATE: 'postupdate', SHUTDOWN: 'shutdown' } }, Scene: class {} };"
-      : null,
-};
-
-const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [phaserStub], ssr: { noExternal: ['phaser'] } });
+const game = await loadGame(root, { phaser: '/scripts/phaser-stand-in.mjs' });
 try {
-  const m = await server.ssrLoadModule('/tests/render/nightMeasure.ts');
-  const { BIOME_IDS } = await server.ssrLoadModule('/src/content/biomes.ts');
-  const { CONDITION, LIGHT } = await server.ssrLoadModule('/src/content/tuning.ts');
-  const { overcast, sunOf } = await server.ssrLoadModule('/src/render/light/lights.ts');
-  const { moteColor, STORM } = await server.ssrLoadModule('/src/render/weatherView.ts');
-  const { revealed, stepReveal } = await server.ssrLoadModule('/src/render/reveal.ts');
-  const { devSquall, devStrike } = await server.ssrLoadModule('/src/sim/dev.ts');
-  const { spawnEnemy } = await server.ssrLoadModule('/src/sim/enemies.ts');
-  const { IDLE_COMMAND } = await server.ssrLoadModule('/src/sim/behemoth.ts');
-  const { newRun } = await server.ssrLoadModule('/src/sim/run.ts');
-  const { createWorld, stepWorld } = await server.ssrLoadModule('/src/sim/world.ts');
+  const m = await game.load('/tests/render/nightMeasure.ts');
+  const { BIOME_IDS } = await game.load('/src/content/biomes.ts');
+  const { CONDITION, LIGHT } = await game.load('/src/content/tuning.ts');
+  const { overcast, sunOf } = await game.load('/src/render/light/lights.ts');
+  const { moteColor, STORM } = await game.load('/src/render/weatherView.ts');
+  const { revealed, stepReveal } = await game.load('/src/render/reveal.ts');
+  const { devSquall, devStrike } = await game.load('/src/sim/dev.ts');
+  const { spawnEnemy } = await game.load('/src/sim/enemies.ts');
+  const { IDLE_COMMAND } = await game.load('/src/sim/behemoth.ts');
+  const { newRun } = await game.load('/src/sim/run.ts');
+  const { createWorld, stepWorld } = await game.load('/src/sim/world.ts');
 
   const OPEN = { x: 100, y: -300 };
   const f = (v) => v.toFixed(3);
-  const table = (head, rows) => {
-    console.log(`| ${head.join(' | ')} |`);
-    console.log(`|${head.map(() => '---').join('|')}|`);
-    for (const r of rows) console.log(`| ${r.join(' | ')} |`);
-    console.log('');
-  };
   const rgb = (c) => [((c >> 16) & 0xff) / 255, ((c >> 8) & 0xff) / 255, (c & 0xff) / 255];
   const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
   /** A storm's light in `biome` at `time`, `squall` 0 to 1, as the battle works it. */
@@ -59,7 +42,7 @@ try {
   console.log(`LIGHT.storm: ${JSON.stringify(LIGHT.storm)}`);
   console.log(`LIGHT.strike: ${JSON.stringify(LIGHT.strike)}\n`);
   console.log("Open ground (in a shadow, a tall wall's just toward the sun), brightness 0 to 1, by noon's sun:\n");
-  table(
+  printTable(
     ['biome', 'clear noon', 'between squalls', "a squall's height", 'squall, 60 px from a strike', 'squall, 200 px from a strike', "squall's share of clear"],
     BIOME_IDS.map((biome) => {
       const g = m.grounds(biome).ground;
@@ -70,7 +53,7 @@ try {
   );
 
   console.log("A squall's height at each time of day, temperate: open ground's share of the same time's clear light, and a shadow's share of the open ground beside it:\n");
-  table(
+  printTable(
     ['time', 'open / clear', 'shadow / open', 'shadow / open, clear'],
     ['morning', 'noon', 'afternoon', 'night'].map((time) => {
       const g = m.grounds('temperate').ground;
@@ -85,7 +68,7 @@ try {
   const night = m.nightLights();
   const fireAt = night.byFire;
   console.log("A mote's colour (its own, then in the light: luma in brackets), away from every light and beside a fire, in a squall by day (noon) and under ?sun=night:\n");
-  table(
+  printTable(
     ['biome', 'its own', 'squall by day, away', 'squall by day, by a fire', 'squall by night, away', 'squall by night, by a fire'],
     BIOME_IDS.map((biome) => {
       const p = STORM[biome].particle;
@@ -135,5 +118,5 @@ try {
   }
   console.log(`A unit glimpsed only for a lightning flash (a light tank ${Math.round(Math.hypot(e.x - w.behemoth.x, e.y - w.behemoth.y))} px from the hull in a squall, hidden before: ${before.hidden}, drawn ${f(before.shown)}): the sim shows it ${f(shownFor)} s; it is drawn at most ${f(most)} of the way up (render/reveal.ts \`revealed\` as it is now), and ${f(revealed(e))} a fade's length after the flash.`);
 } finally {
-  await server.close();
+  await game.close();
 }

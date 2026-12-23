@@ -9,7 +9,7 @@
 
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { createServer } from 'vite';
+import { loadGame } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -19,17 +19,6 @@ const option = (name, fallback) => {
 };
 const runs = Number(option('--runs', 5));
 
-/** Phaser for the old generators in Node (as scripts/lit-pictures.mjs). */
-const phaserStub = {
-  name: 'phaser-stub',
-  enforce: 'pre',
-  resolveId: (id) => (id === 'phaser' ? '\0phaser-stub' : null),
-  load: (id) =>
-    id === '\0phaser-stub'
-      ? 'export default { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1, NORMAL: 0, MULTIPLY: 2, SCREEN: 3 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} };'
-      : null,
-};
-
 /** The time of `fn` in ms, and what it gave. */
 function time(fn) {
   const t0 = performance.now();
@@ -38,23 +27,23 @@ function time(fn) {
 }
 const ms = (v) => `${v.toFixed(v < 10 ? 2 : 0)} ms`;
 
-const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [phaserStub], ssr: { noExternal: ['phaser'] } });
+const game = await loadGame(root, { phaser: '/scripts/phaser-stand-in.mjs' });
 try {
   /** One page's start: every module loaded afresh, so each step is timed as a page meets it, once and cold. */
   async function start() {
-    server.moduleGraph.invalidateAll();
+    game.forget();
     const rows = [];
-    const lit = await server.ssrLoadModule('/src/render/lit/index.ts');
-    const once = await server.ssrLoadModule('/src/render/lit/once.ts');
-    const old = await server.ssrLoadModule('/src/render/lit/old.ts');
-    const { LOOKS, lookPalette } = await server.ssrLoadModule('/src/render/looks.ts');
-    const { GroundPainter } = await server.ssrLoadModule('/src/render/ground.ts');
-    const { TILE } = await server.ssrLoadModule('/src/render/tileFrames.ts');
-    const { TERRAIN_GEN, LIGHT } = await server.ssrLoadModule('/src/content/tuning.ts');
-    const { createWorld } = await server.ssrLoadModule('/src/sim/world.ts');
-    const { newRun } = await server.ssrLoadModule('/src/sim/run.ts');
-    const { lightHeights } = await server.ssrLoadModule('@html-games/light/webgl');
-    const { sunOf } = await server.ssrLoadModule('/src/render/light/lights.ts');
+    const lit = await game.load('/src/render/lit/index.ts');
+    const once = await game.load('/src/render/lit/once.ts');
+    const old = await game.load('/src/render/lit/old.ts');
+    const { LOOKS, lookPalette } = await game.load('/src/render/looks.ts');
+    const { GroundPainter } = await game.load('/src/render/ground.ts');
+    const { TILE } = await game.load('/src/render/tileFrames.ts');
+    const { TERRAIN_GEN, LIGHT } = await game.load('/src/content/tuning.ts');
+    const { createWorld } = await game.load('/src/sim/world.ts');
+    const { newRun } = await game.load('/src/sim/run.ts');
+    const { lightHeights } = await game.load('@html-games/light/webgl');
+    const { sunOf } = await game.load('/src/render/light/lights.ts');
 
     const biome = option('--biome', 'temperate');
     const look = LOOKS[biome].find((l) => l.id === option('--look', LOOKS[biome][0].id));
@@ -127,5 +116,5 @@ try {
   console.log(`Each step once, cold, as a page's start meets it; the median of ${runs} starts (every module loaded afresh for each), Node ${process.version}:`);
   for (const [name, v, note] of rows) console.log(`  ${name.padEnd(width)}  ${ms(v).padStart(9)}  ${note}`);
 } finally {
-  await server.close();
+  await game.close();
 }

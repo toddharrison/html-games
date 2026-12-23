@@ -68,7 +68,8 @@ src/
   dev/              # console.ts, builder.ts and scenario.ts (the mission builder), tweaks.ts, textAudit.ts: on the page, with `?dev`;
                     #   bench.ts, runBench.ts, endlessBench.ts, weaponLab.ts, playtestTurns.ts: run by scripts/, never on the page
   perf/             # `?perf`: tour.ts (a chunk of its own, fetched only then), report.ts
-scripts/            # Node: benches, the playtest, the text audit, the profile, the light's tables and screenshots, the music's render and exchange
+scripts/            # Node: benches, the playtest, the text audit, the profile, the light's tables and screenshots, the music's render and exchange;
+                    #   phaser-stand-in.mjs: the Phaser a script hands `loadGame` (`@html-games/tools`) to load `src/` in Node
 band/               # the orchestra in C++ for the sound package's DAW plugin
 tests/              # by the same folders as src/, plus layers.test.ts; helpers that aren't tests: sim/trainHelpers.ts, render/nightMeasure.ts, render/lit/support.ts
 ```

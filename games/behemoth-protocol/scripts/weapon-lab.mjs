@@ -23,7 +23,7 @@ import { fork } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createServer } from 'vite';
+import { loadGame } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -33,16 +33,16 @@ const opt = (name, dflt) => {
 };
 
 async function loadLab() {
-  const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
-  return { server, lab: await server.ssrLoadModule('/src/dev/weaponLab.ts') };
+  const game = await loadGame(root);
+  return { game, lab: await game.load('/src/dev/weaponLab.ts') };
 }
 
 if (process.env.LAB_WORKER) {
   // A worker: run the jobs it's sent, answer each with its result.
-  const { server, lab } = await loadLab();
+  const { game, lab } = await loadLab();
   process.on('message', (job) => {
     if (job === 'done') {
-      server.close().then(() => process.exit(0));
+      game.close().then(() => process.exit(0));
       return;
     }
     const result =
@@ -64,7 +64,7 @@ if (process.env.LAB_WORKER) {
   const workers = Number(opt('workers', Math.max(1, availableParallelism() - 1)));
   const out = opt('out', null);
 
-  const { server, lab } = await loadLab();
+  const { game, lab } = await loadLab();
   const variants = opt('variants', null);
   const free = args.includes('--free');
   const configs = (variants ? JSON.parse(readFileSync(variants, 'utf8')) : lab.labConfigs())
@@ -82,7 +82,7 @@ if (process.env.LAB_WORKER) {
     for (let k = 0; k < demolitionSeeds; k++) jobs.push({ kind: 'demolition', config, seed: 300 + k * 97 });
     if (config.weapon) for (const g of lab.GALLERY) for (let k = 0; k < gallerySeeds; k++) jobs.push({ kind: 'gallery', config, target: g.target, count: g.count, seed: 500 + k * 131 });
   }
-  await server.close();
+  await game.close();
 
   const t0 = performance.now();
   const results = { battle: [], gallery: [], demolition: [] };

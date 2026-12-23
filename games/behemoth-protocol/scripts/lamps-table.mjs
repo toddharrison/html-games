@@ -10,39 +10,28 @@
 //   npm run lit:lamps
 
 import { resolve } from 'node:path';
-import { createServer } from 'vite';
+import { loadGame, printTable } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 
-/** Phaser for the pilot in Node (as scripts/storm-light-table.mjs). */
-const phaserStub = {
-  name: 'phaser-stub',
-  enforce: 'pre',
-  resolveId: (id) => (id === 'phaser' ? '\0phaser-stub' : null),
-  load: (id) =>
-    id === '\0phaser-stub'
-      ? "export default { Textures: { CanvasTexture: class {}, FilterMode: { LINEAR: 1 } }, GameObjects: { Image: class {} }, BlendModes: { ADD: 1, NORMAL: 0, MULTIPLY: 2, SCREEN: 3 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scenes: { Events: { POST_UPDATE: 'postupdate', SHUTDOWN: 'shutdown' } }, Scene: class {} };"
-      : null,
-};
-
-const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [phaserStub], ssr: { noExternal: ['phaser'] } });
+const game = await loadGame(root, { phaser: '/scripts/phaser-stand-in.mjs' });
 try {
-  const m = await server.ssrLoadModule('/tests/render/nightMeasure.ts');
-  const { BattleLight } = await server.ssrLoadModule('/src/render/light/pilot.ts');
-  const { keyedHeadlights, trafficLights } = await server.ssrLoadModule('/src/render/light/lights.ts');
-  const { startLight } = await server.ssrLoadModule('/src/render/lightSwitch.ts');
-  const { battleLayout, RESOLUTION } = await server.ssrLoadModule('/src/config.ts');
-  const { LAMP_KINDS } = await server.ssrLoadModule('/src/params.ts');
-  const { TILE } = await server.ssrLoadModule('/src/render/tileFrames.ts');
-  const { LIGHT } = await server.ssrLoadModule('/src/content/tuning.ts');
-  const { ENEMIES } = await server.ssrLoadModule('/src/content/enemies.ts');
-  const { createWorld, stepWorld } = await server.ssrLoadModule('/src/sim/world.ts');
-  const { newRun } = await server.ssrLoadModule('/src/sim/run.ts');
-  const { spawnEnemy } = await server.ssrLoadModule('/src/sim/enemies.ts');
-  const { devFire } = await server.ssrLoadModule('/src/sim/dev.ts');
-  const { LINK } = await server.ssrLoadModule('/src/sim/terrain.ts');
-  const { demoCommand } = await server.ssrLoadModule('/src/input/demoBot.ts');
-  const { viewY } = await server.ssrLoadModule('/src/viewTransform.ts');
+  const m = await game.load('/tests/render/nightMeasure.ts');
+  const { BattleLight } = await game.load('/src/render/light/pilot.ts');
+  const { keyedHeadlights, trafficLights } = await game.load('/src/render/light/lights.ts');
+  const { startLight } = await game.load('/src/render/lightSwitch.ts');
+  const { battleLayout, RESOLUTION } = await game.load('/src/config.ts');
+  const { LAMP_KINDS } = await game.load('/src/params.ts');
+  const { TILE } = await game.load('/src/render/tileFrames.ts');
+  const { LIGHT } = await game.load('/src/content/tuning.ts');
+  const { ENEMIES } = await game.load('/src/content/enemies.ts');
+  const { createWorld, stepWorld } = await game.load('/src/sim/world.ts');
+  const { newRun } = await game.load('/src/sim/run.ts');
+  const { spawnEnemy } = await game.load('/src/sim/enemies.ts');
+  const { devFire } = await game.load('/src/sim/dev.ts');
+  const { LINK } = await game.load('/src/sim/terrain.ts');
+  const { demoCommand } = await game.load('/src/input/demoBot.ts');
+  const { viewY } = await game.load('/src/viewTransform.ts');
 
   m.standInImageData();
   const layout = battleLayout(RESOLUTION, TILE);
@@ -51,12 +40,6 @@ try {
   const KINDS = Object.keys(LAMP_KINDS);
   const KEY = { hull: /^lamp:/, enemy: /^head:/, traffic: /^car:/ };
   const f3 = (v) => v.toFixed(3);
-  const table = (head, rows) => {
-    console.log(`| ${head.join(' | ')} |`);
-    console.log(`|${head.map(() => '---').join('|')}|`);
-    for (const r of rows) console.log(`| ${r.join(' | ')} |`);
-    console.log('');
-  };
 
   /** The night town (as tests/render/lamps.test.ts): seed 5, a temperate city, the standard bot, played to `tick`. */
   const town = (tick) => {
@@ -125,7 +108,7 @@ try {
   const alive = plain.enemies.filter((e) => e.alive && LIGHT.headlights.kinds[e.def.id]).length;
   const head = ["hull's spotlights", "enemy's headlights", "traffic's headlights", 'everything else', 'all'];
   const twice = 2 * LIGHT.traffic.most;
-  const levers = (extra, fight) => table(['levers', ...head], [['none touched', ...handed(scene(extra, fight))], ...KINDS.map((k) => [`${k} off`, ...handed(scene(extra, fight), k)])]);
+  const levers = (extra, fight) => printTable(['levers', ...head], [['none touched', ...handed(scene(extra, fight))], ...KINDS.map((k) => [`${k} off`, ...handed(scene(extra, fight), k)])]);
   console.log(`The night town (seed 5, temperate city, the standard bot) at its busiest, ${(busiest.tick / 60).toFixed(1)} s in: ${plain.civilians.length} cars under way, ${near} within 200 px of the hull, ${alive} enemy vehicles alive. The lights handed by kind after 2 s, and in brackets how many throw shadows (LIGHT.casters ${LIGHT.casters}).\n`);
   console.log('Its streets as they are:\n');
   levers(0, false);
@@ -155,7 +138,7 @@ try {
     ['the same road under the moon alone', f3(m.groundAt(road, ahead(carLamps), m.MOON))],
   ];
   console.log("Brightness (0 to 1) of temperate asphalt under the moon, 20 px ahead of the lamps' line (the car's nose 4.5 px ahead of its middle, the jeep's 6.5):\n");
-  table(['where', 'road'], rows);
+  printTable(['where', 'road'], rows);
 } finally {
-  await server.close();
+  await game.close();
 }

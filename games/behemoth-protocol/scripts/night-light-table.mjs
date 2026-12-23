@@ -11,29 +11,18 @@
 
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { createServer } from 'vite';
+import { loadGame, printTable } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 
-/** Phaser for the pilot in Node (as scripts/battle-light-cost.mjs). */
-const phaserStub = {
-  name: 'phaser-stub',
-  enforce: 'pre',
-  resolveId: (id) => (id === 'phaser' ? '\0phaser-stub' : null),
-  load: (id) =>
-    id === '\0phaser-stub'
-      ? "export default { Textures: { CanvasTexture: class {}, FilterMode: { LINEAR: 1 } }, GameObjects: { Image: class {} }, BlendModes: { ADD: 1, NORMAL: 0, MULTIPLY: 2, SCREEN: 3 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scenes: { Events: { POST_UPDATE: 'postupdate', SHUTDOWN: 'shutdown' } }, Scene: class {} };"
-      : null,
-};
-
-const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [phaserStub], ssr: { noExternal: ['phaser'] } });
+const game = await loadGame(root, { phaser: '/scripts/phaser-stand-in.mjs' });
 try {
-  const m = await server.ssrLoadModule('/tests/render/nightMeasure.ts');
-  const { BIOME_IDS } = await server.ssrLoadModule('/src/content/biomes.ts');
-  const { LIGHT } = await server.ssrLoadModule('/src/content/tuning.ts');
-  const { HeatField } = await server.ssrLoadModule('/src/render/flameField.ts');
-  const { paintShade, shadeDepth } = await server.ssrLoadModule('/src/render/smokeShade.ts');
-  const { sunOf } = await server.ssrLoadModule('/src/render/light/lights.ts');
+  const m = await game.load('/tests/render/nightMeasure.ts');
+  const { BIOME_IDS } = await game.load('/src/content/biomes.ts');
+  const { LIGHT } = await game.load('/src/content/tuning.ts');
+  const { HeatField } = await game.load('/src/render/flameField.ts');
+  const { paintShade, shadeDepth } = await game.load('/src/render/smokeShade.ts');
+  const { sunOf } = await game.load('/src/render/light/lights.ts');
 
   const night = m.nightLights();
   const OPEN = { x: 100, y: -300 };
@@ -45,16 +34,10 @@ try {
     ['by a fire', night.byFire, { ...m.MOON, lights: night.fires }],
   ];
   const f = (v) => v.toFixed(3);
-  const table = (head, rows) => {
-    console.log(`| ${head.join(' | ')} |`);
-    console.log(`|${head.map(() => '---').join('|')}|`);
-    for (const r of rows) console.log(`| ${r.join(' | ')} |`);
-    console.log('');
-  };
 
   console.log(`The moon (sun.night): strength ${LIGHT.sun.night.strength}, sky ${LIGHT.sun.night.sky.join(', ')}; nightLeast ${LIGHT.nightLeast}; smoke ${JSON.stringify(LIGHT.smoke)}.\n`);
   console.log('Brightness, 0 to 1 (ground / hull / light tank):\n');
-  table(
+  printTable(
     ['biome', ...cases.map(([name]) => name)],
     BIOME_IDS.map((biome) => {
       const g = m.grounds(biome).ground;
@@ -63,7 +46,7 @@ try {
   );
 
   console.log('Under the moon alone, as a share of noon (ground / road / water):\n');
-  table(
+  printTable(
     ['biome', 'share of noon'],
     BIOME_IDS.map((biome) => {
       const g = m.grounds(biome);
@@ -72,7 +55,7 @@ try {
   );
 
   console.log('Thick smoke over the ground (by day at noon / by night, no fire / by night, over a fire):\n');
-  table(
+  printTable(
     ['biome', 'thick smoke'],
     BIOME_IDS.map((biome) => {
       const g = m.grounds(biome).ground;
@@ -98,7 +81,7 @@ try {
     }
   }
   console.log("By night, how far a unit's pixels are from the ground's brightness on average (and as a share of the ground's):\n");
-  table(['where', ...units], apartRows);
+  printTable(['where', ...units], apartRows);
   console.log(`The slimmest: ${slimmest.key} on ${slimmest.where}, ${f(slimmest.apart)} (${Math.round(100 * slimmest.share)}% of the ground).\n`);
 
   // The smoke's shade on the main thread: a burning town's smoke (500 smoky tiles' worth over the field), its thickness and picture, a redraw (13 a second).
@@ -125,5 +108,5 @@ try {
   const ms = times[times.length >> 1];
   console.log(`Smoke's shade over a burning town (the whole field smoky): ${ms.toFixed(3)} ms a redraw, the median of 400; 13 redraws a second, so about ${((ms * 13) / 60).toFixed(3)} ms a frame on the main thread (Node ${process.version}).`);
 } finally {
-  await server.close();
+  await game.close();
 }

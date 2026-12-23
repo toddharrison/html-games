@@ -1,6 +1,6 @@
 # Cleanup: the architecture review of Dec 22, 2026, step by step
 
-The user asked for a review of Behemoth's code architecture and its documented architecture (Dec 22, 2026): "correct where the docs are wrong since you use that for orchestrating. let's look where this can be made better, more organized, follow better patterns, more performant, etc. and where pieces should be moved off to the common libraries". This file is what the review found and the steps it proposes that are still to do (seven at first, numbered 1 to 7, with a step 0 for the docs that were wrong; the second half of 4, and 5 to 7, are left). **He clears the context between steps and points a fresh session at one step here.** Each step's section stands on its own.
+The user asked for a review of Behemoth's code architecture and its documented architecture (Dec 22, 2026): "correct where the docs are wrong since you use that for orchestrating. let's look where this can be made better, more organized, follow better patterns, more performant, etc. and where pieces should be moved off to the common libraries". This file is what the review found and the steps it proposes that are still to do (seven at first, numbered 1 to 7, with a step 0 for the docs that were wrong; 5 to 7 are left). **He clears the context between steps and points a fresh session at one step here.** Each step's section stands on its own.
 
 Reviewed at 0.34.0 (`0f5436a`). Numbers below were measured then; the commands that measure them again are at the end. Paths are relative to `games/behemoth-protocol/` unless they start with `packages/` or name the repo root.
 
@@ -14,11 +14,10 @@ Reviewed at 0.34.0 (`0f5436a`). Numbers below were measured then; the commands t
 
 ## Status
 
-Done and removed from this file (FEATURES §1 "The architecture review's cleanup"): step 0, the docs that were wrong; step 1, the session docs slimmed (1a to 1c and the first section of 1d built; the rest closed unbuilt on his word, Dec 23: "move on to step 2. clear out the rest of step 1"; what it left over the size rules is in that entry's Limits, and its open calls are a task in `docs/TODO.md` "Code health"); step 2, the battle scene split (Dec 23: 2a, what the battle's banner says, in `src/scenes/battleBanner.ts`; 2b with 2c in it, what each sim event draws, a table by event type in `src/render/eventEffects.ts`, and every event type ruled on; the scene 1,978 lines to 1,226; his played battle on it is asked for in `docs/PLAYTEST.md`); step 3, the URL params as one table parsed once (Dec 23: 3a, every row of the params table carries its parse; 3b, the page's address read once into one setup and handed down, and the 76 `…FromUrl` doors gone; 3c, `params.ts`, `config.ts`, and `urlParams.ts` import only `content/`, `sim/`, and each other, `?music` reads to a piece's id, and the layers test has a row for every folder and top-level file of `src/`; his practice links on all three are asked for in `docs/PLAYTEST.md`); step 4a, the tools package with the browser moved (Dec 23: `packages/tools`, `@html-games/tools`, holds the headless browser, `sleep`, and `serve`, and every script in the repo takes them from it).
+Done and removed from this file (FEATURES §1 "The architecture review's cleanup"): step 0, the docs that were wrong; step 1, the session docs slimmed (1a to 1c and the first section of 1d built; the rest closed unbuilt on his word, Dec 23: "move on to step 2. clear out the rest of step 1"; what it left over the size rules is in that entry's Limits, and its open calls are a task in `docs/TODO.md` "Code health"); step 2, the battle scene split (Dec 23: 2a, what the battle's banner says, in `src/scenes/battleBanner.ts`; 2b with 2c in it, what each sim event draws, a table by event type in `src/render/eventEffects.ts`, and every event type ruled on; the scene 1,978 lines to 1,226; his played battle on it is asked for in `docs/PLAYTEST.md`); step 3, the URL params as one table parsed once (Dec 23: 3a, every row of the params table carries its parse; 3b, the page's address read once into one setup and handed down, and the 76 `…FromUrl` doors gone; 3c, `params.ts`, `config.ts`, and `urlParams.ts` import only `content/`, `sim/`, and each other, `?music` reads to a piece's id, and the layers test has a row for every folder and top-level file of `src/`; his practice links on all three are asked for in `docs/PLAYTEST.md`); step 4, a tools package (Dec 23: 4a, `packages/tools`, `@html-games/tools`, holds the headless browser, `sleep`, and `serve`, and every script in the repo takes them from it; 4b, it gained a loader for a game's TypeScript in Node and the table printers, and this game's measuring scripts, benches, and text audit are on them, the ten pasted Phaser stand-ins now one file, `scripts/phaser-stand-in.mjs`).
 
 | # | Step | Touches | Risk | State |
 |---|---|---|---|---|
-| 4 | A tools package | `packages/tools`, Behemoth's `scripts/` | low | 4a built (Dec 23); 4b not started |
 | 5 | The slow-machine lessons into the light package | `packages/light`, `render/` | low | not started |
 | 6 | Unit kinds as one table of hooks | `sim/`, `render/unitViews.ts` | **the highest here** | not started |
 | 7 | `sim/terrain.ts` split, `render/` regrouped | `sim/`, `render/`, imports everywhere | low, wide | not started; waits on the old pictures' removal for its second half |
@@ -28,8 +27,8 @@ The order is the order recommended: 6 is last because it is the one that can cha
 ## Rules for every step
 
 - **Nothing in play changes.** Every step is a restructuring. No number in `content/` moves, no save changes shape or key, no seeded battle draws differently. A step that finds a bug writes it in `docs/TODO.md` "Known bugs and gaps" and leaves it.
-- **The gates, each step:** root `npm run typecheck`; `npm test -w behemoth-protocol` (3,687 tests after step 3c; a step that touches a package or another game's scripts runs the root `npm test`, 8,439 tests after step 4a; on a busy machine rerun timeouts with `--maxWorkers=3`); `npm run build`; `npm run smoke` at the root. After anything that touches screen text, `npm run audit:text`.
-- **For a step that touches `sim/` (6, 7):** the autopilot bench before and after, the same seeds, **every row identical** (`npm run bench`; FEATURES §1 "Autopilot bench"). That, with the seeded tests, is the proof that no draw moved. The CI runner is x64 and plays seeded battles differently from this Mac: "identical here" is the claim, and the deploy's test run is the second check.
+- **The gates, each step:** root `npm run typecheck`; `npm test -w behemoth-protocol` (3,687 tests after step 3c; a step that touches a package or another game's scripts runs the root `npm test`, 8,445 tests after step 4b; on a busy machine rerun timeouts with `--maxWorkers=3`); `npm run build`; `npm run smoke` at the root. After anything that touches screen text, `npm run audit:text`.
+- **For a step that touches `sim/` (6, 7):** the autopilot bench before and after, the same seeds, **every row identical** (`npm run bench`; FEATURES §1 "Autopilot bench"; since step 4b the bench loads the game through the tools package's `loadGame`, and printed the same rows before and after that move). That, with the seeded tests, is the proof that no draw moved. The CI runner is x64 and plays seeded battles differently from this Mac: "identical here" is the claim, and the deploy's test run is the second check.
 - **No headless screenshot tours unless he asks.** After any headless run, `pgrep -fl chrome-headless-shell` shows none.
 - **Leave changes uncommitted**; no version bump (a restructuring is not a release).
 - **The layers table** (`tests/layers.test.ts` `LAYERS`) is changed on purpose and only where a step says so. Since step 3c it covers all of `src/`: a new folder or top-level file needs a row in `LAYERS` and a line in `ADDRESS` (`{}` if it reads no address) before the test passes, and a file that starts or stops reading the page's address changes `ADDRESS`.
@@ -44,32 +43,6 @@ The order is the order recommended: 6 is last because it is the one that can cha
 - **`audio/cues.ts`**: sim events to placed cues as a pure, tested function. Step 2 copied this shape (`render/eventEffects.ts`).
 - **The URL params declared once** (`PARAM_DEFS`) with the mission builder drawn from them, parsed by their own rows and read once into the page's setup (step 3, done).
 - **Performance work done by measuring first** (`npm run profile`, `?perf`, the baseline). See "Not recommended".
-
----
-
-## Step 4. A tools package (4a is built; 4b is left)
-
-**Built, Dec 23 (4a; its record is FEATURES §1 "The architecture review's cleanup", "Step 4a").** `packages/tools` (`@html-games/tools`) holds the headless browser (`openBrowser`, `findShell`), `sleep`, and `serve`, moved word for word from the sound package, with a test that a browser is gone however its script ends. Every script that took them from the sound package takes them from there, and the rules that named the old path name the new one.
-
-**Why (what is left).** Behemoth's scripts paste what the package should hold:
-
-- **Ten paste a Phaser stand-in** (a `phaser-stub` so render code loads in Node), and the copies differ: four lack `FilterMode` and `Scenes.Events`, and two lack `GameObjects.Image`. One fuller stand-in could change what a script does where code tests for a name, so only a before and after of each script's output proves the swap.
-- **Six paste the same markdown table printer** (the review counted seven). A second, plain-text padded table is pasted twice (`scripts/fire-light-cost.mjs`, `scripts/battle-light-cost.mjs`).
-- **15 of the 21 scripts start a Vite server themselves** (`createServer`), most to load the game's TypeScript in Node.
-
-**What to do (4b).**
-- **The package gains a Node loader for a game's TypeScript** (Vite's `ssrLoadModule` with stand-ins for what can't load in Node, the stand-ins the game's to give: the package names no engine) **and the markdown table printer**, in its one entry beside the browser.
-- **Behemoth's scripts take them from the package:** the ten pasted stand-ins become one file in the game's `scripts/` (it names Phaser's shapes, so it is the game's); the six printers become the package's; `text-audit.mjs` goes onto `serve`.
-- **The lead's rulings, made with 4a (Dec 23):** the bench family (`bench`, `run-bench`, `weapon-lab`) moves to the loader only if its cheap seeded runs print the same before and after, wall-clock figures aside, since the bench is the proof tool for steps 6 and 7; the plain-text table moves only if it prints the same characters; `playtest.mjs` keeps its own server (it serves a page and loads modules from the same server, which neither `serve` nor the loader does alone); `tests/render/nightMeasure.ts` stays where it is (six scripts and two tests load it, and `tests/` is where it is typechecked).
-- **The docs follow** (4c's remainder): the package's `CLAUDE.md` and FEATURES for the loader and the printer, the root `CLAUDE.md`'s line for the package, and this step out of this file.
-
-**What must not change.** Every script's output. No other game's scripts (their pasted servers are listed under "Small things found").
-
-**Not in this step.** A shared tour or screenshot harness (the five `tour.mjs` are 210 to 1,250 lines and each is its game's); the text audit as a package (it is Phaser's and this game's); `botPool.ts` in Deadhead and Results May Vary (two near-copies, another game's business).
-
-**The brief is written.** The lead cut 4b as one packet when it planned 4a; the requirements and the brief are kept at `~/.claude/projects/-Users-todd-Projects-html-games/behemoth-cleanup/step4/` (`requirements.md`, `briefs/4b-loader-and-printer.md`). A fresh session dispatches one `implementer` on that brief after checking it against the code as it then is; no new lead is needed unless the scripts have moved.
-
-**Proof.** The gates; each changed script run before and after by its builder with the outputs equal (every line that differs listed: several print timings); `npm run lit:night` and `npm run audit:text` printing what they print today. The counts: `grep -l "CanvasTexture" scripts/*.mjs` lists one file, the stand-in; `grep -c "'---'" scripts/*.mjs | grep -v ':0$'` prints nothing; `grep -l createServer scripts/*.mjs` lists only the servers left alone, each with its reason. Then `pgrep -fl chrome-headless-shell` showing none.
 
 ---
 
@@ -155,6 +128,7 @@ It is two things in one file. **Lines 1 to about 2,098 are generation**: pure fu
 - **The built chunks are named by accident** (`weatherView-*.js` is Phaser's 1.7 MB; `viewTransform-*.js` holds the sim and content). Nothing is wrong with what loads; named chunks would only make a build's listing readable.
 - **`tests/render/nightMeasure.ts`** is a measuring helper, not a test. Ruled on in step 4 (Dec 23): it stays. Six scripts and two tests load it, `tests/` is where it is typechecked (the game's `scripts/` isn't), and `src/` would put a test helper in the shipped source.
 - **Left by step 4a: other games' scripts that start their own Vite server.** Seven of Snowline's (`places`, `feel`, `seasons`, `shots`, `kidmap`, `tour`, `sheet`) paste exactly the package's `serve` and could call it. Eight more start one with other settings (`watch: null`, `hmr: false`, `appType: 'mpa'`): Deadhead's `tour`; Half a Share's `desk`, `play`, `screen`, `tour`; Results May Vary's `sounds`, `tour`, `check-save`; and the light package's `shots`. `serve` would need options before they could. Each is its game's business, on his word.
+- **Left by step 4b.** `npm run lit:lamps` crashes, as it did before the step (`docs/TODO.md` "Known bugs and gaps"). The weapon lab and the run bench print their rows in the order their workers finish, so with more than one worker the order can differ from run to run (sort before comparing two runs). Half a Share's `scripts/bot.ts` has a padded table of its own, not the package's `printColumns` character for character (it trims line ends): its game's business.
 - **Left by step 4a: the browser helper's two gotchas**, kept as they were in the move (`packages/tools/docs/FEATURES.md` 2): `close()` always takes its full 2 s, and a browser killed at the script's exit leaves its throwaway profile in the temp folder.
 - **`packages/core/docs/TODO.md`'s hand-off notes are stale** (left by step 0): they still say the package is uncommitted, that Results May Vary is its only user, and that the root docs don't list it.
 

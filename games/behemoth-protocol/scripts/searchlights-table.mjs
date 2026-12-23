@@ -19,20 +19,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { deflateSync } from 'node:zlib';
-import { createServer } from 'vite';
+import { loadGame, printTable } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
-
-/** Phaser for the pilot in Node (as scripts/buildings-table.mjs). */
-const phaserStub = {
-  name: 'phaser-stub',
-  enforce: 'pre',
-  resolveId: (id) => (id === 'phaser' ? '\0phaser-stub' : null),
-  load: (id) =>
-    id === '\0phaser-stub'
-      ? "export default { Textures: { CanvasTexture: class {}, FilterMode: { LINEAR: 1 } }, GameObjects: { Image: class {} }, BlendModes: { ADD: 1, NORMAL: 0, MULTIPLY: 2, SCREEN: 3 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scenes: { Events: { POST_UPDATE: 'postupdate', SHUTDOWN: 'shutdown' } }, Scene: class {} };"
-      : null,
-};
 
 /** A PNG of `w` × `h` RGBA bytes (as scripts/lit-pictures.mjs). */
 const CRC = Array.from({ length: 256 }, (_, n) => {
@@ -63,27 +52,27 @@ function png(w, h, rgba) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [phaserStub], ssr: { noExternal: ['phaser'] } });
+const game = await loadGame(root, { phaser: '/scripts/phaser-stand-in.mjs' });
 try {
-  const m = await server.ssrLoadModule('/tests/render/nightMeasure.ts');
-  const { decodeLight, lightHeights } = await server.ssrLoadModule('@html-games/light/webgl');
-  const { BattleLight } = await server.ssrLoadModule('/src/render/light/pilot.ts');
-  const { lampLights } = await server.ssrLoadModule('/src/render/light/lights.ts');
-  const { StreetPosts } = await server.ssrLoadModule('/src/render/streetLamps.ts');
-  const { LitBuildings } = await server.ssrLoadModule('/src/render/litBuildings.ts');
-  const { Searchlights, wallSpots, lampSpots } = await server.ssrLoadModule('/src/render/searchlights.ts');
-  const { NOTHING_DRAWN } = await server.ssrLoadModule('/src/render/light/drawn.ts');
-  const { startLight } = await server.ssrLoadModule('/src/render/lightSwitch.ts');
-  const { battleLayout, RESOLUTION } = await server.ssrLoadModule('/src/config.ts');
-  const { TILE } = await server.ssrLoadModule('/src/render/tileFrames.ts');
-  const { LIGHT } = await server.ssrLoadModule('/src/content/tuning.ts');
-  const { createWorld, stepWorld } = await server.ssrLoadModule('/src/sim/world.ts');
-  const { newRun } = await server.ssrLoadModule('/src/sim/run.ts');
-  const { battleWorldOptions } = await server.ssrLoadModule('/src/sim/battleSetup.ts');
-  const { spawnEnemy } = await server.ssrLoadModule('/src/sim/enemies.ts');
-  const { devFire } = await server.ssrLoadModule('/src/sim/dev.ts');
-  const { demoCommand } = await server.ssrLoadModule('/src/input/demoBot.ts');
-  const { viewX, viewY } = await server.ssrLoadModule('/src/viewTransform.ts');
+  const m = await game.load('/tests/render/nightMeasure.ts');
+  const { decodeLight, lightHeights } = await game.load('@html-games/light/webgl');
+  const { BattleLight } = await game.load('/src/render/light/pilot.ts');
+  const { lampLights } = await game.load('/src/render/light/lights.ts');
+  const { StreetPosts } = await game.load('/src/render/streetLamps.ts');
+  const { LitBuildings } = await game.load('/src/render/litBuildings.ts');
+  const { Searchlights, wallSpots, lampSpots } = await game.load('/src/render/searchlights.ts');
+  const { NOTHING_DRAWN } = await game.load('/src/render/light/drawn.ts');
+  const { startLight } = await game.load('/src/render/lightSwitch.ts');
+  const { battleLayout, RESOLUTION } = await game.load('/src/config.ts');
+  const { TILE } = await game.load('/src/render/tileFrames.ts');
+  const { LIGHT } = await game.load('/src/content/tuning.ts');
+  const { createWorld, stepWorld } = await game.load('/src/sim/world.ts');
+  const { newRun } = await game.load('/src/sim/run.ts');
+  const { battleWorldOptions } = await game.load('/src/sim/battleSetup.ts');
+  const { spawnEnemy } = await game.load('/src/sim/enemies.ts');
+  const { devFire } = await game.load('/src/sim/dev.ts');
+  const { demoCommand } = await game.load('/src/input/demoBot.ts');
+  const { viewX, viewY } = await game.load('/src/viewTransform.ts');
 
   m.standInImageData();
   const layout = battleLayout(RESOLUTION, TILE);
@@ -94,12 +83,6 @@ try {
   const KINDS = { "hull's": /^lamp:/, searchlights: /^search:/, "enemy's": /^head:/, "traffic's": /^car:/, streetlights: /^street:/, fires: /^fire:/ };
   const f3 = (v) => v.toFixed(3);
   const pc = (v) => `${Math.round(v * 100)}%`;
-  const table = (head, rows) => {
-    console.log(`| ${head.join(' | ')} |`);
-    console.log(`|${head.map(() => '---').join('|')}|`);
-    for (const r of rows) console.log(`| ${r.join(' | ')} |`);
-    console.log('');
-  };
   /** The lights handed by kind, as `n (with shadows)`, and all. */
   const byKind = (light) => {
     const keys = light.lastKeys.lights;
@@ -131,7 +114,7 @@ try {
       for (const [shape, [n, example]] of got) rows.push([strength, shape, `${n} of 40`, example]);
     }
     console.log("A Breach wall's searchlights by its strength, over seeds 1 to 40 (temperate, the game's 21-tile field): how many positions it has in play, how many lamps, on which (along the wall, 1 the top of the screen's left), and one battle's, with what each lamp's position was planned to hold:\n");
-    table(['strength', 'positions → lamps', 'battles', 'for example'], rows);
+    printTable(['strength', 'positions → lamps', 'battles', 'for example'], rows);
   }
 
   /**
@@ -182,12 +165,12 @@ try {
     ...['normal', 'strong', 'objective'].map((strength) => play(`a Breach by night, ${strength} (seed 4, temperate)`, night(4, 'breach', { strength }), 150)),
   ];
   console.log('Each driven by the standard bot (the Pursuits to 120 s or their end, the Breaches to 150 s), the light worked every frame:\n');
-  table(
+  printTable(
     ['scene', 'searchlights', 'played', 'held by none / one / two / three', 'first held'],
     scenes.map((s) => [s.name, s.lamps.join(', '), `${s.seconds.toFixed(0)} s${s.wall !== null ? ` (the wall placed at ${s.wall.toFixed(0)} s)` : ''}`, s.held.map(pc).join(' / '), s.first === null ? 'never' : `${s.first.toFixed(1)} s`]),
   );
   console.log('The lights the layer is handed by kind (in brackets, how many throw shadows) at the moment the most searchlights are handed (of those, the one with the most lights handed in all), the searchlights\' lever as the battle has it and off:\n');
-  table(
+  printTable(
     ['scene', 'at', 'lever', ...Object.keys(KINDS), 'everything else', 'all'],
     scenes.flatMap((s) => [
       [s.name, `${s.best.at.toFixed(1)} s`, 'as battle', ...s.best.lit],
@@ -235,7 +218,7 @@ try {
     }
     await startLight('full', async () => ({ makeLight: () => pilot }));
     console.log(`The heaviest moment: the city Pursuit 20 s in, the Monolith ${Math.round(b.x - w.monolith.x)} px behind the hull, three light tanks and a carrier near ahead, a fire ahead (${fire}), the light worked 2 s with the hull held still:\n`);
-    table(['quality', 'lever', ...Object.keys(KINDS), 'everything else', 'all'], rows);
+    printTable(['quality', 'lever', ...Object.keys(KINDS), 'everything else', 'all'], rows);
   }
 
   // Brightness, and the picture: the hull on level temperate ground under the moon, its own three lamps lit, searchlights 150 px behind it and 59 up.
@@ -307,7 +290,7 @@ try {
   const beamGround = (d, kind) => m.groundAt(ground, { x: 0, y: -d }, { ...m.MOON, lights: [{ ...(kind === S.mono ? mono(0, 0) : mono(0, 0, 0, S.wall)), x: 0, y: 0, spot: { bearing: 0, spread: kind.spread * RAD, edge: kind.edge * RAD } }] });
   const deck = { none: measure([]), own: measure(own), one: measure([mono(0)]), alone: measure([mono(-S.mono.side), mono(0), mono(S.mono.side)]), three: measure([mono(-S.mono.side), mono(0), mono(S.mono.side), ...own]) };
   console.log('Brightness (0 to 1) on level temperate ground under the moon; the beams on their axis; the hull a Class II with its deck\'s own colours (its mean, and its brightest pixel), the Monolith\'s lamps 150 px behind its middle and 59 up:\n');
-  table(
+  printTable(
     ['what', 'brightness', 'against the moonlit ground'],
     [
       ['the moonlit ground', f3(moonGround), '1×'],
@@ -359,7 +342,7 @@ try {
       rows.push([what, ...glacis, f3(behind)]);
     }
     console.log(`The Monolith's own glacis ahead of its middle lamp (texture rows 10, 20, 30; the lamp is on row ${ly}, the crest; in brackets the moon alone) and the most a pixel of its body behind the lamp's row is changed by the lamp:\n`);
-    table(['the lamp', 'glacis, row 10 (the bumper\'s top)', 'row 20', 'row 30', 'deck behind: the most a pixel changes'], rows);
+    printTable(['the lamp', 'glacis, row 10 (the bumper\'s top)', 'row 20', 'row 30', 'deck behind: the most a pixel changes'], rows);
   }
 
   // The main thread's time a frame: the city Pursuit, the bot driving on, with the searchlights and with their lever off.
@@ -396,7 +379,7 @@ try {
     }
     steps.sort((a, c) => a - c);
     console.log(`The battle's light a frame (\`BattleLight.light\`, the heights not built, the layer stood in for), the city Pursuit from 2 s in, the bot driving on, the median of ${FRAMES} frames at full, Node ${process.version}; \`Searchlights.step\` ${steps[Math.floor(steps.length / 2)].toFixed(4)} ms a step (the median), ${steps[steps.length - 1].toFixed(3)} ms at most:\n`);
-    table(['scene', 'searchlights handed (last frame)', 'light() a frame'], rows);
+    printTable(['scene', 'searchlights handed (last frame)', 'light() a frame'], rows);
   }
 
   // The picture: three panels, each the window at three times its size: the searchlights out, held by one, held by three; the hull's own lamps lit in each.
@@ -422,5 +405,5 @@ try {
     console.log(`The picture (the hull on plain temperate ground by night, its own lamps lit: the searchlights out; held by the Monolith's middle beam from 150 px behind and 59 up; held by all three), ${pw} × ${ph}:\n  ${path}`);
   }
 } finally {
-  await server.close();
+  await game.close();
 }

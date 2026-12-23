@@ -102,7 +102,7 @@
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createServer } from 'vite';
+import { loadGame } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -118,11 +118,11 @@ async function postBench() {
     const i = args.indexOf(`--${name}`);
     return i < 0 ? dflt : args[i + 1];
   };
-  const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true }, appType: 'custom' });
+  const game = await loadGame(root);
   try {
-    const bench = await server.ssrLoadModule('/src/dev/runBench.ts');
-    const { CHASSIS } = await server.ssrLoadModule('/src/content/chassis.ts');
-    const { BOT_STYLES, DEFAULT_BOT_STYLE } = await server.ssrLoadModule('/src/content/botStyles.ts');
+    const bench = await game.load('/src/dev/runBench.ts');
+    const { CHASSIS } = await game.load('/src/content/chassis.ts');
+    const { BOT_STYLES, DEFAULT_BOT_STYLE } = await game.load('/src/content/botStyles.ts');
     const count = Number(value('posts'));
     const first = Number(value('first', 1));
     const cap = Number(value('seconds', bench.RUN_BENCH_DEFAULTS.cap));
@@ -138,7 +138,7 @@ async function postBench() {
     console.log(bench.postReport(results));
     console.log(`\n${results.length} battles in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   } finally {
-    await server.close();
+    await game.close();
   }
 }
 
@@ -150,10 +150,10 @@ async function endlessBench() {
   const i = args.indexOf('--hull');
   const hull = i < 0 ? undefined : args[i + 1];
   const opts = { ...number('count'), ...number('seconds'), ...number('line') };
-  const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true }, appType: 'custom' });
+  const game = await loadGame(root);
   try {
-    const bench = await server.ssrLoadModule('/src/dev/endlessBench.ts');
-    const { CHASSIS } = await server.ssrLoadModule('/src/content/chassis.ts');
+    const bench = await game.load('/src/dev/endlessBench.ts');
+    const { CHASSIS } = await game.load('/src/content/chassis.ts');
     if (hull !== undefined && !(hull in CHASSIS)) throw new Error(`--hull: no chassis "${hull}" (${Object.keys(CHASSIS).join(', ')})`);
     const t0 = performance.now();
     const all = hull !== undefined ? [{ hull, rows: bench.runEndlessBench({ ...opts, hull }) }] : bench.runEndlessBenchAll(opts);
@@ -163,7 +163,7 @@ async function endlessBench() {
     const ms = performance.now() - t0;
     console.log(`\n${Math.round(simSeconds)} s of battle in ${(ms / 1000).toFixed(1)} s (${Math.round((simSeconds * 1000) / ms)}x real time)`);
   } finally {
-    await server.close();
+    await game.close();
   }
 }
 
@@ -187,15 +187,15 @@ async function battleBench() {
   const patch = value('patch') === undefined ? undefined : JSON.parse(readFileSync(value('patch'), 'utf8'));
 
   // Vite compiles the TypeScript sim for Node; nothing is served.
-  const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true }, appType: 'custom' });
+  const game = await loadGame(root);
   try {
-    const bench = await server.ssrLoadModule('/src/dev/bench.ts');
-    const { CHASSIS } = await server.ssrLoadModule('/src/content/chassis.ts');
-    const { BOT_STYLES, DEFAULT_BOT_STYLE } = await server.ssrLoadModule('/src/content/botStyles.ts');
+    const bench = await game.load('/src/dev/bench.ts');
+    const { CHASSIS } = await game.load('/src/content/chassis.ts');
+    const { BOT_STYLES, DEFAULT_BOT_STYLE } = await game.load('/src/content/botStyles.ts');
     if (opts.hull !== undefined && !(opts.hull in CHASSIS)) throw new Error(`--hull: no chassis "${opts.hull}" (${Object.keys(CHASSIS).join(', ')})`);
     if (opts.style !== undefined && !(opts.style in BOT_STYLES)) throw new Error(`--style: no style "${opts.style}" (${Object.keys(BOT_STYLES).join(', ')})`);
-    const { MODES } = await server.ssrLoadModule('/src/content/modes.ts');
-    const { DOCTRINES } = await server.ssrLoadModule('/src/content/doctrines.ts');
+    const { MODES } = await game.load('/src/content/modes.ts');
+    const { DOCTRINES } = await game.load('/src/content/doctrines.ts');
     if (opts.mode !== undefined && !(opts.mode in MODES)) throw new Error(`--mode: no mode "${opts.mode}" (${Object.keys(MODES).join(', ')})`);
     if (opts.threat !== undefined && !(opts.threat > 0)) throw new Error('--threat: more than 0');
     if (opts.doctrine !== undefined && !(opts.doctrine in DOCTRINES)) throw new Error(`--doctrine: no doctrine "${opts.doctrine}" (${Object.keys(DOCTRINES).join(', ')})`);
@@ -227,6 +227,6 @@ async function battleBench() {
     const ms = performance.now() - t0;
     console.log(`\n${Math.round(simSeconds)} s of battle in ${(ms / 1000).toFixed(1)} s (${Math.round((simSeconds * 1000) / ms)}x real time)`);
   } finally {
-    await server.close();
+    await game.close();
   }
 }

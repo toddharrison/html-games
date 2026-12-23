@@ -1,6 +1,6 @@
 {
   "name": "@html-games/tools",
-  "description": "What every game's Node scripts need: a headless browser that never outlives the script that started it, a Vite dev server on a game, and a sleep.",
+  "description": "What every game's Node scripts need: a headless browser that never outlives the script that started it, a Vite dev server on a game, a game's TypeScript loaded in Node, tables printed, and a sleep.",
   "private": true,
   "version": "0.0.0",
   "type": "module",

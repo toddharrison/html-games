@@ -21,7 +21,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { createServer } from 'vite';
+import { loadGame } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -36,17 +36,6 @@ function option(name) {
 const out = resolve(root, option('--out') ?? 'renders/lit-pictures');
 const biomeArg = option('--biome');
 const lookArg = option('--look');
-
-/** Phaser for the old generators in Node: its constants, and a class for their `instanceof` (old.ts makes its stand-in canvases of it). */
-const phaserStub = {
-  name: 'phaser-stub',
-  enforce: 'pre',
-  resolveId: (id) => (id === 'phaser' ? '\0phaser-stub' : null),
-  load: (id) =>
-    id === '\0phaser-stub'
-      ? 'export default { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1, NORMAL: 0, MULTIPLY: 2, SCREEN: 3 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} };'
-      : null,
-};
 
 // ── PNG and drawing ─────────────────────────────────────────────────────────────────────────
 
@@ -171,14 +160,14 @@ function contactSheets(file, title, items, ground, white) {
 
 // ── Run ─────────────────────────────────────────────────────────────────────────────────────
 
-const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [phaserStub], ssr: { noExternal: ['phaser'] } });
+const game = await loadGame(root, { phaser: '/scripts/phaser-stand-in.mjs' });
 try {
-  const lit = await server.ssrLoadModule('/src/render/lit/index.ts');
-  const { setOnce, sheetOnce, lightOnce } = await server.ssrLoadModule('/src/render/lit/once.ts');
-  const { FAMILIES } = await server.ssrLoadModule('/src/render/lit/families.ts');
-  const { oldArt, oldSheets, oldPicture } = await server.ssrLoadModule('/src/render/lit/old.ts');
-  const { LOOKS, lookPalette } = await server.ssrLoadModule('/src/render/looks.ts');
-  const { LIGHT } = await server.ssrLoadModule('/src/content/tuning.ts');
+  const lit = await game.load('/src/render/lit/index.ts');
+  const { setOnce, sheetOnce, lightOnce } = await game.load('/src/render/lit/once.ts');
+  const { FAMILIES } = await game.load('/src/render/lit/families.ts');
+  const { oldArt, oldSheets, oldPicture } = await game.load('/src/render/lit/old.ts');
+  const { LOOKS, lookPalette } = await game.load('/src/render/looks.ts');
+  const { LIGHT } = await game.load('/src/content/tuning.ts');
 
   const families = args.length ? args.map((id) => FAMILIES.find((f) => f.id === id) ?? id) : FAMILIES;
   const unknown = families.filter((f) => typeof f === 'string');
@@ -298,11 +287,11 @@ try {
   // A stretch of painted ground (render/ground.ts, the painter's `lit`), as painted and lit once, as a battle at off draws it: the
   // pilot battle's ground (seed 11) in the biome and look asked for, the chunk the battle starts on and the two after it.
   if (families.some((f) => f.id === 'ground')) {
-    const { GroundPainter } = await server.ssrLoadModule('/src/render/ground.ts');
-    const { TILE } = await server.ssrLoadModule('/src/render/tileFrames.ts');
-    const { TERRAIN_GEN } = await server.ssrLoadModule('/src/content/tuning.ts');
-    const { createWorld } = await server.ssrLoadModule('/src/sim/world.ts');
-    const { newRun } = await server.ssrLoadModule('/src/sim/run.ts');
+    const { GroundPainter } = await game.load('/src/render/ground.ts');
+    const { TILE } = await game.load('/src/render/tileFrames.ts');
+    const { TERRAIN_GEN } = await game.load('/src/content/tuning.ts');
+    const { createWorld } = await game.load('/src/sim/world.ts');
+    const { newRun } = await game.load('/src/sim/run.ts');
     const w = createWorld({ frameWidth: 324, fieldRows: 21, seed: 11, behemoth: newRun(11, 'class2').behemoth, recipe: { biome, approach: null } });
     const CHUNK = TERRAIN_GEN.chunkCols;
     const chunks = [0, 1, 2].map((ci) => {
@@ -330,5 +319,5 @@ try {
   console.log(`${shown} lit pictures of ${families.length} ${families.length === 1 ? 'family' : 'families'}; heights shown against each family's tallest pixel (named in the sheet's title)`);
   for (const p of written) console.log(p);
 } finally {
-  await server.close();
+  await game.close();
 }

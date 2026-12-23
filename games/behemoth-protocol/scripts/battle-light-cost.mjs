@@ -22,23 +22,12 @@
 
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { createServer } from 'vite';
+import { loadGame, printColumns } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
 const at = args.indexOf('--frames');
 const FRAMES = at < 0 ? 600 : Number(args[at + 1]);
-
-/** Phaser for the pilot in Node (as scripts/fire-light-cost.mjs). */
-const phaserStub = {
-  name: 'phaser-stub',
-  enforce: 'pre',
-  resolveId: (id) => (id === 'phaser' ? '\0phaser-stub' : null),
-  load: (id) =>
-    id === '\0phaser-stub'
-      ? 'export default { Textures: { CanvasTexture: class {} }, GameObjects: { Image: class {} }, BlendModes: { ADD: 1, NORMAL: 0, MULTIPLY: 2, SCREEN: 3 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} };'
-      : null,
-};
 
 /** Node has no ImageData: one that holds a size (the heights are not built here). */
 globalThis.ImageData = class {
@@ -49,29 +38,29 @@ globalThis.ImageData = class {
   }
 };
 
-const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [phaserStub], ssr: { noExternal: ['phaser'] } });
+const game = await loadGame(root, { phaser: '/scripts/phaser-stand-in.mjs' });
 try {
-  const { BattleLight } = await server.ssrLoadModule('/src/render/light/pilot.ts');
-  const { NOTHING_DRAWN } = await server.ssrLoadModule('/src/render/light/drawn.ts');
-  const { startLight } = await server.ssrLoadModule('/src/render/lightSwitch.ts');
-  const { battleLayout, RESOLUTION } = await server.ssrLoadModule('/src/config.ts');
-  const { TILE } = await server.ssrLoadModule('/src/render/tileFrames.ts');
-  const { LIGHT } = await server.ssrLoadModule('/src/content/tuning.ts');
-  const { WEAPONS } = await server.ssrLoadModule('/src/content/weapons.ts');
-  const { createWorld } = await server.ssrLoadModule('/src/sim/world.ts');
-  const { newRun } = await server.ssrLoadModule('/src/sim/run.ts');
-  const { fireKey } = await server.ssrLoadModule('/src/sim/fire.ts');
-  const { spawnPool } = await server.ssrLoadModule('/src/sim/pools.ts');
-  const { spawnEnemy } = await server.ssrLoadModule('/src/sim/enemies.ts');
-  const { viewY } = await server.ssrLoadModule('/src/viewTransform.ts');
-  const { battleWorldOptions } = await server.ssrLoadModule('/src/sim/battleSetup.ts');
-  const { devFire, devSmoke, devSquall } = await server.ssrLoadModule('/src/sim/dev.ts');
-  const { demoCommand } = await server.ssrLoadModule('/src/input/demoBot.ts');
-  const { stepWorld } = await server.ssrLoadModule('/src/sim/world.ts');
-  const { LINK } = await server.ssrLoadModule('/src/sim/terrain.ts');
-  const { CONCEALMENT, CONDITION } = await server.ssrLoadModule('/src/content/tuning.ts');
-  const { StreetPosts } = await server.ssrLoadModule('/src/render/streetLamps.ts');
-  const { Searchlights } = await server.ssrLoadModule('/src/render/searchlights.ts');
+  const { BattleLight } = await game.load('/src/render/light/pilot.ts');
+  const { NOTHING_DRAWN } = await game.load('/src/render/light/drawn.ts');
+  const { startLight } = await game.load('/src/render/lightSwitch.ts');
+  const { battleLayout, RESOLUTION } = await game.load('/src/config.ts');
+  const { TILE } = await game.load('/src/render/tileFrames.ts');
+  const { LIGHT } = await game.load('/src/content/tuning.ts');
+  const { WEAPONS } = await game.load('/src/content/weapons.ts');
+  const { createWorld } = await game.load('/src/sim/world.ts');
+  const { newRun } = await game.load('/src/sim/run.ts');
+  const { fireKey } = await game.load('/src/sim/fire.ts');
+  const { spawnPool } = await game.load('/src/sim/pools.ts');
+  const { spawnEnemy } = await game.load('/src/sim/enemies.ts');
+  const { viewY } = await game.load('/src/viewTransform.ts');
+  const { battleWorldOptions } = await game.load('/src/sim/battleSetup.ts');
+  const { devFire, devSmoke, devSquall } = await game.load('/src/sim/dev.ts');
+  const { demoCommand } = await game.load('/src/input/demoBot.ts');
+  const { stepWorld } = await game.load('/src/sim/world.ts');
+  const { LINK } = await game.load('/src/sim/terrain.ts');
+  const { CONCEALMENT, CONDITION } = await game.load('/src/content/tuning.ts');
+  const { StreetPosts } = await game.load('/src/render/streetLamps.ts');
+  const { Searchlights } = await game.load('/src/render/searchlights.ts');
 
   /** Section 8's and 10's scenes: each world's posts or searchlights, how it is driven, and the kind's lever. */
   const streets = new WeakMap();
@@ -237,10 +226,8 @@ try {
     rows.push([name, `${full.most.lights}`, `${full.most.lines}`, `${full.most.shadows} / ${low.most.shadows}`, `${full.ms.toFixed(3)} ms`]);
   }
   const head = ['scene', 'lights handed (most)', 'lines handed (most)', 'shadows full / low (most)', 'light() a frame'];
-  const width = head.map((h, i) => Math.max(h.length, ...rows.map((r) => String(r[i]).length)));
   console.log(`LIGHT.casters ${LIGHT.casters}, LIGHT.lowCasters ${LIGHT.lowCasters}, LIGHT.fade.flashes ${LIGHT.fade.flashes}; the median of ${FRAMES} frames at full, Node ${process.version}:`);
-  console.log('  ' + head.map((h, i) => h.padEnd(width[i])).join('  '));
-  for (const r of rows) console.log('  ' + r.map((v, i) => String(v).padEnd(width[i])).join('  '));
+  printColumns(head, rows);
 } finally {
-  await server.close();
+  await game.close();
 }

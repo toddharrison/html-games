@@ -15,50 +15,33 @@
 
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { createServer } from 'vite';
+import { loadGame, printTable } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
 
-/** Phaser for the pilot in Node (as scripts/lamps-table.mjs). */
-const phaserStub = {
-  name: 'phaser-stub',
-  enforce: 'pre',
-  resolveId: (id) => (id === 'phaser' ? '\0phaser-stub' : null),
-  load: (id) =>
-    id === '\0phaser-stub'
-      ? "export default { Textures: { CanvasTexture: class {}, FilterMode: { LINEAR: 1 } }, GameObjects: { Image: class {} }, BlendModes: { ADD: 1, NORMAL: 0, MULTIPLY: 2, SCREEN: 3 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scenes: { Events: { POST_UPDATE: 'postupdate', SHUTDOWN: 'shutdown' } }, Scene: class {} };"
-      : null,
-};
-
-const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [phaserStub], ssr: { noExternal: ['phaser'] } });
+const game = await loadGame(root, { phaser: '/scripts/phaser-stand-in.mjs' });
 try {
-  const m = await server.ssrLoadModule('/tests/render/nightMeasure.ts');
-  const { BattleLight } = await server.ssrLoadModule('/src/render/light/pilot.ts');
-  const { Pools } = await server.ssrLoadModule('/src/render/light/pools.ts');
-  const { StreetPosts } = await server.ssrLoadModule('/src/render/streetLamps.ts');
-  const { NOTHING_DRAWN } = await server.ssrLoadModule('/src/render/light/drawn.ts');
-  const { startLight } = await server.ssrLoadModule('/src/render/lightSwitch.ts');
-  const { battleLayout, RESOLUTION } = await server.ssrLoadModule('/src/config.ts');
-  const { TILE } = await server.ssrLoadModule('/src/render/tileFrames.ts');
-  const { LIGHT } = await server.ssrLoadModule('/src/content/tuning.ts');
-  const { createWorld, stepWorld } = await server.ssrLoadModule('/src/sim/world.ts');
-  const { newRun } = await server.ssrLoadModule('/src/sim/run.ts');
-  const { spawnEnemy } = await server.ssrLoadModule('/src/sim/enemies.ts');
-  const { devFire } = await server.ssrLoadModule('/src/sim/dev.ts');
-  const { demoCommand } = await server.ssrLoadModule('/src/input/demoBot.ts');
-  const { viewX, viewY } = await server.ssrLoadModule('/src/viewTransform.ts');
+  const m = await game.load('/tests/render/nightMeasure.ts');
+  const { BattleLight } = await game.load('/src/render/light/pilot.ts');
+  const { Pools } = await game.load('/src/render/light/pools.ts');
+  const { StreetPosts } = await game.load('/src/render/streetLamps.ts');
+  const { NOTHING_DRAWN } = await game.load('/src/render/light/drawn.ts');
+  const { startLight } = await game.load('/src/render/lightSwitch.ts');
+  const { battleLayout, RESOLUTION } = await game.load('/src/config.ts');
+  const { TILE } = await game.load('/src/render/tileFrames.ts');
+  const { LIGHT } = await game.load('/src/content/tuning.ts');
+  const { createWorld, stepWorld } = await game.load('/src/sim/world.ts');
+  const { newRun } = await game.load('/src/sim/run.ts');
+  const { spawnEnemy } = await game.load('/src/sim/enemies.ts');
+  const { devFire } = await game.load('/src/sim/dev.ts');
+  const { demoCommand } = await game.load('/src/input/demoBot.ts');
+  const { viewX, viewY } = await game.load('/src/viewTransform.ts');
 
   m.standInImageData();
   const layout = battleLayout(RESOLUTION, TILE);
   const pilot = { look: 'soft', layer: { render: () => {} } };
   const KINDS = { hull: /^lamp:/, enemy: /^head:/, traffic: /^car:/, street: /^street:/ };
   const f3 = (v) => v.toFixed(3);
-  const table = (head, rows) => {
-    console.log(`| ${head.join(' | ')} |`);
-    console.log(`|${head.map(() => '---').join('|')}|`);
-    for (const r of rows) console.log(`| ${r.join(' | ')} |`);
-    console.log('');
-  };
   const S = LIGHT.street;
 
   /** A battle by night, the standard bot driving, its posts stepped beside it: played to `tick` (or, with none, to the moment in its first minute with the most lit posts on the screen). */
@@ -142,9 +125,9 @@ try {
     }
   }
   console.log('Each at the moment in its first minute (the standard bot driving) with the most lit posts on the screen; the light worked 2 s there, the hull held:\n');
-  table(['scene', 'at', 'posts on the field', 'on the screen', 'alight on the field', 'alight on the screen', 'flickering on the screen', 'full lights', 'cheap pools'], counts);
+  printTable(['scene', 'at', 'posts on the field', 'on the screen', 'alight on the field', 'alight on the screen', 'flickering on the screen', 'full lights', 'cheap pools'], counts);
   console.log(`The lights handed by kind, and in brackets how many throw shadows (LIGHT.casters ${LIGHT.casters}, low ${LIGHT.lowCasters}):\n`);
-  table(['scene', 'quality', 'lever', "hull's", "enemy's", "traffic's", 'streetlights (full)', 'everything else', 'all'], handed);
+  printTable(['scene', 'quality', 'lever', "hull's", "enemy's", "traffic's", 'streetlights (full)', 'everything else', 'all'], handed);
 
   // The traffic against section 7's: the city at its busiest (section 7's moment, 9.2 s in) on its own streets and in its fight.
   {
@@ -165,7 +148,7 @@ try {
       ['in a fight: a fire ahead, three light tanks and a jeep (section 7: 2 cars)', `${await cars(f, 'off')}`, `${await cars(fight(), null)}`],
     ];
     console.log("The traffic's lit cars in the night city at section 7's moment (9.2 s in), the streetlights off (as section 7 measured) and lit:\n");
-    table(['scene', 'cars lit, streetlights off', 'cars lit, streetlights lit'], rows);
+    printTable(['scene', 'cars lit, streetlights off', 'cars lit, streetlights lit'], rows);
   }
 
   // The brightness: temperate asphalt under the moon, at two posts of one of the city's streets, the spacing apart.
@@ -197,7 +180,7 @@ try {
     const cheapMid = m.pooledGroundAt(road, mid, m.MOON, pools);
     const moon = m.groundAt(road, away, m.MOON);
     console.log(`Brightness (0 to 1) of temperate asphalt under the moon, at two posts of one of the city's streets ${S.spacing} px apart along it, ${Math.abs(a.x - b.x)} px across (lamps ${pair[0].z} px up):\n`);
-    table(
+    printTable(
       ['where', 'full lamps', 'cheap pools', 'against the moonlit road'],
       [
         ['straight under a lamp', f3(fullUnder), f3(cheapUnder), `${(fullUnder / moon).toFixed(2)}× / ${(cheapUnder / moon).toFixed(2)}×`],
@@ -211,7 +194,7 @@ try {
     const rows = [['under a full lamp, at its foot', f3(tank.unit), f3(moonTank.unit), '—']];
     for (const out of [8, 16, 24]) rows.push([`its middle ${out} px from the lamp's foot`, f3(m.unitAt('lt_body', road, { x: a.x + out, y: a.y }, moonWith([lamp])).unit), f3(moonTank.unit), `${m.shadowPast('lt_body', lamp, out, m.MOON)} px`]);
     console.log("A light tank standing on that road under the first lamp (its mean brightness; its shadow from the lamp past its far edge, straight out from the lamp's foot):\n");
-    table(['where', 'the tank', 'the same tank under the moon alone', 'its shadow past it'], rows);
+    printTable(['where', 'the tank', 'the same tank under the moon alone', 'its shadow past it'], rows);
   }
 
   {
@@ -219,5 +202,5 @@ try {
     console.log(`StreetPosts.step (the posts placed, dropped, and felled beside the sim), the night city's first minute: ${step.toFixed(4)} ms a step (the median), ${worst.toFixed(2)} ms at most (a chunk of ground placed).`);
   }
 } finally {
-  await server.close();
+  await game.close();
 }

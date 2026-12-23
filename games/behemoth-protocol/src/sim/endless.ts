@@ -7,6 +7,7 @@ import { ENEMIES, type EnemyId } from '../content/enemies';
 import { MODES } from '../content/modes';
 import { CONDITION, ENCOUNTER, ENDLESS, TERRAIN_GEN } from '../content/tuning';
 import { hitched, mobile, type BehemothState, type Integrity } from './behemoth';
+import { resetChaser } from './chaser';
 import { battleForces, planDefenders, type Forces } from './encounter';
 import { Rng, hashSeed } from './rng';
 import { newRun, type BehemothSnapshot } from './run';
@@ -155,6 +156,8 @@ export function stepSupplyLine(w: World): void {
   a.wave = 0;
   a.span = a.next = ENCOUNTER.alert.firstWave / a.pace;
   planStretch(w, e.line + 1, e.nextX);
+  // The brake's count starts again, as a new battle's would (SPEC §7.14); a tank warned of or on the field stays.
+  resetChaser(w);
   w.events.push({ type: 'supplyLine', line: e.line, x, rearmed, repaired, threat: w.threat, doctrine: e.doctrine });
 }
 

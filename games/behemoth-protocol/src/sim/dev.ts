@@ -1,9 +1,10 @@
 import { stormy, type ConditionId } from '../content/conditions';
 import { ENEMIES, type EnemyDef, type EnemyId, type WaveSide } from '../content/enemies';
 import { MATERIALS } from '../content/terrain';
-import { CONDITION, FIRE, SPAWNER } from '../content/tuning';
+import { CHASER, CONDITION, FIRE, SPAWNER } from '../content/tuning';
 import { WEAPONS, type ShellSpec } from '../content/weapons';
 import { baySites, hullBox, hullToWorld, mapArcs, mountPosition, mountWorldAngle, towedFootprint, type ComponentId, type Integrity } from './behemoth';
+import { warn } from './chaser';
 import { createCondition } from './conditions';
 import { launchDrones } from './drones';
 import { arrival } from './encounter';
@@ -523,6 +524,32 @@ export function devRegiment(w: World, where: 'near' | 'post'): string {
 
 /** Where `devRegiment`'s near line goes: this far ahead of the hull's middle, a little past a rifle's reach. */
 const DEV_REGIMENT = { near: 150 };
+
+/**
+ * The tank the brake brings (SPEC §7.14, `sim/chaser.ts`) sent now, warning and all: the warning
+ * naming `kind` goes up this step and the tank drives on `CHASER.warning` s later, as when the count
+ * fills. One at a time, never in a Pursuit or the last stand, and not with it switched off. Returns
+ * what it did, for the console to show.
+ */
+export function devChaser(w: World, kind: EnemyId): string {
+  const c = w.chaser;
+  if (c.off || !CHASER.on) return 'Switched off (?chaser=off)';
+  if (w.monolith) return 'None in a Pursuit';
+  if (w.lastStand) return 'None in the last stand';
+  if (c.tank) return 'One is on the field already';
+  warn(w, kind);
+  return `${ENEMIES[kind].name} closing: on in ${CHASER.warning} s`;
+}
+
+/**
+ * `?chaser=` (SPEC §7.14): `off`, none this battle; `now`, the count full at the start (the warning
+ * at once, the tank `CHASER.warning` s in); `short`, the count fills in `CHASER.devShort` s.
+ */
+export function devChaserSetup(w: World, how: 'off' | 'now' | 'short'): void {
+  if (how === 'off') w.chaser.off = true;
+  else if (how === 'short') w.chaser.base = CHASER.devShort;
+  else if (!w.monolith) warn(w);
+}
 
 /**
  * A command jeep (SPEC §7.13) for looking at, in view ahead of the hull: behind units for it to

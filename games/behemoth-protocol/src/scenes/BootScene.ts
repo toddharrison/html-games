@@ -5,6 +5,7 @@ import {
   difficultyFromUrl,
   directiveFromUrl,
   endlessFromUrl,
+  survivorFromUrl,
   sectorsFromUrl,
   eventFromUrl,
   loadoutFromUrl,
@@ -28,6 +29,8 @@ import { keepOutside, lightPilot } from '../render/lightSwitch';
 import { openDepot } from '../sim/depot';
 import { applyWear, practiceRun, practiceTrial } from '../sim/practice';
 import { enterMapNode, summarizeRun, type RunState } from '../sim/run';
+import { survivorRun } from '../sim/survivors';
+import { pageSurvivors } from './recordHooks';
 import { objectiveNode, reachable } from '../sim/sectorMap';
 import { hashSeed } from '../sim/rng';
 import { MAP_EVENT_IDS } from '../content/mapEvents';
@@ -104,8 +107,12 @@ export class BootScene extends Phaser.Scene {
         showSummary(this, { ...previewSummary(run, summary), earned: commendFromUrl().grant });
         return;
       }
-      if (endlessFromUrl() !== null) {
+      const survivor = survivorFromUrl();
+      if (endlessFromUrl() !== null || survivor !== null) {
         // An endless run (SPEC §3.2): the battle reads its start line, ground, and weather from the URL.
+        // `?survivor=K`: as the K-th survivor on the page's list, if there is one; else on the URL's hull.
+        const machine = survivor !== null ? pageSurvivors().list[survivor - 1] : undefined;
+        if (machine) run = survivorRun(machine, seed);
         this.scene.start('battle', { run: enterMapNode(run, reachable(run.map, null)[0]!), persist: false, endless: { real: false } } satisfies RunContext);
         return;
       }

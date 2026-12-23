@@ -17,12 +17,14 @@ import {
   endlessFromUrl,
   guardFromUrl,
   postFromUrl,
+  cityGunFromUrl,
   laserFromUrl,
   apcFromUrl,
   regimentFromUrl,
   fireFromUrl,
   squallFromUrl,
   jeepFromUrl,
+  chaserFromUrl,
   immobilizeAtFromUrl,
   jumpTroopsFromUrl,
   lookFromUrl,
@@ -114,7 +116,7 @@ import { demoCommand } from '../input/demoBot';
 import { BotPace, botDriving, botLine, botLog, commandFor } from '../input/botSwitch';
 import type { ConditionId } from '../content/conditions';
 import { COMMENDATION_IDS, type CommendationId } from '../content/commendations';
-import { devApc, devFire, devJeep, devPlasma, devRegiment, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devSpawn, devSquall, devWreck, setInvulnerable } from '../sim/dev';
+import { devApc, devChaserSetup, devFire, devJeep, devPlasma, devRegiment, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devSpawn, devSquall, devWreck, setInvulnerable } from '../sim/dev';
 import { announceLines, trialLines } from '../sim/record';
 import { fitCamera } from './screen';
 import { BattleRecord, battleSetting, countsAsReal, realFor, runAuthorized, runEarned } from './recordHooks';
@@ -360,6 +362,7 @@ export class TopDownBattleScene extends Phaser.Scene {
         train: trainFromUrl(),
         monolith: monolithFromUrl(),
         post: postFromUrl(),
+        cityGun: cityGunFromUrl(),
         condition: conditionFromUrl(),
         ...discoveredFor(discoveriesFromUrl()),
       });
@@ -703,7 +706,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     hud.update(this.world, this.paused ? 0 : dt, this.salvage.inFlight());
     // The last stand's messages, and the alert banner, sit at the top of the field, out of the fight's way.
     const top =
-      (this.world.lastStand !== null || this.alertBanner() !== null || this.objectiveBanner() !== null || this.conditionBanner() !== null) &&
+      (this.world.lastStand !== null || this.chaserBanner() !== null || this.alertBanner() !== null || this.objectiveBanner() !== null || this.conditionBanner() !== null) &&
       !this.world.behemoth.destroyed &&
       !this.paused;
     hud.message(this.statusMessage(), top);
@@ -807,6 +810,8 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (regiment) devRegiment(w, regiment);
     const jeep = jeepFromUrl();
     if (jeep) devJeep(w, jeep);
+    const chaser = chaserFromUrl();
+    if (chaser) devChaserSetup(w, chaser);
     const alight = { ahead: devFire, wreck: devWreck, plasma: devPlasma };
     for (const a of fireFromUrl()) alight[a](w);
     if (squallFromUrl()) devSquall(w, 'now');
@@ -944,7 +949,7 @@ export class TopDownBattleScene extends Phaser.Scene {
       const progress = b.selfDestructHeld > 0 ? `\n${'#'.repeat(filled)}${'-'.repeat(n - filled)}` : '';
       return `${head}\nHold X - final protocol${progress}`;
     }
-    return this.objectiveBanner() ?? this.alertBanner() ?? this.conditionBanner();
+    return this.chaserBanner() ?? this.objectiveBanner() ?? this.alertBanner() ?? this.conditionBanner();
   }
 
   /**
@@ -1043,6 +1048,12 @@ export class TopDownBattleScene extends Phaser.Scene {
     // The outro began at OUTRO_TIME + BANNER_TIME × calls: this is how long since the extraction's call ended.
     const since = BANNER_TIME * this.outroCalls.length - this.outro;
     return since >= 0 ? (this.outroCalls[Math.floor(since / BANNER_TIME)] ?? null) : null;
+  }
+
+  /** While the brake's tank is on its way (SPEC §7.14, `sim/chaser.ts`): the kind, and what brought it. It ends as the tank drives on. */
+  private chaserBanner(): string | null {
+    const c = this.world.chaser.warning;
+    return c ? `${ENEMIES[c.kind].name} closing\nToo long on the brake` : null;
   }
 
   /** For a few seconds after the alert clock sends a wave (SPEC §4.2): it's on its way. */
@@ -1666,6 +1677,10 @@ export class TopDownBattleScene extends Phaser.Scene {
           break;
         case 'salvage':
           this.salvage.add(ev.x, ev.y, ev.amount, ev.source);
+          break;
+        case 'cityGun':
+          // A railway gun standing in the city (SPEC §4.6 "Rail"): called after the battle's own call, as a trial's is.
+          this.callQueue.push('Railway gun up the line\nWatch the red rings');
           break;
         case 'trainStart':
           this.objectiveShown = { at: w.time, text: `Armored train ahead\nDestroy its ${ev.engines} engines${ev.gun ? '\nRailway gun: watch the red rings' : ''}` };

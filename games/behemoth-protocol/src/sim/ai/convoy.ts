@@ -1,6 +1,7 @@
 import type { ConvoyDef } from '../../content/behaviors';
 import { MODES } from '../../content/modes';
 import { isWet } from '../../content/terrain';
+import { NAV } from '../../content/tuning';
 import type { Enemy } from '../entities';
 import { clamp } from '../math';
 import type { World } from '../world';
@@ -16,9 +17,19 @@ import type { Goal } from './nav';
  * - triage: a badly hurt vehicle gives way, pulling aside out of the column, and is left behind.
  * A mine layer (`mines`) steers onto the hull's line while the hull is close behind it. A hauler's
  * guards (`guards`) ride with it instead, and join the column once it's gone.
+ *
+ * At a river (the user, Dec 22, 2026: "the convoy that keeps getting stuck on water crossings") a
+ * vehicle that sets out for the far bank is making a crossing until it's nearly there (`ai.anchor`:
+ * the far bank it's making for), whichever way the route takes it: its guards follow its course, and
+ * while the way leads it round (back from the river, for a bridge) it is held back for no one.
  */
 export function convoy(e: Enemy, d: ConvoyDef, w: World, _dt: number): Goal {
   const c = MODES.chase.convoy;
+  const t = w.terrain;
+  // It runs on ahead of the frame, past where the ground is laid, and ground not laid yet reads as
+  // open: what it looks at and plans over is laid first, or the frame brings up a river or a wall
+  // round a vehicle already standing there.
+  t.ensure(e.x, e.x + d.lookAhead + (d.farBank + NAV.pad + 1) * t.tileSize);
   // A hauler's guard rides with it, behind on its side (`guards`); once the hauler's gone, it joins the column.
   if (e.ai.wardId !== undefined && c) {
     const ward = w.enemies.find((o) => o.id === e.ai.wardId && o.alive);
@@ -26,7 +37,6 @@ export function convoy(e: Enemy, d: ConvoyDef, w: World, _dt: number): Goal {
       // Its station; driven like the column (toward a point ahead of it, at the hauler's pace plus
       // what it takes to close up), so a wood or a town in the way is worked round, not pushed into.
       const g = c.guards;
-      const t = w.terrain;
       let sx = ward.x - g.behind;
       let sy = ward.y + (e.ai.guardSide ?? 1) * g.across;
       // Squeezed (a street, a gap, a bridge: its place beside the hauler walled off, or in the river):
@@ -35,18 +45,34 @@ export function convoy(e: Enemy, d: ConvoyDef, w: World, _dt: number): Goal {
         sx = ward.x - g.behind * ((e.ai.guardSide ?? 1) < 0 ? 1.2 : 2.2);
         sy = ward.y;
       }
-      const pace = Math.hypot(ward.vx, ward.vy) + (sx - e.x) * c.cohesion.gain;
-      return { x: sx + d.lookAhead, y: onMainRoad(e, w, sx + d.lookAhead, sy), mode: 'speed', speed: clamp(pace, 0, e.def.maxSpeed), brake: true };
+      // Up the lane with it; or, while it makes a crossing, along its own course, which can lead back
+      // along the bank to a bridge (driven up the lane then, a guard stood by the water with its
+      // station behind it until the hauler came past again).
+      const v = Math.hypot(ward.vx, ward.vy);
+      const along = ward.ai.anchor !== null && v > 0;
+      const ux = along ? ward.vx / v : 1;
+      const uy = along ? ward.vy / v : 0;
+      const pace = v + ((sx - e.x) * ux + (sy - e.y) * uy) * c.cohesion.gain;
+      const x = sx + ux * d.lookAhead;
+      return { x, y: onMainRoad(e, w, x, sy + uy * d.lookAhead), mode: 'speed', speed: clamp(pace, 0, e.def.maxSpeed), brake: true };
     }
     e.ai.wardId = undefined;
   }
   const share = Math.max(0, e.hp / e.def.hp);
   const hurt = c?.hurt ?? 1;
   const base = (w.objective.convoySpeed > 0 ? w.objective.convoySpeed : e.def.maxSpeed * d.idlePace) * (hurt + (1 - hurt) * share);
-  const t = w.terrain;
   let x = e.x + d.lookAhead;
   // The river just ahead: the far bank (`farBank`), so the route weighs a bridge against the ford.
   for (let i = 0; i < d.farBank && wetAt(w, x, t.laneY(x) + (e.ai.laneOffset ?? 0)); i++) x += t.tileSize;
+  // A far bank it has set out for is kept until it's nearly there: the way round by a bridge can lead
+  // back along the near bank, where the point ahead of it is dry again (the goal fell back short of
+  // the river then, and it turned for the ford, and back for the bridge, and so on).
+  let round = false;
+  if (x > e.x + d.lookAhead) e.ai.anchor = { x, y: t.laneY(x) };
+  else if (e.ai.anchor && e.x < e.ai.anchor.x - d.lookAhead - t.tileSize) {
+    x = e.ai.anchor.x;
+    round = true;
+  } else e.ai.anchor = null;
   const lane = t.laneY(x);
   let offset = e.ai.laneOffset ?? 0;
   let pace = base;
@@ -60,7 +86,9 @@ export function convoy(e: Enemy, d: ConvoyDef, w: World, _dt: number): Goal {
         offset = side * Math.max(Math.abs(offset), c.spread);
       }
       const ahead = nextAhead(e, w, c.hurtAt);
-      if (ahead) pace = clamp(pace + (ahead.x - e.x - c.spacing) * c.cohesion.gain, 0, pace * c.cohesion.max);
+      // On its way round it isn't held back: the column is kept by x, and one that has turned back has
+      // those behind it ahead of it in x (the lead stood waiting on a follower that had come up level with it).
+      if (ahead) pace = clamp(pace + (ahead.x - e.x - c.spacing) * c.cohesion.gain, round ? pace : 0, pace * c.cohesion.max);
     }
   }
   let y = lane + offset;

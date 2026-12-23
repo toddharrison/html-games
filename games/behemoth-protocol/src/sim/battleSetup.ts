@@ -36,6 +36,8 @@ export interface BattleOverrides {
   post?: 'mobile' | 'static';
   /** Unit kinds ever met (`save/discoveries.ts`); missing, no discovery is called. */
   discovered?: readonly EnemyId[];
+  /** A city battle's railway gun for certain (where it can stand) or none (`WorldOptions.cityGun`); missing, the battle's own draw. */
+  cityGun?: 'on' | 'off';
 }
 
 /**
@@ -64,6 +66,7 @@ export function battleWorldOptions(run: RunState, frameWidth: number, fieldRows:
     condition: battleCondition(run, over.condition),
     sighted: run.sighted,
     ...(over.discovered ? { discovered: over.discovered } : {}),
+    ...(over.cityGun ? { cityGun: over.cityGun } : {}),
     salvageScale: salvageScale(run),
     trial: battleTrial(run),
   };

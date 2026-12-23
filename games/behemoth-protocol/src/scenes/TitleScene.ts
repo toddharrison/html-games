@@ -4,6 +4,7 @@ import { CHAR_W, LINE_H, tableRows, wrapText } from '../render/textLayout';
 import { below, updateText, uiText, type TextStyle } from '../render/uiText';
 import { hex, PAL } from '../render/palette';
 import { BIOME_IDS } from '../content/biomes';
+import { ADDONS } from '../content/addons';
 import { CHASSIS, type ChassisId } from '../content/chassis';
 import { DEFAULT_DIFFICULTY, DIFFICULTIES, DIFFICULTY_IDS, difficultyBrief, type DifficultyId } from '../content/difficulties';
 import { DIRECTIVES, DIRECTIVE_IDS, NO_EXTRACTION, type DirectiveId } from '../content/directives';
@@ -11,13 +12,18 @@ import { loadEndlessBest, type EndlessBest } from '../save/endless';
 import { loadRun } from '../save/runSave';
 import { loadScores } from '../save/scores';
 import { SCORE, SECTOR_MAP } from '../content/tuning';
+import { TRAILER_MODULES } from '../content/trailer';
+import { WEAPONS } from '../content/weapons';
 import type { ScoreEntry } from '../sim/scores';
 import { newRun, runWhere, type RunState } from '../sim/run';
 import { arsenalOf, hasNews, lockFor, type ServiceRecord } from '../sim/record';
+import type { BaySnapshot } from '../sim/run';
+import type { Survivor } from '../sim/survivors';
 import type { CommendationId, Unlock } from '../content/commendations';
 import { grouped } from './endless';
 import { checkpoint, enterNode, randomSeed, startEndless, type RunContext } from './flow';
 import { heldReleased, pageRecord } from './record';
+import { pageSurvivors } from './recordHooks';
 import { botDriving } from '../input/botSwitch';
 import { fitCamera } from './screen';
 import { keyLabel } from '../input/gamepad';
@@ -52,6 +58,62 @@ export function setupSummary(hull: ChassisId, difficulty: DifficultyId, sectors:
 /** The line under the run setup's rows with No extraction chosen: the hull, and why the other two rows are dimmed. */
 export function endlessSummary(hull: ChassisId): string {
   return `${CHASSIS[hull].name}.  ${NO_EXTRACTION.name}: difficulty and sectors don't apply; the defenders grow stronger as you go.`;
+}
+
+/** A machine the Select machine window offers (SPEC §3.2): a hull on its stock loadout, or a survivor as it was fitted. */
+export type Machine = ChassisId | Survivor;
+
+/** The window's line where the survivors would be, while there are none. */
+export const NO_SURVIVORS = 'No survivors yet. A machine that comes through a run alive is kept here.';
+
+/** A survivor's row in the window: its callsign and its hull ("Glasya-Labolas, Strider"). */
+export function survivorName(s: Survivor): string {
+  return `${s.callsign}, ${CHASSIS[s.behemoth.chassis].name}`;
+}
+
+/** The right of a survivor's row: how its run ended and the day, which tells two of one callsign and hull apart. */
+export function survivorEnded(s: Survivor): string {
+  return `Directive ${s.outcome === 'won' ? 'complete' : 'failed'} ${s.date}`;
+}
+
+/** The line under the window's list with a stock hull under the cursor. */
+export function stockSummary(hull: ChassisId): string {
+  return `${CHASSIS[hull].name}.  Stock loadout.`;
+}
+
+/** The line under the window's list with a survivor under the cursor: which it is, how and when its run ended, and how it rolls out. */
+export function survivorSummary(s: Survivor): string {
+  return `${survivorName(s)}.  ${survivorEnded(s)}.  As it was fitted, repaired and rearmed.`;
+}
+
+/**
+ * A survivor's fit in the two lines a stock hull's blurb takes: its weapons by their short names
+ * (each kind once, with how many), how many add-ons, what its trailer and its deck bays carry, and
+ * its grades and mods counted.
+ */
+export function survivorFit(s: Survivor): string {
+  const b = s.behemoth;
+  const counted = (names: string[]) => [...new Set(names)].map((n) => [n, names.filter((o) => o === n).length] as const).map(([n, k]) => (k > 1 ? `${n} x${k}` : n)).join(', ');
+  const some = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  const modules = (bays: readonly (BaySnapshot | null)[]) => counted(bays.flatMap((bay) => (bay ? [TRAILER_MODULES[bay.module].short] : []))) || 'empty';
+  const addons = b.addons.filter((a) => ADDONS[a.id].kind !== 'trailer').length;
+  const grades = Object.keys(b.grades).length;
+  const mods = Object.values(b.mods).reduce((n, tracks) => n + Object.values(tracks ?? {}).filter((level) => (level ?? 0) > 0).length, 0);
+  const upgrades = [...(grades > 0 ? [some(grades, 'grade')] : []), ...(mods > 0 ? [some(mods, 'mod')] : [])].join(', ');
+  return [
+    counted(b.hardpoints.flatMap((h) => (h.weapon ? [WEAPONS[h.weapon].short] : []))) || 'Unarmed',
+    ...(addons > 0 ? [some(addons, 'add-on')] : []),
+    ...(b.trailer ? [`Trailer: ${modules(b.trailer.bays)}`] : []),
+    ...(b.deck?.some((bay) => bay) ? [`Deck: ${modules(b.deck)}`] : []),
+    ...(upgrades ? [upgrades] : []),
+  ]
+    .map((part) => `${part}.`)
+    .join('  ');
+}
+
+/** The Select machine window's key line. */
+export function machineHint(): string {
+  return [`${keyLabel('Enter', 'A')} - roll out`, 'Up/Down - machine', `${keyLabel('Esc', 'B')} - back`].join('    ');
 }
 
 /** What the run setup has chosen. `directive`: null for No extraction, which is not a Directive (its difficulty and length don't apply). */
@@ -124,6 +186,12 @@ function drawLock(g: Phaser.GameObjects.Graphics, x: number, y: number): void {
  * and no difficulty or length (those rows are dimmed). Rolling out a Directive run while a run is
  * saved asks first, since it abandons that run (the safe answer under the cursor); an endless run is
  * never saved and leaves the saved run alone, so it asks nothing.
+ *
+ * Confirming No extraction opens the **Select machine** window in the setup's place (the user, Dec
+ * 22, 2026; SPEC §3.2 "Survivors"): the open stock hulls, the cursor on the one the Hull row chose,
+ * then the survivors kept (`pageSurvivors`), or a line saying there are none yet. Up and down go
+ * round it, Enter rolls out as the machine under the cursor (a click on a row moves the cursor to it,
+ * and on the row under the cursor rolls out), Esc goes back to the setup as it was.
  * The setup is two lists with a cursor (`setupCursor`): up and down go round the Directives, right
  * goes on to the three settings' rows, where up and down move between them (up from the first back
  * to the Directives) and left and right change the one the cursor is on. Everything can be clicked. The chosen hull's line (its `blurb`) sits under the rows. Behind it, the attract
@@ -159,6 +227,12 @@ export class TitleScene extends Phaser.Scene {
   private levels: Phaser.GameObjects.BitmapText[] = [];
   private lengths: Phaser.GameObjects.BitmapText[] = [];
   private hulls: Phaser.GameObjects.BitmapText[] = [];
+  /** The Select machine window: the row under its cursor in `machines` (null while it's closed), what it offers, and what it is drawn with. */
+  private machine: number | null = null;
+  private machines: Machine[] = [];
+  private machineUi: Phaser.GameObjects.GameObject[] = [];
+  /** A dev switch's sample survivors are on the page's list (`?survivors=`): a run as one counts for nothing. */
+  private sampled = false;
   /** The chosen hull's line, under the rows. */
   private hullLine!: Phaser.GameObjects.BitmapText;
   private settingsBrief!: Phaser.GameObjects.BitmapText;
@@ -181,6 +255,8 @@ export class TitleScene extends Phaser.Scene {
     this.saved = loadRun();
     this.abandoning = null;
     this.choosing = null;
+    this.machine = null;
+    this.machineUi = [];
     this.picker = [];
     this.rowLabels = [];
     this.levels = [];
@@ -285,7 +361,7 @@ export class TitleScene extends Phaser.Scene {
     this.refresh();
 
     const kb = this.input.keyboard!;
-    const go = () => (this.abandoning !== null ? this.answer() : this.choosing !== null ? this.startRun() : this.saved ? this.continueRun() : this.openPicker());
+    const go = () => (this.machine !== null ? this.rollOutMachine() : this.abandoning !== null ? this.answer() : this.choosing !== null ? this.startRun() : this.saved ? this.continueRun() : this.openPicker());
     kb.on('keydown-ENTER', go);
     kb.on('keydown-SPACE', go);
     kb.on('keydown-C', () => this.choosing === null && this.saved && this.continueRun());
@@ -301,7 +377,8 @@ export class TitleScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.WAKE, woke));
     // Back: from the question to the setup as it was (the run kept); from the setup to the title.
     const back = () => {
-      if (this.abandoning !== null) this.abandoning = null;
+      if (this.machine !== null) this.closeMachines();
+      else if (this.abandoning !== null) this.abandoning = null;
       else this.choosing = null;
       this.refresh();
     };
@@ -310,6 +387,11 @@ export class TitleScene extends Phaser.Scene {
     const step = <T,>(list: readonly T[], at: T, d: number): T => list[(list.indexOf(at) + d + list.length) % list.length]!;
     const press = (key: SetupKey) => {
       if (this.choosing === null) return;
+      // In the Select machine window, up and down go round its list.
+      if (this.machine !== null) {
+        if (key === 'up' || key === 'down') this.moveMachine(key === 'up' ? -1 : 1);
+        return;
+      }
       // On the question, any arrow moves between its two answers.
       if (this.abandoning !== null) {
         this.abandoning = this.abandoning === 0 ? 1 : 0;
@@ -336,7 +418,7 @@ export class TitleScene extends Phaser.Scene {
       { a: go, start: go, b: back, y: fresh, x: record, up: () => press('up'), down: () => press('down'), left: () => press('left'), right: () => press('right') },
       () => this.refresh(),
     );
-    for (let i = 0; i < SETUP_ENTRIES; i++) kb.on(`keydown-${['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'][i]}`, () => this.choosing !== null && this.abandoning === null && this.choose(i));
+    for (let i = 0; i < SETUP_ENTRIES; i++) kb.on(`keydown-${['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'][i]}`, () => this.choosing !== null && this.abandoning === null && this.machine === null && this.choose(i));
   }
 
   /**
@@ -516,13 +598,15 @@ export class TitleScene extends Phaser.Scene {
   private refresh(): void {
     const asking = this.abandoning !== null;
     // The question over the saved run is asked on the title, the setup put by (kept as it was).
-    const picking = this.choosing !== null && !asking;
-    for (const o of this.titleText) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(!picking);
+    // The Select machine window stands in the setup's place, the title put by too.
+    const selecting = this.machine !== null;
+    const picking = this.choosing !== null && !asking && !selecting;
+    for (const o of this.titleText) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(!picking && !selecting);
     for (const p of this.picker) p.setVisible(picking);
     this.pickerBack.setVisible(picking);
     this.lockMarks.setVisible(picking);
     this.lockPlates.setVisible(picking);
-    this.prompt.setVisible(!picking);
+    this.prompt.setVisible(!picking && !selecting);
     const s = this.saved;
     let lines: string[];
     const enter = keyLabel('Enter', 'A');
@@ -541,7 +625,7 @@ export class TitleScene extends Phaser.Scene {
     // The service record's entry, under the prompt's last line; amber, and saying so, while it has news.
     const news = hasNews(pageRecord());
     updateText(this.recordEntry, `${keyLabel('R', 'X')} - Service record${news ? ': new entries' : ''}`);
-    this.recordEntry.setTint(hex(news ? PAL.amber : PAL.hudText)).setY(below(this.prompt, 4)).setVisible(!picking && !asking);
+    this.recordEntry.setTint(hex(news ? PAL.amber : PAL.hudText)).setY(below(this.prompt, 4)).setVisible(!picking && !asking && !selecting);
   }
 
   /** Opens the service record over the title, which sleeps (and the attract mode with it) and wakes as it was. */
@@ -558,9 +642,9 @@ export class TitleScene extends Phaser.Scene {
   }
 
   /**
-   * Enter in the setup: refused on a locked choice; No extraction rolls straight out into its
-   * endless run (never saved: a saved run is left alone); a Directive run asks first over a saved
-   * run (`abandoning`), and otherwise rolls out.
+   * Enter in the setup: refused on a locked choice; No extraction opens the Select machine window,
+   * which rolls out into its endless run (never saved: a saved run is left alone); a Directive run
+   * asks first over a saved run (`abandoning`), and otherwise rolls out.
    */
   private startRun(): void {
     const directive = this.endless() ? null : DIRECTIVE_IDS[this.choosing ?? 0]!;
@@ -569,7 +653,7 @@ export class TitleScene extends Phaser.Scene {
       return;
     }
     if (!directive) {
-      startEndless(this, this.hull, randomSeed());
+      this.openMachines();
       return;
     }
     if (this.saved) {
@@ -578,6 +662,110 @@ export class TitleScene extends Phaser.Scene {
       return;
     }
     this.rollOut(directive);
+  }
+
+  /**
+   * Opens the Select machine window (SPEC §3.2): the open stock hulls, then the survivors this page
+   * offers, the cursor on the hull the Hull row chose (a start on a locked one was refused before this).
+   */
+  private openMachines(): void {
+    const { list, samples } = pageSurvivors();
+    this.sampled = samples;
+    const hulls = HULL_CHOICES.filter((id) => !this.lockOf({ hull: id }));
+    this.machines = [...hulls, ...list];
+    this.machine = Math.max(0, hulls.indexOf(this.hull));
+    this.drawMachines();
+    this.refresh();
+  }
+
+  /** Back to the setup, as it was. */
+  private closeMachines(): void {
+    this.machine = null;
+    this.drawMachines();
+  }
+
+  /** The window's cursor `d` rows on, round its ends. */
+  private moveMachine(d: number): void {
+    if (this.machine === null) return;
+    const n = this.machines.length;
+    this.machine = (this.machine + d + n) % n;
+    this.drawMachines();
+  }
+
+  /** A click on the window's row `i`: the cursor goes to it; on the row under the cursor, it rolls out. */
+  private clickMachine(i: number): void {
+    if (this.machine === i) this.rollOutMachine();
+    else if (this.machine !== null) this.moveMachine(i - this.machine);
+  }
+
+  /**
+   * Rolls out into an endless run as the machine under the window's cursor, on a fresh seed: a hull
+   * on its stock loadout, or a survivor (a dev switch's sample one in a run that counts for nothing).
+   */
+  private rollOutMachine(): void {
+    const m = this.machine === null ? undefined : this.machines[this.machine];
+    if (m === undefined) return;
+    startEndless(this, m, randomSeed(), typeof m === 'string' || !this.sampled);
+  }
+
+  /**
+   * Draws the Select machine window afresh, or clears it away when it is closed: a panel like the
+   * service record's confirm, in the middle of the screen. A row a machine, the one under the
+   * cursor lit: the stock hulls, then *Survivors* and each survivor with how its run ended at the
+   * right (or `NO_SURVIVORS`). Under the list, two lines on the machine under the cursor (a hull's
+   * blurb, a survivor's fit) and one saying how it rolls out; then the keys. It is as tall as its
+   * rows, with no scroll: six hulls and eight survivors take 207 of the 270 pixels at 480 × 270.
+   */
+  private drawMachines(): void {
+    for (const o of this.machineUi) o.destroy();
+    this.machineUi = [];
+    if (this.machine === null) return;
+    const { width, height } = RESOLUTION;
+    const add = <T extends Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Depth>(o: T): T => {
+      this.machineUi.push(o.setDepth(20));
+      return o;
+    };
+    const text = (x: number, y: number, s: string, color: string, style: TextStyle = {}) => add(uiText(this, x, y, s, { color, ...style }));
+    const hulls = this.machines.filter((m) => typeof m === 'string').length;
+    const none = hulls === this.machines.length;
+    const w = Math.min(440, width - 40);
+    const pad = 8;
+    const rowH = 9;
+    const inner = w - 2 * pad;
+    const x0 = Math.round((width - w) / 2);
+    const left = x0 + pad + 2 * CHAR_W;
+    // The title, the rows with the heading between them, the three lines on the machine, the keys.
+    const h = pad + LINE_H + 5 + (this.machines.length + (none ? 1 : 0)) * rowH + (3 + LINE_H + 3) + 5 + 2 * LINE_H + 2 + LINE_H + 5 + LINE_H + pad;
+    const y0 = Math.max(0, Math.round((height - h) / 2));
+    // Over everything, and taking every click that misses a row.
+    add(this.add.rectangle(0, 0, width, height, hex(PAL.hudBg), 0.85).setOrigin(0, 0).setInteractive());
+    add(this.add.rectangle(x0, y0, w, h, hex(PAL.hudBg)).setOrigin(0, 0).setStrokeStyle(1, hex(PAL.hudDim)));
+    let y = below(text(x0 + pad, y0 + pad, 'Select machine', PAL.glow), 5);
+    const heading = () => (y = below(text(x0 + pad, y + 3, 'Survivors', PAL.amber), 3));
+    this.machines.forEach((m, i) => {
+      if (i === hulls) heading();
+      const lit = i === this.machine;
+      // The whole row is the target; the click is acted on after it, since acting on it redraws the row.
+      const row = add(this.add.rectangle(x0 + 1, y - 1, w - 2, rowH, hex(PAL.hudDim), lit ? 0.25 : 0).setOrigin(0, 0));
+      row.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.time.delayedCall(0, () => this.clickMachine(i)));
+      if (lit) text(x0 + pad, y, '>', PAL.glow);
+      const ended = typeof m === 'string' ? '' : survivorEnded(m);
+      text(left, y, typeof m === 'string' ? CHASSIS[m].name : survivorName(m), lit ? PAL.glow : PAL.hudText, { width: inner - 2 * CHAR_W - (ended.length + 2) * CHAR_W, lines: 1 });
+      if (ended) text(x0 + w - pad, y, ended, PAL.hudDim, { align: 'right', lines: 1 });
+      y += rowH;
+    });
+    if (none) {
+      heading();
+      text(left, y, NO_SURVIVORS, PAL.hudDim, { width: inner - 2 * CHAR_W, lines: 1 });
+      y += rowH;
+    }
+    const m = this.machines[this.machine]!;
+    y += 5;
+    text(x0 + pad, y, typeof m === 'string' ? CHASSIS[m].blurb : survivorFit(m), PAL.hudText, { width: inner, lines: 2 });
+    y += 2 * LINE_H + 2;
+    text(x0 + pad, y, typeof m === 'string' ? stockSummary(m) : survivorSummary(m), PAL.hudDim, { width: inner, lines: 1 });
+    y += LINE_H + 5;
+    text(x0 + pad, y, machineHint(), PAL.hudText, { width: inner, lines: 1 });
   }
 
   /** The question's answer under the cursor: abandon the saved run and roll out, or keep it and go back to the setup. */

@@ -41,11 +41,21 @@ describe('weapon lab', () => {
   }, 20000);
 
   it('the demolition run earns salvage from buildings, more with a gun that knocks them down', () => {
-    const bare = runDemolition({ label: 'turret:-', slot: 'turret', weapon: null }, 300, 20);
-    const he = runDemolition({ label: 'turret:heavyCannon.he', slot: 'turret', weapon: 'heavyCannon', shell: 'he' }, 300, 20);
-    expect(he.shots).toBeGreaterThan(0);
-    expect(he.tileSalvage).toBeGreaterThan(bare.tileSalvage);
-  }, 20000);
+    // Summed over a few cities: on one seed the bot's path (round a standing howitzer car's rings, say)
+    // decides how many buildings it plows, and the gun's share is lost in it.
+    let bare = 0;
+    let he = 0;
+    let shots = 0;
+    for (const seed of [300, 301, 302, 303, 304, 305]) {
+      bare += runDemolition({ label: 'turret:-', slot: 'turret', weapon: null }, seed, 20).tileSalvage;
+      const r = runDemolition({ label: 'turret:heavyCannon.he', slot: 'turret', weapon: 'heavyCannon', shell: 'he' }, seed, 20);
+      he += r.tileSalvage;
+      shots += r.shots;
+    }
+    expect(shots).toBeGreaterThan(0);
+    // Here: 68 against 46.
+    expect(he, `bare ${bare}`).toBeGreaterThan(bare);
+  }, 120000);
 
   it('scenario sets: urban forces the approach, mines raises the minefields only for the battle', () => {
     expect(labScenario(3, 'urban').approach).toBe('urban');

@@ -11,6 +11,8 @@ import { eraseSaves, loadRecord, parseRecord, RECORD_KEY, RECORD_VERSION, saveRe
 import { loadRun, RUN_SAVE_KEY, saveRun } from '../../src/save/runSave';
 import { loadScores, recordScore, SCORES_KEY } from '../../src/save/scores';
 import type { StorageLike } from '../../src/save/store';
+import { keepSurvivor, loadSurvivors, SURVIVORS_KEY } from '../../src/save/survivors';
+import { sampleSurvivors } from '../../src/sim/survivors';
 import { applyDeed, creditFromOldSaves, emptyRecord, hasNews, identified, isEarned, killsOf, lockFor, markViewed, recordTotals, type Deed, type ServiceRecord } from '../../src/sim/record';
 import { newRun, summarizeRun } from '../../src/sim/run';
 
@@ -238,18 +240,20 @@ describe('the service record save', () => {
 });
 
 describe('starting over (erasing the record)', () => {
-  /** A browser with a record, discoveries, scores, an endless best, a run under way, and mute set. */
+  /** A browser with a record, discoveries, scores, an endless best, survivors, a run under way, and mute set. */
   function fullBrowser() {
     const s = oldBrowser();
     saveRecord(played(), s);
     saveRun(newRun(11), s);
+    for (const v of sampleSurvivors(3)) keepSurvivor(v, s);
     offerEndlessBest({ score: 4210, distance: 2100, callsign: 'Belial', hull: 'class2', seed: 11, date: '2026-12-15' }, s);
     s.data.set(MUTE_KEY, '1');
     return s;
   }
 
-  it('empties the record, the discoveries, the score list, and the endless best, ends the run under way, and keeps settings', () => {
+  it('empties the record, the discoveries, the score list, the endless best, and the survivors, ends the run under way, and keeps settings', () => {
     const s = fullBrowser();
+    expect(loadSurvivors(s)).toHaveLength(3);
     expect(locked(loadRecord(s))).not.toEqual(EVERY_LOCK);
     expect(loadRun(s)).not.toBeNull();
     expect(loadEndlessBest(s)).not.toBeNull();
@@ -267,8 +271,9 @@ describe('starting over (erasing the record)', () => {
     expect(loadDiscoveries(s)).toEqual([]);
     expect(loadScores(s)).toEqual([]);
     expect(loadEndlessBest(s)).toBeNull();
+    expect(loadSurvivors(s)).toEqual([]);
     expect(loadRun(s)).toBeNull();
-    expect([s.data.has(DISCOVERIES_KEY), s.data.has(SCORES_KEY), s.data.has(ENDLESS_KEY), s.data.has(RUN_SAVE_KEY)]).toEqual([false, false, false, false]);
+    expect([s.data.has(DISCOVERIES_KEY), s.data.has(SCORES_KEY), s.data.has(ENDLESS_KEY), s.data.has(SURVIVORS_KEY), s.data.has(RUN_SAVE_KEY)]).toEqual([false, false, false, false, false]);
     // What isn't progress stays.
     expect(s.data.get(MUTE_KEY)).toBe('1');
     expect([...s.data.keys()].sort()).toEqual([MUTE_KEY, RECORD_KEY].sort());
@@ -543,10 +548,12 @@ describe("the page's record (scenes/record.ts)", () => {
       const s = oldBrowser();
       saveRecord(played(), s);
       saveRun(newRun(11), s);
+      for (const v of sampleSurvivors(2)) keepSurvivor(v, s);
       const before = new Map(s.data);
       s.writes.length = 0;
       const page = await open('?record=all', s);
       page.eraseRecord();
+      expect(loadSurvivors(s)).toEqual([...sampleSurvivors(2)].reverse());
       expect(page.pageRecord().seen).toEqual([]);
       expect(page.pageRecord().earned).toEqual([]);
       expect(locked(page.pageRecord(), page.heldReleased())).toEqual(EVERY_LOCK);

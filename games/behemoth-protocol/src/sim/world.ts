@@ -12,6 +12,7 @@ import {
   type PlayerCommand,
 } from './behemoth';
 import { resolveBehemothCollisions, resolveTrailerCollisions } from './collision';
+import { createChaser, stepChaser, type ChaserState } from './chaser';
 import { stepCivilians, type Civilian } from './civilians';
 import { stepConcealment } from './concealment';
 import { createCondition, stepCondition, type ConditionState } from './conditions';
@@ -44,7 +45,7 @@ import { stepMines, stepTrailer } from './trailer';
 import { stepEnemyPointDefense, stepWeapons } from './weapons';
 import { stepEcm } from './ecm';
 import { stepShields } from './shield';
-import { stepSidings } from './sidings';
+import { planCityGun, stepSidings, type CityGun } from './sidings';
 import { stepTrain, type TrainState } from './train';
 import { startTrial, type TrialState } from './trials';
 import { paySalvage } from './salvage';
@@ -95,6 +96,8 @@ export interface WorldOptions {
   endless?: EndlessOptions;
   /** The weapon on trial and its count so far (SPEC §9.2); default none. */
   trial?: { weapon: WeaponId; have: number } | null;
+  /** Practice (`?citygun`): a city battle's railway gun for certain (still only where it can stand), or none; missing, the battle's own draw (`planCityGun`). */
+  cityGun?: 'on' | 'off';
 }
 
 export interface World {
@@ -118,8 +121,10 @@ export interface World {
   /** Civilian cars under way (sim/civilians.ts), and the tiles of cars that have already had their turn. */
   civilians: Civilian[];
   civilianSpent: Set<number>;
-  /** The last chunk whose parked gun cars are on the field (sim/sidings.ts). */
+  /** The last chunk whose standing train cars are on the field (sim/sidings.ts). */
   sidingsTo: number;
+  /** A railway gun standing in the city (SPEC §4.6 "Rail", sim/sidings.ts); null in most battles. */
+  cityGun: CityGun | null;
   /** Drones out of their bays (repair drones, sentinels, hunters). */
   drones: Drone[];
   /** The combat drones' own stream (a sentinel's odds, a hunter's aim), so a battle without them draws as it always did. */
@@ -195,6 +200,8 @@ export interface World {
   /** The difficulty bonus on salvage earned (×), and the fraction of a salvage not yet paid (`paySalvage`). */
   salvageScale: number;
   salvageCarry: number;
+  /** The brake's count and the tank it brings (SPEC §7.14, `sim/chaser.ts`). */
+  chaser: ChaserState;
   /** Dev console switches (`sim/dev.ts`); all off in a normal battle. */
   dev: DevFlags;
 }
@@ -265,6 +272,7 @@ export function createWorld(opts: WorldOptions): World {
     civilians: [],
     civilianSpent: new Set(),
     sidingsTo: 0,
+    cityGun: null,
     drones: [],
     droneRng: new Rng(hashSeed(opts.seed, 0xd20e)),
     ecmRng: new Rng(hashSeed(opts.seed, 0xec4)),
@@ -307,11 +315,13 @@ export function createWorld(opts: WorldOptions): World {
     stats: { kills: 0, blastKills: 0, salvage: 0, blastBest: null },
     salvageScale: opts.salvageScale ?? 1,
     salvageCarry: 0,
+    chaser: createChaser(opts.seed),
     dev: { frozen: false },
   };
   // Before the ground is laid: a Pursuit's frame opens further back, on the prow.
   if (mode.monolith) openOnMonolith(world, (world.monolith = createMonolith(world, spec?.monolith)));
   ensureTerrain(world);
+  world.cityGun = planCityGun(world, startX, opts.cityGun);
   if (endless) world.endless = createEndless(world, endless.startLine);
   if (spec) startObjective(world, spec.strength, spec.train, spec.doctrine);
   return world;
@@ -427,6 +437,8 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   concealRiders(w);
   // Buildings knocked down this step pay out (SPEC §8.1).
   for (const d of w.terrain.takeSalvageDrops()) paySalvage(w, d.x, d.y, d.amount, 'tile');
+  // After everything has moved and fired, before the dead are cleared: the brake's count, and its tank killed or left behind.
+  stepChaser(w, cmd, dt);
 
   const despawnX = w.frame.left - DESPAWN_BEHIND;
   const gone = (e: Enemy) => !e.alive || (!e.train && e.x <= despawnX);

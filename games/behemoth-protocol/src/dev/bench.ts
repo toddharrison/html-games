@@ -203,6 +203,11 @@ export interface BenchTally {
   batteries: number;
   /** The player's rounds shot down by the enemy's point defense. */
   shotDown: number;
+  /** The tanks the brake brought (SPEC §7.14): warnings, arrivals, and those killed and left behind. */
+  chaserWarned: number;
+  chaserArrived: number;
+  chaserKilled: number;
+  chaserLeft: number;
   /** Jump troops (SPEC §7.7): pairs and soldiers fielded, soldiers killed. */
   jumpPairs: number;
   jumpSoldiers: number;
@@ -267,6 +272,14 @@ const TALLY: readonly (readonly [Count, string])[] = [
   ['shotDown', 'shot down'],
 ];
 
+/** The tanks the brake brought (SPEC §7.14), after the siege tanks' table. */
+const CHASER_TALLY: readonly (readonly [Count, string])[] = [
+  ['chaserWarned', 'warned'],
+  ['chaserArrived', 'on'],
+  ['chaserKilled', 'killed'],
+  ['chaserLeft', 'left behind'],
+];
+
 const JUMP_TALLY: readonly (readonly [Count, string])[] = [
   ['jumpPairs', 'pairs'],
   ['jumpSoldiers', 'soldiers'],
@@ -303,6 +316,10 @@ export function newTally(): BenchTally {
     wallGuns: 0,
     batteries: 0,
     shotDown: 0,
+    chaserWarned: 0,
+    chaserArrived: 0,
+    chaserKilled: 0,
+    chaserLeft: 0,
     jumpPairs: 0,
     jumpSoldiers: 0,
     jumpKilled: 0,
@@ -495,6 +512,9 @@ export function tallyStep(w: World, t: BenchTally): void {
     else if (ev.type === 'enemyDestroyed' && WALL_GUNS.includes(ev.enemy)) t.wallGuns++;
     else if (ev.type === 'enemyDestroyed' && ev.enemy === 'artillery') t.batteries++;
     else if (ev.type === 'intercept' && ev.hit && !playerGun(w, ev.weapon)) t.shotDown++;
+    else if (ev.type === 'chaserWarning') t.chaserWarned++;
+    else if (ev.type === 'chaserArrived') t.chaserArrived++;
+    else if (ev.type === 'chaserGone') t[ev.how === 'killed' ? 'chaserKilled' : 'chaserLeft']++;
     else if (ev.type === 'enemyDestroyed' && ev.enemy === 'jumpTroops') jumpKilled(w, jw, t, ev.id, ev.cause);
     else if ((ev.type === 'behemothHit' || ev.type === 'trailerHit') && jw.rockets.some((p) => !p.alive && p.x === ev.x && p.y === ev.y)) t.jumpDamage += ev.damage;
   }
@@ -892,6 +912,18 @@ export function tallyReport(groups: readonly { name: string; tallies: readonly B
       const range = lives.length > 0 ? `${Math.min(...lives).toFixed(0)}-${Math.max(...lives).toFixed(0)}` : '-';
       lines.push(`${pad(g.name, width)}${pad(ENEMIES[kind].name, 17)}${pad(g.tallies.length, 9)}${TANK_TALLY.map((head, i) => pad(values[i]!, col(head))).join('')}${range}`);
     }
+  }
+  return lines.join('\n');
+}
+
+/** The tanks the brake brought (SPEC §7.14; `--tally`, after the siege tanks' table): a line a group, totals. */
+export function chaserTallyReport(groups: readonly { name: string; tallies: readonly BenchTally[] }[]): string {
+  const pad = (v: string | number, n: number) => String(v).padEnd(n);
+  const width = Math.max(13, ...groups.map((g) => g.name.length + 2));
+  const lines = ['Tanks the brake brought (counted in the siege tanks above too), totals: battles with one warned; warned, on the field, killed, left behind:', `${pad('', width)}${pad('battles', 9)}${pad('with', 6)}${CHASER_TALLY.map(([, head]) => pad(head, head.length + 2)).join('')}`.trimEnd()];
+  for (const g of groups) {
+    const sum = (k: Count) => g.tallies.reduce((t, r) => t + r[k], 0);
+    lines.push(`${pad(g.name, width)}${pad(g.tallies.length, 9)}${pad(g.tallies.filter((r) => r.chaserWarned > 0).length, 6)}${CHASER_TALLY.map(([k, head]) => pad(sum(k), head.length + 2)).join('')}`.trimEnd());
   }
   return lines.join('\n');
 }

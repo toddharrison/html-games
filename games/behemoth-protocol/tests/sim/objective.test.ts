@@ -323,7 +323,9 @@ describe('chase', () => {
   });
 
   it('runs a little faster than the Behemoth cruises; a damaged hauler slows down', () => {
-    const w = world({ objective: { mode: 'chase', strength: 'normal' } });
+    // Seed 2: open going for the lead hauler. Since the convoy lays the ground it drives over (Dec 22, 2026,
+    // FEATURES §7 "Stuck at water"), the default seed's lead crosses a hedgerow here and makes less than cruise.
+    const w = world({ seed: 2, objective: { mode: 'chase', strength: 'normal' } });
     expect(w.objective.convoySpeed).toBeCloseTo(MODES.chase.convoy!.speed * w.behemoth.chassis.speed.cruise);
     // Past the start (the head begins beside a river and works round to the ford).
     run(w, 60 * 8);

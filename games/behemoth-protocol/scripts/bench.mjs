@@ -41,7 +41,9 @@
 //              then a fourth for the siege tanks, a line each kind: battles with one, totals fielded,
 //              seen, killed and by what, rounds fired and those on the hull or the trailer, their
 //              damage a tank seen (main gun, other turrets, both) and a minute in sight, and how long
-//              one killed lived from first sight (the mean and the range); then a fifth for the fixed
+//              one killed lived from first sight (the mean and the range); then a line a hull for the
+//              tanks the brake brought (SPEC §7.14): battles with one warned, totals warned, on the
+//              field, killed, and left behind (they are in the siege tanks' table too); then a fifth for the fixed
 //              guns, a line each kind (the heavy laser tower, the field battery, the howitzer pit, the
 //              weapon tower): battles with one, totals fielded, on a Breach wall, seen, killed, hits on
 //              the hull or the trailer, their damage a gun seen and a minute in sight; and a line a hull
@@ -220,7 +222,7 @@ async function battleBench() {
     }
     if (args.includes('--tally')) {
       const groups = all.map(({ hull, rows }) => ({ name: CHASSIS[hull].name, tallies: rows.map((r) => r.tally) }));
-      console.log(`\n${bench.tallyReport(groups)}\n\n${bench.fixedTallyReport(groups)}\n\n${bench.apcTallyReport(groups)}\n\n${bench.regimentTallyReport(groups)}\n\n${bench.jeepTallyReport(groups)}`);
+      console.log(`\n${bench.tallyReport(groups)}\n\n${bench.chaserTallyReport(groups)}\n\n${bench.fixedTallyReport(groups)}\n\n${bench.apcTallyReport(groups)}\n\n${bench.regimentTallyReport(groups)}\n\n${bench.jeepTallyReport(groups)}`);
     }
     const ms = performance.now() - t0;
     console.log(`\n${Math.round(simSeconds)} s of battle in ${(ms / 1000).toFixed(1)} s (${Math.round((simSeconds * 1000) / ms)}x real time)`);

@@ -7,6 +7,7 @@ import { TRIAL_IDS } from '../content/trials';
 import { creditFromOldSaves, emptyRecord, erasedRecord, mergeRecords, type Completions, type ServiceRecord } from '../sim/record';
 import { DISCOVERIES_KEY, loadDiscoveries } from './discoveries';
 import { ENDLESS_KEY } from './endless';
+import { SURVIVORS_KEY } from './survivors';
 import { clearRun } from './runSave';
 import { loadScores, SCORES_KEY } from './scores';
 import { gameStore, SLUG, type StorageLike } from './store';
@@ -127,8 +128,8 @@ export function saveRecord(record: ServiceRecord, storage?: StorageLike | null):
  * Erases everything the browser holds of the player's progress, for good (SPEC §9.1 "Starting
  * over"), and returns what is left of the record: an empty record file (so nothing is ever credited
  * to it from older saves, and no other tab's copy merges back in). The discoveries save, the score
- * list, the endless best, and the run save (a run under way ends here, with no summary and no score)
- * are deleted.
+ * list, the endless best, the survivors, and the run save (a run under way ends here, with no summary
+ * and no score) are deleted.
  * Settings that aren't progress (mute, the dev console's and the sound desk's stores) stay.
  */
 export function eraseSaves(storage?: StorageLike | null): ServiceRecord {
@@ -136,7 +137,7 @@ export function eraseSaves(storage?: StorageLike | null): ServiceRecord {
   const erased = erasedRecord(storedRecord(storage) ?? emptyRecord());
   store.set(KEY, { version: RECORD_VERSION, ...erased });
   // Their keys within the game's store: each file exports only its whole key.
-  for (const key of [DISCOVERIES_KEY, SCORES_KEY, ENDLESS_KEY]) store.remove(key.slice(SLUG.length + 1));
+  for (const key of [DISCOVERIES_KEY, SCORES_KEY, ENDLESS_KEY, SURVIVORS_KEY]) store.remove(key.slice(SLUG.length + 1));
   clearRun(storage);
   return erased;
 }

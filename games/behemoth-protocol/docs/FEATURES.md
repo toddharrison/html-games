@@ -48,8 +48,8 @@ Component damage model · Split front armor · Power · Reactor detonation and s
 ## [7. Enemies and AI: the roster, behaviors and navigation, the Chase convoy, the hovercraft](features/07-enemies.md)
 Light tank (skirmisher) · Fairness pass · Enemy roster to 4 and the spawner · Behaviors as data and shared navigation · Smarter Chase convoy and escort roles · Chase convoy, harder: hovercraft escorts that dodge, gun trucks, bridges · Hovercraft raider · The enemy's troops and fixed positions as lit pictures (dynamic light, stage 2) · The enemy's vehicles as lit pictures, with headlights by night (dynamic light, stage 2)
 
-## [7. Enemies and AI: enemy smarts, encounters and the alert clock, fixed defenses, the field battery, the siege tank, the twin siege tank and the barrage tank](features/07-encounters.md)
-Enemy smarts · Encounters and the alert clock · Fortress guns, convoy, and hovercraft · Field battery (placed artillery) · Howitzer pit (a Breach wall's lobbing gun) · Siege tank (two turrets, survives a ram) · The twin siege tank and the barrage tank
+## [7. Enemies and AI: enemy smarts, encounters and the alert clock, fixed defenses, the field battery, the siege tank, the twin siege tank and the barrage tank, the siege tank that catches a braking hull](features/07-encounters.md)
+Enemy smarts · Encounters and the alert clock · Fortress guns, convoy, and hovercraft · Field battery (placed artillery) · Howitzer pit (a Breach wall's lobbing gun) · Siege tank (two turrets, survives a ram) · The twin siege tank and the barrage tank · A siege tank catches a braking hull
 
 ## [7. Enemies and AI: sappers, gun trucks on guard](features/07-sappers-and-guards.md)
 Sappers · Gun trucks on guard
@@ -88,7 +88,7 @@ The service record
 Field trials
 
 ## [9. Run loop and saves: No extraction, the endless run](features/09-no-extraction.md)
-No extraction · No extraction scores salvage
+No extraction · No extraction scores salvage · Survivors in No extraction
 
 ## [9. Run loop and saves: the armored train, its cars, the railway gun, the rework](features/09-train.md)
 Armored train (the Intercept mode) · Armored train: armed cars and building a train · Armored train: the railway gun · Armored train rework: longer, faster, wrecks and pileups, more guns · The armored trains under the light
@@ -109,7 +109,7 @@ Depot · Trading actions in · Buying an action · Scrolling For sale list · Fi
 Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Combat drones: losses, blasts, and levers · ECM suite · Deck bays · Add-ons, the trailer, and drones under the light
 
 ## [12. Rendering, HUD, and effects](features/12-rendering.md)
-Placeholder art and font · Text that can't leave its box · Biome tile sheets · Juice · Salvage pickups · Off-screen threat indicators · Smooth rendering · Schematic HUD · The right panel: the machine over the tally · The damage display: a heads-up schematic · Train strip · Status visuals · Wrecked treads look broken · Damage particles pass · Flames and smoke (the flame layer) · EMP pulse on the ground · Mouse cursor outside battle · Lit pictures (colour and height, no painted light) · The light pilot (a battle under the shared light, on by default) · The light chosen at the start (a machine that can't run it starts without it, and says why) · The light a frame late, or every other frame (`?lightrate`) · Pictures lit once (off, and the screens outside the battle) · Fire and plasma as lights · The battle's own lights, and no light that pops · Night and smoke made of light · Storms and lightning made of light · The lamps by kind · Streetlights · Lit buildings · Searchlights · A thing that rides
+Placeholder art and font · Text that can't leave its box · Biome tile sheets · Juice · Salvage pickups · Off-screen threat indicators · Smooth rendering · Schematic HUD · The right panel: the machine over the tally · The damage display: a heads-up schematic · Train strip · Status visuals · Wrecked treads look broken · Damage particles pass · Flames and smoke (the flame layer) · EMP pulse on the ground · Mouse cursor outside battle · Lit pictures (colour and height, no painted light) · The light pilot (a battle under the shared light, on by default) · The light chosen at the start (a machine that can't run it starts without it, and says why) · The light a frame late, or every other frame (`?lightrate`) · Pictures lit once (off, and the screens outside the battle) · Fire and plasma as lights · The battle's own lights, and no light that pops · Night and smoke made of light · Storms and lightning made of light · The lamps by kind · Streetlights · Lit buildings · Searchlights · A thing that rides · The progress bar across the top of the battlefield
 
 ## [13. Audio: sound effects and train sounds](features/13-sound.md)
 Sound effects · Train sounds · Train sounds: second pass (whistle signals, the attack trains' whistle, couplings, steam, louder wheels) · Sound effects: second pass (body, stereo, echoes, the cab) · Audio fixes from the code review · The battle's sound let go whole when the battle ends · A larger output buffer · The slow-machine tier · The music on a context of its own · BFR launch and blast · The Monolith's sounds · The heavy rocket's sounds · The infantry regiment's rifles

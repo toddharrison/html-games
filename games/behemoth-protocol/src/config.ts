@@ -29,6 +29,8 @@
  * `?sectors=N` (also a practice run) sets the run's length in sectors, 1 to the number of biomes.
  * `?endless` (also a practice run) plays an endless run (No extraction), `?endless=N` from supply line N;
  * with `?chassis`, `?biome`, `?condition`, `?seed`, and the loadout params, as any practice battle.
+ * `?survivors=N` puts N sample survivors on the page's list for No extraction (not a practice run; nothing
+ * stored is read or written); `?survivor=K` (also a practice run) plays an endless run as the K-th on the list.
  * `?trial=railgun` (also a practice run) puts that weapon on field trial, `&trialcount=2` with that much
  * counted: on loan in a battle, offered by a depot (`trialFromUrl`).
  * `?dev` turns on the dev console (`src/dev/console.ts`) outside the dev server; it isn't a practice run.
@@ -175,6 +177,27 @@ export function summaryFromUrl(p: URLSearchParams = params): 'won' | 'failed' | 
 }
 
 /**
+ * Dev tool: sample survivors on this page's list for No extraction, in place of the stored ones
+ * (`?survivors=3`; 1 to 8, `sim/survivors.ts` `sampleSurvivors`). Not a practice run: the title
+ * shows. While it's on, the survivors' save is neither read nor written, and no run's end keeps
+ * one. Null when not asked for.
+ */
+export function survivorsFromUrl(p: URLSearchParams = params): number | null {
+  const n = Math.floor(Number(p.get('survivors') || NaN));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, 8) : null;
+}
+
+/**
+ * Playtest shortcut: an endless run as the K-th survivor on the page's list (`?survivor=2`; the
+ * first is 1): the samples with `?survivors=`, else the stored ones. With `?endless=N`, `?biome`,
+ * `?condition`, and `?seed` as any practice endless run. Null when not asked for.
+ */
+export function survivorFromUrl(p: URLSearchParams = params): number | null {
+  const k = Math.floor(Number(p.get('survivor') || NaN));
+  return Number.isFinite(k) && k >= 1 ? k : null;
+}
+
+/**
  * Playtest shortcut: an endless run (No extraction, SPEC §3.2): `?endless` from the start, `?endless=N`
  * from supply line N, with its threat and distance. Null when not asked for.
  */
@@ -253,7 +276,7 @@ export function firstScreenFromUrl(p: URLSearchParams = params): FirstScreen {
   if (p.has('terrain')) return 'screen';
   if (!PRACTICE_KEYS.some((k) => p.has(k))) return 'title';
   if (summaryFromUrl(p) !== null) return 'screen';
-  if (endlessFromUrl(p) !== null || objectiveFromUrl(p) !== null) return 'battle';
+  if (endlessFromUrl(p) !== null || survivorFromUrl(p) !== null || objectiveFromUrl(p) !== null) return 'battle';
   return eventFromUrl(p) !== null || mapFromUrl(p) !== null || depotFromUrl(p) !== null ? 'screen' : 'battle';
 }
 
@@ -562,6 +585,16 @@ export function postFromUrl(p: URLSearchParams = params): 'mobile' | 'static' | 
   return s === 'mobile' || s === 'static' ? s : undefined;
 }
 
+/**
+ * Playtest shortcut: a city battle's railway gun (SPEC §4.6 "Rail") for certain (`?citygun=on`; it
+ * still needs the urban approach and whole rail near two thirds of the way) or none
+ * (`?citygun=off`). Undefined otherwise (the battle's own draw).
+ */
+export function cityGunFromUrl(p: URLSearchParams = params): 'on' | 'off' | undefined {
+  const s = p.get('citygun');
+  return s === 'on' || s === 'off' ? s : undefined;
+}
+
 /** Playtest shortcut: every battle's threat, after the difficulty (`?threat=12`). */
 export function threatFromUrl(p: URLSearchParams = params): number | undefined {
   return numberFromUrl('threat', p);
@@ -686,6 +719,15 @@ const ALIGHT = ['ahead', 'wreck', 'plasma'] as const;
 export function fireFromUrl(p: URLSearchParams = params): (typeof ALIGHT)[number][] {
   const asked = (p.get('fire') ?? '').split(',').map((s) => s.trim());
   return ALIGHT.filter((a) => asked.includes(a));
+}
+
+/**
+ * Playtest shortcut: the tank the brake brings (SPEC §7.14; `devChaserSetup`): `?chaser=off` (none),
+ * `now` (the warning at the start), or `short` (the count fills in `CHASER.devShort` s). Null for anything else.
+ */
+export function chaserFromUrl(p: URLSearchParams = params): 'off' | 'now' | 'short' | null {
+  const s = p.get('chaser');
+  return s === 'off' || s === 'now' || s === 'short' ? s : null;
 }
 
 /** Playtest shortcut: a command jeep at the start (SPEC §7.13; `devJeep`): `?jeep=guns`, `regiment`, or `alone`. Null for anything else. */

@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { ADDONS } from '../../src/content/addons';
 import { DEPOT_ADDONS, DEPOT_TRACKS } from '../../src/content/depot';
 import { OBSTACLE_CLASSES } from '../../src/content/obstacles';
-import { MATERIALS } from '../../src/content/terrain';
-import { DEPOT, TERRAIN_GEN } from '../../src/content/tuning';
+import { MATERIALS, type MaterialId } from '../../src/content/terrain';
+import { DEPOT, RAM, TERRAIN_GEN } from '../../src/content/tuning';
 import { NO_UPGRADES, TRACKS, trackMax, type Upgrades } from '../../src/content/upgrades';
 import { parseRun, serializeRun } from '../../src/save/runSave';
 import { addonOf, breaksRock, footprint, groundFootprint, IDLE_COMMAND, loadMass, type PlayerCommand } from '../../src/sim/behemoth';
+import { applyObstacle } from '../../src/sim/collision';
 import { addonDef, applyAction, damageOf, openDepot, partKind, quote, tracksOf, type DepotState } from '../../src/sim/depot';
 import { newRun, restoreBehemoth, type RunState } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
@@ -33,12 +34,12 @@ function battle(upgrades: Upgrades = NO_UPGRADES, addons: readonly 'ramPlow'[] =
   return w;
 }
 
-function rock(w: World, col: number, r0: number, r1: number): void {
+function rock(w: World, col: number, r0: number, r1: number, mat: MaterialId = 'rock'): void {
   for (let r = r0; r <= r1; r++) {
     const t = w.terrain.tile(col, r)!;
-    t.mat = 'rock';
+    t.mat = mat;
     t.state = 'intact';
-    t.hp = MATERIALS.rock.maxHp;
+    t.hp = MATERIALS[mat].maxHp;
   }
 }
 
@@ -160,10 +161,76 @@ describe('the Breaker in battle', () => {
       impact = b.vx / b.chassis.speed.cruise;
       steps(w, 1);
     }
-    // The class's armor damage at the speed it met the tile, cut by the plow's ram gear: all of it on the blade.
+    // The class's armor damage at the speed it met the tile, cut by the plow's ram gear: all of it on the blade,
+    // with the blade's share of the tread strain.
     const cut = 1 - (b.chassis.ram + plow.ram);
+    const rockClass = OBSTACLE_CLASSES.rock;
     expect(impact).toBeGreaterThan(0.5);
-    expect(blade.max - blade.hp).toBeCloseTo(OBSTACLE_CLASSES.rock.armorDamage * impact * cut, 1);
+    expect(blade.max - blade.hp).toBeCloseTo((rockClass.armorDamage + rockClass.treadDamage * plow.treads) * impact * cut, 1);
+  });
+
+  it('takes a building whole, a fifth cheaper: nothing to the treads or the plate while the blade holds', () => {
+    // SPEC §4.2, §15 "The Breaker on buildings (Dec 22)".
+    const cut = 1 - plow.ram;
+    for (const cls of ['medium', 'heavy'] as const) {
+      const def = OBSTACLE_CLASSES[cls];
+      const b = battle(BREAKER).behemoth;
+      const blade = addonOf(b, 'ramPlow')!.integrity!;
+      const treads = b.treads.hp;
+      b.vx = b.chassis.speed.cruise;
+      applyObstacle(b, cls, [], b.x + 30, b.y, undefined, true);
+      expect(blade.max - blade.hp, cls).toBeCloseTo((def.armorDamage + def.treadDamage) * cut * (1 - RAM.breaker.buildingCut), 6);
+      expect(b.treads.hp, cls).toBe(treads);
+      expect(b.armor.frontLeft.hp, cls).toBe(b.armor.frontLeft.max);
+      expect(b.armor.frontRight.hp, cls).toBe(b.armor.frontRight.max);
+      // Anything that isn't a building is what it was: the blade's ordinary share, the treads the rest.
+      const other = battle(BREAKER).behemoth;
+      other.vx = other.chassis.speed.cruise;
+      applyObstacle(other, cls, [], other.x + 30, other.y);
+      expect(other.treads.max - other.treads.hp, cls).toBeCloseTo(def.treadDamage * cut * (1 - plow.treads), 6);
+    }
+    // No Breaker: a building costs a plow what anything of its class does.
+    const plain = battle().behemoth;
+    const same = battle().behemoth;
+    for (const b of [plain, same]) b.vx = b.chassis.speed.cruise;
+    applyObstacle(plain, 'heavy', [], plain.x + 30, plain.y, undefined, true);
+    applyObstacle(same, 'heavy', [], same.x + 30, same.y);
+    expect(plain.treads.hp).toBe(same.treads.hp);
+    expect(addonOf(plain, 'ramPlow')!.integrity!.hp).toBe(addonOf(same, 'ramPlow')!.integrity!.hp);
+    // A blade that gives out part-way: the armor share spills to the plate, the tread share to the treads.
+    const worn = battle(BREAKER).behemoth;
+    addonOf(worn, 'ramPlow')!.integrity!.hp = 1;
+    worn.vx = worn.chassis.speed.cruise;
+    applyObstacle(worn, 'heavy', [], worn.x + 30, worn.y, undefined, true);
+    const heavy = OBSTACLE_CLASSES.heavy;
+    const paid = (heavy.armorDamage + heavy.treadDamage) * cut * (1 - RAM.breaker.buildingCut);
+    const plate = worn.armor.frontLeft.max - worn.armor.frontLeft.hp + worn.armor.frontRight.max - worn.armor.frontRight.hp;
+    expect(plate + (worn.treads.max - worn.treads.hp)).toBeCloseTo(paid - 1, 6);
+  });
+
+  it('in a battle a building under the nose wears the blade and spares the treads; a wall still strains them', () => {
+    // Not the filling station, though its ram is the blade's too: knocked down it goes up, and the blast is no ram.
+    expect(RAM.breaker.materials).toContain('fuelStation');
+    for (const mat of ['building', 'factory'] as const) {
+      const w = battle(BREAKER);
+      const b = w.behemoth;
+      const [r0, r1] = groundRows(w);
+      rock(w, aheadCol(w), r0, r1, mat);
+      const blade = addonOf(b, 'ramPlow')!.integrity!;
+      const treads = b.treads.hp;
+      for (let i = 0; i < 240 && blade.hp === blade.max; i++) steps(w, 1);
+      expect(blade.hp, mat).toBeLessThan(blade.max);
+      expect(b.treads.hp, mat).toBe(treads);
+    }
+    const w = battle(BREAKER);
+    const b = w.behemoth;
+    const [r0, r1] = groundRows(w);
+    rock(w, aheadCol(w), r0, r1, 'wall');
+    const blade = addonOf(b, 'ramPlow')!.integrity!;
+    const treads = b.treads.hp;
+    for (let i = 0; i < 240 && blade.hp === blade.max; i++) steps(w, 1);
+    expect(blade.hp).toBeLessThan(blade.max);
+    expect(b.treads.hp).toBeLessThan(treads);
   });
 
   it('without the Breaker, a plow still glances off', () => {

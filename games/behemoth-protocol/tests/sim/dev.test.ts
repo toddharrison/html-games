@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
 import { applyHit, damageComponent, IDLE_COMMAND } from '../../src/sim/behemoth';
 import { TRAILER_MODULES } from '../../src/content/trailer';
-import { devBfr, devBlast, devBreakWall, devCondition, devDrones, devEmp, devExtract, devFire, devLasers, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSmoke, devSpawn, devSquall, devStrike, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
-import { CONDITION, FIRE } from '../../src/content/tuning';
+import { devBfr, devBlast, devBreakWall, devChaser, devChaserSetup, devCondition, devDrones, devEmp, devExtract, devFire, devLasers, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSmoke, devSpawn, devSquall, devStrike, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
+import { CHASER, CONDITION, FIRE } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
 import { MATERIALS } from '../../src/content/terrain';
 import { battleWorldOptions } from '../../src/sim/battleSetup';
@@ -139,6 +139,29 @@ describe('dev console: the battle', () => {
     devWave(w);
     run(w, 2 / 60);
     expect(w.encounter.alert.wave).toBe(1);
+  });
+
+  it("sends the brake's tank now, warning and all: the warning names the kind and it drives on behind the hull 5 s later; one at a time", () => {
+    const w = world();
+    setInvulnerable(w, true);
+    expect(devChaser(w, 'barrageTank')).toBe('Barrage tank closing: on in 5 s');
+    expect(w.events.filter((e) => e.type === 'chaserWarning')).toEqual([{ type: 'chaserWarning', enemy: 'barrageTank' }]);
+    run(w, CHASER.warning + 0.1);
+    const tank = w.enemies.find((e) => e.chaser)!;
+    expect(tank.def.id).toBe('barrageTank');
+    expect(tank.x).toBeLessThan(w.behemoth.x);
+    expect(devChaser(w, 'siegeTank')).toBe('One is on the field already');
+    const off = world();
+    devChaserSetup(off, 'off');
+    expect(devChaser(off, 'siegeTank')).toBe('Switched off (?chaser=off)');
+    // ?chaser=now: the warning at the start; short: the count fills in CHASER.devShort s.
+    const now = world();
+    devChaserSetup(now, 'now');
+    expect(now.chaser.warning?.kind).toBe('siegeTank');
+    const short = world();
+    devChaserSetup(short, 'short');
+    for (let t = 0; t < CHASER.devShort + 0.1; t += 1 / 60) stepWorld(short, { ...IDLE_COMMAND, throttle: -1 });
+    expect(short.chaser.warning).not.toBeNull();
   });
 
   it('extract now wins the battle on the next step', () => {

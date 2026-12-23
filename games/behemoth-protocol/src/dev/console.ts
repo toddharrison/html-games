@@ -28,7 +28,7 @@ import { lampedSpots } from '../render/searchlights';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devApc, devBfr, devBlast, devBreakWall, devJeep, devRegiment, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
+import { devApc, devBfr, devBlast, devBreakWall, devChaser, devJeep, devRegiment, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -515,6 +515,10 @@ export class DevConsole {
     // The command jeep (SPEC §7.13): one in view ahead, behind units for it to command, or alone.
     const jeepLine = h('span', { class: 'hint' });
     const jeep = (beside: Parameters<typeof devJeep>[1], tip: string) => button(beside, this.act((_, w) => void (jeepLine.textContent = devJeep(w, beside))), tip);
+    // The tank the brake brings (SPEC §7.14): its warning now, naming the kind, and the tank behind the hull 5 s later.
+    const chaserLine = h('span', { class: 'hint' });
+    const chaser = (kind: EnemyId, label: string) =>
+      button(label, this.act((_, w) => void (chaserLine.textContent = devChaser(w, kind))), `As when the brake's count fills: the warning now, and a ${ENEMIES[kind].name.toLowerCase()} driving on at the frame's foot behind the hull 5 s later (one at a time)`);
     // The infantry regiment (SPEC §7.12): its line put down across the field ahead, in view or at the post line.
     const regimentLine = h('span', { class: 'hint' });
     const regiment = (where: Parameters<typeof devRegiment>[1], tip: string) => button(where, this.act((_, w) => void (regimentLine.textContent = devRegiment(w, where))), tip);
@@ -612,6 +616,7 @@ export class DevConsole {
           jeep('alone', 'A command jeep alone, ahead and off the hull\'s line (each press adds one)'),
           jeepLine,
         ),
+        row('Brake chaser', chaser('siegeTank', 'siege'), chaser('twinSiegeTank', 'twin'), chaser('barrageTank', 'barrage'), chaserLine),
         row(
           'Mobile post',
           post('here', "The battle's mobile command post, still to be placed, parked in view ahead (in another battle, a bare one that is no objective)"),

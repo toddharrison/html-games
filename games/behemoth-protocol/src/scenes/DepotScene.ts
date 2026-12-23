@@ -1298,7 +1298,7 @@ function addonStats(def: AddonDef, c: ChassisDef): string[] {
   const slot = c.addonMounts[def.id]?.hardpoint;
   switch (def.kind) {
     case 'plow':
-      return [`Takes ${def.hp} ram damage (not fire)`, `ram ${Math.round(def.ram * 100)}%`, ...(def.breaksRock ? ['crushes rock'] : [])];
+      return [`Takes ${def.hp} ram damage (not fire)`, `ram ${Math.round(def.ram * 100)}%`, ...(def.breaksRock ? ['crushes rock', 'buildings -20%, all on the blade'] : [])];
     case 'panels':
       return ['Spares the hull from a cook-off once; repair to re-arm'];
     case 'ecm':

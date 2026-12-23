@@ -1,4 +1,4 @@
-import { battleLengthFromUrl, DEV_ENABLED, devSwitchesFromUrl, monolithFromUrl, trainFromUrl } from '../config';
+import { battleLengthFromUrl, DEV_ENABLED, devSwitchesFromUrl, monolithFromUrl, survivorsFromUrl, trainFromUrl } from '../config';
 import type { CommendationId } from '../content/commendations';
 import type { DifficultyId } from '../content/difficulties';
 import type { BattleModeId } from '../content/modes';
@@ -7,7 +7,9 @@ import type { WeaponId } from '../content/weapons';
 import { botDriving } from '../input/botSwitch';
 import { applyDeed, authorizedInRun, earnedInRun, IDENTIFY_THREAT, type Deed } from '../sim/record';
 import type { RunOutcome, RunState } from '../sim/run';
+import { sampleSurvivors, survivorOf, type Survivor } from '../sim/survivors';
 import type { TrialState } from '../sim/trials';
+import { keepSurvivor, loadSurvivors } from '../save/survivors';
 import type { World } from '../sim/world';
 import type { RunContext } from './flow';
 import { noteDeed, pageRecord } from './record';
@@ -66,6 +68,18 @@ export function pageSetting(persist: boolean): DeedSetting {
 /** In battle: the dev switches as the world has them, set from the URL or the dev console. */
 export function battleSetting(persist: boolean, w: World): DeedSetting {
   return { ...pageSetting(persist), god: !!w.behemoth.invulnerable, freeze: w.dev.frozen, noSpawns: w.encounter.off };
+}
+
+/** `?survivors=N`: the page's survivors are that many samples; null without it. */
+const SAMPLE_SURVIVORS = survivorsFromUrl();
+
+/**
+ * The survivors this page offers for No extraction (SPEC §3.2 "Survivors"), the newest first: the
+ * ones kept in the browser, or, with `?survivors=N`, that many samples in their place (`samples`),
+ * with nothing stored read or written.
+ */
+export function pageSurvivors(): { list: Survivor[]; samples: boolean } {
+  return SAMPLE_SURVIVORS === null ? { list: loadSurvivors(), samples: false } : { list: sampleSurvivors(SAMPLE_SURVIVORS), samples: true };
 }
 
 /** The run's end, for the record. */
@@ -159,10 +173,17 @@ export class BattleRecord {
     return this.uncalled(earned);
   }
 
-  /** The battle won (`run`: the run with it folded in). Returns the commendations it earned not yet called. An endless battle is never won: nothing. */
+  /**
+   * The battle won (`run`: the run with it folded in). Returns the commendations it earned not yet
+   * called. An endless battle is never won: nothing. A run it ends leaves its machine among the
+   * survivors (once: a run resumed at its end has no battle to extract from).
+   */
   extracted(mode: BattleModeId, run: RunState): CommendationId[] {
     if (this.endless) return [];
     const ended = run.next === 'won' || run.next === 'failed' ? runEnded(run, run.next) : null;
+    // The run is over with its machine alive: kept as a survivor (SPEC §3.2), if the battle counted, as its end is told to the record.
+    const survivor = !this.over && this.counts && SAMPLE_SURVIVORS === null ? survivorOf(run, new Date().toISOString().slice(0, 10)) : null;
+    if (survivor) keepSurvivor(survivor);
     return this.uncalled(this.end([{ kind: 'battleWon', mode, taken: run.lastBattle?.taken === true }, ...(ended ? [ended] : [])]));
   }
 

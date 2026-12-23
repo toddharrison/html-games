@@ -434,7 +434,7 @@ describe('the command post', () => {
 });
 
 describe('the opening', () => {
-  it('begins out of sight under the frame’s foot on every hull, runs up into view, and from there a hull that only cruises has about 5 s', () => {
+  it('begins out of sight under the frame’s foot on every hull, runs up into view, and from there a hull that only cruises has about 4 s', () => {
     for (const hull of HULLS) {
       const w = pursuit({ hull });
       const alone = createWorld({ ...OPTS, behemoth: newRun(1, hull).behemoth });
@@ -458,8 +458,10 @@ describe('the opening', () => {
       expect(lead(w), hull).toBeGreaterThan(to * 0.9);
       expect(mono(w).x - w.frame.left, hull).toBeGreaterThanOrEqual(PURSUIT.frame.open);
       for (; !mono(w).caught && t < 12; t += 1 / 60) run(w, 1 / 60);
-      expect(t, hull).toBeGreaterThan(PURSUIT.enter.over + 4.5);
-      expect(t, hull).toBeLessThan(PURSUIT.enter.over + 5.5);
+      // The opening lead at the rate a cruising hull loses it: about 4.3 s at a pace of 1.35 (5 s at 1.3).
+      const grace = PURSUIT.lead / (PURSUIT.pace - 1);
+      expect(t, hull).toBeGreaterThan(PURSUIT.enter.over + grace - 0.5);
+      expect(t, hull).toBeLessThan(PURSUIT.enter.over + grace + 0.5);
     }
   });
 

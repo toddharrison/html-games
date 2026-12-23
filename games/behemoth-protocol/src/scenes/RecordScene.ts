@@ -28,7 +28,7 @@ const PAGES: readonly { id: Page; name: string }[] = [
 
 /** What erasing the record takes with it, as the confirm says it (SPEC §9.1 "Starting over"). */
 const ERASE_QUESTION = 'Erase the record?';
-const ERASE_WARNING = 'Every commendation, count, identification, and field trial is lost. Everything it opened locks again. The score list is cleared and the run under way ends.';
+const ERASE_WARNING = 'Every commendation, count, identification, and field trial is lost. Everything it opened locks again. The score list and the survivors are cleared, and the run under way ends.';
 /** Said under the warning while a dev switch (`?record=`, `?commend=`) is on: then nothing saved is touched. */
 const ERASE_DEV_NOTE = "Dev switch on: only this page's record is emptied. Nothing saved is touched.";
 

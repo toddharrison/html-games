@@ -41,6 +41,7 @@ import { objectivePercent } from '../sim/objective';
 import { pursuitLead } from '../sim/monolith';
 import { LEAD_COLOR, leadReadout, postReadout } from './monolithView';
 import { TRAIN_STRIP_SHOWN, TrainStrip } from './trainStrip';
+import { exitMetres, ProgressBar } from './progressBar';
 import { firstFit, LINE_H } from './textLayout';
 import { updateRow, updateText, uiRow, uiText, type TextRow, type TextStyle } from './uiText';
 
@@ -172,6 +173,8 @@ export class Hud {
   private readonly layout: BattleLayout;
   /** An Intercept's train strip (SPEC §T13), made once the train exists. */
   private strip: TrainStrip | null = null;
+  /** Across the top of the battlefield: how far to the extraction line (SPEC §10). */
+  private readonly progress: ProgressBar;
 
   constructor(scene: Phaser.Scene, layout: BattleLayout, b: BehemothState, run: HudRun) {
     this.run = run;
@@ -306,6 +309,7 @@ export class Hud {
     this.centerBg = fixed(scene.add.rectangle(cx, height / 2, 10, 13, hex(PAL.hudBg), 0.85)).setVisible(false);
     // A line too long for the field wraps inside it.
     this.center = text(cx, height / 2, '', PAL.hudText, { align: 'center', valign: 'middle', width: fieldW - 24, wrap: true });
+    this.progress = new ProgressBar(scene, layout);
   }
 
   /** Highlight a component (id) or armor arc on the schematic after a hit. */
@@ -396,6 +400,7 @@ export class Hud {
 
     if (TRAIN_STRIP_SHOWN && w.train && !this.strip) this.strip = new TrainStrip(this.scene, this.layout, w.train, w.terrain.lineSide);
     this.strip?.update(w, w.time);
+    this.progress.update(w);
 
     // The alert clock (SPEC §10): the next reinforcement wave, a bar filling toward it.
     const alert = w.encounter.alert;
@@ -558,8 +563,7 @@ export class Hud {
     let tally: string[];
     if (w.endless) tally = endlessTally(w, pending);
     else {
-      const toGo = Math.max(0, Math.ceil((w.exitX - b.x) / 10));
-      tally = [`Kills ${w.stats.kills}`, `Salvage ${this.run.salvage + w.stats.salvage - pending}`, w.extractedAt !== null ? 'Extracted' : `Exit ${toGo}m`];
+      tally = [`Kills ${w.stats.kills}`, `Salvage ${this.run.salvage + w.stats.salvage - pending}`, w.extractedAt !== null ? 'Extracted' : `Exit ${exitMetres(w)}m`];
     }
     const ls = w.lastStand;
     const stand = ls && !b.destroyed ? ['Last stand', `Wave ${ls.wave}  next ${Math.ceil(ls.nextWave)}s`, `Held ${Math.floor(ls.time)}s`] : [];

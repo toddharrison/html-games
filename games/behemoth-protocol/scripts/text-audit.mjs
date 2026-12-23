@@ -509,6 +509,22 @@ const SIEGE_STAGE = `
 `;
 
 /**
+ * The tank the brake brings (SPEC §7.14): its warning banner for each kind (`devChaser`), the siege
+ * tank, then the twin and the barrage tank. Enemies held and the hull unhurt, so each state stays as staged.
+ */
+const CHASER_STAGE = `
+  const b = scene('battle');
+  const w = b.world;
+  const { devChaser, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { ENEMIES } = await load('/src/content/enemies.ts');
+  setInvulnerable(w, true);
+  w.dev.frozen = true;
+  for (const id of ['siegeTank', 'twinSiegeTank', 'barrageTank']) {
+    state(ENEMIES[id].name.toLowerCase() + ' closing', async () => { w.chaser.warning = null; devChaser(w, id); await frames(2); });
+  }
+`;
+
+/**
  * The heavy laser tower (SPEC §7.11): its first-sight banner (its callout's text) over it, set in
  * view ahead (`devLaser`'s near). Enemies held and the hull unhurt, so the state stays as staged.
  */
@@ -617,6 +633,26 @@ const TITLE_ENDLESS_STAGE = `
   }
 `;
 
+/**
+ * The Select machine window (SPEC §3.2 "Survivors"): confirming No extraction opens it. First with
+ * the cursor on the first survivor (or, with none, as it opens), then on every row in turn, each
+ * with its lines under the list; then closed, the setup as it was. `?survivors=N` puts N samples
+ * on it (the first and the last share the longest callsign and hull); `?record=all` opens every hull.
+ */
+const TITLE_MACHINES_STAGE = `
+  const t = scene('title');
+  const { NO_EXTRACTION_ENTRY } = await load('/src/scenes/TitleScene.ts');
+  const open = () => { t.closeMachines(); t.abandoning = null; t.choose(NO_EXTRACTION_ENTRY); t.setHull('class2'); t.startRun(); };
+  const on = (i) => { open(); t.moveMachine(i); };
+  open();
+  const n = t.machines.length;
+  const hulls = t.machines.filter((m) => typeof m === 'string').length;
+  if (hulls < n) state('select machine, cursor on the first survivor', () => on(hulls));
+  for (let i = 0; i < n; i++) state('select machine, cursor on row ' + (i + 1), () => on(i));
+  state('select machine, opened on the last hull', () => { t.closeMachines(); t.choose(NO_EXTRACTION_ENTRY); t.setHull(t.machines[hulls - 1]); t.startRun(); });
+  state('select machine closed, the setup as it was', () => { open(); t.closeMachines(); t.refresh(); });
+`;
+
 /** The title with an endless best: its line alone, or under a full score list (and a saved run). */
 const TITLE_BEST_STAGE = `
   const t = scene('title');
@@ -678,6 +714,10 @@ const visits = [
   // No extraction (SPEC §3.2): locked, and open; the endless best's line alone, and under five top runs.
   { name: 'title endless locked', path: '/?record=fresh', stage: TITLE_ENDLESS_STAGE },
   { name: 'title endless open', path: '/?commend=scrapMerchant', stage: TITLE_ENDLESS_STAGE },
+  // The Select machine window: no survivors (every hull open), three, and eight under every hull (its tallest).
+  { name: 'title machines none', path: '/?record=all', stage: TITLE_MACHINES_STAGE },
+  { name: 'title machines three', path: '/?commend=scrapMerchant&survivors=3', stage: TITLE_MACHINES_STAGE },
+  { name: 'title machines eight', path: '/?record=all&survivors=8', stage: TITLE_MACHINES_STAGE },
   { name: 'title endless best alone', path: '/', before: `(async () => { localStorage.removeItem((await import('/src/save/scores.ts')).SCORES_KEY); localStorage.removeItem((await import('/src/save/runSave.ts')).RUN_SAVE_KEY); await ${ENDLESS_BEST}; })()`, stage: TITLE_BEST_STAGE },
   { name: 'title endless best under top runs', path: '/', before: `(async () => { await ${TITLE_SAVES}; await ${ENDLESS_BEST}; })()`, stage: TITLE_BEST_STAGE },
   // The service record: every kind and commendation's text (all), and every silhouette (fresh).
@@ -742,6 +782,9 @@ const visits = [
   // The siege tanks' first-sight banners (SPEC §7.1), beside the stock hull and the widest.
   { name: 'battle siege tanks', path: '/?seed=3', stage: SIEGE_STAGE },
   { name: 'battle siege tanks dreadnought', path: '/?seed=3&chassis=dreadnought', stage: SIEGE_STAGE },
+  // The brake's tank warning (SPEC §7.14), each kind, beside the stock hull and the widest.
+  { name: 'battle brake tank', path: '/?seed=3', stage: CHASER_STAGE },
+  { name: 'battle brake tank dreadnought', path: '/?seed=3&chassis=dreadnought', stage: CHASER_STAGE },
   { name: 'battle laser tower', path: '/?seed=3', stage: LASER_STAGE },
   { name: 'battle laser tower dreadnought', path: '/?seed=3&chassis=dreadnought', stage: LASER_STAGE },
   { name: 'battle apc', path: '/?seed=3', stage: APC_STAGE },
@@ -763,6 +806,8 @@ const visits = [
   // No extraction (SPEC §3.2): the battle from the start and from a late line on a full hull, and its summary.
   { name: 'battle endless', path: '/?seed=3&endless', stage: ENDLESS_BATTLE_STAGE },
   { name: 'battle endless far full hull', path: `/?seed=4&endless=400&condition=thunderstorm&biome=wasteland&${FULL}`, stage: ENDLESS_BATTLE_STAGE },
+  // The practice start as a survivor (`?survivor=K`, SPEC §3.2 "Survivors"): the first sample, the longest callsign on a full Dreadnought.
+  { name: 'battle endless as survivor', path: '/?seed=4&survivors=8&survivor=1&endless=3', stage: ENDLESS_BATTLE_STAGE },
   { name: 'summary endless', path: '/?seed=3&summary=endless', stage: ENDLESS_SUMMARY_STAGE },
   { name: 'summary endless bot', path: '/?seed=3&summary=endless', stage: SUMMARY_BOT_STAGE },
 ].filter((v) => v.name.startsWith(only));

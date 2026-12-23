@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ENDLESS_KEY, loadEndlessBest, offerEndlessBest, type EndlessBest } from '../../src/save/endless';
 import { loadRun, RUN_SAVE_KEY, saveRun } from '../../src/save/runSave';
 import type { StorageLike } from '../../src/save/store';
+import { keepSurvivor, loadSurvivors, SURVIVORS_KEY } from '../../src/save/survivors';
+import { refitted, sampleSurvivors } from '../../src/sim/survivors';
 import { ENDLESS } from '../../src/content/tuning';
 import { endEndless } from '../../src/scenes/endless';
 import { endlessWorldOptions } from '../../src/sim/endless';
@@ -183,5 +185,35 @@ describe('starting an endless run from the title (flow.startEndless)', () => {
     expect(p.recordRun(ctx, { score: 1 } as never)).toBeNull();
     expect(s.writes).toEqual([]);
     expect(loadRun(s)).toEqual(loaded);
+  });
+
+  it('as a survivor: that machine repaired and rearmed, under its own callsign, on the fresh seed; real from the title, and the survivor still listed, unchanged, when the run has ended', async () => {
+    const s = memory();
+    for (const v of [...sampleSurvivors(3)].reverse()) keepSurvivor(v, s);
+    const kept = s.data.get(SURVIVORS_KEY);
+    const p = await page(s);
+    const survivor = loadSurvivors(s)[1]!;
+    s.writes.length = 0;
+    p.startEndless(p.scene, survivor, 1234);
+    const [key, ctx] = p.start.mock.calls[0]!;
+    expect(key).toBe('battle');
+    expect([ctx.persist, ctx.endless, p.realFor(ctx)]).toEqual([false, { real: true }, true]);
+    expect([ctx.run.seed, ctx.run.callsign, ctx.run.behemoth.chassis, ctx.run.next]).toEqual([1234, 'Marchosias', 'strider', 'battle']);
+    expect(ctx.run.behemoth).toEqual(refitted(survivor.behemoth));
+    expect(ctx.run.behemoth).not.toEqual(survivor.behemoth);
+    expect(s.writes).toEqual([]);
+    // The run played to its end and counted: the best is its, under its callsign and hull; the survivors are as they were.
+    const w = createWorld(endlessWorldOptions(ctx.run.seed, ctx.run.behemoth.chassis, 324, 21, { behemoth: ctx.run.behemoth }));
+    w.behemoth.x = START_X + 3 * ENDLESS.lineSpacing;
+    const summary = endEndless(ctx.run, w, true, s, '2026-12-22');
+    expect(summary.best).toMatchObject({ counted: true, beaten: true });
+    expect(loadEndlessBest(s)).toMatchObject({ callsign: 'Marchosias', hull: 'strider', seed: 1234 });
+    p.checkpoint(ctx);
+    p.endRun(ctx);
+    expect(s.data.get(SURVIVORS_KEY)).toBe(kept);
+    expect(loadSurvivors(s)).toEqual(sampleSurvivors(3));
+    // A dev switch's sample one rolls out in a run that counts for nothing.
+    p.startEndless(p.scene, survivor, 5, false);
+    expect(p.realFor(p.start.mock.calls[1]![1])).toBe(false);
   });
 });

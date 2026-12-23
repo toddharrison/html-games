@@ -17,7 +17,7 @@ import { WEAPONS, type WeaponId } from '../../src/content/weapons';
 import { JUGGERNAUT, PIECES } from '../../src/audio/music/scores';
 import { LOOKS } from '../../src/render/looks';
 import { BOT_STYLE_IDS, BOT_STYLES } from '../../src/content/botStyles';
-import { apcFromUrl, attractFromUrl, botFromUrl, contextsFromUrl, firstScreenFromUrl, lightCheckFromUrl, slowStartFromUrl, pageParams, perfScene, PERF_SCENE, qualityAskedFromUrl, qualityFromUrl, seedFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, laserFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, postFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl, squallFromUrl, trialFromUrl } from '../../src/config';
+import { apcFromUrl, attractFromUrl, botFromUrl, contextsFromUrl, firstScreenFromUrl, lightCheckFromUrl, slowStartFromUrl, pageParams, perfScene, PERF_SCENE, qualityAskedFromUrl, qualityFromUrl, seedFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, laserFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, postFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl, squallFromUrl, survivorFromUrl, survivorsFromUrl, trialFromUrl } from '../../src/config';
 import { TRIAL_IDS } from '../../src/content/trials';
 import { LIGHT_CAUSES, PARAM_DEFS, PRACTICE_KEYS, paramDef, QUALITIES } from '../../src/params';
 import { ALL_UNITS, BOLT_ONS, loadoutOf, MIX_UNITS, MODULE_IDS, partRows, slotRows, toQuery, TRAILERS, trailerOf, wearPartsFor, writeLoadout } from '../../src/dev/scenario';
@@ -493,5 +493,28 @@ describe('?slowstart, and where the start ends', () => {
     expect(at('lightcheck=slow')).toBe('title');
     for (const q of ['seed=3', 'mode=assault', 'perf', 'endless', 'objective=2', 'objective=2&map=1']) expect(at(q), q).toBe('battle');
     for (const q of ['terrain', 'summary', 'summary=endless', 'event', 'map=2', 'depot=3', 'event&seed=4']) expect(at(q), q).toBe('screen');
+  });
+});
+
+describe('?survivors and ?survivor (SPEC §3.2 "Survivors")', () => {
+  it('?survivors is a plain number in the dev switches, not a practice run (the title must show), and parsed: 1 to 8, null without it', () => {
+    expect(paramDef('survivors')).toMatchObject({ group: 'dev', practice: false, input: { kind: 'number', min: 1, max: 8 } });
+    expect(PRACTICE_KEYS).not.toContain('survivors');
+    for (const [q, n] of [['survivors=3', 3], ['survivors=1', 1], ['survivors=8', 8], ['survivors=20', 8], ['survivors=2.9', 2], ['', null], ['survivors', null], ['survivors=0', null], ['survivors=-2', null], ['survivors=some', null], ['survivor=2', null]] as const) {
+      expect(survivorsFromUrl(new URLSearchParams(q)), q).toBe(n);
+    }
+    expect(firstScreenFromUrl(new URLSearchParams('survivors=3&commend=scrapMerchant'))).toBe('title');
+  });
+
+  it('?survivor is a number in Start that makes a practice run straight into its battle, and parsed: the K-th, from 1; null without it', () => {
+    expect(paramDef('survivor')).toMatchObject({ group: 'start', practice: true, input: { kind: 'number', min: 1, max: 8 } });
+    expect(PRACTICE_KEYS).toContain('survivor');
+    for (const [q, k] of [['survivor=2', 2], ['survivor=1', 1], ['survivor=3.7', 3], ['', null], ['survivor', null], ['survivor=0', null], ['survivor=-1', null], ['survivor=x', null], ['survivors=3', null]] as const) {
+      expect(survivorFromUrl(new URLSearchParams(q)), q).toBe(k);
+    }
+    for (const q of ['survivor=2', 'survivors=3&survivor=2', 'survivor=1&endless=4&biome=arctic', 'survivor=2&depot=3']) expect(firstScreenFromUrl(new URLSearchParams(q)), q).toBe('battle');
+    // Alone, ?endless is as it was.
+    expect(endlessFromUrl(new URLSearchParams('survivor=2'))).toBeNull();
+    expect(endlessFromUrl(new URLSearchParams('survivor=2&endless=4'))).toBe(4);
   });
 });

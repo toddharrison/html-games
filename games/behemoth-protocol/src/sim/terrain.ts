@@ -1,6 +1,7 @@
 import { APPROACHES, type ApproachDef, type ApproachId } from '../content/approaches';
 import { BIOMES, type BiomeDef, type BiomeId, type MixKey } from '../content/biomes';
 import { hoverable, isLine, MATERIALS, skiable, walkerSpeed, type MaterialId, type TileState, type UnitMobility } from '../content/terrain';
+import type { EnemyId } from '../content/enemies';
 import type { ObstacleClass } from '../content/obstacles';
 import { ROADS, SETTLEMENTS, STRUCTURES, TREES, HALL_STYLES, weighted, type OpenLot, type RoadStyle, type Setting, type StructureId, type TileArt, type TreeId } from '../content/structures';
 import { BEARING, DIRECTIVE, SKI, TERRAIN_GEN, WALKER } from '../content/tuning';
@@ -194,8 +195,12 @@ interface Town {
   setting: Setting;
   /** A district of a city that covers the whole field (`ApproachDef.district`): a chunk long, edge to edge. */
   district?: boolean;
-  /** Gun cars standing on a district's rail lines (tile of the car's middle; `across`: on a line across the field). */
-  sidings?: { col: number; row: number; across: boolean }[];
+  /**
+   * The armored train's cars standing on a district's rail lines (tile of the car's middle; `across`:
+   * on a line across the field). `pair`: which of the two standing together on a line along the
+   * field it is (both placed and both kept), so the two are one of each kind (`parkedCars`).
+   */
+  sidings?: { col: number; row: number; across: boolean; pair?: 0 | 1 }[];
   /** Every cell's lot, column by column (`dc * rows + dr`); null leaves the cell as it was. */
   lots: (Lot | null)[];
 }
@@ -321,6 +326,8 @@ const SALT = {
   wrecks: 0x3ec7,
   blast: 0xb1a5,
   crossRoad: 0xc40d,
+  /** What a city's standing car is (`parkedCars`): a hash, not a stream. */
+  standing: 0x57a2,
 } as const;
 
 /** Streams for cosmetic layout (SPEC §4.6 "Settlements"), apart from the ones that place features. */
@@ -705,7 +712,7 @@ function layoutTown(seed: number, ci: number, f: Town, fieldRows: number, rc: Re
     for (let dc = dc0; dc < dc1; dc++) for (const dr of [dr0, dr1 - 1]) if (Math.abs(f.row0 + dr + 0.5 - lanes[dc]!) < clear) return false;
     return true;
   };
-  // Gun cars standing on the district's lines, off the boulevard.
+  // The train's cars standing on the district's lines, off the boulevard.
   if (f.district && f.setting === 'city') {
     const sidings: NonNullable<Town['sidings']> = [];
     const clearOf = (dc: number, dr: number) => Math.abs(f.row0 + dr + 0.5 - lanes[dc]!) >= avenues[dc]! / 2 + 1;
@@ -713,10 +720,14 @@ function layoutTown(seed: number, ci: number, f: Town, fieldRows: number, rc: Re
       const dr = rng.pick(rails) - f.row0;
       const dc0 = rng.int(3, f.cols - 7);
       const n = rng.int(1, 2);
+      const group: NonNullable<Town['sidings']> = [];
       for (let k = 0; k < n; k++) {
         const dc = dc0 + k * 3;
-        if ([dc, dc + 1, dc + 2].every((c) => clearOf(c, dr) && !railCols.has(c))) sidings.push({ col: f.col0 + dc + 1, row: f.row0 + dr, across: false });
+        if ([dc, dc + 1, dc + 2].every((c) => clearOf(c, dr) && !railCols.has(c))) group.push({ col: f.col0 + dc + 1, row: f.row0 + dr, across: false });
       }
+      // Two placed and both kept stand together: one of each kind. No draw: the layout's stream is untouched.
+      if (group.length === 2) group.forEach((s, k) => (s.pair = k as 0 | 1));
+      sidings.push(...group);
     }
     const lines = [...railCols].filter(([, kind]) => kind === 'rail').map(([dc]) => dc);
     if (lines.length > 0 && rng.chance(city.siding)) {
@@ -2124,12 +2135,23 @@ export class Terrain {
     return !this.rc.biome.ruins;
   }
 
-  /** Gun cars standing on the rail lines of chunk `ci` (a city's sidings; sim/sidings.ts): where each one's middle is, and which way it lies. */
-  parkedCars(ci: number): { x: number; y: number; heading: number }[] {
-    const out: { x: number; y: number; heading: number }[] = [];
+  /**
+   * The armored train's cars standing on the rail lines of chunk `ci` (a city's sidings;
+   * sim/sidings.ts): where each one's middle is, which way it lies, and what it is (SPEC §4.6 "Rail",
+   * §15 "City rail guns lob (Dec 22)", §16 Q89). Each is `TERRAIN_GEN.city.standing`'s howitzer car
+   * by a draw of its share, else its gun car; a pair standing together is one of each, a draw
+   * picking which. The draws are hashes of the terrain's seed and where the car stands (its tile; a
+   * pair's by its chunk and line), with a salt of their own, so nothing else moves with them.
+   */
+  parkedCars(ci: number): { x: number; y: number; heading: number; unit: EnemyId }[] {
+    const g = TERRAIN_GEN.city.standing;
+    const out: { x: number; y: number; heading: number; unit: EnemyId }[] = [];
     for (const f of neighborOf(this.seed, ci, this.rows, this.rc).features) {
       if (f.kind !== 'town') continue;
-      for (const s of f.sidings ?? []) out.push({ x: (s.col + 0.5) * TS, y: (s.row + 0.5) * TS, heading: s.across ? Math.PI / 2 : 0 });
+      for (const s of f.sidings ?? []) {
+        const lobs = s.pair !== undefined ? (hashSeed(this.seed, ci, s.row, SALT.standing) & 1) === s.pair : cellNoise(this.seed, s.col, s.row, SALT.standing) < g.howitzers;
+        out.push({ x: (s.col + 0.5) * TS, y: (s.row + 0.5) * TS, heading: s.across ? Math.PI / 2 : 0, unit: lobs ? g.howitzer : g.gun });
+      }
     }
     return out;
   }
@@ -2471,10 +2493,12 @@ export class Terrain {
    * Weapons damage. Moves the tile through intact → damaged → destroyed. `credit` = knocking it
    * down pays salvage (false for enemy fire). Open ground hit hard enough is left a crater.
    */
-  damage(col: number, row: number, amount: number, events: SimEvent[], credit = true): void {
+  damage(col: number, row: number, amount: number, events: SimEvent[], credit = true, spareSpans = false): void {
     const t = this.tile(col, row);
     if (!t) return;
     const def = MATERIALS[t.mat];
+    // A city's railway gun's shells leave every bridge standing (SPEC §4.6 "Rail", §16 Q91).
+    if (spareSpans && def.bearing?.give === 'span') return;
     // An armored train's line: enemy fire never breaks it, and nothing does under the train.
     if (isLine(t.mat) && (!credit || this.shielded(col, row, t.mat))) return;
     if (def.maxHp <= 0) {

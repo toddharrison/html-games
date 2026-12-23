@@ -1,4 +1,4 @@
-# 7. Enemies: the later units (§7.5–7.13)
+# 7. Enemies: the later units (§7.5–7.14)
 
 Part of the design spec; the index is [SPEC.md](../SPEC.md). The roster and §7–7.3 are in [07-enemies.md](07-enemies.md).
 
@@ -143,3 +143,20 @@ A **command jeep** is a light wheeled jeep carrying officers and a radio mast: f
 
 **Where it appears.** Bought from a battle's threat, one to a post or a wave at most, only where there are units for it to command, by every doctrine (mostly combined arms and armored fist); not in a run's opening battle. First sight is a discovery ("Command jeep": their units fire faster near it; kill it first). One kind in Recognition (field units).
 
+## 7.14 The siege tank that catches a braking hull
+
+*User's idea (Dec 22, 2026). His words on why: "players who sit and hold the s key the whole time in a city can make a lot of salvage by destroying everything. this isn't inherently a problem, but i'm thinking we should add some pressure to keep them from going slow the whole time." And on what: "what about having a seige tank catch up to them from behind?" That a siege tank comes from behind a crawling hull, and that it pays its normal salvage, are his. Everything else here is mine and provisional (§15 "A siege tank catches a braking hull (Dec 22)", §16 Q88).*
+
+**The count.** Each battle keeps a count of time on the brake, never shown. It **rises while the brake is held**, **falls twice as fast while the hull rolls at its cruise speed or faster**, and holds still in between (off the brake, still picking up speed). It takes **10 s** on the brake to fill from nothing (the user's number, Dec 22, the day it was built: "change the break count to 10 seconds"; 20 was mine), so a brake to line up on a Breach wall, an artillery mark, or a train costs nothing as long as the hull cruises again afterward. Only the brake counts: a hull slowed by wrecked treads, mud, or a ram adds nothing.
+
+**The warning.** When the count fills, the HUD warns: **SIEGE TANK CLOSING**, and under it **Too long on the brake**, so the player learns what brought it. The warning is the telegraph (§7's fairness rules).
+
+**The tank.** **5 s** after the warning starts, a **siege tank** drives onto the field at the foot of the frame, behind the hull, on ground it can drive, and comes after it at its own top speed (30), **or at four fifths of the hull's present cruise speed where that is less**. (Found in the build's first reading of the code: the Dreadnought cruises at 25, and every hull's cruise falls with its treads, to half; a flat 30 could never be shaken off by them. Every hull's braked speed is about half its cruise, so at four fifths the tank gains on any hull on the brake and loses any hull at cruise, whatever its treads and load.) It is an ordinary siege tank in every other way: its hit points and armor, its two turrets and what each one picks, its glints, the rule that nothing fires from off screen, and **its normal salvage** when killed (it is a kill like any other, for the tally, the service record, and a field trial). It comes on glacis first, so the hull's guns meet its front armor, the hardest side. It closes to where rear attackers hold (§7 "Rear attackers stay in view") and stays there; it doesn't ram the hull. It comes whether or not the player lets go of the brake during the warning.
+
+**Getting away.** It is always slower than the hull's cruise, so it gains only on a hull that crawls. A hull that lets go of the brake pulls away; once the tank has fallen well behind the foot of the frame it is **gone** (no salvage, no kill), and **the count starts again half full**, so a hull that goes back to the brake has it back in half the time.
+
+**Killing it** empties the count: a reprieve. **Each one killed in a battle makes the next worse**, which is the guard against farming them for their salvage: the count fills in three quarters of the time it took before (10 s, 7.5 s, 5.6 s, and no shorter than 5 s), and from the second on the tank may be a **twin siege tank** or a **barrage tank** (§7.1) in place of the siege tank, an even draw of the three; the warning names the kind that is coming. One at a time: while one is warned of or on the field, the count stands still.
+
+**Where.** Every battle but **Pursuit** (the Monolith is already this). A long stand on the brake in front of a Breach wall brings one like any other crawl (Q88). In **the endless run**, which is one battle from start to end, each supply line empties the count and undoes the escalation, as a new battle would; a tank on the field stays. Nothing comes once the hull has extracted; after a revive the count runs again. Never once the hull is **Immobilized** (the last stand has its own besiegers); one already on the field then stays and fights. It is bought from no threat budget and changes no wave or post, and the difficulty doesn't scale it.
+
+**A battle where the count never fills plays exactly as it did before**: the same seed gives the same battle.

@@ -5,12 +5,14 @@ import { SECTOR_MAP } from '../../src/content/tuning';
 import { DIRECTIVE_IDS, DIRECTIVES, NO_EXTRACTION } from '../../src/content/directives';
 import { difficultyFromUrl, directiveFromUrl, loadoutFromUrl, sectorsFromUrl } from '../../src/config';
 import { PARAM_DEFS } from '../../src/params';
-import { endlessSummary, HULL_CHOICES, NO_EXTRACTION_ENTRY, SETUP_ENTRIES, setupCursor, setupHint, setupSummary, startRefusal, type SetupKey } from '../../src/scenes/TitleScene';
+import { endlessSummary, HULL_CHOICES, machineHint, NO_EXTRACTION_ENTRY, NO_SURVIVORS, SETUP_ENTRIES, setupCursor, setupHint, setupSummary, startRefusal, stockSummary, survivorEnded, survivorFit, survivorName, survivorSummary, type Machine, type SetupKey } from '../../src/scenes/TitleScene';
 import { practiceRun } from '../../src/sim/practice';
 import { emptyRecord, lockFor, withCommendation, withEverything } from '../../src/sim/record';
 import { setDevice } from '../../src/input/gamepad';
 import { wrapText } from '../../src/render/textLayout';
 import { checkpoint, enterNode, startEndless } from '../../src/scenes/flow';
+import { pageSurvivors } from '../../src/scenes/recordHooks';
+import { sampleSurvivors } from '../../src/sim/survivors';
 import { setCommendation } from '../../src/scenes/record';
 import { TitleScene } from '../../src/scenes/TitleScene';
 import { newRun, type RunState } from '../../src/sim/run';
@@ -20,6 +22,8 @@ import { newRun, type RunState } from '../../src/sim/run';
 vi.mock('phaser', () => ({ default: { Scene: class {}, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 } } }));
 // What rolling out starts, watched (the title's own decisions are what is tested).
 vi.mock('../../src/scenes/flow', () => ({ startEndless: vi.fn(), checkpoint: vi.fn(), enterNode: vi.fn(), randomSeed: () => 42 }));
+// The page's survivors: none, unless a test puts some there.
+vi.mock('../../src/scenes/recordHooks', () => ({ pageSurvivors: vi.fn(() => ({ list: [], samples: false })) }));
 
 describe('the run setup’s hull choice', () => {
   it('lists all six hulls, the Class II first (the one it opens on)', () => {
@@ -274,26 +278,48 @@ describe('No extraction in the run setup (SPEC §3.2)', () => {
   });
 });
 
+/** The title with the setup open on this line of its list, a run saved or not; its drawing left out. */
+function title(saved: RunState | null, line: number) {
+  vi.mocked(startEndless).mockClear();
+  vi.mocked(checkpoint).mockClear();
+  vi.mocked(enterNode).mockClear();
+  // The page's record (no storage here): No extraction open.
+  setCommendation('scrapMerchant', true);
+  vi.mocked(pageSurvivors).mockReturnValue({ list: [], samples: false });
+  const t = new TitleScene() as unknown as {
+    saved: RunState | null;
+    choosing: number | null;
+    focus: number;
+    abandoning: 0 | 1 | null;
+    hull: string;
+    machine: number | null;
+    machines: Machine[];
+    refresh: () => void;
+    refuse: () => void;
+    drawMachines: () => void;
+    startRun: () => void;
+    answer: () => void;
+    moveMachine: (d: number) => void;
+    clickMachine: (i: number) => void;
+    rollOutMachine: () => void;
+    closeMachines: () => void;
+  };
+  Object.assign(t, { saved, choosing: line, focus: line, refresh: vi.fn(), refuse: vi.fn(), drawMachines: vi.fn() });
+  return t;
+}
+
 describe('rolling out over a saved run (the user, Dec 15: an endless run "doesn\u2019t mess with the existing save")', () => {
-  /** The title with the setup open on this line of its list, a run saved or not; its drawing left out. */
-  function title(saved: RunState | null, line: number) {
-    vi.mocked(startEndless).mockClear();
-    vi.mocked(checkpoint).mockClear();
-    vi.mocked(enterNode).mockClear();
-    // The page's record (no storage here): No extraction open.
-    setCommendation('scrapMerchant', true);
-    const t = new TitleScene() as unknown as { saved: RunState | null; choosing: number | null; focus: number; abandoning: 0 | 1 | null; hull: string; refresh: () => void; refuse: () => void; startRun: () => void; answer: () => void };
-    Object.assign(t, { saved, choosing: line, focus: line, refresh: vi.fn(), refuse: vi.fn() });
-    return t;
-  }
   const SAVED = newRun(5, 'class2', [], {}, [], undefined, 'decapitation', 'normal', 3);
 
-  it('No extraction rolls straight out into its endless run on the chosen hull, asking nothing and saving nothing', () => {
+  it('No extraction opens the Select machine window, and from it rolls out into its endless run on the chosen hull, asking nothing and saving nothing', () => {
     for (const saved of [SAVED, null]) {
       const t = title(saved, NO_EXTRACTION_ENTRY);
       t.startRun();
       expect(t.abandoning).toBeNull();
-      expect(vi.mocked(startEndless).mock.calls.map((c) => [c[1], c[2]])).toEqual([['class2', 42]]);
+      expect(t.machine).toBe(0);
+      expect(startEndless).not.toHaveBeenCalled();
+      t.rollOutMachine();
+      expect(vi.mocked(startEndless).mock.calls.map((c) => c.slice(1))).toEqual([['class2', 42, true]]);
       expect(checkpoint).not.toHaveBeenCalled();
       expect(enterNode).not.toHaveBeenCalled();
     }
@@ -332,6 +358,168 @@ describe('rolling out over a saved run (the user, Dec 15: an endless run "doesn\
     t.hull = 'skimmer';
     t.startRun();
     expect(t.refuse).toHaveBeenCalled();
-    expect([t.abandoning, vi.mocked(startEndless).mock.calls.length]).toEqual([null, 0]);
+    expect([t.abandoning, t.machine, vi.mocked(startEndless).mock.calls.length]).toEqual([null, null, 0]);
+  });
+});
+
+describe('the Select machine window (the user, Dec 22: "it should open the select machine window when you select endless run"; SPEC §3.2 "Survivors")', () => {
+  /** The title with No extraction chosen and open, the Hull row on `hull`, and these survivors on the page's list. */
+  function setup(survivors = 0, samples = true, hull = 'class2') {
+    const t = title(null, NO_EXTRACTION_ENTRY);
+    vi.mocked(pageSurvivors).mockReturnValue({ list: sampleSurvivors(survivors), samples });
+    t.hull = hull;
+    return t;
+  }
+  const rolledOut = () => vi.mocked(startEndless).mock.calls.map((c) => c.slice(1));
+
+  it('with no survivors it still opens: the open stock hulls alone, the cursor on the one the Hull row chose', () => {
+    // Only the Class II is open on this record.
+    const t = setup(0);
+    t.startRun();
+    expect(t.machines).toEqual(['class2']);
+    expect(t.machine).toBe(0);
+    // With another hull open, they are listed in the Hull row's order, and the cursor starts on the row's choice.
+    setCommendation('skirtChaser', true);
+    const u = setup(0, false, 'skimmer');
+    u.startRun();
+    setCommendation('skirtChaser', false);
+    expect(u.machines).toEqual(['class2', 'skimmer']);
+    expect(u.machine).toBe(1);
+  });
+
+  it('lists the survivors under the hulls, the newest first, whatever hull each is (a locked one too)', () => {
+    const t = setup(8);
+    t.startRun();
+    expect(t.machines).toEqual(['class2', ...sampleSurvivors(8)]);
+    expect(t.machine).toBe(0);
+    // Survivors on hulls this record has locked are offered all the same.
+    expect(sampleSurvivors(8).some((s) => lockFor(withCommendation(emptyRecord(), 'scrapMerchant', true), { hull: s.behemoth.chassis }))).toBe(true);
+  });
+
+  it('up and down go round the list; Enter (and the pad\u2019s A) rolls out as the machine under the cursor, on a fresh seed', () => {
+    const t = setup(3);
+    t.startRun();
+    t.moveMachine(-1);
+    expect(t.machine).toBe(3);
+    t.moveMachine(1);
+    expect(t.machine).toBe(0);
+    t.moveMachine(1);
+    t.moveMachine(1);
+    expect(t.machine).toBe(2);
+    expect(startEndless).not.toHaveBeenCalled();
+    t.rollOutMachine();
+    // The second survivor, as the dev switch's sample it is: a run that counts for nothing.
+    expect(rolledOut()).toEqual([[sampleSurvivors(3)[1], 42, false]]);
+  });
+
+  it('a kept survivor rolls out in a real run; a stock hull always does, sample survivors on the page or not', () => {
+    for (const samples of [true, false]) {
+      const t = setup(3, samples);
+      t.startRun();
+      t.rollOutMachine();
+      t.moveMachine(1);
+      t.rollOutMachine();
+      expect(rolledOut()).toEqual([['class2', 42, true], [sampleSurvivors(3)[0], 42, !samples]]);
+    }
+  });
+
+  it('a click on a row moves the cursor to it; a click on the row under the cursor rolls out', () => {
+    const t = setup(8);
+    t.startRun();
+    t.clickMachine(8);
+    expect(t.machine).toBe(8);
+    expect(startEndless).not.toHaveBeenCalled();
+    t.clickMachine(5);
+    expect(t.machine).toBe(5);
+    t.clickMachine(5);
+    expect(rolledOut()).toEqual([[sampleSurvivors(8)[4], 42, false]]);
+  });
+
+  it('every machine on it can be reached and rolled out, by the keys and by a click', () => {
+    const t = setup(8);
+    t.startRun();
+    for (let i = 0; i < t.machines.length; i++) {
+      t.rollOutMachine();
+      t.moveMachine(1);
+    }
+    expect(t.machine).toBe(0);
+    for (let i = t.machines.length - 1; i >= 0; i--) {
+      t.clickMachine(i);
+      t.clickMachine(i);
+    }
+    expect(rolledOut().map((c) => c[0])).toEqual([...t.machines, ...[...t.machines].reverse()]);
+  });
+
+  it('back closes it and leaves the setup as it was: nothing rolled out, the hull and the line chosen unchanged', () => {
+    const t = setup(3);
+    t.startRun();
+    t.moveMachine(1);
+    t.closeMachines();
+    expect([t.machine, t.choosing, t.focus, t.hull, t.abandoning]).toEqual([null, NO_EXTRACTION_ENTRY, NO_EXTRACTION_ENTRY, 'class2', null]);
+    expect(startEndless).not.toHaveBeenCalled();
+    // Closed, its keys do nothing.
+    t.moveMachine(1);
+    t.clickMachine(2);
+    t.rollOutMachine();
+    expect(t.machine).toBeNull();
+    expect(startEndless).not.toHaveBeenCalled();
+    // Opened again, it starts from the Hull row's hull.
+    t.startRun();
+    expect(t.machine).toBe(0);
+  });
+
+  it('No extraction locked: confirming it is refused and nothing opens, survivors kept or not', () => {
+    const t = setup(8);
+    setCommendation('scrapMerchant', false);
+    t.startRun();
+    expect(t.refuse).toHaveBeenCalled();
+    expect(t.machine).toBeNull();
+    expect(startEndless).not.toHaveBeenCalled();
+  });
+
+  it('a Directive never opens it', () => {
+    const t = setup(8);
+    t.choosing = 0;
+    t.startRun();
+    expect(t.machine).toBeNull();
+    expect(checkpoint).toHaveBeenCalledTimes(1);
+  });
+
+  it('its lines fit the window on the narrowest screen: a survivor\u2019s row, its summary, its fit in two lines, the line for none, the keys', () => {
+    // The window is 440 wide at 480, 8 in at each side: 106 characters; a row is 2 further in.
+    const all = sampleSurvivors(8);
+    expect(survivorName(all[0]!)).toBe('Glasya-Labolas, Dreadnought');
+    expect(survivorEnded(all[0]!)).toBe('Directive complete 2026-12-22');
+    expect(survivorEnded(all[1]!)).toBe('Directive failed 2026-12-21');
+    expect(survivorSummary(all[0]!)).toBe('Glasya-Labolas, Dreadnought.  Directive complete 2026-12-22.  As it was fitted, repaired and rearmed.');
+    expect(survivorSummary(all[1]!)).toBe('Marchosias, Strider.  Directive failed 2026-12-21.  As it was fitted, repaired and rearmed.');
+    for (const s of all) {
+      expect(survivorName(s).length + 2 + survivorEnded(s).length).toBeLessThanOrEqual(104);
+      expect(survivorSummary(s).length).toBeLessThanOrEqual(106);
+      expect(wrapText(survivorFit(s), 106).length, survivorFit(s)).toBeLessThanOrEqual(2);
+    }
+    // Two of one callsign and hull are told apart by the day at the right of their rows.
+    expect(survivorName(all[7]!)).toBe(survivorName(all[0]!));
+    expect(survivorEnded(all[7]!)).not.toBe(survivorEnded(all[0]!));
+    expect(NO_SURVIVORS).toBe('No survivors yet. A machine that comes through a run alive is kept here.');
+    expect(NO_SURVIVORS.length).toBeLessThanOrEqual(104);
+    for (const hull of HULL_CHOICES) {
+      expect(wrapText(CHASSIS[hull].blurb, 106).length).toBeLessThanOrEqual(2);
+      expect(stockSummary(hull)).toBe(`${CHASSIS[hull].name}.  Stock loadout.`);
+    }
+    for (const device of ['keys', 'pad'] as const) {
+      setDevice(device);
+      expect(machineHint().length).toBeLessThanOrEqual(106);
+    }
+    setDevice('keys');
+    expect(machineHint()).toBe('Enter - roll out    Up/Down - machine    Esc - back');
+  });
+
+  it('a survivor\u2019s fit names its weapons once each with how many, and counts the rest', () => {
+    const [dreadnought, strider, carrier, stock] = sampleSurvivors(4);
+    expect(survivorFit(stock!)).toBe('Cannon, Autocannon, AP guns x2, Missiles, PD laser.');
+    expect(survivorFit(strider!)).toMatch(/^Hvy laser, .*\. {2}4 add-ons\. {2}Deck: Drones\. {2}1 grade, 1 mod\.$/);
+    expect(survivorFit(carrier!)).toMatch(/\. {2}4 add-ons\. {2}Trailer: Bunker, Msl pod, Drones\. {2}Deck: Drones, Hunters, Sentinels\. {2}2 grades, 1 mod\.$/);
+    expect(survivorFit(dreadnought!)).toMatch(/^Titan, .*\. {2}7 add-ons\. {2}Trailer: Bunker, Drones, Hunters, Msl pod\. {2}3 grades, 3 mods\.$/);
   });
 });

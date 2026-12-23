@@ -15,6 +15,7 @@ import {
   lateralLimit,
   mobile,
   placeTrailer,
+  plowTreadShare,
   ramRating,
   trailerBox,
   type TrailerState,
@@ -52,7 +53,7 @@ export function resolveBehemothCollisions(w: World, dt: number, steer: -1 | 0 | 
   crushUnder(w, hullBox(b), dt, {
     gear: ramRating(b),
     skims: skimming(b),
-    pay: (cls, x, y) => applyObstacle(b, cls, w.events, x, y),
+    pay: (cls, x, y, building) => applyObstacle(b, cls, w.events, x, y, undefined, building),
     ...(legged(b) ? { feet: feet(b).map((f) => f.box) } : {}),
   });
 
@@ -143,7 +144,8 @@ function trailerMeetsTrain(w: World, t: TrailerState): void {
 interface Rammer {
   gear: number;
   skims: boolean;
-  pay: (cls: ObstacleClass, x: number, y: number) => void;
+  /** `building`: the tile met is a building (`RAM.breaker.materials`), which the Breaker's blade takes whole. */
+  pay: (cls: ObstacleClass, x: number, y: number, building?: boolean) => void;
   feet?: Box[];
 }
 
@@ -171,7 +173,7 @@ function crushUnder(w: World, box: Box, dt: number, by: Rammer): void {
       continue;
     }
     const cls = w.terrain.crush(c, r, w.events);
-    if (cls !== 'none') by.pay(cls, (c + 0.5) * ts, (r + 0.5) * ts);
+    if (cls !== 'none') by.pay(cls, (c + 0.5) * ts, (r + 0.5) * ts, !!tile && RAM.breaker.materials.includes(tile.mat));
   }
 
   for (const e of w.enemies) {
@@ -378,17 +380,30 @@ const SKIMMED: Underfoot = { cruise: 0, min: 0, wear: 0, grip: 1, label: null };
  * `impact`: how hard it's met, as a share of cruise speed (default the hull's own speed: the obstacle
  * stands still). The hull pays for the class its chassis treats it as (`classAs`, SPEC §4.2).
  */
-export function applyObstacle(b: BehemothState, met: ObstacleClass, events: SimEvent[], x: number, y: number, impact = b.vx / b.chassis.speed.cruise): void {
+export function applyObstacle(
+  b: BehemothState,
+  met: ObstacleClass,
+  events: SimEvent[],
+  x: number,
+  y: number,
+  impact = b.vx / b.chassis.speed.cruise,
+  building = false,
+): void {
   const cls = b.chassis.classAs?.[met] ?? met;
   if (cls === 'none') return;
   const def = OBSTACLE_CLASSES[cls];
   const ram = ramRating(b);
   b.vx *= 1 - def.speedDip * (1 - RAM.speedDipCut * ram);
-  const dmg = impact * (1 - ram);
+  // A building met with the Breaker's blade: cheaper, and all of it the blade's (SPEC §4.2).
+  const broken = building && breaksRock(b);
+  const dmg = impact * (1 - ram) * (broken ? 1 - RAM.breaker.buildingCut : 1);
   // Ramming wears the plow, then the front plate on the side that struck; once they're gone, the
-  // hull takes it as tread strain.
+  // hull takes it as tread strain. A blade that still holds takes its share of the tread strain
+  // too, and what it can't hold falls to the treads.
   const through = damageFront(b, x, y, def.armorDamage * dmg, events);
-  damageTreads(b, def.treadDamage * dmg + through, events);
+  const strain = def.treadDamage * dmg;
+  const blade = strain * (broken ? 1 : plowTreadShare(b));
+  damageTreads(b, strain - blade + wearPlow(b, blade, events) + through, events);
   if (cls !== 'trivial' && cls !== 'soft') events.push({ type: 'collision', obstacle: cls, x, y });
 }
 

@@ -58,6 +58,12 @@ export interface PlowAddon extends AddonBase {
   /** Ram gear rating it adds while it holds (SPEC §4.2). */
   ram: number;
   /**
+   * Share of a ram's tread strain (what is left of it after the gear's cut) the blade takes in the
+   * treads' place while it holds, wearing by what it takes (SPEC §4.2, §15 "The plow takes tread
+   * strain (Dec 22)").
+   */
+  treads: number;
+  /**
    * The Breaker upgrade is fitted: while the blade holds, rock at the nose is broken and driven
    * over instead of turning the hull aside (SPEC §4.2). Set by `fitAddon`, never in the table.
    */
@@ -146,6 +152,7 @@ export const ADDONS: Record<AddonId, AddonDef> = {
     mass: 35,
     hp: 80,
     ram: 0.6,
+    treads: 0.6,
   },
   outerTreads: {
     id: 'outerTreads',

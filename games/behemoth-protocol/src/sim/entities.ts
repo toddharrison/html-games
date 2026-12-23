@@ -62,6 +62,11 @@ export interface Enemy extends EnemyGun {
    * ring and weave still apply. Dropped once the role has nothing left to do.
    */
   role?: BehaviorDef;
+  /**
+   * The tank the brake brought on (SPEC §7.14, `sim/chaser.ts`): outside the threat budget
+   * (`liveThreat`), held to the hull's pace, and gone once left behind. Unset on every other unit.
+   */
+  chaser?: true;
   ai: AiMemory;
   /** On fire (SPEC §6 flamethrower): damage a second, seconds left, and the round whose `vs` scales it. */
   burn?: { dps: number; left: number; spec: RoundSpec };

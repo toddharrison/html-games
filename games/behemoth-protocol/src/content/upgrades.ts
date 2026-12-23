@@ -121,8 +121,9 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   channel: { name: 'Auto link', on: ['fireControl'], blurb: '+1 Auto channel', per: 1, mass: 4, max: 1 },
   // Teeth and a wedge on the ram plow (user's request, Nov 2026: "an upgrade to the plow that allows
   // the behemoth to crush rocks instead of being redirected left or right"). One level; it works
-  // only while the blade holds, and each rock tile wears it (`OBSTACLE_CLASSES.rock`).
-  breaker: { name: 'Breaker', on: ['plow'], blurb: 'crushes rock', per: 1, mass: 6, max: 1 },
+  // only while the blade holds, and each rock tile wears it (`OBSTACLE_CLASSES.rock`). Since Dec 22,
+  // 2026 the blade also takes a building's whole ram, a fifth cheaper (`RAM.breaker`).
+  breaker: { name: 'Breaker', on: ['plow'], blurb: 'crushes rock, shrugs off buildings', per: 1, mass: 6, max: 1 },
 };
 
 /** Levels a track goes up to: its own cap, or `fallback` (`DEPOT.maxModLevel`). */

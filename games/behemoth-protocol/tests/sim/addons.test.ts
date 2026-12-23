@@ -45,6 +45,8 @@ function make(addons: AddonId[], extra: Record<string, keyof typeof WEAPONS> = {
 
 const outer = (b: BehemothState) => addonOf(b, 'outerTreads')!.integrity!;
 const plow = (b: BehemothState) => addonOf(b, 'ramPlow')!.integrity!;
+const PLOW = ADDONS.ramPlow;
+if (PLOW.kind !== 'plow') throw new Error('ramPlow is a plow');
 
 describe('add-ons on the Behemoth', () => {
   it('sponsons add hardpoints; unknown add-ons and repeats are dropped', () => {
@@ -164,18 +166,24 @@ describe('ram plow', () => {
     const b = make(['ramPlow']);
     const events: SimEvent[] = [];
     // Struck right of the centerline, hard enough to spend the plow and then some.
-    const ram = OBSTACLE_CLASSES.heavy.armorDamage;
+    // Ram gear 0.6 while it holds: the blade takes the armor share, then its share of the tread strain.
+    const armor = OBSTACLE_CLASSES.heavy.armorDamage * 0.4;
+    const strain = OBSTACLE_CLASSES.heavy.treadDamage * 0.4 * PLOW.treads;
     let rams = 0;
+    let spill = 0;
     while (plow(b).hp > 0) {
+      const had = plow(b).hp;
       b.vx = c.speed.cruise;
       applyObstacle(b, 'heavy', events, b.x + 30, b.y + 10);
       rams++;
+      // Only the armor share spills into the plate: tread strain the blade can't hold is the treads'.
+      spill = Math.max(0, armor - had);
       expect(rams).toBeLessThan(1000);
     }
-    const dealt = rams * ram * 0.4; // ram gear 0.6 while it held
-    expect(dealt).toBeGreaterThanOrEqual(plow(b).max);
+    expect(rams * (armor + strain)).toBeGreaterThanOrEqual(plow(b).max);
+    expect(spill).toBeGreaterThan(0);
     expect(b.armor.frontLeft.hp).toBe(b.armor.frontLeft.max);
-    expect(b.armor.frontRight.max - b.armor.frontRight.hp).toBeCloseTo(dealt - plow(b).max, 6);
+    expect(b.armor.frontRight.max - b.armor.frontRight.hp).toBeCloseTo(spill, 6);
     expect(events.filter((e) => e.type === 'componentDestroyed' && e.component === 'ramPlow')).toHaveLength(1);
     expect(events.some((e) => e.type === 'componentDamaged' && e.component === 'ramPlow')).toBe(true);
   });
@@ -190,14 +198,36 @@ describe('ram plow', () => {
       applyObstacle(b, 'heavy', [], 0, 0);
     }
     expect(rammer.vx).toBeGreaterThan(bare.vx);
-    // The plow soaks the armor share; the treads still strain, but much less.
+    // The plow soaks the armor share and 60% of the tread strain the gear leaves; the treads take the rest.
+    const heavy = OBSTACLE_CLASSES.heavy;
+    expect(PLOW.treads).toBeCloseTo(0.6);
     expect(rammer.armor.frontLeft.hp).toBe(rammer.armor.frontLeft.max);
     expect(rammer.armor.frontRight.hp).toBe(rammer.armor.frontRight.max);
-    expect(plow(rammer).max - plow(rammer).hp).toBeCloseTo(OBSTACLE_CLASSES.heavy.armorDamage * 0.4, 6);
+    expect(plow(rammer).max - plow(rammer).hp).toBeCloseTo((heavy.armorDamage + heavy.treadDamage * PLOW.treads) * 0.4, 6);
     const strain = (b: BehemothState) => b.treads.max - b.treads.hp;
-    expect(strain(rammer)).toBeCloseTo(strain(bare) * 0.4, 6);
+    expect(strain(rammer)).toBeCloseTo(strain(bare) * 0.4 * (1 - PLOW.treads), 6);
     plow(rammer).hp = 0;
     expect(ramRating(rammer)).toBe(0);
+  });
+
+  it('tread strain a failing blade can\'t hold falls to the treads, and a spent blade takes none', () => {
+    // A tank trap: mostly tread strain (SPEC §4.2, §15 "The plow takes tread strain (Dec 22)").
+    const trap = OBSTACLE_CLASSES.trap;
+    const b = make(['ramPlow']);
+    plow(b).hp = 0.5;
+    b.vx = c.speed.cruise;
+    applyObstacle(b, 'trap', [], 0, 0);
+    // The armor share comes first (0.2 of the 0.5 left); the blade's last 0.3 goes on the tread strain.
+    expect(plow(b).hp).toBe(0);
+    expect(b.armor.frontLeft.hp).toBe(b.armor.frontLeft.max);
+    expect(b.armor.frontRight.hp).toBe(b.armor.frontRight.max);
+    expect(b.treads.max - b.treads.hp).toBeCloseTo(trap.treadDamage * 0.4 - (0.5 - trap.armorDamage * 0.4), 6);
+    // Spent: no gear and no share. The next trap costs what it costs a bare hull.
+    const before = b.treads.hp;
+    b.vx = c.speed.cruise;
+    applyObstacle(b, 'trap', [], 0, 0);
+    expect(before - b.treads.hp).toBeCloseTo(trap.treadDamage, 6);
+    expect(b.armor.frontLeft.max - b.armor.frontLeft.hp + b.armor.frontRight.max - b.armor.frontRight.hp).toBeCloseTo(trap.armorDamage, 6);
   });
 });
 

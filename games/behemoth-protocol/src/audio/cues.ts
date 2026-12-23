@@ -366,6 +366,9 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
     // The alert clock's reinforcements: the same siren, further off (it comes every 15-30 s).
     case 'alert':
       return [{ sound: 'horn', size: 0.6 }];
+    // The brake's count full (SPEC §7.14): a tank coming from behind, called on the radio with its banner, as a sighting is.
+    case 'chaserWarning':
+      return [{ sound: 'radio', size: 1 }];
     case 'extracted':
       return [{ sound: 'radio', size: 1 }];
     // An endless run's supply line crossed (SPEC §3.2): the call on the radio, and the racks taking on ammo.

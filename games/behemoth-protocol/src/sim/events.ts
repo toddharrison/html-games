@@ -117,6 +117,8 @@ export type SimEvent =
   | { type: 'laserBeam'; id: number; x0: number; y0: number; sx: number; sy: number; x1: number; y1: number; time: number }
   /** An armored train (SPEC §7.3) pulls out of its station as the battle opens; `gun`: it has a railway gun. */
   | { type: 'trainStart'; x: number; y: number; engines: number; gun: boolean }
+  /** A railway gun standing on a city's line has come onto the field as the battle opens (SPEC §4.6 "Rail", `sim/sidings.ts`). */
+  | { type: 'cityGun'; x: number; y: number }
   /** Vehicles stranded behind a wreck (`cars` of them) are abandoned by their crews; the scuttling charges are counting down. */
   | { type: 'trainAbandoned'; x: number; y: number; cars: number }
   /** A scuttling charge went off under an abandoned vehicle. */
@@ -181,6 +183,12 @@ export type SimEvent =
   | { type: 'wave'; wave: number; units: number }
   /** The alert clock's reinforcement wave `wave` is on its way (SPEC §4.2). */
   | { type: 'alert'; wave: number }
+  /** The brake's count filled (SPEC §7.14, `sim/chaser.ts`): a tank of kind `enemy` is coming from behind, in `CHASER.warning` s. */
+  | { type: 'chaserWarning'; enemy: EnemyId }
+  /** It drove on at the frame's foot, behind the hull: unit `id`. */
+  | { type: 'chaserArrived'; id: number; enemy: EnemyId; x: number; y: number }
+  /** It is off the field: `killed` (the count empties, the next comes sooner), or `left` behind (removed, no kill, the count half full). */
+  | { type: 'chaserGone'; id: number; enemy: EnemyId; how: 'killed' | 'left' }
   /**
    * A battle mode's target (SPEC §4.4) destroyed, or lost: passed and left behind, or (a convoy
    * hauler) escaped off the far end. `done` once no targets are left either way. `stranded`: a

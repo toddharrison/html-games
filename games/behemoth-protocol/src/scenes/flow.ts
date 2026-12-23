@@ -6,6 +6,7 @@ import { clearRun, saveRun } from '../save/runSave';
 import { recordScore } from '../save/scores';
 import { enterMapNode, newRun, summarizeRun, type RunState, type RunSummary } from '../sim/run';
 import { reachable } from '../sim/sectorMap';
+import { survivorRun, type Survivor } from '../sim/survivors';
 import type { EndlessSummary } from './endless';
 import { noteSectorReached, runAuthorized, runEarned } from './recordHooks';
 
@@ -35,13 +36,15 @@ export function checkpoint(ctx: RunContext): void {
 }
 
 /**
- * Rolls out into a real endless run from the title (SPEC §3.2): the hull on its stock loadout,
- * straight into its battle. It is never saved: nothing here writes or clears the run save, so a
- * Directive run saved under way is left as it was.
+ * Rolls out into an endless run from the title (SPEC §3.2), straight into its battle: a hull on its
+ * stock loadout, or a survivor as it was fitted, repaired and rearmed, under its own callsign
+ * (`survivorRun`; the survivor stays on its list as it was). It is never saved: nothing here writes
+ * or clears the run save, so a Directive run saved under way is left as it was. `real`: false for a
+ * dev switch's sample survivor, whose run counts for nothing.
  */
-export function startEndless(scene: Phaser.Scene, hull: ChassisId, seed: number): void {
-  const run = newRun(seed, hull);
-  const ctx: RunContext = { run: enterMapNode(run, reachable(run.map, null)[0]!), persist: false, endless: { real: true } };
+export function startEndless(scene: Phaser.Scene, machine: ChassisId | Survivor, seed: number, real = true): void {
+  const run = typeof machine === 'string' ? newRun(seed, machine) : survivorRun(machine, seed);
+  const ctx: RunContext = { run: enterMapNode(run, reachable(run.map, null)[0]!), persist: false, endless: { real } };
   scene.scene.start('battle', ctx);
 }
 

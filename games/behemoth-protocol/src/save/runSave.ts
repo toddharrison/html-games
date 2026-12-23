@@ -14,7 +14,7 @@ import { GRADES, trackLimit, TRACKS, type TrackId } from '../content/upgrades';
 import { TRAILER_MODULES } from '../content/trailer';
 import { TRIALS } from '../content/trials';
 import { BINDINGS, SHELL_TYPES, WEAPONS, type WeaponId } from '../content/weapons';
-import { callsignFor, RUN_NEXT, type HardpointSnapshot, type RunState } from '../sim/run';
+import { callsignFor, RUN_NEXT, type BehemothSnapshot, type HardpointSnapshot, type RunState } from '../sim/run';
 import { generateMap, INTEL_FIELDS, nodeAt, objectiveNode, setObjectiveModes, type MapPos, type SectorMap } from '../sim/sectorMap';
 import { gameStore, SLUG, type StorageLike } from './store';
 
@@ -49,6 +49,8 @@ export const RUN_SAVE_KEY = `${SLUG}/${RUN_KEY}`;
  * (`BehemothSnapshot.deck`, Dec 2026; missing = every deck bay empty); field trials (`RunState.arsenal`
  * and `loan`, the depot's `trial`, Dec 16, 2026; missing = every weapon for sale, nothing on trial);
  * the depot's actions bought (`DepotState.bought`, Dec 22, 2026; missing = none bought there).
+ * A survivor's fit (`save/survivors.ts`) is brought forward by these same migrations, as a run that
+ * holds nothing but its `behemoth` (`readBehemoth`): a new one must cope with such a run.
  */
 export const RUN_SAVE_VERSION = 18;
 
@@ -71,14 +73,29 @@ export function parseRun(text: string): RunState | null {
   }
 }
 
+/** A run written at save version `v`, brought forward to this one; undefined for a version this build can't load. */
+function migrated(v: unknown, run: unknown): unknown {
+  const migrations = [fromV1, fromV2, fromV3, fromV4, fromV5, fromV6, fromV7, fromV8, fromV9, fromV10, fromV11, fromV12, fromV13, fromV14, fromV15, fromV16, fromV17];
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > RUN_SAVE_VERSION) return undefined;
+  return migrations.slice(v - 1).reduce((r, migrate) => migrate(r), run);
+}
+
 /** The run in a save file as parsed (`{ version, run }`), migrated; null when it isn't one this version can load. */
 function readRun(file: unknown): RunState | null {
   if (!isObject(file)) return null;
-  const v = file['version'];
-  const migrations = [fromV1, fromV2, fromV3, fromV4, fromV5, fromV6, fromV7, fromV8, fromV9, fromV10, fromV11, fromV12, fromV13, fromV14, fromV15, fromV16, fromV17];
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > RUN_SAVE_VERSION) return null;
-  const run = migrations.slice(v - 1).reduce((r, migrate) => migrate(r), file['run']);
+  const run = migrated(file['version'], file['run']);
   return isRun(run) ? run : null;
+}
+
+/**
+ * A Behemoth kept apart from a run (a survivor's fit, `save/survivors.ts`), as it was written at run
+ * save version `version`: brought forward by the run's own migrations, as a run holding nothing but
+ * its Behemoth, and checked as a run's is. Null when it isn't one this version can load.
+ */
+export function readBehemoth(version: unknown, behemoth: unknown): BehemothSnapshot | null {
+  const run = migrated(version, { behemoth });
+  const b = isObject(run) ? run['behemoth'] : null;
+  return isBehemoth(b) ? b : null;
 }
 
 /** Version 1 predates add-ons: none on the Behemoth, none for sale. */
@@ -367,6 +384,11 @@ function isRun(v: unknown): v is RunState {
   // An event to decide needs an event node to be at.
   if (v['next'] === 'event' && !(at !== null && nodeAt(map, at as MapPos)?.kind === 'event')) return false;
   const b = v['behemoth'];
+  return isBehemoth(b) && isArsenal(v['arsenal']) && isLoan(v['loan'], b.hardpoints);
+}
+
+/** The Behemoth's part of the check: a known hull, every part a number, and only known weapons, add-ons, and modules. */
+function isBehemoth(b: unknown): b is BehemothSnapshot {
   if (!isObject(b) || typeof b['chassis'] !== 'string' || !(b['chassis'] in CHASSIS)) return false;
   if (!isNum(b['treads']) || !isNum(b['sensors']) || !isNum(b['reactor']) || !isNum(b['fireControl']) || !isNum(b['magazine'])) return false;
   if (b['drive'] !== undefined && !(Array.isArray(b['drive']) && b['drive'].every(isNum))) return false;
@@ -385,9 +407,7 @@ function isRun(v: unknown): v is RunState {
   const deck = b['deck'];
   if (deck !== undefined && !(Array.isArray(deck) && deck.every(isBay))) return false;
   const hps = b['hardpoints'];
-  if (!Array.isArray(hps)) return false;
-  if (!hps.every(isHardpoint)) return false;
-  return isArsenal(v['arsenal']) && isLoan(v['loan'], hps as HardpointSnapshot[]);
+  return Array.isArray(hps) && hps.every(isHardpoint);
 }
 
 function isHardpoint(h: unknown): h is HardpointSnapshot {

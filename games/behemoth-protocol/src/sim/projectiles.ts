@@ -350,17 +350,18 @@ function shellBurst(w: World, p: Projectile, spec: ShellSpec): void {
     const d = Math.hypot(e.x - p.x, e.y - p.y) - e.def.radius;
     if (d < r) damageEnemy(w, e, spec, spec.damage * BARRAGE.friendlyFire * (1 - (0.5 * Math.max(0, d)) / r), 'top', 'friendly');
   }
-  burstTerrain(w, p.x, p.y, r, spec.tileDamage, false);
+  // A city's railway gun's shell (its own weapon, `CityGun.weapon`) spares the bridges.
+  burstTerrain(w, p.x, p.y, r, spec.tileDamage, false, p.weapon === w.cityGun?.weapon);
 }
 
-/** A burst's damage to the tiles around it, falling off to half at its edge. `credit`: knocked-down tiles pay salvage. */
-function burstTerrain(w: World, x: number, y: number, r: number, tileDamage: number, credit: boolean): void {
+/** A burst's damage to the tiles around it, falling off to half at its edge. `credit`: knocked-down tiles pay salvage. `spareSpans`: bridges take none. */
+function burstTerrain(w: World, x: number, y: number, r: number, tileDamage: number, credit: boolean, spareSpans = false): void {
   const ts = w.terrain.tileSize;
   const reach = r + ts * 0.5;
   for (let c = Math.floor((x - r) / ts); c <= Math.floor((x + r) / ts); c++) {
     for (let row = Math.floor((y - r) / ts); row <= Math.floor((y + r) / ts); row++) {
       const d = Math.hypot((c + 0.5) * ts - x, (row + 0.5) * ts - y);
-      if (d < reach) w.terrain.damage(c, row, tileDamage * (1 - 0.5 * (d / reach)), w.events, credit);
+      if (d < reach) w.terrain.damage(c, row, tileDamage * (1 - 0.5 * (d / reach)), w.events, credit, spareSpans);
     }
   }
 }

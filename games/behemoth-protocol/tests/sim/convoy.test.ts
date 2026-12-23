@@ -3,9 +3,11 @@ import type { ConvoyDef } from '../../src/content/behaviors';
 import { ENEMIES } from '../../src/content/enemies';
 import { WEAPONS, type WeaponId } from '../../src/content/weapons';
 import { MODES } from '../../src/content/modes';
+import { isWet } from '../../src/content/terrain';
 import { SPAWNER } from '../../src/content/tuning';
 import { IDLE_COMMAND, type PlayerCommand } from '../../src/sim/behemoth';
 import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
+import { convoy as convoyGoal } from '../../src/sim/ai/convoy';
 import { dodge } from '../../src/sim/ai/dodge';
 import { stepEnemyPointDefense } from '../../src/sim/weapons';
 import { stepProjectiles } from '../../src/sim/projectiles';
@@ -19,8 +21,8 @@ const C = MODES.chase.convoy!;
 const HOVER_DODGE = ENEMIES.hovercraft.behavior.dodge!;
 
 /** A Chase battle on a quiet field (no posts, no waves) with a Behemoth that can't break or shoot. */
-function world(seed = 1, recipe?: TerrainRecipe): World {
-  const w = createWorld({ seed, frameWidth: 324, fieldRows: 21, battleLength: 1e5, objective: { mode: 'chase', strength: 'strong' }, ...(recipe ? { recipe } : {}) });
+function world(seed = 1, recipe?: TerrainRecipe, strength: 'normal' | 'strong' = 'strong'): World {
+  const w = createWorld({ seed, frameWidth: 324, fieldRows: 21, battleLength: 1e5, objective: { mode: 'chase', strength }, ...(recipe ? { recipe } : {}) });
   w.encounter.posts = [];
   w.encounter.alert.next = 1e9;
   const b = w.behemoth;
@@ -53,6 +55,27 @@ function bringBack(w: World, dx: number) {
   }
 }
 const offLane = (w: World, e: Enemy) => Math.abs(e.y - w.terrain.laneY(e.x));
+const RIVER: TerrainRecipe = { biome: 'temperate', approach: 'river' };
+/** Within three tiles of a river, a ford, or a bridge. */
+function nearWater(w: World, e: Enemy): boolean {
+  const t = w.terrain;
+  for (let dc = -3; dc <= 3; dc++) {
+    for (let dr = -3; dr <= 3; dr++) {
+      const mat = t.tileAt(e.x + dc * t.tileSize, e.y + dr * t.tileSize)?.mat;
+      if (mat === 'water' || mat === 'shallows' || mat === 'bridge' || mat === 'lightBridge') return true;
+    }
+  }
+  return false;
+}
+/** A column vehicle on its way round to a far bank it set out for (`ai.anchor`): turned from the river, the lane ahead of it dry. */
+function goingRound(w: World, e: Enemy): boolean {
+  const far = e.ai.anchor;
+  const d = e.def.behavior as ConvoyDef;
+  const t = w.terrain;
+  const x = e.x + d.lookAhead;
+  const ahead = t.tileAt(x, t.laneY(x) + (e.ai.laneOffset ?? 0));
+  return far !== null && e.ai.wardId === undefined && e.x < far.x - d.lookAhead - t.tileSize && !(ahead && isWet(ahead.mat));
+}
 /** The screen it starts with. */
 const START = Object.values(C.start).reduce((a, n) => a + n, 0);
 /** An escort coming in from the side and the fire events at it (hovercraft gun shots fired from within `near` of it). */
@@ -437,6 +460,103 @@ describe('chase convoy', () => {
     expect(stalls).toEqual([]);
   });
 
+  it("stands on no ground it can't enter: the ground ahead of the frame is laid before it drives there (the user, Dec 22, 2026: \"the convoy that keeps getting stuck on water crossings\")", { timeout: 60_000 }, () => {
+    // It runs ahead of the frame. Ground not laid yet read as open, and the frame brought up a river, a
+    // building, or a tank trap round a vehicle already standing there.
+    const inside: string[] = [];
+    for (const [seed, recipe] of [[8, RIVER], [7, RIVER], [1, { biome: 'wasteland', approach: 'river' }], [10, { biome: 'industrial', approach: 'river' }], [3, RIVER]] as const) {
+      const w = world(seed, recipe);
+      const seen = new Set<Enemy>();
+      for (let i = 0; i < 60 * 32; i++) {
+        run(w, 1);
+        for (const e of convoy(w)) {
+          if (seen.has(e) || w.terrain.speedAt(e.x, e.y, e.def.mobility) > 0) continue;
+          seen.add(e);
+          inside.push(`seed ${seed} ${e.def.id} in ${w.terrain.tileAt(e.x, e.y)?.mat} at ${Math.round(e.x)},${Math.round(e.y)}`);
+        }
+      }
+    }
+    expect(inside).toEqual([]);
+  });
+
+  it('at a river it keeps making for the far bank: no hauler swings between the ford and the way round by a bridge', { timeout: 60_000 }, () => {
+    // A hauler or a mine layer near water gains a tile of new ground within 10 s (the way round by a
+    // bridge takes less on these seeds; swinging between the two, it gained none for 14 to 26 s).
+    const held: string[] = [];
+    for (const [seed, biome] of [[11, 'industrial'], [17, 'industrial'], [6, 'wasteland'], [11, 'wasteland']] as const) {
+      const w = world(seed, { biome, approach: 'river' });
+      const best = new Map<Enemy, { x: number; at: number }>();
+      const seen = new Set<Enemy>();
+      for (let i = 0; i < 60 * 60; i++) {
+        run(w, 1);
+        for (const e of convoy(w)) {
+          if (e.ai.wardId !== undefined) continue;
+          const b = best.get(e);
+          if (!b || e.x >= b.x + w.terrain.tileSize) best.set(e, { x: e.x, at: i });
+          else if (i - b.at >= 60 * 10 && i % 30 === 0 && !seen.has(e) && nearWater(w, e)) {
+            seen.add(e);
+            held.push(`${biome} ${seed}: ${e.def.id} at ${Math.round(e.x)},${Math.round(e.y)} from ${Math.round(b.at / 60)} s`);
+          }
+        }
+      }
+    }
+    expect(held).toEqual([]);
+  });
+
+  it('its guards follow a hauler round by a bridge: none stands by the water while its hauler drives on', { timeout: 60_000 }, () => {
+    // Guard-seconds standing (under 3) near water with its hauler on the move (over 10), over four
+    // battles: about 1.5 (53 when a guard was only ever driven up the lane, its station behind it).
+    let stood = 0;
+    for (const [seed, biome] of [[12, 'temperate'], [1, 'industrial'], [13, 'industrial'], [6, 'wasteland']] as const) {
+      const w = world(seed, { biome, approach: 'river' });
+      for (let i = 0; i < 60 * 60; i++) {
+        run(w, 1);
+        for (const e of convoy(w)) {
+          const ward = e.ai.wardId === undefined ? undefined : w.enemies.find((o) => o.id === e.ai.wardId && o.alive);
+          if (ward && Math.hypot(e.vx, e.vy) < 3 && Math.hypot(ward.vx, ward.vy) > 10 && nearWater(w, e)) stood += 1 / 60;
+        }
+      }
+    }
+    expect(stood).toBeLessThan(15);
+  });
+
+  it('on its way round to a far bank a vehicle is held back for no one; off it, the column holds as ever', () => {
+    // One of the column just ahead of it in x stops it; not once it has turned back from a river
+    // for a far bank (those behind it are ahead of it in x then).
+    const w = world();
+    const [e, o] = haulers(w).sort((a, b) => b.x - a.x) as [Enemy, Enemy];
+    const d = e.def.behavior as ConvoyDef;
+    o.x = e.x + 10;
+    o.y = e.y + 90;
+    expect(convoyGoal(e, d, w, 1 / 60).speed).toBe(0);
+    e.ai.anchor = { x: e.x + 200, y: e.y };
+    expect(goingRound(w, e)).toBe(true);
+    const goal = convoyGoal(e, d, w, 1 / 60);
+    expect(goal.x).toBe(e.x + 200);
+    expect(goal.speed).toBeGreaterThan(w.objective.convoySpeed * 0.9);
+    e.ai.anchor = null;
+    expect(convoyGoal(e, d, w, 1 / 60).speed).toBe(0);
+  });
+
+  it('the lead never waits on a follower come up level with it: in battles, no vehicle on its way round by a bridge is told to stop', { timeout: 60_000 }, () => {
+    // It was, for seconds on end: the lead of wasteland 6 stood 8 s short of the bridge with a
+    // follower 100 across the field from it, ahead of it in x.
+    const stopped: string[] = [];
+    for (const [seed, biome, strength] of [[6, 'wasteland', 'normal'], [11, 'wasteland', 'normal'], [6, 'industrial', 'strong'], [12, 'temperate', 'normal']] as const) {
+      const w = world(seed, { biome, approach: 'river' }, strength);
+      const seen = new Set<Enemy>();
+      for (let i = 0; i < 60 * 60; i++) {
+        run(w, 1);
+        for (const v of convoy(w)) {
+          if (seen.has(v) || !goingRound(w, v) || convoyGoal(v, v.def.behavior as ConvoyDef, w, 1 / 60).speed !== 0) continue;
+          seen.add(v);
+          stopped.push(`${biome} ${seed}: ${v.def.id} at ${Math.round(v.x)},${Math.round(v.y)}, ${Math.round(i / 60)} s`);
+        }
+      }
+    }
+    expect(stopped).toEqual([]);
+  });
+
   it("keeps to a city's main road, through a line of tank traps too (user's playtest, Dec 6, 2026: \"should stick to the main route, not use side streets\")", { timeout: 60_000 }, () => {
     const off: string[] = [];
     let samples = 0;
@@ -510,9 +630,15 @@ describe('chase convoy', () => {
     const col = haulers(w).sort((a, b) => b.x - a.x);
     const hurt = col[0]!;
     hurt.hp = hurt.def.hp * (C.hurtAt * 0.5);
-    // Long enough for the last hauler, `spacing` × 3 back, to pass it.
-    run(w, Math.ceil(60 * 30 * (C.spacing / 64)), { throttle: -1 });
-    expect(offLane(w, hurt)).toBeGreaterThan(C.aside * 0.6);
+    // Long enough for the last hauler, `spacing` × 3 back, to pass it. Aside for most of the way, not at
+    // every moment: the ground it drives over is laid now, and it wades a river where the ford is.
+    const steps = Math.ceil(60 * 30 * (C.spacing / 64));
+    let aside = 0;
+    for (let i = 0; i < steps; i++) {
+      run(w, 1, { throttle: -1 });
+      if (offLane(w, hurt) > C.aside * 0.6) aside++;
+    }
+    expect(aside).toBeGreaterThan(steps * 0.6);
     // It led; now the healthy ones are past it.
     for (const e of col.slice(1)) if (e.alive) expect(e.x).toBeGreaterThan(hurt.x);
   });

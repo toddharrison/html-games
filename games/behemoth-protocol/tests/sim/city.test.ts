@@ -462,7 +462,7 @@ describe('the city', () => {
     expect(burning).toBeGreaterThan(0);
   });
 
-  it('gun cars stand on some of its rail lines, off the boulevard, and are on the field before their district is in view', { timeout: 60_000 }, () => {
+  it('the train\'s gun and howitzer cars stand on some of its rail lines, off the boulevard, and are on the field before their district is in view', { timeout: 60_000 }, () => {
     let cars = 0;
     let across = 0;
     for (let seed = 1; seed <= 24; seed++) {
@@ -483,7 +483,8 @@ describe('the city', () => {
     expect(across).toBeGreaterThan(0);
     expect(cars).toBeLessThan(24 * 6);
 
-    // In a battle: they're gun cars, standing still, on the field before the frame reaches them; none with no defenders.
+    // In a battle: they're the train's gun and howitzer cars (SPEC §4.6 "Rail", §16 Q89), standing still, on the field before the frame reaches them; none with no defenders.
+    const kinds: string[] = [CITY.standing.gun, CITY.standing.howitzer];
     const battle = (seed: number) => createWorld({ seed, frameWidth: 480, fieldRows: FIELD, recipe: urban('temperate') });
     const seed = Array.from({ length: 40 }, (_, i) => i + 1).find((sd) => {
       const t = battle(sd).terrain;
@@ -497,7 +498,7 @@ describe('the city', () => {
     for (let i = 0; i < 60 * 45; i++) {
       stepWorld(fight, { ...IDLE_COMMAND, aimX: fight.behemoth.x + 200, aimY: fight.behemoth.y });
       for (const e of fight.enemies) {
-        if (e.def.id !== 'trainGunCar') continue;
+        if (!kinds.includes(e.def.id)) continue;
         // First seen ahead of the frame's leading edge, and it never moves.
         if (!fielded.has(e.id)) expect(e.x).toBeGreaterThan(fight.frame.left + 480 - 1);
         fielded.add(e.id);
@@ -515,7 +516,7 @@ describe('the city', () => {
       stepWorld(quiet, { ...IDLE_COMMAND, aimX: quiet.behemoth.x + 200, aimY: quiet.behemoth.y });
       quiet.events.length = 0;
     }
-    expect(quiet.enemies.some((e) => e.def.id === 'trainGunCar')).toBe(false);
+    expect(quiet.enemies.some((e) => kinds.includes(e.def.id))).toBe(false);
   });
 
   it('the outskirts are a town, not towers', { timeout: 60_000 }, () => {

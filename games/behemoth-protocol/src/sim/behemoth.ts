@@ -624,6 +624,13 @@ export function ramRating(b: BehemothState): number {
   return Math.min(RAM.max, ram);
 }
 
+/** Share of a ram's tread strain a plow's blade takes in the treads' place, while it holds (SPEC §4.2); 0 with no blade. */
+export function plowTreadShare(b: BehemothState): number {
+  let share = 0;
+  for (const a of b.addons) if (a.def.kind === 'plow' && a.integrity && a.integrity.hp > 0) share = Math.max(share, a.def.treads);
+  return share;
+}
+
 /** Whether rock at the nose is broken instead of turning the hull aside (SPEC §4.2): a plow with the Breaker upgrade, while its blade holds. */
 export function breaksRock(b: BehemothState): boolean {
   return b.addons.some((a) => a.def.kind === 'plow' && !!a.def.breaksRock && !!a.integrity && a.integrity.hp > 0);

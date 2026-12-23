@@ -4,7 +4,7 @@
  * a chassis' own speeds and steering. Type-only imports, so any module can import this without
  * cycles.
  */
-import type { GuardDef } from './behaviors';
+import type { GuardDef, StalkerDef } from './behaviors';
 import type { BiomeId } from './biomes';
 import type { EnemyId, WaveSide } from './enemies';
 
@@ -89,6 +89,12 @@ export const RAM = {
   gearDamage: 1,
   shove: 120,
   again: 0.8,
+  /**
+   * The Breaker on buildings (SPEC §4.2, §15 "The Breaker on buildings (Dec 22)"): while the blade
+   * holds, a building's ram costs this share less, and the blade takes all of it, the tread strain
+   * included. `materials` are the tiles that count as buildings.
+   */
+  breaker: { buildingCut: 0.2, materials: ['building', 'factory', 'fuelStation'] as readonly string[] },
 };
 
 // ── Damage ──────────────────────────────────────────────────────────────────────────────────────
@@ -345,7 +351,7 @@ export const PURSUIT = {
    * cruise × its drive's wear × its load, `speedLimits`), fixed from then on. Between cruise, which
    * loses ground, and top speed (about 1.8× cruise on every hull), which gains it.
    */
-  pace: 1.3,
+  pace: 1.35,
   /**
    * The lead its entrance ends at, in seconds of that same cruise (× it: world units), so every hull
    * faces the same clock: from there a hull that only cruises is caught `lead / (pace - 1)` seconds
@@ -637,6 +643,48 @@ export const GUARD = {
       siege: null,
     },
   } satisfies GuardDef,
+};
+
+/**
+ * The siege tank that catches a braking hull (SPEC §7.14; the user's idea, Dec 22, 2026; every number
+ * provisional, the director's, and the user's fill of 10 s). `sim/chaser.ts`. A battle keeps a count of
+ * seconds on the brake, never shown: it rises while the brake is held (the hull mobile), falls `fall`
+ * times as fast while the hull rolls at `atCruise` of its present cruise or faster, and holds between.
+ * Full at `fill` s, the HUD warns, and `warning` s later a tank drives on `enterBelow` below the frame's
+ * foot, behind the hull, and holds behind it in `role` (a stalker's hold) at no more than `pace` × the
+ * hull's present cruise (its kind's own top speed where that is less). Left out of the frame `goneAfter`
+ * s (or `dropAt` below its foot), it is gone and the count is set to `restart` of full; killed, the
+ * count empties and each fill after is `shrink` of the one before, never under `floor`. The first is
+ * `first`; from the first kill on each is an even draw of `kinds`. `on: false` switches it off
+ * everywhere (a bench patch); `devShort` is `?chaser=short`'s fill.
+ */
+export const CHASER = {
+  on: true,
+  fill: 10,
+  fall: 2,
+  atCruise: 0.98,
+  warning: 5,
+  restart: 0.5,
+  shrink: 0.75,
+  floor: 5,
+  first: 'siegeTank' as EnemyId,
+  kinds: ['siegeTank', 'twinSiegeTank', 'barrageTank'] as EnemyId[],
+  pace: 0.8,
+  enterBelow: 30,
+  goneAfter: 3,
+  dropAt: 150,
+  devShort: 2,
+  // The spider walker's hold behind the tail and inset from the frame's foot (`ENEMIES.spiderWalker`).
+  role: {
+    kind: 'stalker',
+    rearInset: 0.12,
+    siege: null,
+    hold: { minRange: 45, maxRange: 85 },
+    replan: { every: [4, 8], flip: 0.35 },
+    sideGap: 30,
+    stepAside: 10,
+    across: 0.5,
+  } satisfies StalkerDef,
 };
 
 /** How enemy units fire and move, across every unit type (per-unit numbers are in `ENEMIES`). */
@@ -949,8 +997,20 @@ export const TERRAIN_GEN = {
    *   soft: the hull drives over it at no cost, so the whole boulevard is still the way through.
    * - Rail: a line along the field has gravel between its two tracks; `crossRail` is the chance a
    *   district has a line across the field in place of one of its cross streets, `twinRail` that
-   *   it's two tracks with gravel between. `siding`: chance a district's line has gun cars standing
-   *   on it (one or two, off the boulevard; sim/sidings.ts).
+   *   it's two tracks with gravel between. `siding`: chance a district's line has the armored
+   *   train's cars standing on it (one or two, off the boulevard; sim/sidings.ts).
+   * - `standing` (SPEC §4.6 "Rail", §15 "City rail guns lob (Dec 22)", §16 Q89): what those cars
+   *   are. Each is the train's howitzer car (`howitzer`, lobbing over the rooftops) by a draw of
+   *   `howitzers`, else its gun car (`gun`, direct fire); the two standing together on a line along
+   *   the field are one of each, whatever the share. The draw is a hash of where the car stands, so
+   *   it moves nothing else.
+   * - `railwayGun` (SPEC §4.6 "Rail", §15 "A railway gun in the city (Dec 22)", §16 Q91): the train's
+   *   railway gun (`unit`) standing alone on a city's line in `share` of the city battles (never
+   *   beside a train, nor in an endless world), on the nearest whole rail to `at` of the way to the
+   *   extraction line within `span` of the battle's length either side, else none. It is the gun as
+   *   the train carries it but for its reach, `reach`: longer than any battle (on the train 1,200),
+   *   so from its first shell 4 s in it reaches the hull anywhere; its shells spare bridges, and it
+   *   is silent once the hull is past it (sim/sidings.ts).
    * - `volatileClear`: rows past the lane's edge that explosive buildings and fuel yards keep off.
    * - `bridgeFlat`, `bridgeSlope`: the lane holds its row for this many columns either side of a
    *   river's middle, so the boulevard runs straight onto its bridge, and eases back to its own
@@ -973,6 +1033,8 @@ export const TERRAIN_GEN = {
     crossRail: 0.25,
     twinRail: 0.5,
     siding: 0.35,
+    standing: { gun: 'trainGunCar' as EnemyId, howitzer: 'trainHowitzerCar' as EnemyId, howitzers: 0.5 },
+    railwayGun: { unit: 'trainRailwayGun' as EnemyId, share: 0.25, at: 2 / 3, span: 0.1, reach: 100_000 },
     volatileClear: 1,
   },
   /** Share of rock features that are ridges rather than round outcrops. */
@@ -1891,6 +1953,8 @@ export const ENDLESS = {
    */
   salvage: 0.75,
   blastKill: 50,
+  /** Survivors kept for it (SPEC §3.2 "Survivors"): the latest this many; one more pushes the oldest off. Provisional (§16 Q93). */
+  survivors: 8,
 };
 
 /**

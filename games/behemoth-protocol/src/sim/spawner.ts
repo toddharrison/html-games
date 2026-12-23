@@ -65,10 +65,10 @@ export function unitThreat(e: Enemy): number {
  * the alert clock nothing. Nor does a sapper team whose charge is gone (SPEC §7.5): it is no threat.
  * A jump trooper is half its pair's price (SPEC §7.7), so a lone survivor counts half; a rifleman his
  * share of his regiment's (`unitThreat`). An APC counts the teams still inside it too (SPEC §7.10;
- * its riders are units of their own).
+ * its riders are units of their own). The tank the brake brings (SPEC §7.14, `Enemy.chaser`) is outside the budget.
  */
 export function liveThreat(w: World): number {
-  return w.enemies.reduce((sum, e) => sum + (e.alive && !e.train && e.ai.sap?.phase !== 'spent' ? (e.def.jump ? e.def.threat / 2 : unitThreat(e)) + insideThreat(e) : 0), 0);
+  return w.enemies.reduce((sum, e) => sum + (e.alive && !e.train && !e.chaser && e.ai.sap?.phase !== 'spent' ? (e.def.jump ? e.def.threat / 2 : unitThreat(e)) + insideThreat(e) : 0), 0);
 }
 
 /**

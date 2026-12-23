@@ -13,6 +13,9 @@ import { MODE_IDS } from '../../src/content/modes';
 import { createWorld, type World } from '../../src/sim/world';
 import type { DeedSetting } from '../../src/scenes/recordHooks';
 import { quietBattle } from '../sim/trainHelpers';
+import { loadSurvivors, SURVIVORS_KEY } from '../../src/save/survivors';
+import type { StorageLike } from '../../src/save/store';
+import { sampleSurvivors } from '../../src/sim/survivors';
 
 /** How the run tells the service record what happened (`scenes/recordHooks.ts`, SPEC §9.1 "What counts"). */
 
@@ -509,5 +512,137 @@ describe('a field trial (SPEC §9.2)', () => {
     r.extracted('assault', going());
     expect(pageRecord().trials).toEqual({});
     expect(pageRecord().authorized).toEqual([]);
+  });
+});
+
+describe('survivors (SPEC §3.2 "Survivors"): a machine that comes through a real run alive is kept', () => {
+  function memory(): StorageLike & { data: Map<string, string> } {
+    const data = new Map<string, string>();
+    return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), removeItem: (k) => void data.delete(k) };
+  }
+
+  /** A page opened at this URL over `storage`. */
+  async function page(storage: StorageLike, search = '') {
+    vi.resetModules();
+    vi.stubGlobal('window', { location: { search } });
+    vi.stubGlobal('localStorage', storage);
+    return { ...(await import('../../src/scenes/recordHooks')), ...(await import('../../src/scenes/flow')) };
+  }
+
+  /** A run just ended alive, on a full and worn fit: the Dreadnought sample's (a trailer and its bays, grades, mods, shells, bindings, damage). */
+  const FIT = sampleSurvivors(1)[0]!.behemoth;
+  const ended = (next: 'won' | 'failed', seed = SEED): RunState => ({ ...over(next, next === 'won'), seed, callsign: 'Glasya-Labolas', behemoth: structuredClone(FIT) });
+  const today = () => new Date().toISOString().slice(0, 10);
+
+  it('a real run won, and one ended alive with its Directive failed, each leave a survivor with exactly the fit it ended on', async () => {
+    for (const next of ['won', 'failed'] as const) {
+      const s = memory();
+      const { BattleRecord, pageSurvivors } = await page(s);
+      const b = new BattleRecord(SEED, 'normal');
+      b.frame(withEvents(createWorld(OPTS), killed('lightTank', 2)), true, false);
+      expect(loadSurvivors(s)).toEqual([]);
+      b.extracted('assault', ended(next));
+      const kept = loadSurvivors(s);
+      expect(kept).toEqual([{ callsign: 'Glasya-Labolas', seed: SEED, date: today(), outcome: next, behemoth: FIT }]);
+      // Its weapons, bindings, shells, add-ons, trailer and bays, grades, mods, and the damage, as they were.
+      expect(kept[0]!.behemoth.trailer!.bays.map((bay) => bay?.module)).toEqual(['ammoBunker', 'droneBay', 'hunterBay', 'missilePod']);
+      expect(kept[0]!.behemoth.sensors).toBe(0);
+      expect(pageSurvivors()).toEqual({ list: kept, samples: false });
+    }
+  });
+
+  it('kept once: the battle is over, and a run resumed at its end goes to its summary without a battle', async () => {
+    const s = memory();
+    const { BattleRecord, enterNode } = await page(s);
+    const b = new BattleRecord(SEED, 'normal');
+    const run = ended('won');
+    b.extracted('assault', run);
+    const before = s.data.get(SURVIVORS_KEY);
+    // A second call (and a changed machine with it) keeps nothing more.
+    b.extracted('assault', { ...run, behemoth: { ...run.behemoth, reactor: 1 } });
+    b.detonated(3, run);
+    expect(s.data.get(SURVIVORS_KEY)).toBe(before);
+    // The tab closed in the outro: the saved run is at its end, and continuing it shows the summary.
+    const start = vi.fn();
+    enterNode({ scene: { start } } as unknown as Parameters<typeof enterNode>[0], { run, persist: true });
+    expect(start.mock.calls[0]![0]).toBe('summary');
+    expect(s.data.get(SURVIVORS_KEY)).toBe(before);
+    expect(loadSurvivors(s)).toHaveLength(1);
+  });
+
+  it('a later run goes to the head of the list', async () => {
+    const s = memory();
+    const { BattleRecord } = await page(s);
+    new BattleRecord(1, 'normal').extracted('assault', ended('won', 1));
+    new BattleRecord(2, 'normal').extracted('assault', ended('failed', 2));
+    expect(loadSurvivors(s).map((v) => [v.seed, v.outcome])).toEqual([[2, 'failed'], [1, 'won']]);
+  });
+
+  it('a run lost leaves none, and neither does a battle that does not end the run', async () => {
+    const s = memory();
+    const { BattleRecord } = await page(s);
+    new BattleRecord(SEED, 'normal').detonated(4, going());
+    new BattleRecord(SEED, 'normal').extracted('assault', going());
+    new BattleRecord(SEED, 'normal').extracted('assault', { ...going(), next: 'depot' });
+    expect(s.data.has(SURVIVORS_KEY)).toBe(false);
+  });
+
+  it("a practice run, a bot's run, and a battle with a dev switch flipped mid-way leave none", async () => {
+    const s = memory();
+    const { BattleRecord, battleSetting, countsAsReal } = await page(s);
+    const { setBot } = await import('../../src/input/botSwitch');
+    const w = createWorld(OPTS);
+    // Each frame's `real` as the battle scene works it out.
+    const play = (settings: (() => boolean)[]) => {
+      const b = new BattleRecord(SEED, 'normal');
+      for (const real of settings) b.frame(withEvents(w, []), real(), false);
+      b.extracted('assault', ended('won'));
+    };
+    const real = () => countsAsReal(battleSetting(true, w));
+    // A practice run: never persisted.
+    play([() => countsAsReal(battleSetting(false, w))]);
+    // A bot at the controls.
+    setBot('standard');
+    play([real]);
+    setBot(null);
+    // God mode for one frame in the middle; enemies frozen for one.
+    for (const flip of [() => (w.behemoth.invulnerable = !w.behemoth.invulnerable), () => (w.dev.frozen = !w.dev.frozen), () => (w.encounter.off = !w.encounter.off)]) {
+      play([real, () => (flip(), real()), () => (flip(), real())]);
+    }
+    expect(s.data.has(SURVIVORS_KEY)).toBe(false);
+    // The same battle untouched keeps its machine.
+    play([real, real, real]);
+    expect(loadSurvivors(s)).toHaveLength(1);
+  });
+
+  it('an endless run leaves none, however it ends', async () => {
+    const s = memory();
+    const { BattleRecord } = await page(s);
+    const b = new BattleRecord(SEED, 'normal', { endless: true });
+    b.extracted('assault', ended('won'));
+    b.detonated(2, going());
+    expect(s.data.has(SURVIVORS_KEY)).toBe(false);
+  });
+
+  it('?survivors=N: the page offers that many samples in place of the stored ones, reads and writes nothing, and no run on it keeps a survivor', async () => {
+    const s = memory();
+    const first = await page(s);
+    new first.BattleRecord(1, 'normal').extracted('assault', ended('won', 1));
+    const before = new Map(s.data);
+    const { BattleRecord, pageSurvivors } = await page(s, '?survivors=3');
+    expect(pageSurvivors()).toEqual({ list: sampleSurvivors(3), samples: true });
+    new BattleRecord(2, 'normal').extracted('assault', ended('won', 2));
+    expect(s.data.get(SURVIVORS_KEY)).toBe(before.get(SURVIVORS_KEY));
+    // Without it the stored one is offered again.
+    expect((await page(s)).pageSurvivors().list.map((v) => v.seed)).toEqual([1]);
+  });
+
+  it('a browser with no storage keeps none and never throws', async () => {
+    vi.resetModules();
+    vi.stubGlobal('window', { location: { search: '' } });
+    vi.stubGlobal('localStorage', undefined);
+    const { BattleRecord, pageSurvivors } = await import('../../src/scenes/recordHooks');
+    expect(() => new BattleRecord(SEED, 'normal').extracted('assault', ended('won'))).not.toThrow();
+    expect(pageSurvivors()).toEqual({ list: [], samples: false });
   });
 });

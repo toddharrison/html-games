@@ -3,7 +3,7 @@
 Open work on the scripts' tools and the hand-off between sessions. See [../CLAUDE.md](../CLAUDE.md) for the rules. **Only open items live here:** what is built is in [FEATURES.md](FEATURES.md).
 
 ## Hand-off notes
-- **Made 2026-12-23** in Behemoth's cleanup, step 4a ([its cleanup.md](../../../games/behemoth-protocol/docs/cleanup.md), step 4): the browser, `sleep`, and `serve` moved out of the sound package, and every script that took them from there takes them from here. Uncommitted. Nothing any script prints or does changed.
+- **Made 2026-12-23** in Behemoth's cleanup, step 4a ([its cleanup.md](../../../games/behemoth-protocol/docs/cleanup.md), step 4): the browser, `sleep`, and `serve` moved out of the sound package, and every script that took them from there takes them from here. Committed as `7ccc9a1`. Nothing any script prints or does changed.
 - **The docs outside this package name it** (the root `CLAUDE.md`'s headless-browser rule and its Packages list, the games' and the sound package's docs), written the same day.
 
 ## Open work

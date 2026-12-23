@@ -114,7 +114,7 @@ Scores move by 1–7%; the Dreadnought gains most (its kills are the big, well-p
 - **Gotcha:** if an endless world is ever given a difficulty bonus (`salvageScale`), the salvage scored grows with it: decide then whether the score should count salvage before the bonus.
 
 ## Survivors in No extraction
-`M3` · `uncommitted` · `playtest: pending` · SPEC §3.2, §15 "Survivors in No extraction (Dec 22)", §16 Q93
+`M3` · `023bebf` · `playtest: pending` · SPEC §3.2, §15 "Survivors in No extraction (Dec 22)", §16 Q93
 
 The user (Dec 22, 2026): "using behemoths that survive their runs in the no-extraction runs. anyone that survives can be used there with it's full setup from when its run ended"; then, the same day: "it should open the select machine window when you select endless run".
 

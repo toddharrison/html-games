@@ -34,7 +34,7 @@ User request (Dec 15, 2026): "let's add an achievements view from the main scree
 - **Limits:** nothing on the record screen says which entries are new (the title's mark only); the sprites face right as they are drawn, not up as in battle; in dev mode the DEV badge covers the end of the totals at 480×270 (the depot's salvage figure has the same, M3's hull follow-ups).
 
 ## The secret phrase
-`M3` · `uncommitted` · `playtest: pending` · SPEC §9.1 "The secret phrase", §15 "The secret phrase (Dec 22)", §16 Q94
+`M3` · `6f9e70d` · `playtest: pending` · SPEC §9.1 "The secret phrase", §15 "The secret phrase (Dec 22)", §16 Q94
 
 The user (Dec 22, 2026): "orchestrate a secret keystroke on the start screen that unlocks everything \"allyourbasearebelongtous\"", for himself and the people he hands the game to. Built the same day.
 

@@ -142,7 +142,7 @@ The user (Dec 22, 2026): "using behemoths that survive their runs in the no-extr
 - **Limits:** no way to dismiss or rename one; no best of their own (a survivor's run competes for the one Endless best); never offered for a Directive run; the run summary says nothing about the machine being kept (a line under the verdict would move the rule and both columns down).
 
 ## No extraction ramps five times faster
-`M3` · `uncommitted` · `playtest: pending` · SPEC §3.2 "The ramp", §15 "No extraction ramps five times faster (Dec 22)", §16 Q65
+`M3` · `6f9e70d` · `playtest: pending` · SPEC §3.2 "The ramp", §15 "No extraction ramps five times faster (Dec 22)", §16 Q65
 
 The user (Dec 22, 2026), after playing 0.33.0: "let's make the endless mode (no extraction) escallate 5 times faster, not the speed of refresh lines, just the difficulty"; then, a few minutes later: "the number of encounter generations can be increased per supply line for the higher difficult". Built the same day.
 

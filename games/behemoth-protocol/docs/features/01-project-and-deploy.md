@@ -25,7 +25,7 @@ User request (Nov 23, 2026): the title screen shows the build's version, dim, bo
 - **Gotcha:** `vite.config.ts` uses Node APIs, so it's typechecked on its own by `tsconfig.node.json` (`@types/node`); the main `tsconfig.json` leaves it out so Node globals don't leak into browser code. `typecheck` runs both.
 
 ## Releases
-`M3` · `uncommitted` · `playtest: n/a` · SPEC §2
+`M3` · `ea8d22b` · `playtest: n/a` · SPEC §2
 A release is a commit of the version, a tag `behemoth-protocol-vX.Y.Z`, and a GitHub pre-release with notes for players (`git tag -l 'behemoth-protocol-v*'` lists them); what each held is on the features entries, by the commit in each tag line. There is no release log in the docs. What a tag doesn't say, kept here from the TODO's hand-off notes when they were slimmed (Dec 22, 2026):
 - **0.21.0 was tagged but never deployed or published.** Its deploy failed on a test: sappers boarding a stranded hull walked into the hull's ends and were crushed, and the test's three seeds were clean on the Mac and not on the x64 runner. 0.21.1 is 0.21.0 plus that fix (`5cfe755`; 07-sappers-and-guards.md "Sappers", the Gotcha on a stranded hull).
 - **Everything released before 0.20.0 was played and approved by him** (Dec 15, 2026: "i've tested all of that... you can mark all as approved"), the sound desk and the DAW plugin included.

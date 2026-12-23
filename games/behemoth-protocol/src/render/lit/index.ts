@@ -14,7 +14,7 @@ import type { LitPicture } from './picture';
  * has too few frames for, and `LIT_POSTS`, the street lamps, which no old picture stands behind).
  * The light pilot (render/light/pilot.ts, at every quality, `?quality=full|low|off`) puts them in
  * place of the old pictures and lights them (at off, the same lit once).
- * docs/features/12-rendering.md "Lit pictures" says how to add one.
+ * docs/features/12-lit-pictures.md "Lit pictures" says how to add one.
  *
  * Two kinds of key. A **boot key** is a texture the game makes once at boot (`bh_hull`, `lt_body`):
  * `litPicture`, `makeLitSet`. A **terrain sheet** is made for a biome in a look when a battle first

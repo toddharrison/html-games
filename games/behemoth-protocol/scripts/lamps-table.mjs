@@ -1,4 +1,4 @@
-// The lamps by kind (docs/features/12-rendering.md "The lamps by kind"), worked out in Node from the real battle's light
+// The lamps by kind (docs/features/12-lamps.md "The lamps by kind"), worked out in Node from the real battle's light
 // (`BattleLight.light`, the heights not built, the layer stood in for): a night town with traffic (seed 5's temperate
 // city, the Class II driven by the standard bot to its busiest moment, a fire set ahead, three light tanks and a jeep
 // near the hull), what the layer is handed by kind (the hull's spotlights, the enemy's headlights, the traffic's, and

@@ -4,7 +4,7 @@ import { LIGHT } from '../../src/content/tuning';
 import { Pools, type Pool } from '../../src/render/light/pools';
 
 /**
- * The cheap pools (docs/features/12-rendering.md "Streetlights"; render/light/pools.ts): a steady small
+ * The cheap pools (docs/features/12-streetlights.md "Streetlights"; render/light/pools.ts): a steady small
  * light on the ground, worked once into a picture fixed to the world, that on level ground is the light
  * it stands for, follows the view working only the rows that come in, and changes one pool's share
  * without working the rest again.

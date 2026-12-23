@@ -7,7 +7,7 @@ import type { LitPicture } from './picture';
  * A family of lit pictures (SPEC §11.5): one kind of thing a battle draws (a hull, the vehicles, the
  * woods), redrawn as colour and height by one module, which exports its `LitFamily` as `FAMILY`.
  * render/lit/families.ts lists them; the registry (render/lit/index.ts) puts their pictures
- * together, and nothing else needs to know a family is there. docs/features/12-rendering.md
+ * together, and nothing else needs to know a family is there. docs/features/12-lit-pictures.md
  * "Lit pictures" says how a family adds a picture.
  */
 

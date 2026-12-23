@@ -1,5 +1,5 @@
 /**
- * The start-up screen's pure parts (docs/features/01-project.md "The start-up screen"): the start's
+ * The start-up screen's pure parts (docs/features/01-project-and-deploy.md "The start-up screen"): the start's
  * steps in the order the page takes them, what each costs, the line the screen shows while each is
  * under way, the lines for a start that fails, and the bar's arithmetic. The page's part is
  * `screen.ts`; the screen itself is in `index.html`, there before any of the game's code.

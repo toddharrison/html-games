@@ -9,7 +9,7 @@ const LENS_DEPTH = 5.9;
 const LENS = 0xf0f6ff;
 
 /**
- * Where each searchlight's beam comes from (SPEC §11.5 *Searchlights*; docs/features/12-rendering.md
+ * Where each searchlight's beam comes from (SPEC §11.5 *Searchlights*; docs/features/12-searchlights.md
  * "Searchlights"): a small bright lens of a few pixels at the lamp's place, a 2×2 core of near white
  * in a dimmer rim of the beam's own colour, drawn over the light as the Monolith's running lamps
  * are, lit at its beam's eased strength (the place the battle's light gives the beam, times a

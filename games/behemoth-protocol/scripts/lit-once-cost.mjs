@@ -1,4 +1,4 @@
-// What the game's start costs with the pictures lit once (src/render/lit/once.ts; docs/features/12-rendering.md
+// What the game's start costs with the pictures lit once (src/render/lit/once.ts; docs/features/12-pictures-lit-once.md
 // "Pictures lit once"), timed in Node on this machine: every picture the boot makes today (the old art), the lit set,
 // the lit set and its once-lit set together; one terrain sheet of a biome and look, raw and lit once; one painted
 // ground chunk, painted and lit once; and whether the CPU lighter makes a small night scene cheap (256 × 192, a moon and

@@ -15,11 +15,32 @@ Then a short description, key files and symbols, tuning, and gotchas (marked **G
 
 **Searching:** `grep -rn "playtest: pending" docs/features/`, `grep -rln "aa113ed" docs/features/`, or grep for a code symbol (`firingBinding`) or a file (`sim/trailer.ts`).
 
-## [1. Project and dev tools: the project, the deploy, URL params, the dev console, the mission builder](features/01-project.md)
-Spec, README, CLAUDE.md · Scaffold · Monorepo and GitHub Pages deploy · Version stamp · The start-up screen · Sim core · Code health pass (Dec 15): layers, the core package, the train code · Tuning constants in one file · Practice URL parameters · Dev console · Mission builder · Headless screenshots
+## [1. Project and dev tools: the project, the scaffold, the deploy, the version stamp, releases, the start-up screen, the sim core, the tuning constants](features/01-project-and-deploy.md)
+Spec, README, CLAUDE.md · Scaffold · Monorepo and GitHub Pages deploy · Version stamp · Releases · The start-up screen · Sim core · Tuning constants in one file
 
-## [1. Project and dev tools: screenshots, previews, audio tooling, the autopilot, the weapon lab, the text audit](features/01-dev-tools.md)
-Terrain preview · Offline audio rendering · Sound benchmark · Sound check, and where the music's cost is · Autopilot bench · Sim bot · Autopilot playtest · Page profile · The performance report · Weapon lab · Text audit · The picture desk
+## [1. Project and dev tools: the code health pass, the architecture review's cleanup](features/01-code-health.md)
+Code health pass (Dec 15): layers, the core package, the train code · The architecture review's cleanup (Dec 22)
+
+## [1. Project and dev tools: practice URL parameters](features/01-url-params.md)
+Practice URL parameters
+
+## [1. Project and dev tools: the dev console, the mission builder](features/01-dev-console.md)
+Dev console · Mission builder
+
+## [1. Project and dev tools: offline audio rendering, the sound benchmark](features/01-sound-tools.md)
+Offline audio rendering · Sound benchmark
+
+## [1. Project and dev tools: the sound check, and where the music's cost is](features/01-sound-check.md)
+Sound check, and where the music's cost is
+
+## [1. Project and dev tools: the autopilot bench, the sim bot, the autopilot playtest](features/01-autopilot.md)
+Autopilot bench · Sim bot · Autopilot playtest
+
+## [1. Project and dev tools: the page profile, the performance report](features/01-performance.md)
+Page profile · The performance report
+
+## [1. Project and dev tools: the terrain preview, the weapon lab, the text audit, the picture desk, headless screenshots](features/01-previews-lab-and-desk.md)
+Terrain preview · Weapon lab · Text audit · The picture desk · Headless screenshots
 
 ## [2. Movement and camera](features/02-movement.md)
 Behemoth movement · Eased steering · Mass and tread capacity · Overload eases to a floor · Camera-follow frame · Vertical scrolling
@@ -27,8 +48,14 @@ Behemoth movement · Eased steering · Mass and tread capacity · Overload eases
 ## [3. Terrain: chunks, rock, rivers, biomes, features, ground looks](features/03-terrain.md)
 Terrain chunks · Rock outcrops and ridges · Rock can't box a hull in · Rivers (terrain type 6) · Biome × approach recipes · Common terrain features · Biome terrain · Ground looks (seasons) · Run-over woods leave wreckage · Woods, hedges, crops, and lawns under the light · The ground under the light · Roads, walls, bridges, and cars under the light
 
-## [3. Terrain: settlements, roads, the way forward, the city, civilian traffic](features/03-towns-and-cities.md)
-Settlements, roads, cars, and footbridges · Round craters, bridge edges, and painted dunes and drifts · The way forward: a wider lane, wider gaps, a ford on the lane, crossings that lead to it · The city: one district to a chunk, a boulevard down the lane, new buildings, rail lines · The city, second pass: planting, gravel and cross rails, gun cars on sidings, a boulevard bridge, explosive buildings · The city's look, cleaned up · Low, open, and holed buildings let rounds by · Civilian traffic · The buildings under the light · The city under the light · Street lamps · Lit buildings
+## [3. Terrain: settlements, roads, craters, the way forward, civilian traffic](features/03-settlements-and-roads.md)
+Settlements, roads, cars, and footbridges · Round craters, bridge edges, and painted dunes and drifts · The way forward: a wider lane, wider gaps, a ford on the lane, crossings that lead to it · Civilian traffic
+
+## [3. Terrain: the city, its second pass, its look cleaned up, buildings that let rounds by](features/03-city.md)
+The city: one district to a chunk, a boulevard down the lane, new buildings, rail lines · The city, second pass: planting, gravel and cross rails, gun cars on sidings, a boulevard bridge, explosive buildings · The city's look, cleaned up · Low, open, and holed buildings let rounds by
+
+## [3. Terrain: the buildings and the city under the light, street lamps, lit buildings](features/03-settlements-under-the-light.md)
+The buildings under the light · The city under the light · Street lamps · Lit buildings
 
 ## [3. Terrain: the rail line, hazards, mine rings](features/03-rail-and-hazards.md)
 Rail line (an armored train's track, station, and bridges) · Terrain hazards · Swept mines pulse a warning ring · The rail line and hazards under the light
@@ -96,8 +123,14 @@ Armored train (the Intercept mode) · Armored train: armed cars and building a t
 ## [9. Run loop and saves: trains at close quarters, the blue flame, attack trains, the Gauntlet](features/09-train-attack.md)
 Trains at close quarters: engine flamethrowers, troops on car roofs, ambush cars, plowing wrecks, an engine against the hull · Blue flame: the fire that burns the hull · Attack trains, the Gauntlet mode, bigger wrecks, a shield car · Attack trains: twice the hull's speed, then staying with it; mostly one at a time, now and then a pair
 
-## [9. Run loop and saves: the Monolith and Pursuit](features/09-pursuit.md) · The Monolith's command post is mobile
-The Monolith and Pursuit · The Monolith's batteries and bays · The Monolith's entrance and its heavy rocket · The Monolith on screen: the prow, the lead, the banners · The Monolith on the map: Decapitation's last objective · The Monolith under the light
+## [9. Run loop and saves: the Monolith and Pursuit, the Monolith on the map](features/09-pursuit-and-monolith.md)
+The Monolith and Pursuit · The Monolith on the map: Decapitation's last objective
+
+## [9. Run loop and saves: the Monolith's batteries and bays, its entrance and heavy rocket, its mobile command post](features/09-monolith-arms-and-post.md)
+The Monolith's batteries and bays · The Monolith's entrance and its heavy rocket · The Monolith's command post is mobile
+
+## [9. Run loop and saves: the Monolith on screen, the Monolith under the light](features/09-monolith-on-screen.md)
+The Monolith on screen: the prow, the lead, the banners · The Monolith under the light
 
 ## [9. Run loop and saves: the sector map, events, callsigns](features/09-sector-map.md)
 Sector map · Events · Events reworked: after battles only, nothing useless, upgrades past the limit, pay for driving on · Sector map art · Callsigns
@@ -108,14 +141,68 @@ Depot · Trading actions in · Buying an action · Scrolling For sale list · Fi
 ## [11. Add-ons, trailer, and drones](features/11-addons.md)
 Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Combat drones: losses, blasts, and levers · ECM suite · Deck bays · Add-ons, the trailer, and drones under the light
 
-## [12. Rendering, HUD, and effects](features/12-rendering.md)
-Placeholder art and font · Text that can't leave its box · Biome tile sheets · Juice · Salvage pickups · Off-screen threat indicators · Smooth rendering · Schematic HUD · The right panel: the machine over the tally · The damage display: a heads-up schematic · Train strip · Status visuals · Wrecked treads look broken · Damage particles pass · Flames and smoke (the flame layer) · EMP pulse on the ground · Mouse cursor outside battle · Lit pictures (colour and height, no painted light) · The light pilot (a battle under the shared light, on by default) · The light chosen at the start (a machine that can't run it starts without it, and says why) · The light a frame late, or every other frame (`?lightrate`) · Pictures lit once (off, and the screens outside the battle) · Fire and plasma as lights · The battle's own lights, and no light that pops · Night and smoke made of light · Storms and lightning made of light · The lamps by kind · Streetlights · Lit buildings · Searchlights · A thing that rides · The progress bar across the top of the battlefield
+## [12. Rendering, HUD, and effects: the placeholder art, text, tile sheets, juice, pickups, smooth rendering, status visuals, damage, flames and smoke, the EMP pulse, the cursor](features/12-art-and-effects.md)
+Placeholder art and font · Text that can't leave its box · Biome tile sheets · Juice · Salvage pickups · Smooth rendering · Status visuals · Wrecked treads look broken · Damage particles pass · Flames and smoke (the flame layer) · EMP pulse on the ground · Mouse cursor outside battle
 
-## [13. Audio: sound effects and train sounds](features/13-sound.md)
-Sound effects · Train sounds · Train sounds: second pass (whistle signals, the attack trains' whistle, couplings, steam, louder wheels) · Sound effects: second pass (body, stereo, echoes, the cab) · Audio fixes from the code review · The battle's sound let go whole when the battle ends · A larger output buffer · The slow-machine tier · The music on a context of its own · BFR launch and blast · The Monolith's sounds · The heavy rocket's sounds · The infantry regiment's rifles
+## [12. Rendering, HUD, and effects: off-screen indicators, the schematic HUD, the right panel, the damage display, the train strip, the progress bar](features/12-hud.md)
+Off-screen threat indicators · Schematic HUD · The right panel: the machine over the tally · The damage display: a heads-up schematic · Train strip · The progress bar across the top of the battlefield
 
-## [13. Audio: music](features/13-music.md)
-Music (proof of concept) · Music in battle · Music tempo follows the Behemoth's speed · Last stand music · Music for each biome · Music: second pass (instruments and form) · The battle orchestra as a band (the DAW plugin) · Out to a DAW and back (for a composer) · The sound desk · Juggernaut: the Monolith's piece · The Monolith on the sound desk · The composer's first sessions on the desk: new tracks, recordings, silences, the fade bar · The composer's first revisions · The col legno, baked · The struck voices, baked
+## [12. Rendering, HUD, and effects: lit pictures](features/12-lit-pictures.md)
+Lit pictures (colour and height, no painted light)
+
+## [12. Rendering, HUD, and effects: the light pilot, a thing that rides](features/12-light-pilot.md)
+The light pilot (a battle under the shared light, on by default) · A thing that rides
+
+## [12. Rendering, HUD, and effects: the light chosen at the start, the light's rate](features/12-light-start-and-rate.md)
+The light chosen at the start (a machine that can't run it starts without it, and says why) · The light a frame late, or every other frame (`?lightrate`)
+
+## [12. Rendering, HUD, and effects: the pictures lit once](features/12-pictures-lit-once.md)
+Pictures lit once (off, and the screens outside the battle)
+
+## [12. Rendering, HUD, and effects: fire and plasma as lights](features/12-fire-and-plasma-lights.md)
+Fire and plasma as lights
+
+## [12. Rendering, HUD, and effects: the battle's own lights, and no light that pops](features/12-battle-lights.md)
+The battle's own lights, and no light that pops
+
+## [12. Rendering, HUD, and effects: night and smoke made of light](features/12-night-and-smoke.md)
+Night and smoke made of light
+
+## [12. Rendering, HUD, and effects: storms and lightning made of light](features/12-storms-and-lightning.md)
+Storms and lightning made of light
+
+## [12. Rendering, HUD, and effects: the lamps by kind](features/12-lamps.md)
+The lamps by kind
+
+## [12. Rendering, HUD, and effects: streetlights](features/12-streetlights.md)
+Streetlights
+
+## [12. Rendering, HUD, and effects: lit buildings](features/12-lit-buildings.md)
+Lit buildings
+
+## [12. Rendering, HUD, and effects: searchlights](features/12-searchlights.md)
+Searchlights
+
+## [13. Audio: sound effects and train sounds, and their second passes](features/13-sound-effects-and-trains.md)
+Sound effects · Train sounds · Train sounds: second pass (whistle signals, the attack trains' whistle, couplings, steam, louder wheels) · Sound effects: second pass (body, stereo, echoes, the cab)
+
+## [13. Audio: the BFR's, the heavy rocket's, and the Monolith's sounds, the infantry regiment's rifles](features/13-unit-sounds.md)
+BFR launch and blast · The heavy rocket's sounds · The Monolith's sounds · The infantry regiment's rifles
+
+## [13. Audio: audio fixes, the sound let go at a battle's end, a larger output buffer, the slow-machine tier, the music's own context](features/13-sound-engine-and-cost.md)
+Audio fixes from the code review · The battle's sound let go whole when the battle ends · A larger output buffer · The slow-machine tier · The music on a context of its own
+
+## [13. Audio: music in battle, its tempo, the last stand, each biome, the second pass](features/13-music-in-battle.md)
+Music (proof of concept) · Music in battle · Music tempo follows the Behemoth's speed · Last stand music · Music for each biome · Music: second pass (instruments and form)
+
+## [13. Audio: the orchestra as a band, out to a DAW and back, the sound desk, the Monolith's piece, the composer's first sessions](features/13-sound-desk-and-daw.md)
+The battle orchestra as a band (the DAW plugin) · Out to a DAW and back (for a composer) · The sound desk · Juggernaut: the Monolith's piece · The Monolith on the sound desk · The composer's first sessions on the desk: new tracks, recordings, silences, the fade bar
+
+## [13. Audio: the composer's first revisions](features/13-composer-revisions.md)
+The composer's first revisions
+
+## [13. Audio: the col legno and the struck voices, baked](features/13-baked-voices.md)
+The col legno, baked · The struck voices, baked
 
 ## [14. Hulls: the hull model](features/14-hulls.md)
 Hull model · Playtest notes of Dec 10: the Lance's shoulders, the cupola, a main gun a hull

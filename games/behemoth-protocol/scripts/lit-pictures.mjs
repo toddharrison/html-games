@@ -1,4 +1,4 @@
-// Lit pictures' contact sheets (src/render/lit/, docs/features/12-rendering.md "Lit pictures"): every
+// Lit pictures' contact sheets (src/render/lit/, docs/features/12-lit-pictures.md "Lit pictures"): every
 // picture of a family, enlarged with hard pixels, four ways side by side: its colours; the same lit once by
 // the fixed light from the upper left (src/render/lit/once.ts, `LIGHT.once`: what a battle at quality off and
 // the screens outside the battle show); its heights as a grey ramp (the family's tallest pixel white,

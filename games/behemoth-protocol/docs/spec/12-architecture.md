@@ -2,49 +2,78 @@
 
 Part of the design spec; the index is [SPEC.md](../SPEC.md).
 
+*Corrected against the source on Dec 22, 2026 (0.34.0). The first sketch named files that were never made; what it planned and isn't built is listed at the end of this part.*
+
+Four pages, each with its own entry: `index.html` → `src/main.ts` (the game); `sound.html` → `src/soundDesk.ts` (the sound desk); `soundcheck.html` → `src/soundCheck.ts` (the sound check); `pictures.html` → `src/pictureDesk.ts` (the picture desk; dev server only, not in the build).
+
 ```
 src/
-  sim/              # pure TS, no Phaser — deterministic, unit-tested
-    world.ts          # entity store, fixed-step update
-    rng.ts            # seeded PRNG (e.g. mulberry32 / sfc32)
-    behemoth.ts       # components, damage routing, mass/capacity, speed calc
-                      #   (the player's Behemoth)
-    power.ts          # reactor output, capacitor, draw priority
-    weapons.ts        # roles, firing, targeting, projectiles, lock-on
-    terrain.ts        # destructible tile grid, concealment, bridge weight limits; biome × approach generation
-    hazards.ts        # explosive terrain, bridges and thin ice giving way, units lost with the ground
-    frame.ts          # camera-follow frame + alert clock (spawns depend on it)
-    ai/               # reusable behavior pieces combined per unit
-    projectiles.ts    # projectile/targeting types: direct, lobbed, beam, chain, homing, area, tether
-    modifiers.ts      # weapon affixes + elite variants (stat changes + on-hit hooks)
-    modes/            # assault, breach, chase (+ intercept), pursuit
-    collision.ts      # obstacle classes, plow-through damage, speed dip, deflection
-    encounter.ts      # threat-budget wave generation from node intel
-    run.ts            # run state: node progress, salvage, ammo
-    sectorMap.ts      # sector map generation, routes, node intel and fog
-    progression.ts    # milestones, unlocks, Protocol (NG+) levels
-  content/          # typed data tables
-    tuning.ts         # every game-wide tuning knob (movement, damage falloff, encounters, camera, depot prices, …)
-    weapons.ts  weaponMods.ts  enemies.ts  elites.ts  doctrines.ts
-    behemothArchetypes.ts  trainCars.ts  chassis.ts  addons.ts  terrain.ts  biomes.ts
-    conditions.ts  approaches.ts  directives.ts  events.ts  protocolLevels.ts  callsigns.ts
-  scenes/           # Phaser: Boot, Title, Profile, RunSetup, Map,
-                    #   TopDownBattle, (SideBattle), Depot, Event, Summary
-  audio/            # procedural Web Audio: cues.ts (pure: events → placed cues), synth.ts (recipes, loops), music/ (scores, director, synth orchestra)
-  render/
-    compositor.ts     # assembles modular Behemoth sprites from components
-    statusFx.ts       # shake, heat glow, smoke, sparks, recoil
-    placeholder.ts    # procedural pixel-art texture generation
-    mapArt.ts         # sector map icons and the field-map background
-    hud/
-  input/            # bindings (rebindable), context-menu suppression, Ctrl+click → RMB
-  save/             # run save + profile save, versioned JSON
-tests/
+  main.ts           # the game's start: the start-up steps, the light, the sound's contexts, Phaser, the scenes
+  config.ts         # every URL param parsed (`…FromUrl`), the resolution, the battle's layout on the screen
+  params.ts         # every URL param declared once (`PARAM_DEFS`): config.ts parses them, the mission builder draws them
+  viewTransform.ts  # how the battle sits on the screen (sim +x is screen up): render, input, and the sound's left and right
+  version.ts        # the build's version stamp
+  content/          # typed data tables; imports only itself
+    tuning.ts         # every game-wide knob
+    weapons.ts  enemies.ts  behaviors.ts  chassis.ts  hulls/  addons.ts  trailer.ts  upgrades.ts
+    terrain.ts  biomes.ts  structures.ts  obstacles.ts  conditions.ts  approaches.ts  trainCars.ts
+    modes.ts  directives.ts  doctrines.ts  difficulties.ts  depot.ts  mapEvents.ts  callsigns.ts
+    commendations.ts  recognition.ts  trials.ts      # the service record and field trials
+    botStyles.ts  botPolicy.ts                       # the playtest bots' styles, as data
+  sim/              # pure TS: no Phaser, no package, no clock, no browser. Two things live here:
+    # 1. the battle: one `World` (world.ts) and `stepWorld`, which calls each system's step in a fixed order
+    world.ts          # the battle's whole state, `createWorld`, `stepWorld`
+    loop.ts  rng.ts  math.ts  events.ts  entities.ts  frame.ts  damageLevel.ts
+    behemoth.ts  strider.ts   # the hull: components, damage, mass, power and the capacitor, movement, turrets; a hull on legs
+    weapons.ts  projectiles.ts  arc.ts  rail.ts  laser.ts  emp.ts  fire.ts  pools.ts  spills.ts  detonation.ts
+    collision.ts  terrain.ts  hazards.ts  concealment.ts  conditions.ts  lightning.ts
+    enemies.ts  ai/   # a unit's step, and behaviors as reusable pieces (ai/index.ts dispatches by `BehaviorDef.kind`; ai/nav.ts)
+    encounter.ts  spawner.ts  objective.ts  lastStand.ts  chaser.ts  civilians.ts
+    sappers.ts  jumpTroops.ts  apc.ts  regiment.ts  command.ts  radar.ts  mask.ts  shield.ts  ecm.ts   # one unit kind or device each
+    train.ts  trainCars.ts  sidings.ts  monolith.ts  trailer.ts  drones.ts  salvage.ts
+    dev.ts            # the dev console's levers on a world
+    # 2. the run between battles
+    run.ts  sectorMap.ts  depot.ts  upgrades.ts  mapEvents.ts  endless.ts  survivors.ts
+    record.ts  trials.ts  scores.ts                  # the service record's rules, field trials, the score
+    practice.ts  battleSetup.ts                      # a practice run's hull and battle, from the URL params as plain values
+  save/             # versioned JSON through `gameStore()` (store.ts, the core package's store), one file a save:
+                    #   runSave.ts (version 18), scores.ts, discoveries.ts, record.ts (and the `locksOpen` key), endless.ts, survivors.ts
+  input/            # controls.ts (keys and mouse to a `PlayerCommand`), gamepad.ts, pad*.ts, listScroll.ts;
+                    #   and the bots: demoBot.ts and bot/drive.ts (the autopilot in battle), botRun.ts (map, depot, events), botSwitch.ts
+  audio/            # procedural Web Audio on `@html-games/sound`: cues.ts (pure: events → placed cues), synth.ts (recipes, loops),
+                    #   battleAudio.ts (a battle's sound), context.ts (the contexts and the slow-machine tier), mute.ts, random.ts,
+                    #   music/ (scores, the orchestra and its tables, heat, pace, duck, the bake, offline render),
+                    #   desk.ts and deskSession.ts (the sound desk's content), soundCheck.ts, soundBench.ts, probe.ts, smallTimings.ts
+  render/           # Phaser views of the sim; about sixty files flat, plus:
+    hulls/            # each hull's battle view (compositor.ts and hulls/gunRig.ts are their shared pieces)
+    lit/              # the lit pictures (colour and height): one module a family (family.ts, families.ts, index.ts), heights/, hulls/, terrain/,
+                      #   once.ts (lit once, for quality off and the screens outside the battle), old.ts (the old pictures as data), desk.ts (the picture desk's content)
+    light/            # the battle's light on `@html-games/light/webgl`'s open layer: pilot.ts (the layer and a battle's frame), lights.ts, fires.ts,
+                      #   lamps.ts, streets.ts, windows.ts, searchlights.ts, pools.ts, heights.ts, fade.ts, rate.ts, order.ts, drawn.ts
+    lightSwitch.ts  lightChoice.ts  lightProbe.ts    # the page's light: the pilot, the quality, the start's check
+    depotProfile/     # the depot's exploded view
+    placeholder.ts  tileArt.ts  tileFrames.ts  structureArt.ts  monolithArt.ts  mapArt.ts  painter.ts  palette.ts   # the old pictures' generators (still in the build)
+    uiText.ts  textLayout.ts  pixelFont.ts           # screen text
+    hud.ts  hudSchematic.ts  progressBar.ts  trainStrip.ts  threatIndicators.ts
+    effects.ts  flameField.ts  flameLayer.ts  statusFx.ts  weatherView.ts  …View.ts (one a kind of thing drawn)
+    eventEffects.ts                                  # what each sim event draws: a table by event type, and the list of the types that draw nothing
+  scenes/           # Phaser scenes: Boot, Title, Map, TopDownBattle (and DemoBattle, the title's preview), Depot, Event, Summary, Record, TerrainPreview;
+                    #   flow.ts (scene to scene, and the saves at node boundaries), demo.ts, record.ts, recordHooks.ts, battleBanner.ts (what the battle's banner and status line say, and when; pure),
+                    #   endless.ts, phrase.ts, screen.ts
+  startup/          # the start-up screen: steps.ts (pure), screen.ts, warm.ts (the shaders linked under it)
+  dev/              # console.ts, builder.ts and scenario.ts (the mission builder), tweaks.ts, textAudit.ts: on the page, with `?dev`;
+                    #   bench.ts, runBench.ts, endlessBench.ts, weaponLab.ts, playtestTurns.ts: run by scripts/, never on the page
+  perf/             # `?perf`: tour.ts (a chunk of its own, fetched only then), report.ts
+scripts/            # Node: benches, the playtest, the text audit, the profile, the light's tables and screenshots, the music's render and exchange
+band/               # the orchestra in C++ for the sound package's DAW plugin
+tests/              # by the same folders as src/, plus layers.test.ts; helpers that aren't tests: sim/trainHelpers.ts, render/nightMeasure.ts, render/lit/support.ts
 ```
 
-- Entities are plain data plus systems (a lightweight ECS-style split); a full ECS library isn't needed.
-- Phaser scenes read sim state each frame and render it. Input becomes commands that the sim consumes on the next tick.
+- **The layers** are checked by `tests/layers.test.ts`, and its `LAYERS` table is the rule: `content/` imports only itself; `sim/` only itself and `content/`, with no package, clock, browser API, or `Math.random`; `save/` reads `sim/` and `content/`; `audio/`, `input/`, and `render/` read `sim/`, `content/`, `config.ts`, and `viewTransform.ts`, plus `audio/` → `save/` (mute's setting) and `render/` → `input/gamepad` (the HUD's key names). **Not in the table, so nothing checks them:** `scenes/`, `dev/`, `perf/`, `startup/`, and the files at the top of `src/`. Of those, `config.ts` and `params.ts` themselves import from `audio/` (the latencies, the bake, the pieces) and `render/looks.ts`, for their option lists.
+- **The battle is plain data and step functions:** one `World` object, entities as plain records (`sim/entities.ts`), and `stepWorld` calling each system in a fixed order. A unit kind with rules of its own is an optional block on its `EnemyDef` (`sappers`, `jump`, `apc`, `regiment`, `laser`, `trapdoor`, …) and a file in `sim/`, called from `stepEnemies` and wherever else the kind matters; its per-unit state is optional fields on `AiMemory`. How a unit moves is its behavior, a piece picked by `BehaviorDef.kind` from one table (`STEPS`, `sim/ai/index.ts`). No ECS library.
+- **A frame** (`TopDownBattleScene.update`): input to a `PlayerCommand` (or a bot's, `input/botSwitch.ts`); whole sim steps by `frameSteps` (the core package; 60 Hz, at most 5 a frame), the leftover fraction kept for drawing between steps (`render/interp.ts`); then the sound (`audio/cues.ts` through `BattleAudio`), the scene's own `handleEvents` (the service record; then for each event its banner call asked of `scenes/battleBanner.ts`, the scene's own bookkeeping, and what it draws, by the table in `render/eventEffects.ts`), the views, the light, and the HUD. **A new event type gets a handler in that table or a line in its draws-nothing list: the two cover `SimEvent['type']`, and the typecheck fails until they do.** **The sim appends to `World.events` and the scene empties it** in `handleEvents`, once every event has been walked; every reader that frame sees the same list.
 - Saves happen only at node boundaries (no mid-battle saves in v1).
+- **Sketched here first and not built:** weapon modifiers and elite variants (`modifiers.ts`, `weaponMods.ts`, `elites.ts`; §6.1, §7.2), a profile save with Protocol (NG+) levels (`progression.ts`, `protocolLevels.ts`; the service record, §9.1, holds the unlocks that are built), a side-on battle scene, and Profile and RunSetup scenes (the title does the run's setup). Named differently than sketched: power is in `sim/behemoth.ts`, the modes in `content/modes.ts` and `sim/objective.ts`, events in `mapEvents.ts`, the HUD in `render/hud.ts` and `hudSchematic.ts`.
 
 ## Playtest bots
 *The user's request (Dec 9, 2026; §15 "Playtest bots (Dec 9)"): "train the bot to play each hull based on it's strength and avoid the back and forth weaving. I will need capable playtest bots now that we have different hull types for correctly balancing the game. I would also like to add support to the dev panel to view the game played by bots of different configurations."*

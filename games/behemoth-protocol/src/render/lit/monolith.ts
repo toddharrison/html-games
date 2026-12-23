@@ -17,7 +17,7 @@ import type { Entry, LitFamily } from './family';
  * `monolithTread`, `monolithBay`). The teeth, plates and their grime, seams, rivets and bolts, braces,
  * ports, lamps, cupolas, doors, hinges, and the enemy's rust stay in the colours. No open air under
  * anything: the ram teeth stand at the ground, the ports' stub barrels lie along the glacis, and a
- * brace across a tread is solid (see docs/features/09-pursuit.md "The Monolith under the light").
+ * brace across a tread is solid (see docs/features/09-monolith-on-screen.md "The Monolith under the light").
  */
 
 const M = HEIGHTS.monolith;

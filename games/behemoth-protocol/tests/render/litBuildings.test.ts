@@ -18,7 +18,7 @@ import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { createDemoWorld, demoClip, prerollDemo } from '../../src/scenes/demo';
 
 /**
- * The battle's lit buildings (render/litBuildings.ts; docs/features/03-towns-and-cities.md "Lit
+ * The battle's lit buildings (render/litBuildings.ts; docs/features/03-settlements-under-the-light.md "Lit
  * buildings"): which buildings have their lights on by night, by country and over many seeds, the
  * same ones every play and however the ground arrives; where each one's light gets out (never on its
  * own roof, never past its wall, never against another building, water, or the field's edge); and

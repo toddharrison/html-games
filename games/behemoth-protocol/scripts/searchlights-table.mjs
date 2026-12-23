@@ -1,4 +1,4 @@
-// The searchlights (docs/features/12-rendering.md "Searchlights"), worked out in Node from the real battle's light
+// The searchlights (docs/features/12-searchlights.md "Searchlights"), worked out in Node from the real battle's light
 // (`BattleLight.light`, the heights not built, the layer stood in for) and the real searchlights (`Searchlights`,
 // stepped beside the sim with the posts and the lit buildings): what each strength of Breach wall gets over many
 // seeds; for a Pursuit by night on open ground, a Pursuit by night through a city, and a Breach by night at each

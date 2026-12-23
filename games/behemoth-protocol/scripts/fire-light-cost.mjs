@@ -1,4 +1,4 @@
-// What burns, as light (src/render/light/fires.ts; docs/features/12-rendering.md "Fire and plasma as lights"),
+// What burns, as light (src/render/light/fires.ts; docs/features/12-fire-and-plasma-lights.md "Fire and plasma as lights"),
 // worked out in Node on this machine for a scripted scene: 0, 1, 10, 100, and 500 burning tiles in a block ahead of
 // the hull (the sim never burns more than 160 at once: `FIRE.maxTiles`), with four plasma pools beside them, by day.
 // For each: how many fire and plasma lights the layer is handed, their strengths (least, most), how many throw shadows

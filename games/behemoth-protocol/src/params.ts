@@ -25,7 +25,7 @@ import { LOOKS } from './render/looks';
  * table must draw it (the typecheck fails until it does).
  *
  * Option lists come from the content tables, so a new biome, mode, doctrine, piece, or look shows
- * up without touching this file (`tests/paramsCoverage.test.ts` checks).
+ * up without touching this file (`tests/dev/params.test.ts` checks).
  */
 
 /** The builder's sections, in the order it shows them. */

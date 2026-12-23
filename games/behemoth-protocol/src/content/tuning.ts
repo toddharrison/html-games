@@ -1642,7 +1642,7 @@ export const LIGHT = {
    *   either side of straight down the approach, tilted up to `tilt` degrees by its own number. Its
    *   position destroyed, it is handed no more and goes out through the light's fade over
    *   `LIGHT.fade.seconds`, as a felled streetlight does.
-   * First guesses, but the Monolith's reach, set by what it must do (docs/features/12-rendering.md
+   * First guesses, but the Monolith's reach, set by what it must do (docs/features/12-searchlights.md
    * "Searchlights").
    */
   search: {

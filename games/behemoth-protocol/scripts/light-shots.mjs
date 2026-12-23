@@ -1,4 +1,4 @@
-// The light's pictures and checks (on by default; `?quality=off` is the game without it; docs/features/12-rendering.md
+// The light's pictures and checks (on by default; `?quality=off` is the game without it; docs/features/12-light-pilot.md
 // "The light pilot"), from
 // the game itself in a headless browser:
 //

@@ -24,7 +24,7 @@ import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { viewX, viewY } from '../../src/viewTransform';
 
 /**
- * The lamps by kind (SPEC §11.5 "The lights", "Stage 3's calls"; docs/features/12-rendering.md "The
+ * The lamps by kind (SPEC §11.5 "The lights", "Stage 3's calls"; docs/features/12-lamps.md "The
  * lamps by kind"): one answer to "are the lamps on?" that every kind asks by its name, a lever each,
  * the civilian traffic's headlights, and no lamp shining out from under the Monolith's body.
  */

@@ -4,7 +4,7 @@ import { LIGHT_MAX, type Rgb } from '@html-games/light/webgl';
 const SLOPE_MOST = 2;
 
 /**
- * Cheap pools of light (SPEC §11.5 "The lights"; docs/features/12-rendering.md "Streetlights"): a
+ * Cheap pools of light (SPEC §11.5 "The lights"; docs/features/12-streetlights.md "Streetlights"): a
  * steady small light on the ground that costs the layer nothing, for when there are more lamps
  * than the layer takes lights (a street's lamps; section 9's lit windows). Each pool is worked once,
  * on level ground, as the light package works a light all round with no shadow (its fall, `1 −

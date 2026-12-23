@@ -41,7 +41,7 @@ function roofOf(e: Enemy, w: World): number {
 
 /**
  * Under the light pilot, how much higher than its picture says a unit stands (render/light/pilot.ts
- * `rides`; docs/features/12-rendering.md "A thing that rides"): troops riding an APC's deck or a train car's roof; a
+ * `rides`; docs/features/12-light-pilot.md "A thing that rides"): troops riding an APC's deck or a train car's roof; a
  * sapper team climbing the hull's side or on its deck, by the hull it is on (`boarderRide`); a jump
  * trooper in the air, whose picture stands at the top of a leap, lowered by how far short of it he is.
  */

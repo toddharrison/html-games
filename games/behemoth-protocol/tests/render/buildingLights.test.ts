@@ -15,7 +15,7 @@ import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { viewX, viewY } from '../../src/viewTransform';
 
 /**
- * The lit buildings' light (SPEC §11.5 "The lights" *Lit buildings*; docs/features/12-rendering.md
+ * The lit buildings' light (SPEC §11.5 "The lights" *Lit buildings*; docs/features/12-lit-buildings.md
  * "Lit buildings"; render/light/windows.ts): by night every outlet of every lit building is a cheap
  * pool, never a full light, kept off the building's own roof but for its roof light; the kind's lever
  * and `?lamps=building:` as section 7's; a building put out falls over its stated time, all its pools

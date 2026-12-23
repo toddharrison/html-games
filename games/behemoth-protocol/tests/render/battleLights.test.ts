@@ -23,7 +23,7 @@ import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { viewX, viewY } from '../../src/viewTransform';
 
 /**
- * The battle's own lights (SPEC §11.5 "The lights"; docs/features/12-rendering.md "The battle's own
+ * The battle's own lights (SPEC §11.5 "The lights"; docs/features/12-battle-lights.md "The battle's own
  * lights, and no light that pops"): every beam a line of light, the reactor's glow, the EMP's
  * pulse, the detonation, what section 3 left unlit, and the fade every light goes through.
  */

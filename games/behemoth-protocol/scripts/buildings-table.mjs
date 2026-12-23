@@ -1,4 +1,4 @@
-// The lit buildings (docs/features/12-rendering.md "Lit buildings"), worked out in Node from the real battle's light
+// The lit buildings (docs/features/12-lit-buildings.md "Lit buildings"), worked out in Node from the real battle's light
 // (`BattleLight.light`, the heights not built, the layer stood in for), its real lamp posts and lit buildings
 // (`StreetPosts` and `LitBuildings`, stepped beside the sim): for a night city (seed 5's temperate city, sections 7 and
 // 8's), a night town (seed 1's temperate village), an industrial road by night (seed 1), a desert settlement by night

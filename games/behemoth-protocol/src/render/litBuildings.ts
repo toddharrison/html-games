@@ -11,8 +11,8 @@ import { underMonolith } from './light/lamps';
 import { MadeGround, type Ground } from './streetLamps';
 
 /**
- * The battle's lit buildings (SPEC §11.5 "The lights" *Lit buildings*; docs/features/03-towns-and-cities.md
- * "Lit buildings", docs/features/12-rendering.md "Lit buildings"): the picture's only. Which buildings
+ * The battle's lit buildings (SPEC §11.5 "The lights" *Lit buildings*; docs/features/03-settlements-under-the-light.md
+ * "Lit buildings", docs/features/12-lit-buildings.md "Lit buildings"): the picture's only. Which buildings
  * have their lights on by night, where the light gets out of each (a window's or a door's pool at the
  * foot of a wall, a yard lamp's, a roof light's), and what put a building's lights out, read from the
  * ground as the terrain made it and from what the sim does; the light (render/light/windows.ts) lights

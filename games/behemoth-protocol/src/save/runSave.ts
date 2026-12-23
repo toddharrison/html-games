@@ -21,7 +21,8 @@ import { gameStore, SLUG, type StorageLike } from './store';
 /**
  * The run save (SPEC §2, §12): versioned JSON in localStorage, written only at node boundaries
  * (after a battle is won, and on leaving a depot) and deleted when the reactor goes. Resuming
- * mid-battle restarts that battle from its start. The profile save (unlocks, NG+) comes in M5.
+ * mid-battle restarts that battle from its start. The unlocks are in the
+ * service record (`save/record.ts`); a profile save with NG+ comes in M5.
  */
 
 export type { StorageLike };

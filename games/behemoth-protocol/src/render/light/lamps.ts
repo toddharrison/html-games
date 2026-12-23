@@ -4,7 +4,7 @@ import { viewY } from '../../viewTransform';
 import { MONO, MONO_BAY } from '../monolithArt';
 
 /**
- * The lamps (SPEC §11.5 "The lights", "Stage 3's calls"; docs/features/12-rendering.md "The lamps
+ * The lamps (SPEC §11.5 "The lights", "Stage 3's calls"; docs/features/12-lamps.md "The lamps
  * by kind"): one answer to "are this kind's lamps on?", asked by every kind of lamp by its name
  * (`LAMP_KINDS`, params.ts: the hull's spotlights, the enemy's headlights, the traffic's), and the
  * battle's lever for each. Nothing that makes or hands a lamp asks the time, the weather, or a

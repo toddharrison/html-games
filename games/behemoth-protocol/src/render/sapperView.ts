@@ -86,7 +86,7 @@ export function sapperLook(s: SapperState | undefined, soldiers: number, clock: 
 
 /**
  * Under the light, how high a boarder rides each hull (render/light/pilot.ts `rides`;
- * docs/features/12-rendering.md "A thing that rides"): every sapper frame and the charge are drawn
+ * docs/features/12-light-pilot.md "A thing that rides"): every sapper frame and the charge are drawn
  * standing on nothing. On the deck it stands at the hull's `deck` (where its guns sit; the
  * Carrier's sunk bay wells hold their modules nearly flush, so a team at one stands on the deck);
  * climbing, against the `side` it comes up: a tread pod's top run, the Lance's face at its edge

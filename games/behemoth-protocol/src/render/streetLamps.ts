@@ -13,7 +13,7 @@ import { HEIGHTS } from './lit/heights';
 import { CW, fallenFrame, POST_REACH, uprightFrame, VEC, type Face, type PostLook } from './lit/terrain/posts';
 
 /**
- * The battle's lamp posts (SPEC §11.5 "The lights" *Streetlights*; docs/features/03-towns-and-cities.md
+ * The battle's lamp posts (SPEC §11.5 "The lights" *Streetlights*; docs/features/03-settlements-under-the-light.md
  * "Street lamps"): the picture's only. The sim knows nothing of them; the posts view
  * (render/postView.ts) draws them and the light reads them to light each one by night. Pure: no
  * Phaser, no clock, no randomness.
@@ -262,7 +262,7 @@ export function fallOf(face: Face, dx: number, dy: number): { fell: Face; arm: F
 
 /**
  * The battle's posts, placed from the terrain as its ground comes in and felled by what the sim
- * does (docs/features/03-towns-and-cities.md "Street lamps"). Holds every post of the chunks the
+ * does (docs/features/03-settlements-under-the-light.md "Street lamps"). Holds every post of the chunks the
  * terrain holds, standing or felled; a chunk's posts go when the terrain lets the chunk go.
  */
 export class StreetPosts implements StreetLamps {

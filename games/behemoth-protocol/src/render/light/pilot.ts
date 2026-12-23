@@ -29,7 +29,7 @@ import { BuildingLights } from './windows';
 import { STORM } from '../weatherView';
 
 /**
- * The dynamic light (SPEC §11.5; docs/features/12-rendering.md "The light pilot"), on by default
+ * The dynamic light (SPEC §11.5; docs/features/12-light-pilot.md "The light pilot"), on by default
  * and made at the page's start at every quality (main.ts, render/lightSwitch.ts): it holds the lit
  * pictures, and the same pictures lit once by a fixed light (render/lit/once.ts), which are what
  * quality off draws, with no light worked a frame, and what the screens outside the battle show.

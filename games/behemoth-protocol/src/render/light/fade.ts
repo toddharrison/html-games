@@ -2,7 +2,7 @@ import { MAX_LIGHTS, MAX_LINES, type OpenLight, type OpenLine } from '@html-game
 import { LIGHT } from '../../content/tuning';
 
 /**
- * No light pops (SPEC §11.5 "The lights"; docs/features/12-rendering.md "The battle's own lights,
+ * No light pops (SPEC §11.5 "The lights"; docs/features/12-battle-lights.md "The battle's own lights,
  * and no light that pops"): the one path every light and line goes through on its way to the
  * layer. Each is offered with a name it keeps from frame to frame, in the order the battle ranks
  * them, and the path hands on what the layer can take, easing each one's *place* (its share of its

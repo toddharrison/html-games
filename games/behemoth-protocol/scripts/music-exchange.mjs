@@ -1,4 +1,4 @@
-// The battle music out to a composer's DAW and back (docs/features/13-music.md, "Out to a DAW and back").
+// The battle music out to a composer's DAW and back (docs/features/13-sound-desk-and-daw.md, "Out to a DAW and back").
 //
 //   npm run music:export [-- <out dir>]     each piece as a MIDI file to edit, with its parts listed,
 //                                           the composer's guide, and the demo renders if there are any

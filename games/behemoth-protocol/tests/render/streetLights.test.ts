@@ -20,7 +20,7 @@ import { createWorld, type World } from '../../src/sim/world';
 import { viewX, viewY } from '../../src/viewTransform';
 
 /**
- * The streetlights (SPEC §11.5 "The lights" *Streetlights*; docs/features/12-rendering.md
+ * The streetlights (SPEC §11.5 "The lights" *Streetlights*; docs/features/12-streetlights.md
  * "Streetlights"): by night each standing working lamp is a pool on the road, the few nearest the
  * hull full lights that throw shadows, the change between them unseen; a felled lamp goes out
  * through the fade; the wasteland's few flicker; and every light before them is handed as it was.

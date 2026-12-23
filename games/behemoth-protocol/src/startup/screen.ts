@@ -1,7 +1,7 @@
 import { advance, lineOf, planOf, START, type Bar, type FirstScreen, type StepId } from './steps';
 
 /**
- * The start-up screen's page part (docs/features/01-project.md "The start-up screen"): the screen is
+ * The start-up screen's page part (docs/features/01-project-and-deploy.md "The start-up screen"): the screen is
  * `index.html`'s `#startup`, there from the first paint; the start reports its steps here
  * (`step`), the bar and the line follow, and the first screen drawn (`drawn`) fills the bar and
  * fades the screen off over the game. Where the page has no such screen, nothing happens.

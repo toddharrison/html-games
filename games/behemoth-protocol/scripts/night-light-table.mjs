@@ -1,4 +1,4 @@
-// Night and smoke made of light (docs/features/12-rendering.md "Night and smoke made of light"), measured in Node from
+// Night and smoke made of light (docs/features/12-night-and-smoke.md "Night and smoke made of light"), measured in Node from
 // the pictures' own colours and the light as the layer works it (the light package's CPU twin, `lightHeights`, the soft
 // look; tests/render/nightMeasure.ts): how bright (0 to 1, the Rec. 709 luma of what is drawn) open ground is in each
 // biome at noon, under the moon alone, in a moon shadow, under the hull's turret lamp, and beside a fire (seed 37's

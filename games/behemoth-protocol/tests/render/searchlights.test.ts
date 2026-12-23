@@ -28,7 +28,7 @@ import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { viewX, viewY } from '../../src/viewTransform';
 
 /**
- * The searchlights (SPEC §11.5 "The lights" *Searchlights*; docs/features/12-rendering.md
+ * The searchlights (SPEC §11.5 "The lights" *Searchlights*; docs/features/12-searchlights.md
  * "Searchlights"; render/searchlights.ts, render/light/searchlights.ts, render/searchlightView.ts):
  * the Monolith's three and a Breach wall's, where they stand and how many; the wander, the find, the
  * hold, and the loss; what puts one out and how it goes; the lever and the night; the lens; and that

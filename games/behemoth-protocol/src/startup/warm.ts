@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 
 /**
  * Every shader program Phaser can link for the game, linked under the start-up screen, so none is
- * linked on first use in play (docs/features/01-project.md "The start-up screen"). Phaser 4.2 links
+ * linked on first use in play (docs/features/01-project-and-deploy.md "The start-up screen"). Phaser 4.2 links
  * a program the first time a batch needs it: its picture batch (images, sprites, text) one for each
  * count of textures a batch can hold (1 to the card's units, 16 on this Mac), the shapes' batch
  * one, and the tile sprite's (the Monolith's tread links) one. A first visit to a slow linker (an M1 in

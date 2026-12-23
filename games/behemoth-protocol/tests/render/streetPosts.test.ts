@@ -18,7 +18,7 @@ import { createDemoWorld, demoClip, prerollDemo } from '../../src/scenes/demo';
 import { viewX, viewY } from '../../src/viewTransform';
 
 /**
- * The battle's lamp posts (render/streetLamps.ts; docs/features/03-towns-and-cities.md "Street
+ * The battle's lamp posts (render/streetLamps.ts; docs/features/03-settlements-under-the-light.md "Street
  * lamps"): where they stand, by country and on the road, spaced as a real street's and the same
  * however the ground arrives; and how they fall, the picture's only.
  */

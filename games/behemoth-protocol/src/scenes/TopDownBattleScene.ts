@@ -1,4 +1,3 @@
-import { DETONATION, LIGHT, TRAILER_MINE } from '../content/tuning';
 import { frameSteps } from '@html-games/core/platform';
 import Phaser from 'phaser';
 import { TRAIN_CARS } from '../content/trainCars';
@@ -45,11 +44,11 @@ import {
 } from '../config';
 import { loadDiscoveries, saveDiscoveries } from '../save/discoveries';
 import { Controls } from '../input/controls';
-import { keyLabel, usingPad } from '../input/gamepad';
 import { GroundMarks } from '../render/compositor';
 import { hullArt } from '../render/hulls';
 import type { Ground, HullView } from '../render/hulls/types';
-import { Effects, MONOLITH_BLAST } from '../render/effects';
+import { Effects } from '../render/effects';
+import { drawEvent, type EffectContext } from '../render/eventEffects';
 import { MonolithView } from '../render/monolithView';
 import { Hud, type HudRun } from '../render/hud';
 import { capturePose, Interp, pose } from '../render/interp';
@@ -58,7 +57,7 @@ import { PinnedLines } from '../render/pinnedLines';
 import { RailView } from '../render/railView';
 import { FireView } from '../render/fireView';
 import { FlameLayer } from '../render/flameLayer';
-import { ENEMY_ART, TILE, TR, TRAIN_ART } from '../render/placeholder';
+import { TILE, TR, TRAIN_ART } from '../render/placeholder';
 import { CivilianViews } from '../render/civilianView';
 import { TerrainView } from '../render/terrainView';
 import { PostView } from '../render/postView';
@@ -76,7 +75,7 @@ import { RadarTraces } from '../render/radarView';
 import { CommandView } from '../render/commandView';
 import { LaserLanes } from '../render/laserLanes';
 import type { BattleLight } from '../render/light/pilot';
-import { lightPilot, lightQuality } from '../render/lightSwitch';
+import { lightPilot } from '../render/lightSwitch';
 import type { Drawn } from '../render/light/drawn';
 import { BarrageViews } from '../render/barrageView';
 import { MineRings } from '../render/mineView';
@@ -84,28 +83,24 @@ import { ChargeViews } from '../render/sapperView';
 import { markerAlpha } from '../render/jumpView';
 import { byNight, onBeat, revealed, stepReveal } from '../render/reveal';
 import { WeatherView } from '../render/weatherView';
-import { CONDITIONS, conditionName } from '../content/conditions';
+import { conditionName } from '../content/conditions';
 import { sightRadius } from '../sim/conditions';
 import { UnitViews } from '../render/unitViews';
-import { ComponentFx, componentAnchors, hullToSim, trailerPartAt, UnitFx, type UnitStatus } from '../render/statusFx';
-import { baySites, type BehemothState, canSelfDestruct, damageComponent, damageTreads, firingBinding, hitched, mountPosition, treadIntegrity } from '../sim/behemoth';
+import { ComponentFx, UnitFx, type UnitStatus } from '../render/statusFx';
+import { damageComponent, damageTreads, firingBinding, hitched, mountPosition, treadIntegrity } from '../sim/behemoth';
 import { SIM_HZ } from '../sim/loop';
+import type { SimEvent } from '../sim/events';
 import { createWorld, START_X, stepWorld, type World } from '../sim/world';
-import { OBSTACLE_CLASSES } from '../content/obstacles';
-import { isWet, MATERIALS } from '../content/terrain';
-import { TRIAL_IDS, TRIALS } from '../content/trials';
-import { WEAPONS, type WeaponId } from '../content/weapons';
+import { isWet } from '../content/terrain';
 import { IDLE_COMMAND, type PlayerCommand } from '../sim/behemoth';
 import { missileLockTarget, swarmTargets } from '../sim/weapons';
 import { roundSpec } from '../sim/projectiles';
 import { viewX, viewY } from '../viewTransform';
-import { battlePar, completeBattle, directiveAsk, isFinalBattle, isObjectiveBattle, recipeName, requiredTargets, summarizeRun, type RunSummary } from '../sim/run';
+import { battlePar, completeBattle, isObjectiveBattle, recipeName, requiredTargets, summarizeRun, type RunSummary } from '../sim/run';
 import { battleWorldOptions } from '../sim/battleSetup';
 import { endlessWorldOptions } from '../sim/endless';
-import { DIRECTIVES } from '../content/directives';
+import { DIRECTIVES, type DirectiveGoal } from '../content/directives';
 import { ENEMIES, type EnemyId } from '../content/enemies';
-import { MODES } from '../content/modes';
-import { isCommandPost, objectiveBonus, objectiveComplete, objectivePercent } from '../sim/objective';
 import { FONT_KEY, fontText } from '../render/pixelFont';
 import { updateText, uiText } from '../render/uiText';
 import { hex, PAL } from '../render/palette';
@@ -115,13 +110,13 @@ import { CAPTION_MARGIN, createDemoWorld, DEMO, demoCaption, demoCaptionLines, d
 import { demoCommand } from '../input/demoBot';
 import { BotPace, botDriving, botLine, botLog, commandFor } from '../input/botSwitch';
 import type { ConditionId } from '../content/conditions';
-import { COMMENDATION_IDS, type CommendationId } from '../content/commendations';
+import type { CommendationId } from '../content/commendations';
 import { devApc, devChaserSetup, devFire, devJeep, devPlasma, devRegiment, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devSpawn, devSquall, devWreck, setInvulnerable } from '../sim/dev';
-import { announceLines, trialLines } from '../sim/record';
 import { fitCamera } from './screen';
 import { BattleRecord, battleSetting, countsAsReal, realFor, runAuthorized, runEarned } from './recordHooks';
-import { endEndless, endlessRunLine, supplyLineCall, type EndlessSummary } from './endless';
+import { endEndless, type EndlessSummary } from './endless';
 import { shownMode } from './record';
+import { bannerState, carriedCalls, caughtCall, commendationCall, eventCall, messageOnTop, monolithCall, nextCall, objectiveCall, openingCall, startOutro, statusMessage, type BannerState, type Shown } from './battleBanner';
 
 /** The dev console's levers on the battle scene (`src/dev/console.ts`): the sim world itself, plus the scene's own state. */
 export interface BattleDev {
@@ -143,38 +138,18 @@ export interface BattleDev {
   readonly light: Pick<BattleLight, 'time' | 'look' | 'tests' | 'lamps'> | null;
 }
 
-/** Seconds the battle keeps running after extraction before the depot opens. */
-const OUTRO_TIME = 2.5;
-/** Blasts at least this wide (a ballistic missile's) get the big explosion and a heavy shake. */
-const BIG_BLAST = 40;
-
-/**
- * Top-down battle (SPEC §4.1), scrolling vertically: the Behemoth drives up a centered column
- * with HUD panels on both sides. Owns no game rules: it turns input into commands, steps the sim
- * at a fixed 60 Hz, renders the sim state, and turns sim events into effects.
- */
-/** How long a banner call holds (s). */
-const BANNER_TIME = 3;
-/** The banner when a battle's mobile command post pulls out to run (SPEC §7.9). */
-const POST_RUNNING_CALL = 'Command post on the move\nRun it down before it escapes';
-/** A command jeep destroyed (SPEC §7.13): its units' fire slows at once. */
-const COMMAND_LOST_CALL = 'Command jeep destroyed\nTheir fire slows';
-/** The radius (sim units) a set charge's blast is drawn at on the deck: a hit's, not a shell's in the open. */
-const CHARGE_BLAST_LOOK = 14;
-
-/** A part's name for a call: a mount by its slot's ("Turret", "Left flank"), the core parts by theirs. */
-function partName(b: BehemothState, id: string): string {
-  return b.hardpoints.find((h) => h.slot.id === id)?.slot.name ?? (id === 'reactor' ? 'Reactor' : id === 'sensors' ? 'Sensors' : id);
-}
-/** A Pursuit's "caught" call comes at most once in this many seconds (s), however often the prow catches the hull. */
-const CAUGHT_CALL_GAP = 6;
-
 /** The unit kinds already met, for the world (`?discoveries=` overrides the save). */
 function discoveredFor(asked: 'fresh' | 'all' | undefined): { discovered?: EnemyId[] } {
   if (asked === 'all') return {};
   return { discovered: asked === 'fresh' ? [] : loadDiscoveries() };
 }
 
+/**
+ * Top-down battle (SPEC §4.1), scrolling vertically: the Behemoth drives up a centered column
+ * with HUD panels on both sides. Owns no game rules: it turns input into commands, steps the sim
+ * at a fixed 60 Hz, renders the sim state, and walks the sim's events through the effects' table
+ * (`render/eventEffects.ts`).
+ */
 export class TopDownBattleScene extends Phaser.Scene {
   private world!: World;
   /** The fraction of a sim step carried from frame to frame (`frameSteps`): how far the picture is between the last two steps. */
@@ -198,11 +173,6 @@ export class TopDownBattleScene extends Phaser.Scene {
   private trainView!: TrainView;
   /** A Pursuit's Monolith: its prow at the frame's foot (null in any other mode). */
   private monolithView: MonolithView | null = null;
-  /** Whether the Monolith's heavy rocket has been called out this battle (the first one is). */
-  private rocketCalled = false;
-  /** Whether the Monolith had the hull last frame, and when it was last called out (sim time). */
-  private wasCaught = false;
-  private caughtShownAt: number | null = null;
   private drones!: DroneViews;
   private pools!: PoolViews;
   private oil!: OilViews;
@@ -224,8 +194,6 @@ export class TopDownBattleScene extends Phaser.Scene {
   private lasers!: LaserView;
   private rails!: RailView;
   private pinned!: PinnedLines;
-  /** The slot of the last bolt fired (its `fire` event comes just before its `arc` event). */
-  private boltSlot: string | null = null;
   private fires!: FireView;
   private flames!: FlameLayer;
   /** This battle's light (SPEC §11.5): worked each frame at full and low, idle at off (its lights only age), so the console's quality lever can bring it back; null only without a pilot. */
@@ -250,24 +218,12 @@ export class TopDownBattleScene extends Phaser.Scene {
   private devStep = false;
   private readonly interp = new Interp();
   private smokeTimer = 0;
-  /** Sim time the latest last-stand wave was announced. */
-  private waveShownAt: number | null = null;
-  /** Sim time the alert clock's latest reinforcement wave was announced. */
-  private alertShownAt: number | null = null;
-  /** The latest objective call (a target destroyed or lost, the objective done) and when (sim time). */
-  private objectiveShown: { at: number; text: string } | null = null;
-  /** A Pursuit's opening call, held back until the Monolith's entrance while it is unidentified (`shownMode`). */
-  private withheld: string | null = null;
-  /** When the condition is called at the start, once a withheld call has pushed it back; null: as usual. */
-  private conditionAt: number | null = null;
-  /** Sighting callouts waiting for the banner (each gets it once the one before has had its time). */
+  /** The latest call on the banner (a target destroyed or lost, the objective done, a sighting) and when (sim time); the text audit sets it by name. */
+  private objectiveShown: Shown | null = null;
+  /** Calls waiting for the banner (each gets it once the one before has had its time, `nextCall`); the text audit empties it by name. */
   private callQueue: string[] = [];
-  /** When the latest squall began building (sim time), for its banner. */
-  private squallShownAt: number | null = null;
-  /** When the drones' revive worked or failed (sim time), for the message over the field. */
-  private reviveShown: { at: number; ok: boolean } | null = null;
-  /** The magazine's cook-off, called out for a few seconds (`statusMessage`). */
-  private cookOffShown: { at: number; vented: boolean } | null = null;
+  /** The moments the banner's words read (`scenes/battleBanner.ts`): a fresh one each start. */
+  private banner: BannerState = bannerState();
   private stackTimer = 0;
   /** By night, each engine's part of a puff of stack smoke (render/reveal.ts `onBeat`). */
   private readonly stackCarry = new Map<number, number>();
@@ -290,8 +246,6 @@ export class TopDownBattleScene extends Phaser.Scene {
   private botPace = new BotPace();
   /** This battle's part in the service record (`scenes/recordHooks.ts`); null in the attract mode, which tells it nothing. */
   private record: BattleRecord | null = null;
-  /** Commendations called after the extraction call, each for `BANNER_TIME`, before the outro ends. */
-  private outroCalls: string[] = [];
   /** An endless run (SPEC §3.2): summed up, and offered to the endless best, at the detonation; null until then. */
   private endlessEnd: EndlessSummary | null = null;
   /** Every moment of this battle so far has counted as a real run's (`countsAsReal`): an endless run's best needs it. */
@@ -300,6 +254,8 @@ export class TopDownBattleScene extends Phaser.Scene {
   private supplyMarks: { g: Phaser.GameObjects.Graphics; label: Phaser.GameObjects.BitmapText }[] = [];
   /** World x of the last supply line crossed in this attempt; null before the first. */
   private crossedX: number | null = null;
+  /** What the effects' handlers reach (`effectContext`): one object for the scene's life. */
+  private readonly eventCtx: EffectContext = this.effectContext();
 
   constructor(key = 'battle') {
     super(key);
@@ -314,14 +270,11 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.detonatedAt = null;
     this.final = null;
     this.botPace = new BotPace();
-    this.outroCalls = [];
+    this.banner = bannerState();
     this.endlessEnd = null;
     this.counted = true;
     this.crossedX = null;
-    // No commendation call is carried from one start of this scene to the next: not from an attempt
-    // abandoned with R (its kills are dropped, so nothing in it was earned), nor from a battle won
-    // (its calls had the outro). Discovery calls still wait their turn, as they always have.
-    this.callQueue = this.callQueue.filter((c) => !isRecordCall(c) && !isTrialCall(c));
+    this.callQueue = carriedCalls(this.callQueue);
   }
 
   create(): void {
@@ -403,9 +356,6 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.trainView = new TrainView(this);
     this.monolithView = this.world.monolith ? new MonolithView(this, this.world.terrain.height, !!this.world.monolith.enter) : null;
     this.searchView = new SearchlightView(this, this.search);
-    this.rocketCalled = false;
-    this.wasCaught = false;
-    this.caughtShownAt = null;
     this.drones = new DroneViews(this);
     this.pools = new PoolViews(this);
     this.oil = new OilViews(this);
@@ -463,43 +413,9 @@ export class TopDownBattleScene extends Phaser.Scene {
     }
     this.lockMarks = [];
     this.paused = false;
-    this.waveShownAt = null;
-    this.alertShownAt = null;
-    this.squallShownAt = null;
-    this.reviveShown = null;
-    this.cookOffShown = null;
-    // The mode's goal, called at the start (SPEC §4.4); a sector's objective, the Directive's ask (SPEC §3).
-    const mode = MODES[this.world.objective.mode];
-    this.objectiveShown = this.world.objective.total > 0 ? { at: 0, text: `${mode.name}\n${mode.goal}` } : null;
-    // A Pursuit names what's behind (its prow is already in the frame).
-    if (this.world.monolith) this.objectiveShown = { at: 0, text: 'The Monolith is behind you\nOutrun it: destroy its command post ahead' };
-    const head = isFinalBattle(run) ? 'Final objective' : `Sector ${(run.at?.sector ?? 0) + 1} objective`;
-    if (this.objectiveBattle()) {
-      // A Directive that ends on the Monolith names both: what's behind, and the ask ahead.
-      this.objectiveShown = {
-        at: 0,
-        text: this.world.monolith
-          ? `${head}: the Monolith is behind you\nOutrun it: destroy the high command ahead`
-          : `${head}\n${directiveAsk(run.directive, run.behemoth.chassis, this.par(), this.world.objective.mode, !!this.world.objective.command?.mobile)}`,
-      };
-    }
-    // Until the Monolith is identified, a Pursuit opens as its Directive's own objective would, and
-    // the call above waits for the Monolith's entrance (`shownMode`).
-    const shown = shownMode(this.world.objective.mode, run.directive);
-    this.withheld = null;
-    this.conditionAt = null;
-    if (shown !== this.world.objective.mode) {
-      this.withheld = this.objectiveShown?.text ?? null;
-      const ask = this.objectiveBattle() ? `${head}\n${directiveAsk(run.directive, run.behemoth.chassis, this.par(), shown, !!this.world.objective.command?.mobile)}` : `${MODES[shown].name}\nDestroy the command post ahead`;
-      this.objectiveShown = { at: 0, text: ask };
-    }
-    // No extraction: what it is, called at the start (from a later line, which one).
-    const e = this.world.endless;
-    if (e) this.objectiveShown = { at: 0, text: `No extraction${e.startLine > 0 ? `: from supply line ${e.startLine}` : ''}\nA supply line every 500 m` };
-
-    // A weapon on trial (SPEC §9.2): its goal, after the battle's own call.
-    const trial = this.world.trial;
-    if (trial) this.callQueue.push(trialCall(trial.weapon));
+    // The battle's opening call (SPEC §3, §4.4), and a weapon on trial's after it (SPEC §9.2).
+    const open = openingCall(this.world, { run, objectiveBattle: this.objectiveBattle(), shown: shownMode(this.world.objective.mode, run.directive) }, this.banner, this.callQueue);
+    this.objectiveShown = open === null ? null : { at: 0, text: open };
 
     this.game.events.on(Phaser.Core.Events.BLUR, this.onBlur, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.BLUR, this.onBlur, this));
@@ -705,10 +621,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     const hud = this.hud!;
     hud.update(this.world, this.paused ? 0 : dt, this.salvage.inFlight());
     // The last stand's messages, and the alert banner, sit at the top of the field, out of the fight's way.
-    const top =
-      (this.world.lastStand !== null || this.chaserBanner() !== null || this.alertBanner() !== null || this.objectiveBanner() !== null || this.conditionBanner() !== null) &&
-      !this.world.behemoth.destroyed &&
-      !this.paused;
+    const top = messageOnTop(this.world, this.paused, this.objectiveShown, this.banner);
     hud.message(this.statusMessage(), top);
     hud.setDebug(this.showDebug ? this.debugLines() : null);
     this.showBotTag();
@@ -873,106 +786,11 @@ export class TopDownBattleScene extends Phaser.Scene {
     };
   }
 
+  /** The message over the field (`battleBanner.ts`); `update` calls it through `this`, which the text audit replaces on the instance. */
   private statusMessage(): string | null {
-    const w = this.world;
-    const b = w.behemoth;
-    if (this.paused) return `Paused - ${keyLabel('Esc', 'Start')} to resume`;
-    const ls = w.lastStand;
-    if (b.destroyed) {
-      // Kept off the field until the summary's still has been taken.
-      if (this.detonatedAt !== null && this.time.now - this.detonatedAt < SHOT_DELAY_MS + 200) return null;
-      const n = w.stats.blastKills;
-      const stand = ls ? `\nHeld out ${Math.floor(ls.time)}s against ${ls.wave} ${ls.wave === 1 ? 'wave' : 'waves'}` : '';
-      const battles = this.ctx.run.battle;
-      const run = w.endless ? `\n${endlessRunLine(w)}` : `\nRun over after ${battles} ${battles === 1 ? 'battle' : 'battles'} won`;
-      return `Reactor detonated\n${this.ctx.run.callsign} is lost\n${n} destroyed in the blast${stand}${run}\n${keyLabel('Enter', 'A')} - run summary${realFor(this.ctx) || usingPad() ? '' : '   R - restart'}`;
-    }
-    if (this.won) {
-      const call = this.outroCall();
-      if (call) return call;
-      const r = this.won.run;
-      const taken = r.lastBattle?.taken;
-      // Over the line with the Monolith still coming (a Pursuit's post missed), it's an escape.
-      const out = w.monolith?.alive ? 'Escaped the Monolith' : 'Extracted';
-      // What a sector objective missed cost in extraction salvage (SPEC §3).
-      const forfeit = r.lastBattle?.forfeit ? `: -${r.lastBattle.forfeit} salvage` : '';
-      const head =
-        r.next === 'won'
-          ? `${out}\nDirective complete`
-          : r.next === 'failed'
-            ? `${out}\nDirective failed`
-            : taken !== undefined
-              ? `${out}\nSector objective ${taken ? 'taken' : `missed${forfeit}`}`
-              : `${out}\nBattle ${r.battle} won`;
-      const o = r.lastBattle?.objective;
-      // The run's last battle pays no shares (SPEC §3): its report carries no figure, and the banner names none.
-      const paid = o?.salvage !== undefined ? `: +${o.salvage}` : '';
-      if (o && w.monolith) return `${head}\n${o.destroyed > 0 ? `Command post destroyed${paid}` : w.objective.unpaid ? 'Command post missed' : 'Command post missed: no bonus'}`;
-      const names = MODES[w.objective.mode].target;
-      return o && names ? `${head}\n${o.destroyed} of ${o.total} ${names[1]} destroyed (${objectivePercent(o)}%)${paid}` : head;
-    }
-    const blink = Math.floor(w.time * 6) % 2 === 0;
-    if (b.reactorFuse !== null) return blink ? 'Reactor critical!' : ' ';
-    const sinceRevive = this.reviveShown ? w.time - this.reviveShown.at : Infinity;
-    if (this.reviveShown?.ok && sinceRevive < 2.5) return 'Drones revived the treads\nGet moving!';
-    if (this.cookOffShown && w.time - this.cookOffShown.at < 3) {
-      return this.cookOffShown.vented ? 'Magazine cooked off\nBlowout panels vented it\nAll ammo lost' : 'Magazine cooked off!\nAll ammo lost';
-    }
-    const t = hitched(b);
-    if (t && t.jettisonHeld > 0) {
-      const n = 12;
-      const filled = Math.round((t.jettisonHeld / TRAILER_MINE.jettisonHold) * n);
-      return `Jettison trailer\n${'#'.repeat(filled)}${'-'.repeat(n - filled)}`;
-    }
-    if (canSelfDestruct(b)) {
-      let head = 'Reactor critical';
-      if (ls) {
-        // Announce each wave for a few seconds as it comes in.
-        const sinceWave = this.waveShownAt === null ? Infinity : w.time - this.waveShownAt;
-        if (w.revive) {
-          // The drones are on it: the work bar instead of the wave call.
-          const reviver = baySites(b).find((site) => site.live && site.bay?.def.kind === 'drones' && site.bay.integrity.hp > 0)?.bay;
-          const need = reviver?.def.kind === 'drones' ? reviver.def.revive.work : 1;
-          const n = 12;
-          const filled = Math.min(n, Math.round((w.revive.work / need) * n));
-          head = `Immobilized - drones reviving\n${'#'.repeat(filled)}${'-'.repeat(n - filled)}`;
-        } else if (this.reviveShown && !this.reviveShown.ok && sinceRevive < 2.5) head = 'Drones lost - revive failed';
-        else if (ls.time < 3) head = 'Immobilized - last stand';
-        else if (sinceWave < 2.5) head = blink ? `Wave ${ls.wave} incoming` : ' ';
-        else head = `Last stand - wave ${ls.wave}`;
-      } else if (b.immobilized && w.monolith?.alive) {
-        // A Pursuit: no last stand while the Monolith lives. It rolls over the stopped hull.
-        head = 'Immobilized under the Monolith';
-      }
-      const n = 12;
-      const filled = Math.round((b.selfDestructHeld / DETONATION.selfDestructHold) * n);
-      const progress = b.selfDestructHeld > 0 ? `\n${'#'.repeat(filled)}${'-'.repeat(n - filled)}` : '';
-      return `${head}\nHold X - final protocol${progress}`;
-    }
-    return this.chaserBanner() ?? this.objectiveBanner() ?? this.alertBanner() ?? this.conditionBanner();
-  }
-
-  /**
-   * The condition (SPEC §4.6), called at the start (after the objective's call, if there is one),
-   * and each squall as it builds.
-   */
-  private conditionBanner(): string | null {
-    const w = this.world;
-    const c = w.condition;
-    if (!c || w.lastStand || w.extractedAt !== null) return null;
-    const start = this.conditionAt ?? (this.objectiveShown?.at === 0 ? 3 : 0);
-    const name = conditionName(c.id, w.terrain.recipe.biome);
-    if (w.time >= start && w.time < start + 3) return c.id === 'night' ? CONDITIONS.night.banner : `${name}\n${CONDITIONS[c.id].banner}`;
-    if (this.squallShownAt !== null && w.time - this.squallShownAt < 2.5) return `${name}: squall\n${c.lightning ? 'Steer off the glow' : 'Sight closing in'}`;
-    return null;
-  }
-
-  /** For a few seconds after an objective call: the goal at the start, each target, the outcome. */
-  private objectiveBanner(): string | null {
-    const w = this.world;
-    const o = this.objectiveShown;
-    if (!o || w.time - o.at > BANNER_TIME || w.lastStand || w.extractedAt !== null) return null;
-    return o.text;
+    // The death message waits for the summary's still, by the scene's clock.
+    const blastHeld = this.detonatedAt !== null && this.time.now - this.detonatedAt < SHOT_DELAY_MS + 200;
+    return statusMessage(this.world, { paused: this.paused, blastHeld, run: this.ctx.run, real: realFor(this.ctx), won: this.won?.run ?? null, outro: this.outro, shown: this.objectiveShown, state: this.banner });
   }
 
   /** An armored train's engines under way pour smoke from their stacks; one left behind a wreck has let its fire go. By night as much of it as the engine is drawn: none from one the dark hides. */
@@ -992,81 +810,16 @@ export class TopDownBattleScene extends Phaser.Scene {
     }
   }
 
-  /** The banner for an objective event (SPEC §4.4). */
-  private objectiveCall(what: 'destroyed' | 'lost', done: boolean, enemy: EnemyId, stranded = 0): string {
-    const o = this.world.objective;
-    const names = MODES[o.mode].target ?? ['target', 'targets'];
-    if (isCommandPost(enemy) && this.world.monolith) {
-      // A Pursuit's post (the mobile one since Dec 22, 2026; the static one in practice): the Monolith was run from it.
-      if (what === 'destroyed') return `Command post destroyed${o.unpaid ? '' : `: +${objectiveBonus(o, this.world.salvageScale)}`}\nThe Monolith destroys itself`;
-      return `${o.command?.mobile?.state === 'escaped' ? 'Mobile command post escaped' : 'Command post missed'}\nThe Monolith keeps coming: make for the extraction line`;
-    }
-    if (enemy === 'commandPost') return what === 'destroyed' ? 'Command post destroyed\nReinforcements cut off' : 'Command post bypassed\nObjective missed';
-    // The mobile one (SPEC §7.9): got away over the extraction line, or left behind.
-    if (enemy === 'mobilePost') {
-      if (what === 'destroyed') return 'Mobile command post destroyed\nReinforcements cut off';
-      return o.command?.mobile?.state === 'escaped' ? 'Mobile command post escaped\nObjective missed' : 'Mobile command post bypassed\nObjective missed';
-    }
-    // A sector objective's share of the convoy (Interdiction): the moment it's taken.
-    const goal = this.objectiveBattle() ? DIRECTIVES[this.ctx.run.directive].goal : null;
-    if (what === 'destroyed' && goal?.kind === 'share' && o.destroyed === requiredTargets(goal.share, o.total) && !done) {
-      const left = o.total - o.destroyed - o.lost;
-      return `Convoy stopped\nObjective taken - ${left} ${left === 1 ? names[0] : names[1]} left`;
-    }
-    // The objective is a share (SPEC §4.4): each target down raises the percentage and pays its part.
-    const pct = objectivePercent(o);
-    // What the shares have paid, in the three places a banner says it; nothing in the run's last battle, which pays none (SPEC §3).
-    const sum = objectiveBonus(o, this.world.salvageScale);
-    const paid = o.unpaid ? '' : `: +${sum}`;
-    const gain = (then: string): string => (o.unpaid ? `${then[0]!.toUpperCase()}${then.slice(1)}` : `+${sum} salvage - ${then}`);
-    const banked = o.unpaid ? '' : `\n+${sum} salvage`;
-    if (o.mode === 'intercept') {
-      const left = o.total - o.destroyed - o.lost;
-      if (what === 'lost') return left > 0 ? `An engine got through\n${left} ${left === 1 ? names[0] : names[1]} left on the field` : `The train got through\n${o.destroyed} of ${o.total} engines destroyed${paid}`;
-      // Left behind a wreck (SPEC §7.3): out of the fight, and counted.
-      const fate = stranded > 0 ? (stranded === 1 ? 'Engine stranded' : `${stranded} engines stranded`) : 'Engine destroyed';
-      if (done && objectiveComplete(o)) return `${stranded > 0 ? fate : 'Last engine destroyed'} - 100%\nThe train is stopped${paid}`;
-      return `${fate} - ${pct}%\n${gain('the train slows')}`;
-    }
-    if (done) {
-      if (objectiveComplete(o)) {
-        if (o.mode === 'gauntlet') return `Line cleared - 100%\nEvery raider destroyed${paid}`;
-        return o.mode === 'breach' ? `Fortress breached - 100%\nEvery gun silenced${paid}` : `Convoy destroyed - 100%\nNothing got away${paid}`;
-      }
-      const whole = o.mode === 'breach' ? 'Fortress' : o.mode === 'gauntlet' ? 'Raiders' : 'Convoy';
-      return o.destroyed === 0 ? `Objective failed\nNo ${names[1]} destroyed` : `${whole} ${pct}% destroyed${banked}`;
-    }
-    const left = o.total - o.destroyed - o.lost;
-    const tail = `${left} ${left === 1 ? names[0] : names[1]} left`;
-    if (what === 'destroyed') return `${names[0][0]!.toUpperCase()}${names[0].slice(1)} destroyed - ${pct}%\n${gain(tail)}`;
-    return o.mode === 'chase' || o.mode === 'gauntlet' ? `A ${names[0]} got away\n${tail}` : `A ${names[0]} left behind\n${tail}`;
+  /** The banner for an objective event (SPEC §4.4) in this battle (`battleBanner.ts`). Not private: only the text audit calls it, by name. */
+  objectiveCall(what: 'destroyed' | 'lost', done: boolean, enemy: EnemyId, stranded = 0): string {
+    return objectiveCall(this.world, this.directiveGoal(), what, done, enemy, stranded);
   }
 
-  /** After the extraction call has had `OUTRO_TIME`, each commendation the battle earned has the banner for `BANNER_TIME`. */
-  private outroCall(): string | null {
-    // The outro began at OUTRO_TIME + BANNER_TIME × calls: this is how long since the extraction's call ended.
-    const since = BANNER_TIME * this.outroCalls.length - this.outro;
-    return since >= 0 ? (this.outroCalls[Math.floor(since / BANNER_TIME)] ?? null) : null;
+  /** The Directive's goal, in a sector's objective battle of a real run; null otherwise. */
+  private directiveGoal(): DirectiveGoal | null {
+    return this.objectiveBattle() ? DIRECTIVES[this.ctx.run.directive].goal : null;
   }
 
-  /** While the brake's tank is on its way (SPEC §7.14, `sim/chaser.ts`): the kind, and what brought it. It ends as the tank drives on. */
-  private chaserBanner(): string | null {
-    const c = this.world.chaser.warning;
-    return c ? `${ENEMIES[c.kind].name} closing\nToo long on the brake` : null;
-  }
-
-  /** For a few seconds after the alert clock sends a wave (SPEC §4.2): it's on its way. */
-  private alertBanner(): string | null {
-    const w = this.world;
-    if (this.alertShownAt === null || w.time - this.alertShownAt > 2.5 || w.lastStand || w.extractedAt !== null) return null;
-    return `Enemy reinforcements\nWave ${w.encounter.alert.wave}`;
-  }
-
-  /**
-   * Screen shake with its amplitude in game pixels. Phaser's intensity is a fraction of the
-   * camera size, applied with zoom twice over, so it's converted here to stay the same on every
-   * render scale.
-   */
   /** Whether a sim point is in a river (shallows or deep water). */
   private wet(x: number, y: number): boolean {
     const t = this.world.terrain.tileAt(x, y);
@@ -1074,18 +827,6 @@ export class TopDownBattleScene extends Phaser.Scene {
   }
 
   private readonly wetAt = (x: number, y: number): boolean => this.wet(x, y);
-
-  private shake(ms: number, gamePx: number): void {
-    const cam = this.cameras.main;
-    cam.shake(ms, gamePx / (cam.width * cam.zoom));
-  }
-
-  /** Troops on foot falling: a hit and a puff, and the body left on the ground for those who leave one (`EnemyArt.fallen`), lying as he faced. */
-  private troopDown(fallen: string | undefined, id: number, x: number, y: number): void {
-    this.fx.impact(x, y);
-    this.fx.smokePuff(x, y);
-    if (fallen && !this.wet(x, y)) this.units.addDecal(fallen, x, y, this.units.enemyHeading(id), 1.6);
-  }
 
   /** Remember what's drawn before a sim step, for render interpolation. */
   private capture(): void {
@@ -1135,15 +876,8 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (m && this.monolithView) {
       const left = this.interp.lerp(w.frame, 0, w.frame.left);
       const back = this.monolithView.update(m, this.interp.lerp(m, 0, m.x), left, this.layout.height, w.time, dt, this.fx);
-      // Its prow back in the frame after it had been left behind.
-      if (back && m.alive && !b.destroyed) this.objectiveShown = { at: w.time, text: 'Monolith closing in\nSpeed up to pull away' };
-      // Its entrance, where the opening didn't name it: what's behind, and the ask, as they are called once it is known.
-      if (this.withheld && this.monolithView.seen) {
-        this.objectiveShown = { at: w.time, text: this.withheld };
-        this.withheld = null;
-        // The weather's call, not made yet, waits for it.
-        if (w.time < BANNER_TIME) this.conditionAt = w.time + BANNER_TIME;
-      }
+      // Its prow back in the frame after it had been left behind, and its entrance where the opening didn't name it.
+      this.showCall(monolithCall(w, this.banner, back, this.monolithView.seen));
     }
     // The searchlights' lenses, the Monolith's on its prow as drawn, each at the place the light gave its beam last frame.
     this.searchView.update(m ? this.interp.lerp(m, 0, m.x) : null, (key) => this.light?.fade.stateOf(key)?.place ?? 0);
@@ -1299,559 +1033,129 @@ export class TopDownBattleScene extends Phaser.Scene {
 
   private handleEvents(): void {
     const w = this.world;
-    const cam = this.cameras.main;
-    const ts = w.terrain.tileSize;
     this.weather?.handle(w.events);
     // The service record: what came into view and what was destroyed; a commendation earned takes its turn on the banner.
     const real = countsAsReal(battleSetting(realFor(this.ctx), w));
     this.counted &&= real;
     const earned = this.record?.frame(w, real, this.monolithView?.seen ?? false) ?? [];
     for (const id of earned) this.callQueue.push(commendationCall(id));
+    const goal = this.directiveGoal();
     for (const ev of w.events) {
-      switch (ev.type) {
-        case 'fire': {
-          const role = WEAPONS[ev.weapon].role;
-          if (ev.owner === 'player') this.behemothView.onFire(ev.slot ?? '', ev.weapon);
-          const spec = WEAPONS[ev.weapon].projectile;
-          const kind = spec.kind;
-          const launched = spec.kind === 'shell' && (spec.look === 'rocket' || spec.look === 'ballistic');
-          // Lasers, flames, slugs, lightning, and the EMP make no muzzle flash here: their own events draw
-          // them, and a slug's flash rides the barrel it left (`RailView`).
-          if (kind === 'beam' || kind === 'rail' || kind === 'arc') {
-            if (role === 'main') this.shake(kind === 'rail' ? 120 : 50, kind === 'rail' ? 1.5 : 0.5);
-            if (kind === 'rail' && ev.slot) this.rails.flash(ev.slot, WEAPONS[ev.weapon]);
-            if (kind === 'arc') this.boltSlot = ev.slot ?? null;
-          } else if (kind === 'flame' || kind === 'pulse') {
-            // Drawn by the flame and emp events.
-          } else if (launched) {
-            // Rockets and missiles leave the rails in a puff of smoke.
-            this.fx.smokePuff(ev.x, ev.y);
-            if (spec.kind === 'shell' && spec.look === 'ballistic') this.shake(150, 1);
-          } else if (spec.kind === 'shell' && spec.look === 'bfr') {
-            this.fx.bfrLaunch(ev.x, ev.y);
-            this.shake(260, 3);
-          } else if (ev.owner === 'player' && role === 'main') {
-            const m = (ev.slot && this.behemothView.muzzle(w.behemoth, ev.slot)) || ev;
-            this.fx.muzzle(m.x, m.y, m.angle, true);
-            this.shake(80, 1);
-          } else if (role === 'missile') {
-            this.fx.smokePuff(ev.x, ev.y);
-          } else if (ev.weapon === 'rifle') {
-            this.fx.riflePop(ev.x, ev.y, ev.angle);
-          } else {
-            this.fx.muzzle(ev.x, ev.y, ev.angle, false);
-          }
-          break;
-        }
-        // A gun's point defense fires tracer rounds; a laser's, a beam.
-        case 'intercept':
-          if (WEAPONS[ev.weapon].category === 'ballistic') this.fx.tracers(ev.x0, ev.y0, ev.x, ev.y, ev.hit);
-          else this.pinned.pdLine({ x: ev.x, y: ev.y }, ev.hit, this.interceptRoot(ev), { x: ev.x0, y: ev.y0 });
-          break;
-        // A convoy hauler's ECM broke a missile's lock: a crackle on the missile, a small pulse off the jammer.
-        // The Behemoth's own ECM: the same, off its radome as drawn each frame.
-        case 'jammed':
-          this.fx.jam(ev.x0, ev.y0, ev.x, ev.y, ev.own ? () => this.behemothView.radomeAt() : undefined);
-          break;
-        case 'beam':
-          // Drawn from the barrel as it's drawn each frame, so it pivots with the mount.
-          this.lasers.pulse(ev.slot, WEAPONS[ev.weapon], ev);
-          break;
-        case 'plasmaBurn':
-          this.fx.plasmaBurn(ev.x, ev.y);
-          break;
-        case 'flame':
-          this.fires.jet(ev);
-          break;
-        case 'emp':
-          this.fx.empRing(ev.x, ev.y, ev.radius);
-          this.shake(160, 2);
-          break;
-        case 'mineFried':
-          // Its fuze burnt out: a crackle, and the dead lid left lying (under the treads' marks).
-          this.fx.sparks(ev.x, ev.y);
-          this.units.addDecal('mine_dud', ev.x, ev.y, 0, 0.5);
-          break;
-        case 'rail':
-          this.rails.wake(WEAPONS[ev.weapon], ev.x0, ev.y0, ev.x1, ev.y1);
-          this.fx.railHits(ev.hits, WEAPONS[ev.weapon].size === 'L');
-          break;
-        case 'arc': {
-          // Its first leg starts at the barrel as drawn each frame.
-          const slot = this.boltSlot;
-          this.pinned.bolt(ev.points, WEAPONS[ev.weapon].size === 'L', ev.hit, () => (slot ? this.behemothView.drawnMuzzle(w.behemoth, slot) : null));
-          break;
-        }
-        case 'lightning': {
-          // From the sky: a bolt from the very top of the screen down onto where it struck (slanting
-          // a little), then its leaps. View y = -sim x, so the top edge is -scrollY (`syncCamera`).
-          const at = ev.points[0]!;
-          const sky = { x: Math.max(at.x, -cam.scrollY + 2), y: at.y + (Math.random() - 0.5) * 60 };
-          this.pinned.bolt([sky, ...ev.points], true, true);
-          // With the light worked, a light where it came down and along its leaps (none at off: nothing is worked).
-          this.light?.lights.strike(ev.points);
-          if (!ev.hit) this.units.addDecal('scorch', at.x, at.y, Math.random() * Math.PI * 2, 1.5, 0.6);
-          this.shake(140, 1.5);
-          break;
-        }
-        case 'explosion':
-          // A shell landing in a river splashes; nothing to scorch.
-          if (this.wet(ev.x, ev.y)) {
-            this.fx.splash(ev.x, ev.y, ev.radius);
-            break;
-          }
-          if (ev.plasma) this.fx.plasmaBurst(ev.x, ev.y, ev.radius);
-          else if (ev.fire) this.fx.fireball(ev.x, ev.y, ev.radius);
-          else if (ev.huge) {
-            // The BFR coming down: the biggest blast short of the reactor, and below it.
-            this.fx.bfrBlast(ev.x, ev.y, ev.radius);
-            for (let i = 0; i < 40; i++) {
-              const a = Math.random() * Math.PI * 2;
-              const d = ev.radius * 0.8 * Math.sqrt(Math.random()) * (i < 12 ? 0.35 : 1);
-              this.units.addDecal('scorch', ev.x + Math.cos(a) * d, ev.y + Math.sin(a) * d, Math.random() * Math.PI * 2, 1.5, i < 12 ? 1.8 : 1);
-            }
-            this.shake(700, 8);
-          } else if (ev.radius >= BIG_BLAST) {
-            // A ballistic missile coming down: the biggest blast short of the reactor.
-            this.fx.bigExplosion(ev.x, ev.y);
-            this.fx.explosion(ev.x, ev.y, ev.radius);
-            this.shake(400, 3);
-          } else this.fx.explosion(ev.x, ev.y, ev.radius);
-          this.units.addDecal('scorch', ev.x, ev.y, Math.random() * Math.PI * 2, 1.5);
-          break;
-        case 'impact':
-          this.fx.impact(ev.x, ev.y);
-          break;
-        case 'groundHit':
-          this.fx.groundHit(ev.x, ev.y);
-          break;
-        case 'facingHit':
-          this.fx.weakSpot(ev.x, ev.y, ev.facing === 'rear');
-          break;
-        case 'behemothHit':
-          this.behemothView.onHit(ev.arc);
-          this.fx.hullHit(ev.x, ev.y, ev.damage);
-          this.hud?.flash(ev.arc);
-          break;
-        case 'componentDamaged':
-          this.hud?.flash(ev.component);
-          break;
-        case 'componentDestroyed': {
-          // Blows up where the part sits (one of the pods, for the treads; on the trailer, for its parts).
-          const b = w.behemoth;
-          const anchors = componentAnchors(b, ev.component);
-          const at =
-            trailerPartAt(b, ev.component) ??
-            hullToSim({ x: b.x, y: b.y, heading: b.heading, turret: 0 }, anchors[Math.floor(Math.random() * anchors.length)]!);
-          this.fx.bigExplosion(at.x, at.y);
-          this.shake(200, 4);
-          break;
-        }
-        case 'cookOff': {
-          // At the magazine: vented, a jet out of the deck; otherwise the hull is torn open from inside.
-          const b = w.behemoth;
-          const at = hullToSim({ x: b.x, y: b.y, heading: b.heading, turret: 0 }, componentAnchors(b, 'magazine')[0]!);
-          if (ev.vented) {
-            this.fx.vent(at.x, at.y);
-            this.shake(300, 5);
-          } else {
-            // The rounds going up across the hull, one after another (render-only randomness).
-            const pose = { x: b.x, y: b.y, heading: b.heading, turret: 0 };
-            const { length, width } = b.chassis;
-            const pops = Array.from({ length: 10 }, () => hullToSim(pose, { x: (Math.random() - 0.5) * length * 0.8, y: (Math.random() - 0.5) * width * 0.7 }));
-            this.fx.cookOff(at.x, at.y, pops);
-            this.shake(900, 10);
-          }
-          this.cookOffShown = { at: w.time, vented: ev.vented };
-          this.hud?.flash('magazine');
-          break;
-        }
-        case 'trailerHit':
-          this.trailerView?.onHit();
-          this.fx.hullHit(ev.x, ev.y, ev.damage);
-          this.hud?.flash('trailerArmor');
-          break;
-        case 'trailerLost':
-          if (ev.how === 'jettisoned') this.trailerView?.onJettison(ev.mine);
-          break;
-        case 'trailerBlast': {
-          const view = this.trailerView;
-          // The burnt-out bed stays where it went up, in a ring of scorch.
-          if (view) this.units.addDecal(view.wreckKey, ev.x, ev.y, view.heading, 2);
-          view?.onGone();
-          this.fx.bigExplosion(ev.x, ev.y);
-          for (let i = 0; i < 24; i++) {
-            const a = Math.random() * Math.PI * 2;
-            const d = ev.radius * 0.8 * Math.sqrt(Math.random());
-            this.units.addDecal('scorch', ev.x + Math.cos(a) * d, ev.y + Math.sin(a) * d, Math.random() * Math.PI * 2, 1.5);
-          }
-          this.shake(500, 6 + ev.radius / 20);
-          break;
-        }
-        case 'reloaded':
-          this.hud?.flash(ev.slot);
-          break;
-        case 'droneLost':
-          this.fx.explosion(ev.x, ev.y, 6);
-          this.fx.smokePuff(ev.x, ev.y);
-          break;
-        case 'revived':
-          this.reviveShown = { at: w.time, ok: true };
-          for (let i = 0; i < 12; i++) this.fx.sparks(ev.x + (Math.random() - 0.5) * 50, ev.y + (Math.random() - 0.5) * 40);
-          cam.flash(200, 120, 255, 230);
-          this.shake(300, 4);
-          break;
-        case 'reviveFailed':
-          this.reviveShown = { at: w.time, ok: false };
-          break;
-        case 'barrage':
-          // The Monolith's heavy rocket, called out the first time: its mark is the larger, amber one.
-          if (ev.heavy && !this.rocketCalled) {
-            this.rocketCalled = true;
-            this.objectiveShown = { at: w.time, text: 'Heavy rocket inbound\nGet clear of its mark' };
-          }
-          break;
-        case 'monolithDestroyed': {
-          // Its self-destruct: seen at the foot of the frame if the prow is in it, felt if it isn't.
-          const B = MONOLITH_BLAST;
-          if (this.monolithView?.seen) {
-            this.fx.monolithBlast(ev.x, w.terrain.height);
-            // The ground ahead of it scorched (behind its line is under the wreck).
-            for (let i = 0; i < 30; i++) this.units.addDecal('scorch', ev.x + Math.random() * 50, Math.random() * w.terrain.height, Math.random() * Math.PI * 2, 1.5, 1 + Math.random());
-            cam.flash(B.flash, 255, 255, 255);
-            this.shake(B.shakeMs, B.shakePx);
-          } else {
-            cam.flash(B.feltFlash, 255, 190, 120);
-            this.shake(B.feltShakeMs, B.feltShakePx);
-          }
-          // Destroyed by the dev console, with its post still standing: its end called on its own.
-          if (w.objective.command?.state !== 'destroyed') this.objectiveShown = { at: w.time, text: 'The Monolith destroys itself' };
-          break;
-        }
-        case 'reactorCritical':
-          this.shake(ev.fuse * 1000, 2);
-          break;
-        case 'extracted':
-          if (this.demo) break;
-          this.won = { ...this.ctx, run: completeBattle(this.ctx.run, w) };
-          // Saved the moment the line is crossed, so closing the tab during the outro keeps the win.
-          checkpoint(this.won);
-          // The record too. The commendations still waiting for the banner, and those the battle's end
-          // earned, are called after the extraction's own call, the outro held long enough for each;
-          // after the run's last battle its summary lists them instead, straight after the usual outro.
-          const ended = (this.record?.extracted(w.objective.mode, this.won.run) ?? []).map(commendationCall);
-          const waiting = this.callQueue.filter(isRecordCall);
-          this.outroCalls = this.won.run.next === 'map' ? [...waiting, ...ended] : [];
-          this.outro = OUTRO_TIME + BANNER_TIME * this.outroCalls.length;
-          botLog('battle', `extracted, ${this.battleTally()}`);
-          break;
-        case 'detonation':
-          if (!this.demo) {
-            botLog('battle', `reactor detonated, ${this.battleTally()}`);
-            // What it earned is on the run summary (the death message holds the field until then).
-            this.record?.detonated(ev.kills, this.ctx.run);
-            if (this.ctx.endless) {
-              // An endless run is never saved and never on the top runs: its score is offered to the endless best, right then (so closing the tab keeps it).
-              const end = this.endEndless();
-              botLog('battle', `endless run over: ${end.distance} m, ${end.lines} supply lines, score ${end.score.total}${end.best.beaten ? ', a new best' : ''}`);
-            } else {
-              endRun(this.ctx);
-              const summary = this.blastSummary();
-              this.final = { summary, rank: recordRun(this.ctx, summary) };
-            }
-            this.detonatedAt = this.time.now;
-            // Nothing left to aim: the reticle goes, and stays out of the summary's still.
-            this.reticle.setVisible(false);
-            // Once the flash has faded and the fireball fills the field.
-            this.time.delayedCall(SHOT_DELAY_MS, () => this.takeShot());
-          }
-          this.fx.detonation(ev.x, ev.y, ev.radius);
-          // A scorched crater: dense at the center, thinning out toward the blast's edge.
-          for (let i = 0; i < 70; i++) {
-            const a = Math.random() * Math.PI * 2;
-            const d = ev.radius * 0.85 * Math.sqrt(Math.random()) * (i < 20 ? 0.35 : 1);
-            this.units.addDecal('scorch', ev.x + Math.cos(a) * d, ev.y + Math.sin(a) * d, Math.random() * Math.PI * 2, 1.5, i < 20 ? 2 : 1);
-          }
-          // The white sheet: with the light worked, as strong as `LIGHT.detonation.sheet` (the detonation's light does the work); at off as before.
-          if (lightQuality() !== 'off') {
-            cam.flashEffect.alpha = LIGHT.detonation.sheet;
-            cam.once(Phaser.Cameras.Scene2D.Events.FLASH_COMPLETE, () => (cam.flashEffect.alpha = 1));
-          }
-          cam.flash(250, 255, 255, 255);
-          this.shake(900, 14);
-          break;
-        // A unit a laser tower's beam killed (SPEC §7.11) goes up as any does; it is only no kill of the player's.
-        case 'enemyBurned':
-        case 'enemyDestroyed': {
-          const wreck = ENEMY_ART[ev.enemy].wreck;
-          if (ENEMY_ART[ev.enemy].hulk) {
-            // A train's vehicle: the fireball; its wreck lies where it left the rails (`TrainView`).
-            this.fx.bigExplosion(ev.x, ev.y);
-            this.shake(140, ev.cause === 'crushed' ? 2 : 3);
-            break;
-          }
-          if (!wreck) {
-            // Infantry: no wreck, no fireball; a rifleman leaves his body.
-            this.troopDown(ENEMY_ART[ev.enemy].fallen, ev.id, ev.x, ev.y);
-            break;
-          }
-          if (this.wet(ev.x, ev.y)) this.fx.splash(ev.x, ev.y, 24);
-          else this.units.addDecal('scorch', ev.x, ev.y, Math.random() * Math.PI * 2, 1.5);
-          this.units.addDecal(wreck, ev.x, ev.y, this.units.enemyHeading(ev.id), 2);
-          this.fx.bigExplosion(ev.x, ev.y);
-          this.shake(120, ev.cause === 'crushed' ? 1.5 : 2.5);
-          break;
-        }
-        // A rifleman of a regiment not its last (SPEC §7.12): he falls as any of them does.
-        case 'riflemanDown':
-          this.troopDown(ENEMY_ART.infantryRegiment.fallen, ev.id, ev.x, ev.y);
-          break;
-        case 'tileChanged': {
-          const x = (ev.col + 0.5) * ts;
-          const y = (ev.row + 0.5) * ts;
-          const down = ev.state === 'destroyed' || ev.state === 'flattened';
-          // Bridges have their own effect, once for the whole span (bridgeCollapse).
-          if (MATERIALS[ev.mat].bearing?.give === 'span') break;
-          const debris = MATERIALS[ev.mat].debris;
-          if (debris === 'wood') ev.state === 'destroyed' ? this.fx.forestBurnt(x, y) : this.fx.forestFlattened(x, y);
-          else if (debris === 'ice' && ev.state === 'destroyed') this.fx.splash(x, y, 10);
-          else if (debris && debris !== 'ice' && down) this.fx.buildingCollapse(x, y);
-          break;
-        }
-        case 'bridgeCollapse': {
-          // A footbridge goes with a splash, not a jolt.
-          const slight = MATERIALS[ev.mat].bearing?.quiet;
-          this.fx.buildingCollapse(ev.x, ev.y);
-          this.fx.splash(ev.x, ev.y, (slight ? 8 : 18) + ev.tiles * 1.5);
-          if (!slight) this.shake(220, 3);
-          break;
-        }
-        case 'civilian':
-          // A car run down leaves its mark on the road.
-          if (ev.what === 'crushed') this.units.addDecal('scorch', ev.x, ev.y, Math.random() * Math.PI * 2, 0.8);
-          break;
-        case 'collision': {
-          const shake = OBSTACLE_CLASSES[ev.obstacle].shake;
-          this.fx.plow(ev.x, ev.y, ev.obstacle === 'heavy' || ev.obstacle === 'medium' || ev.obstacle === 'rock');
-          // The trailer's own contact jolts the trailer, not the plow.
-          if (ev.trailer) {
-            this.trailerView?.onHit();
-            this.hud?.flash('trailerArmor');
-          } else {
-            this.behemothView.onRam();
-          }
-          if (shake > 0) this.shake(140, 3.5 * shake);
-          break;
-        }
-        case 'scrape':
-          this.fx.scrape(ev.x, ev.y);
-          break;
-        case 'immobilized':
-          this.shake(400, 5);
-          break;
-        case 'wave':
-          // Late in a stand a wave can find the field full and bring nothing: nothing to announce.
-          if (ev.units > 0) this.waveShownAt = w.time;
-          break;
-        case 'alert':
-          this.alertShownAt = w.time;
-          break;
-        case 'squall':
-          if (ev.rising) this.squallShownAt = w.time;
-          break;
-        case 'objective':
-          this.objectiveShown = { at: w.time, text: this.objectiveCall(ev.what, ev.done, ev.enemy, ev.stranded) };
-          break;
-        case 'supplyLine':
-          // No extraction (SPEC §3.2): the line just crossed stays drawn behind, the next one ahead; the banner says what it gave.
-          this.crossedX = ev.x;
-          this.placeSupplyLines();
-          this.objectiveShown = { at: w.time, text: supplyLineCall(ev) };
-          botLog('battle', `supply line ${ev.line} at ${Math.round(w.time)} s: ${ev.rearmed} rearmed, ${ev.repaired} repaired, threat ${ev.threat}`);
-          break;
-        case 'mineLaid':
-        case 'lidOpen':
-        case 'lidDuck':
-          this.fx.smokePuff(ev.x, ev.y);
-          break;
-        case 'salvage':
-          this.salvage.add(ev.x, ev.y, ev.amount, ev.source);
-          break;
-        case 'cityGun':
-          // A railway gun standing in the city (SPEC §4.6 "Rail"): called after the battle's own call, as a trial's is.
-          this.callQueue.push('Railway gun up the line\nWatch the red rings');
-          break;
-        case 'trainStart':
-          this.objectiveShown = { at: w.time, text: `Armored train ahead\nDestroy its ${ev.engines} engines${ev.gun ? '\nRailway gun: watch the red rings' : ''}` };
-          break;
-        case 'trainStrike':
-          this.fx.buildingCollapse(ev.x, ev.y);
-          if (ev.blast !== null) {
-            // The engine going up against the hull: the biggest fireball a train makes.
-            this.fx.bigExplosion(ev.x, ev.y);
-            this.fx.fireball(ev.x, ev.y, ev.blast);
-            for (let i = 0; i < 8; i++) this.fx.sparks(ev.x + (Math.random() - 0.5) * 50, ev.y + (Math.random() - 0.5) * 50);
-            this.units.addDecal('scorch', ev.x, ev.y, Math.random() * Math.PI * 2, 3);
-          }
-          this.shake(ev.blast !== null ? 520 : 300, ev.blast !== null ? 8 : 5);
-          this.objectiveShown = { at: w.time, text: ev.blast !== null ? 'An engine blows up against the hull\nGet clear of the pileup' : 'Rammed by the train\nGet off the track' };
-          break;
-        case 'trainPlow':
-          // An engine through a wreck on its track: plate and sparks thrown aside.
-          this.fx.plow(ev.x, ev.y, true);
-          this.fx.buildingCollapse(ev.x, ev.y);
-          for (let i = 0; i < 5; i++) this.fx.sparks(ev.x + (Math.random() - 0.5) * 30, ev.y + (Math.random() - 0.5) * 30);
-          this.shake(160, 2.5);
-          break;
-        case 'unmask': {
-          // The side panels blown off toward the hull, along the car's length.
-          for (const along of [-12, 0, 12]) {
-            const x = ev.x + Math.cos(ev.heading) * along;
-            const y = ev.y + Math.sin(ev.heading) * along + ev.side * 10;
-            this.fx.smokePuff(x, y);
-            this.fx.sparks(x, y + ev.side * 6);
-          }
-          this.fx.plow(ev.x, ev.y + ev.side * 14, false);
-          this.shake(120, 2);
-          this.objectiveShown = { at: w.time, text: 'Ambush\nA boxcar drops its sides: guns' };
-          break;
-        }
-        case 'hullBurn':
-          // The projector's blue flame, where it plays on the armor.
-          this.fx.flame(ev.x, ev.y, true);
-          if (Math.random() < 0.3) this.fx.ember(ev.x, ev.y);
-          break;
-        case 'mineFlung':
-          this.fx.smokePuff(ev.x0, ev.y0);
-          break;
-        case 'trainAbandoned':
-          this.objectiveShown = { at: w.time, text: `${ev.cars} ${ev.cars === 1 ? 'car' : 'cars'} abandoned behind the wreck\nScuttling charges set: get clear` };
-          break;
-        case 'trainScuttle':
-          this.shake(120, 2.5);
-          break;
-        case 'trainBroken':
-          // Blown off the rails: a fireball, the wreck's scar, and what was coupled behind it coming on.
-          this.fx.bigExplosion(ev.x, ev.y);
-          this.fx.fireball(ev.x, ev.y, 26);
-          this.fx.buildingCollapse(ev.x, ev.y);
-          this.units.addDecal('scorch', ev.x, ev.y, ev.heading, 2);
-          if (ev.behind > 0) {
-            this.shake(260, 4);
-            this.objectiveShown = { at: w.time, text: `The train is cut in two\n${ev.behind} ${ev.behind === 1 ? 'car piles' : 'cars pile'} into the wreck` };
-          }
-          break;
-        case 'trainDerail':
-          if (ev.sunk) this.fx.splash(ev.x, ev.y, 30);
-          else {
-            // Each one that piles in goes up: fire, flying plate, a scar under it.
-            this.fx.bigExplosion(ev.x, ev.y);
-            this.fx.fireball(ev.x, ev.y, 30);
-            this.fx.buildingCollapse(ev.x, ev.y);
-            for (let i = 0; i < 4; i++) this.fx.sparks(ev.x + (Math.random() - 0.5) * 30, ev.y + (Math.random() - 0.5) * 30);
-            this.units.addDecal('scorch', ev.x, ev.y, ev.heading, 2.2);
-          }
-          this.shake(320, 5);
-          if (ev.first) this.objectiveShown = { at: w.time, text: ev.sunk ? 'The bridge is down\nThe train goes into the river' : 'Track cut\nThe train is coming off the rails' };
-          break;
-        case 'trainRaid': {
-          // Which side of the armored train's track it's on: beyond it from the lane, or this side.
-          const where = w.train?.main ? (ev.track === 1 ? 'On the far track' : 'On the near track') : 'Coming up the line';
-          this.objectiveShown = { at: w.time, text: `Attack train behind\n${where}` };
-          break;
-        }
-        case 'trainTunnel':
-          if (!ev.raid) this.objectiveShown = { at: w.time, text: 'The train is in a tunnel\nIt comes out on your other side' };
-          break;
-        case 'raidsOver':
-          this.objectiveShown = { at: w.time, text: 'The line is quiet\nMake for the extraction line' };
-          break;
-        case 'oilIgnite':
-          this.fx.fireball(ev.x, ev.y, ev.radius + 6);
-          break;
-        case 'shieldBlock':
-          this.fx.sparks(ev.x, ev.y);
-          this.fx.impact(ev.x, ev.y);
-          break;
-        case 'trainStopped':
-          this.objectiveShown = { at: w.time, text: `${ev.derailed ? 'Train derailed' : 'Train stopped'} - objective taken\n${w.objective.unpaid ? 'Make' : `+${objectiveBonus(w.objective, w.salvageScale)} salvage - make`} for the extraction line` };
-          break;
-        case 'convoyAlarm':
-          this.objectiveShown = { at: w.time, text: MODES.chase.convoy?.alarm.call ?? '' };
-          break;
-        // The battle's mobile command post pulling out (SPEC §7.9): called, and its treads throw up dust.
-        case 'postRunning':
-          if (ev.objective) this.objectiveShown = { at: w.time, text: POST_RUNNING_CALL };
-          for (let i = 0; i < 6; i++) this.fx.treadDust(ev.x + (Math.random() - 0.5) * 24, ev.y + (Math.random() - 0.5) * 20);
-          break;
-        // Sappers (SPEC §7.5): the calls go up at once, over whatever the banner holds.
-        case 'boarded':
-          this.objectiveShown = { at: w.time, text: `Boarders on the hull\n${partName(w.behemoth, ev.component)}` };
-          break;
-        case 'chargeSet':
-          this.objectiveShown = { at: w.time, text: `Charge set\n${partName(w.behemoth, ev.component)}: blast in ${Math.round(ev.fuse)} s` };
-          break;
-        case 'chargeBlast':
-          // On the deck where it was set; the part's loss, if it goes, is called as any loss is (`componentDestroyed`).
-          this.fx.explosion(ev.x, ev.y, CHARGE_BLAST_LOOK);
-          this.fx.hullHit(ev.x, ev.y, 30);
-          this.behemothView.onHit('top');
-          this.shake(250, 4);
-          break;
-        // Only the battle's first charge laid ahead is called (SPEC §7.5); the rest show by their mark.
-        case 'chargeLaid':
-          if (ev.first) this.objectiveShown = { at: w.time, text: 'Charge laid ahead\nSteer round it or shoot it' };
-          this.fx.smokePuff(ev.x, ev.y);
-          break;
-        // An EMP killed a charge (SPEC §7.5): its fuze burnt out with a crackle, as a mine's; one on the ground lies dead, one aboard is gone.
-        case 'chargeFried':
-          this.fx.sparks(ev.x, ev.y);
-          break;
-        // A command jeep destroyed (SPEC §7.13): its ring and marks are already out; the call.
-        case 'commandLost':
-          this.objectiveShown = { at: w.time, text: COMMAND_LOST_CALL };
-          break;
-        case 'sapperClear':
-        case 'sapperFell':
-          this.fx.treadDust(ev.x, ev.y);
-          break;
-        // Jump troops (SPEC §7.7): the jets kick up dust going up, and the landing throws it.
-        case 'jumpTakeOff':
-        case 'jumpLand':
-          this.fx.treadDust(ev.x, ev.y);
-          break;
-        // An APC (SPEC §7.10): its ramp slams down, and each team out of it kicks up dust.
-        case 'apcDrop':
-        case 'apcUnload':
-          this.fx.treadDust(ev.x, ev.y);
-          break;
-        case 'trialPassed':
-          this.callQueue.push(passedCall(ev.weapon));
-          break;
-        case 'sighted': {
-          // Queued, so units met together are each called in turn (a discovery is saved at once; never by the performance report's page).
-          const call = ENEMIES[ev.enemy].callout;
-          if (call?.per === 'first' && !PERF) saveDiscoveries([ev.enemy]);
-          this.callQueue.push(call?.text ?? ENEMIES[ev.enemy].name);
-          break;
-        }
-      }
+      // What the event says (`battleBanner.ts`): its moments noted, a call queued, or one up at once.
+      this.showCall(eventCall(ev, w, this.banner, this.callQueue, goal));
+      // What it means to the run (the scene's own), then what it draws (`render/eventEffects.ts`).
+      this.noteEvent(ev);
+      drawEvent(ev, this.eventCtx);
     }
     w.events.length = 0;
-    this.callCaught();
-    const shown = this.objectiveShown;
-    if (this.callQueue.length && (!shown || w.time - shown.at > BANNER_TIME)) this.objectiveShown = { at: w.time, text: this.callQueue.shift()! };
+    // A Pursuit's prow catching the hull, then the next call waiting its turn.
+    this.showCall(caughtCall(w, this.banner));
+    this.showCall(nextCall(w, this.objectiveShown, this.callQueue));
   }
 
-  /** A Pursuit: the moment the Monolith's prow catches a hull that can still drive, called out (at most every `CAUGHT_CALL_GAP` s). */
-  private callCaught(): void {
+  /** The scene as the effects' handlers reach it: every view by a getter (a restart makes them anew, and the trailer's, the Monolith's, the light, and the HUD may be none), and the bolt's slot, kept from battle to battle. */
+  private effectContext(): EffectContext {
+    const scene = this;
+    return {
+      get world() {
+        return scene.world;
+      },
+      get cam() {
+        return scene.cameras.main;
+      },
+      get interp() {
+        return scene.interp;
+      },
+      get fx() {
+        return scene.fx;
+      },
+      get hull() {
+        return scene.behemothView;
+      },
+      get trailer() {
+        return scene.trailerView;
+      },
+      get units() {
+        return scene.units;
+      },
+      get monolith() {
+        return scene.monolithView;
+      },
+      get lasers() {
+        return scene.lasers;
+      },
+      get rails() {
+        return scene.rails;
+      },
+      get pinned() {
+        return scene.pinned;
+      },
+      get fires() {
+        return scene.fires;
+      },
+      get salvage() {
+        return scene.salvage;
+      },
+      get light() {
+        return scene.light;
+      },
+      get hud() {
+        return scene.hud;
+      },
+      wet: (x, y) => scene.wet(x, y),
+      boltSlot: null,
+    };
+  }
+
+  /** The scene's own part in an event, where `render/` may not reach (`scenes/`, `save/`, the bot's log): the battle won, the run's end in the blast, a supply line crossed, a discovery saved. */
+  private noteEvent(ev: SimEvent): void {
     const w = this.world;
-    const caught = !!w.monolith?.caught && !w.behemoth.immobilized;
-    if (caught && !this.wasCaught && (this.caughtShownAt === null || w.time - this.caughtShownAt > CAUGHT_CALL_GAP)) {
-      this.caughtShownAt = w.time;
-      this.objectiveShown = { at: w.time, text: 'The Monolith has you\nSpeed up to break free' };
+    switch (ev.type) {
+      case 'extracted':
+        if (this.demo) break;
+        this.won = { ...this.ctx, run: completeBattle(this.ctx.run, w) };
+        // Saved the moment the line is crossed, so closing the tab during the outro keeps the win.
+        checkpoint(this.won);
+        // The record too; the commendations its end earned, with those still waiting, have the outro (`startOutro`).
+        this.outro = startOutro(this.banner, this.callQueue, this.record?.extracted(w.objective.mode, this.won.run) ?? [], this.won.run.next);
+        botLog('battle', `extracted, ${this.battleTally()}`);
+        break;
+      case 'detonation':
+        if (this.demo) break;
+        botLog('battle', `reactor detonated, ${this.battleTally()}`);
+        // What it earned is on the run summary (the death message holds the field until then).
+        this.record?.detonated(ev.kills, this.ctx.run);
+        if (this.ctx.endless) {
+          // An endless run is never saved and never on the top runs: its score is offered to the endless best, right then (so closing the tab keeps it).
+          const end = this.endEndless();
+          botLog('battle', `endless run over: ${end.distance} m, ${end.lines} supply lines, score ${end.score.total}${end.best.beaten ? ', a new best' : ''}`);
+        } else {
+          endRun(this.ctx);
+          const summary = this.blastSummary();
+          this.final = { summary, rank: recordRun(this.ctx, summary) };
+        }
+        this.detonatedAt = this.time.now;
+        // Nothing left to aim: the reticle goes, and stays out of the summary's still.
+        this.reticle.setVisible(false);
+        // Once the flash has faded and the fireball fills the field.
+        this.time.delayedCall(SHOT_DELAY_MS, () => this.takeShot());
+        break;
+      case 'supplyLine':
+        // No extraction (SPEC §3.2): the line just crossed stays drawn behind, the next one ahead.
+        this.crossedX = ev.x;
+        this.placeSupplyLines();
+        botLog('battle', `supply line ${ev.line} at ${Math.round(w.time)} s: ${ev.rearmed} rearmed, ${ev.repaired} repaired, threat ${ev.threat}`);
+        break;
+      case 'sighted':
+        // A discovery is saved at once (never by the performance report's page); its call is queued.
+        if (ENEMIES[ev.enemy].callout?.per === 'first' && !PERF) saveDiscoveries([ev.enemy]);
+        break;
     }
-    this.wasCaught = caught;
+  }
+
+  /** A call up on the banner at once, over whatever it holds; nothing for null. */
+  private showCall(text: string | null): void {
+    if (text !== null) this.objectiveShown = { at: this.world.time, text };
   }
 
   /** What the views drew this frame that the light follows (render/light/drawn.ts): the beams, the reactor's glow, the flamethrowers' streams, the Monolith's burning wreck, the lamp posts, the lit buildings, the searchlights. */
@@ -1866,39 +1170,6 @@ export class TopDownBattleScene extends Phaser.Scene {
       buildings: this.buildings,
       search: this.search,
     };
-  }
-
-  /**
-   * Where a point-defense laser's line starts as drawn each frame. The event only says where the shot
-   * came from, so this finds what fired it there: one of the hull's mounts (its muzzle), a unit's
-   * point-defense gun, or a sentinel drone. Null from the getter once it's gone.
-   */
-  private interceptRoot(ev: { weapon: string; x0: number; y0: number }): () => { x: number; y: number } | null {
-    const w = this.world;
-    const b = w.behemoth;
-    // What fired is where the event says, give or take the sim steps run since in this frame.
-    let best = 12;
-    let root: () => { x: number; y: number } | null = () => null;
-    const consider = (p: { x: number; y: number }, get: typeof root) => {
-      const d = Math.hypot(p.x - ev.x0, p.y - ev.y0);
-      if (d < best) [best, root] = [d, get];
-    };
-    for (const h of b.hardpoints) {
-      const slot = h.slot.id;
-      if (h.weapon?.id === ev.weapon) consider(mountPosition(b, h), () => this.behemothView.drawnMuzzle(b, slot));
-    }
-    for (const e of w.enemies) {
-      const id = e.id;
-      if (e.alive && e.def.pointDefense === ev.weapon) consider(e, () => this.units.pdMuzzle(id));
-    }
-    for (const d of w.drones) {
-      const id = d.id;
-      if (d.alive) consider(d, () => {
-        const drone = this.world.drones.find((q) => q.id === id && q.alive);
-        return drone ? pose(this.interp, drone) : null;
-      });
-    }
-    return root;
   }
 
   private debugLines(): string[] {
@@ -1922,29 +1193,6 @@ export class TopDownBattleScene extends Phaser.Scene {
       ...(w.lastStand ? [`WAVE ${w.lastStand.wave} NEXT ${w.lastStand.nextWave.toFixed(1)}`] : []),
     ];
   }
-}
-
-/** A commendation earned, as the banner calls it. */
-function commendationCall(id: CommendationId): string {
-  return announceLines(id).join('\n');
-}
-
-/** A call that the record has something new: a commendation earned, or a weapon's field trial passed. */
-function isRecordCall(call: string): boolean {
-  return COMMENDATION_IDS.some((id) => commendationCall(id) === call) || TRIAL_IDS.some((id) => passedCall(id) === call);
-}
-
-/** The opening call for a weapon on trial: its goal. */
-function trialCall(weapon: WeaponId): string {
-  return `On trial: ${WEAPONS[weapon].name}\n${TRIALS[weapon]!.ask}`;
-}
-
-function isTrialCall(call: string): boolean {
-  return TRIAL_IDS.some((id) => trialCall(id) === call);
-}
-
-function passedCall(weapon: WeaponId): string {
-  return trialLines(weapon).join('\n');
 }
 
 /** The attract mode's layout: the battlefield across the whole screen, in whole tiles. */

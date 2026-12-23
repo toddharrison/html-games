@@ -1,4 +1,4 @@
-// The battle's own lights and the fade (src/render/light/fade.ts, drawn.ts, lights.ts; docs/features/12-rendering.md
+// The battle's own lights and the fade (src/render/light/fade.ts, drawn.ts, lights.ts; docs/features/12-battle-lights.md
 // "The battle's own lights, and no light that pops"), worked out in Node on this machine for three scripted scenes:
 // section 3's own (500 burning tiles ahead of the hull, four plasma pools beside them) by day, the same by night (the
 // hull's three spotlights lit), and a heavy scene: the same by night with seven vehicles' headlights near the hull, a

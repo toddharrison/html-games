@@ -4,7 +4,7 @@ import type { BuildingLamps, LitBuilding } from '../litBuildings';
 import { Pools, type Pool } from './pools';
 
 /**
- * The lit buildings' light (SPEC §11.5 "The lights" *Lit buildings*; docs/features/12-rendering.md
+ * The lit buildings' light (SPEC §11.5 "The lights" *Lit buildings*; docs/features/12-lit-buildings.md
  * "Lit buildings"): every outlet of every lit building the battle holds (render/litBuildings.ts,
  * which places them and puts them out) is a cheap pool (render/light/pools.ts), in a picture of their
  * own laid into the light picture beside the streetlights' (render/light/pilot.ts `pooled`). Never a

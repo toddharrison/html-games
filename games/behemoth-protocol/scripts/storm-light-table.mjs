@@ -1,4 +1,4 @@
-// Storms and lightning made of light (docs/features/12-rendering.md "Storms and lightning made of light"), measured in
+// Storms and lightning made of light (docs/features/12-storms-and-lightning.md "Storms and lightning made of light"), measured in
 // Node from the pictures' own colours and the light as the layer works it (the light package's CPU twin, `lightHeights`,
 // the soft look; tests/render/nightMeasure.ts): how bright (0 to 1, the Rec. 709 luma of what is drawn) open ground is
 // in each biome's storm under a clear noon, between squalls, at a squall's height, and at a squall's height 60 px and

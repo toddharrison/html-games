@@ -7,7 +7,7 @@ import { LAST_STAND, SCORES } from '../../src/audio/music/scores';
 import sessionText from './fixtures/composer-session.json?raw';
 import { SCORES_BEFORE } from './fixtures/scores-before';
 
-// The composer's first revisions (docs/features/13-music.md, "The composer's first revisions"): the
+// The composer's first revisions (docs/features/13-composer-revisions.md, "The composer's first revisions"): the
 // session he saved on the sound desk, applied to the scores as they were, is the scores as shipped, but
 // for his notes (the end of the session), which are rules of the music the desk had no setting for.
 

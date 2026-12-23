@@ -1,4 +1,4 @@
-// The streetlights (docs/features/12-rendering.md "Streetlights"), worked out in Node from the real battle's light
+// The streetlights (docs/features/12-streetlights.md "Streetlights"), worked out in Node from the real battle's light
 // (`BattleLight.light`, the heights not built, the layer stood in for) and the battle's real lamp posts
 // (`StreetPosts`, render/streetLamps.ts, stepped beside the sim): for a night city (seed 5's temperate city, as section
 // 7's table), a night town (a temperate village), an industrial battle by night, and the wasteland by night (a

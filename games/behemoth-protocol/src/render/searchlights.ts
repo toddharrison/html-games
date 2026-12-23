@@ -5,7 +5,7 @@ import { hashSeed } from '../sim/rng';
 import type { World } from '../sim/world';
 
 /**
- * The searchlights (SPEC §11.5 "The lights" *Searchlights*; docs/features/12-rendering.md
+ * The searchlights (SPEC §11.5 "The lights" *Searchlights*; docs/features/12-searchlights.md
  * "Searchlights"): the Monolith's three on its crest and a Breach wall's on its chosen positions,
  * the picture's only. Each wanders over its own arc on its own, and when the hull comes within its
  * reach swings onto it and holds it, a little behind its movement, and eases back to its wander when

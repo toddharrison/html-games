@@ -67,7 +67,7 @@ interface TrainPiece   { first: number; last: number; s: number; speed: number; 
 | Too big to crush, heavy ram | The siege tank's ram rule and `resolveBehemothCollisions` in `sim/collision.ts` |
 | Escorts and hovercraft-only waves | `sim/ai/raider.ts` unchanged; filter the wave mix in `sim/encounter.ts` (see `mobileMix` in `sim/spawner.ts`) |
 | Bridges falling, vehicles lost with a span | The existing `bridge` span rules in `content/terrain.ts` and `sim/hazards.ts` |
-| Rail painting | `railRows` and `paintColumn` in `sim/terrain.ts` (today's cosmetic rails); rivers currently paint over rails, so the bridge is new |
+| Rail painting | `railRows` and `paintColumn` in `sim/terrain/chunk.ts` (today's cosmetic rails); rivers currently paint over rails, so the bridge is new |
 | Map node, intel, save | `sim/sectorMap.ts`, `scenes/MapScene.ts`, `render/mapArt.ts`; check `save/runSave.ts` for stored mode ids (bump the save version if needed) |
 
 **Tuning** goes in `tuning.ts` as one `TRAIN` block (pace shares, easing, start gap, fuse, ripple, coast, derail brake, wreck scatter, ram numbers, extraction pull-in) and `TERRAIN_GEN.railLine` (mean row share, knot spacing, wander, slope, forced rivers). Per-car numbers live in `trainCars.ts`.

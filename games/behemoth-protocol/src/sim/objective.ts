@@ -456,7 +456,7 @@ function laneSpot(w: World, id: EnemyId, x: number, y: number): { x: number; y: 
 
 /**
  * Whether rock shuts a wall position in: any standing on its rows within `cols` columns in front of
- * it (toward the approach). The position's own tiles are never rock (`inEmbrasure`, sim/terrain.ts).
+ * it (toward the approach). The position's own tiles are never rock (`inEmbrasure`, sim/terrain/fortress.ts).
  */
 function shutIn(w: World, x: number, y: number, cols: number): boolean {
   const t = w.terrain;

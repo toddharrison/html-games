@@ -981,7 +981,7 @@ export const TERRAIN_GEN = {
    * - `boulevard`: the road down the lane, in whole tiles: one width to a district, between these
    *   two, `narrow` of the districts at its narrowest (64 units for a hull 40 wide, 56 with outboard
    *   treads: "just big enough for me"). At 5 tiles it has a planted median, at 6 a median two
-   *   tiles wide, at 7 a planted verge along each curb as well (`boulevardPlan` in sim/terrain.ts).
+   *   tiles wide, at 7 a planted verge along each curb as well (`boulevardPlan` in sim/terrain/settlements.ts).
    *   `edgeCars`: share of its curb tiles with a car parked on them, where there's no verge.
    * - Cross streets run the field's full width, one at the head of every district and more inside
    *   it (a block is `blockCols` long): the side roads the defenders come down. `mainCross`: chance

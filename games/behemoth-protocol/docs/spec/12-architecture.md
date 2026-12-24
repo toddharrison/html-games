@@ -31,6 +31,14 @@ src/
     behemoth.ts  strider.ts   # the hull: components, damage, mass, power and the capacitor, movement, turrets; a hull on legs
     weapons.ts  projectiles.ts  arc.ts  rail.ts  laser.ts  emp.ts  fire.ts  pools.ts  spills.ts  detonation.ts
     collision.ts  terrain.ts  hazards.ts  concealment.ts  conditions.ts  lightning.ts
+    terrain/          # the terrain; terrain.ts above is its one door (it only re-exports), and the files here import each other directly:
+      grid.ts           # the live grid, `Terrain`: chunks generated ahead and dropped behind, queries, damage, salvage drops, blasts
+      tile.ts  recipe.ts  draws.ts   # what a tile is (`stopsShots`, `LINK`, `BEND`); the recipe and `Resolved`; the seeded draws and salts the pieces share
+      features.ts       # a chunk's features (forests, towns, rock, fields, works, defenses, roads) and the cache of each chunk's features and river
+      featurePaint.ts   # what each kind of feature paints over a cell, and its art
+      roads.ts  settlements.ts  fortress.ts   # country roads; villages, towns, the city and its boulevard, farmyards; a Breach fortress
+      lane.ts  railLine.ts  rivers.ts         # the guaranteed lane; an armored train's line; rivers, their crossings, and their approaches
+      chunk.ts          # a chunk's painting: `paintColumn`, dead ends filled, `generateChunk`, art and links
     enemies.ts  ai/   # a unit's step, and behaviors as reusable pieces (ai/index.ts dispatches by `BehaviorDef.kind`; ai/nav.ts)
     encounter.ts  spawner.ts  objective.ts  lastStand.ts  chaser.ts  civilians.ts
     sappers.ts  jumpTroops.ts  apc.ts  regiment.ts  command.ts  radar.ts  mask.ts  shield.ts  ecm.ts   # one unit kind or device each

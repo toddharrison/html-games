@@ -3,8 +3,8 @@ import type { BiomeId } from '../../content/biomes';
 import { CHASSIS } from '../../content/chassis';
 import { hullArt } from '../hulls';
 import type { Look } from '../looks';
-import { generatePlaceholderArt } from '../placeholder';
-import { lookSheets } from '../tileArt';
+import { generatePlaceholderArt } from '../oldPictures/placeholder';
+import { lookSheets } from '../oldPictures/tileArt';
 
 /**
  * The old pictures as data (SPEC §11.5): every texture the boot makes and a biome and look's two

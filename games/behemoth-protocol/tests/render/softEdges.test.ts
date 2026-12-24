@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { MaterialId } from '../../src/content/terrain';
 import type { Tile } from '../../src/sim/terrain';
-import { groundKey, paintGround } from '../../src/render/ground';
+import { groundKey, paintGround } from '../../src/render/views/ground';
 import { LOOKS, lookPalette } from '../../src/render/looks';
-import { cornersOf, cutCorner, distToTile, ROUND } from '../../src/render/softEdges';
-import { tileFrame } from '../../src/render/tileFrames';
+import { cornersOf, cutCorner, distToTile, ROUND } from '../../src/render/views/softEdges';
+import { tileFrame } from '../../src/render/views/tileFrames';
 
 const T = 16;
 const ROWS = 21;

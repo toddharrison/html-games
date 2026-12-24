@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { A_LITTLE_UNDER, cardName, COARSE_CLOCK, gapStats, healthLine, KEPT_UP, lateGap, linkCost, LINKS_SAID, measure, pace, reportText, soundLines, verdict, type Facts, type FrameRow, type GapStats, type PassReport } from '../../src/perf/report';
 import type { SoundFacts } from '../../src/audio/context';
-import { startLine } from '../../src/render/lightChoice';
+import { startLine } from '../../src/render/light/lightChoice';
 import { rateLine } from '../../src/render/light/rate';
 import sceneSource from '../../src/scenes/TopDownBattleScene.ts?raw';
 import audioSource from '../../src/audio/battleAudio.ts?raw';

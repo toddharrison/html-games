@@ -4,7 +4,7 @@ import { litPicture, litSheet, type LitPicture } from '../../../src/render/lit';
 import { FAMILY } from '../../../src/render/lit/enemies';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { hashOf } from '../../../src/render/lit/old';
-import { ENEMY_ART, LASER_TOWER } from '../../../src/render/placeholder';
+import { ENEMY_ART, LASER_TOWER } from '../../../src/render/oldPictures/placeholder';
 
 /** The light tank, the infantry squad, the command jeep, and the heavy laser tower as lit pictures (render/lit/enemies.ts): what is particular to them. */
 

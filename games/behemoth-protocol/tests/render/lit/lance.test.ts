@@ -6,8 +6,8 @@ import { HEIGHTS } from '../../../src/render/lit/heights';
 import { hashOf, oldArt, oldPicture } from '../../../src/render/lit/old';
 import type { LitPicture } from '../../../src/render/lit';
 import { CASEMATE, HULL, PROW } from '../../../src/render/hulls/lance';
-import { TURRET_BARREL } from '../../../src/render/placeholder';
-import { ARMOR_STAGES } from '../../../src/render/statusFx';
+import { TURRET_BARREL } from '../../../src/render/oldPictures/placeholder';
+import { ARMOR_STAGES } from '../../../src/render/effects/statusFx';
 import { ENEMY_TONES, hexOf, opaque, top } from './support';
 
 /** The Lance as lit pictures (render/lit/hulls/lance.ts): what is particular to it. */

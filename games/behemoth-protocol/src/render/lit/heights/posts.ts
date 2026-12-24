@@ -4,7 +4,7 @@
  * buildings.ts): its pole up to `top`, the arm out from its top over the road, `arm` at its top
  * and a pixel thick, with open air under it; the lamp head at the arm's end, its housing at `head`
  * and its underside at `headUnder`, open air under that too. The lamp's light hangs at `light`,
- * just under the head's underside (render/streetLamps.ts `StreetLamp.z`). A bent arm droops to
+ * just under the head's underside (render/light/streetLamps.ts `StreetLamp.z`). A bent arm droops to
  * `bent` at its end. Felled, a post lies on the ground: its pole `lying`, its head `lyingHead`, the
  * stump of its foot `stump`. Each group here joins the one `HEIGHTS` (render/lit/heights.ts).
  */

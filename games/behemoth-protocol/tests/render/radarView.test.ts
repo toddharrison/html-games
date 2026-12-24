@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DISH, TRACE, TRACE_DEPTH, dishTurn, traceDots, traceEnd } from '../../src/render/radarView';
-import { AIR_DEPTH } from '../../src/render/jumpView';
+import { DISH, TRACE, TRACE_DEPTH, dishTurn, traceDots, traceEnd } from '../../src/render/views/radarView';
+import { AIR_DEPTH } from '../../src/render/views/jumpView';
 
 describe("a mobile radar's dish (dishTurn)", () => {
   it('sweeps round at its own pace while it holds no track', () => {

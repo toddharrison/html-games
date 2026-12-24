@@ -318,7 +318,7 @@ const TITLE_LOCKS_STAGE = `
  * position, the erase confirm with each answer under the cursor, and the page once erased.
  */
 const RECORD_STAGE = `
-  const { lastFirst, PAGE_HEIGHTS, recordFrame } = await load('/src/render/recordLayout.ts');
+  const { lastFirst, PAGE_HEIGHTS, recordFrame } = await load('/src/render/text/recordLayout.ts');
   const { RESOLUTION } = await load('/src/config.ts');
   const view = recordFrame(RESOLUTION.width, RESOLUTION.height).list.h;
   const record = async (fn) => {
@@ -352,7 +352,7 @@ const TITLE_PREVIEW_STAGE = `
   }
 `;
 
-/** The title with the light off by itself and its notice saying why (render/lightChoice.ts), beside the attract mode's caption, and under the run setup. */
+/** The title with the light off by itself and its notice saying why (render/light/lightChoice.ts), beside the attract mode's caption, and under the run setup. */
 const TITLE_NOTICE_STAGE = `
   const t = scene('title');
   const { SETUP_ENTRIES } = await load('/src/scenes/TitleScene.ts');
@@ -742,7 +742,7 @@ const visits = [
   { name: 'title phrase closes', path: '/?locks=open', before: TITLE_SAVES, stage: TITLE_PHRASE_STAGE },
   // The service record: every kind and commendation's text (all), and every silhouette (fresh).
   ...['all', 'fresh'].map((r) => ({ name: `record ${r}`, path: `/?record=${r}`, stage: RECORD_STAGE })),
-  // The light off by itself (render/lightChoice.ts), each cause's notice pretended (`?lightcheck=`), beside the widest hull's caption and over the score list.
+  // The light off by itself (render/light/lightChoice.ts), each cause's notice pretended (`?lightcheck=`), beside the widest hull's caption and over the score list.
   ...['software', 'slow', 'nowebgl2'].map((cause) => ({ name: `title light off ${cause}`, path: `/?lightcheck=${cause}&attract=carrier`, before: TITLE_SAVES, stage: TITLE_NOTICE_STAGE })),
   // The attract mode held on each hull, its caption naming it (SPEC §10).
   ...['class2', ...HULLS].map((id) => ({ name: `title preview ${id}`, path: `/?attract=${id}`, before: TITLE_SAVES, stage: TITLE_PREVIEW_STAGE })),
@@ -869,7 +869,7 @@ try {
   };
   const base = server.url.replace(/\/$/, '');
   const open = async (path) => {
-    // In SwiftShader a page with no quality starts with the light off by itself, its title saying why (render/lightChoice.ts):
+    // In SwiftShader a page with no quality starts with the light off by itself, its title saying why (render/light/lightChoice.ts):
     // each visit asks for full, as it was audited before, but the ones that pretend a cause (`lightcheck`) to see that notice.
     // And at the light's rate every (render/light/rate.ts): with none asked, SwiftShader's hand-over may read slow and choose late, a frame behind in the screenshots it keeps.
     const full = /[?&](quality|lightcheck)=/.test(path) ? path : `${path}${path.includes('?') ? '&' : '?'}quality=full`;

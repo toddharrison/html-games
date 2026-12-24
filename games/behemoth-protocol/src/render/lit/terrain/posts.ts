@@ -5,7 +5,7 @@ import { rgbaOf, type LitPicture } from '../picture';
 
 /**
  * Street lamps as lit pictures (SPEC §11.5 "The lights" *Streetlights*; where they stand and how
- * they fall: render/streetLamps.ts), seen from straight above: a thin pole at the roadside, an arm
+ * they fall: render/light/streetLamps.ts), seen from straight above: a thin pole at the roadside, an arm
  * from its top out over the road, and the lamp head at the arm's end, with open air under the arm
  * and the head (`LitPicture.under`), so by day a low sun throws the pole's and the arm's long thin
  * shadow and lights the road under the head. No old picture stands behind them: they are a sheet of

@@ -1452,7 +1452,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     category: 'energy',
     // From the beam's end to the next lane: the user's "about 9 s".
     reload: 9,
-    // The emitter head's tip (`LASER_TOWER` in render/placeholder.ts).
+    // The emitter head's tip (`LASER_TOWER` in render/oldPictures/placeholder.ts).
     muzzle: 17,
     traverseDegPerSec: 45,
     // `damage` on each thing the rake crosses, once (a railway gun shell is 45, a field battery's

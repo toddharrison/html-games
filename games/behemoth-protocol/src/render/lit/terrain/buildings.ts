@@ -1,8 +1,8 @@
 import { STRUCTURES, structuresOf, type StructureId } from '../../../content/structures';
 import { Rng } from '../../../sim/rng';
 import type { Pal } from '../../looks';
-import { shadeOf } from '../../structureArt';
-import { frameName, TILE } from '../../tileFrames';
+import { shadeOf } from '../../oldPictures/structureArt';
+import { frameName, TILE } from '../../views/tileFrames';
 import type { LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { paint, type LitPainter, type LitPicture } from '../picture';
@@ -11,7 +11,7 @@ import { paint, type LitPainter, type LitPicture } from '../picture';
  * Houses and country buildings as lit pictures (SPEC §11.5): the low buildings of villages, towns,
  * farms, and each biome's own (house, flat, terrace, block, church, farmhouse, barn, silo, cabin,
  * quonset, radome, adobe, courtyard, domed hall, water tower), whole and damaged, in every style,
- * and the plain `building_*` tiles, under the old sheets' frame names (render/tileFrames.ts),
+ * and the plain `building_*` tiles, under the old sheets' frame names (render/views/tileFrames.ts),
  * coloured from the look's palette, with no drop shadow and no lit or shaded slope: a roof is its
  * pitch, a wall stands to its eaves. Each keeps its own pattern (SPEC §11.5 "The rule"): tile
  * courses and a ridge capping, corrugation, a parapet's coping, a quonset's ribs, a dome's panels.

@@ -6,49 +6,49 @@ import { toggleMute } from '../audio/mute';
 import { battleLayout, RESOLUTION, type BattleLayout } from '../config';
 import { loadDiscoveries, saveDiscoveries } from '../save/discoveries';
 import { Controls } from '../input/controls';
-import { GroundMarks } from '../render/compositor';
+import { GroundMarks } from '../render/hulls/compositor';
 import { hullArt } from '../render/hulls';
 import type { Ground, HullView } from '../render/hulls/types';
-import { Effects } from '../render/effects';
-import { drawEvent, type EffectContext } from '../render/eventEffects';
-import { MonolithView } from '../render/monolithView';
-import { Hud, type HudRun } from '../render/hud';
+import { Effects } from '../render/effects/effects';
+import { drawEvent, type EffectContext } from '../render/effects/eventEffects';
+import { MonolithView } from '../render/views/monolithView';
+import { Hud, type HudRun } from '../render/hud/hud';
 import { capturePose, Interp, pose } from '../render/interp';
-import { LaserView } from '../render/laserView';
-import { PinnedLines } from '../render/pinnedLines';
-import { RailView } from '../render/railView';
-import { FireView } from '../render/fireView';
-import { FlameLayer } from '../render/flameLayer';
-import { TILE, TR, TRAIN_ART } from '../render/placeholder';
-import { CivilianViews } from '../render/civilianView';
-import { TerrainView } from '../render/terrainView';
-import { PostView } from '../render/postView';
-import { LitBuildings } from '../render/litBuildings';
-import { StreetPosts } from '../render/streetLamps';
-import { Searchlights } from '../render/searchlights';
-import { SearchlightView } from '../render/searchlightView';
-import { ThreatIndicators } from '../render/threatIndicators';
-import { TrailerView } from '../render/trailerView';
-import { DroneViews } from '../render/droneView';
-import { OilViews, PoolViews } from '../render/poolView';
-import { SalvageMotes } from '../render/salvageView';
-import { LockViews } from '../render/lockView';
-import { RadarTraces } from '../render/radarView';
-import { CommandView } from '../render/commandView';
-import { LaserLanes } from '../render/laserLanes';
+import { LaserView } from '../render/views/laserView';
+import { PinnedLines } from '../render/effects/pinnedLines';
+import { RailView } from '../render/views/railView';
+import { FireView } from '../render/views/fireView';
+import { FlameLayer } from '../render/effects/flameLayer';
+import { TILE, TR, TRAIN_ART } from '../render/oldPictures/placeholder';
+import { CivilianViews } from '../render/views/civilianView';
+import { TerrainView } from '../render/views/terrainView';
+import { PostView } from '../render/views/postView';
+import { LitBuildings } from '../render/light/litBuildings';
+import { StreetPosts } from '../render/light/streetLamps';
+import { Searchlights } from '../render/light/searchLamps';
+import { SearchlightView } from '../render/light/searchlightView';
+import { ThreatIndicators } from '../render/hud/threatIndicators';
+import { TrailerView } from '../render/views/trailerView';
+import { DroneViews } from '../render/views/droneView';
+import { OilViews, PoolViews } from '../render/views/poolView';
+import { SalvageMotes } from '../render/views/salvageView';
+import { LockViews } from '../render/views/lockView';
+import { RadarTraces } from '../render/views/radarView';
+import { CommandView } from '../render/views/commandView';
+import { LaserLanes } from '../render/views/laserLanes';
 import type { BattleLight } from '../render/light/pilot';
-import { lightPilot } from '../render/lightSwitch';
+import { lightPilot } from '../render/light/lightSwitch';
 import type { Drawn } from '../render/light/drawn';
-import { BarrageViews } from '../render/barrageView';
-import { MineRings } from '../render/mineView';
-import { ChargeViews } from '../render/sapperView';
-import { markerAlpha } from '../render/jumpView';
+import { BarrageViews } from '../render/views/barrageView';
+import { MineRings } from '../render/views/mineView';
+import { ChargeViews } from '../render/views/sapperView';
+import { markerAlpha } from '../render/views/jumpView';
 import { byNight, onBeat, revealed, stepReveal } from '../render/reveal';
-import { WeatherView } from '../render/weatherView';
+import { WeatherView } from '../render/effects/weatherView';
 import { conditionName } from '../content/conditions';
 import { sightRadius } from '../sim/conditions';
-import { UnitViews } from '../render/unitViews';
-import { ComponentFx, UnitFx, type UnitStatus } from '../render/statusFx';
+import { UnitViews } from '../render/views/unitViews';
+import { ComponentFx, UnitFx, type UnitStatus } from '../render/effects/statusFx';
 import { damageComponent, damageTreads, firingBinding, hitched, mountPosition, treadIntegrity } from '../sim/behemoth';
 import { SIM_HZ } from '../sim/loop';
 import type { SimEvent } from '../sim/events';
@@ -63,11 +63,11 @@ import { battleWorldOptions } from '../sim/battleSetup';
 import { endlessWorldOptions } from '../sim/endless';
 import { DIRECTIVES, type DirectiveGoal } from '../content/directives';
 import { ENEMIES, type EnemyId } from '../content/enemies';
-import { FONT_KEY, fontText } from '../render/pixelFont';
-import { updateText, uiText } from '../render/uiText';
+import { FONT_KEY, fontText } from '../render/text/pixelFont';
+import { updateText, uiText } from '../render/text/uiText';
 import { hex, PAL } from '../render/palette';
 import { checkpoint, endRun, enterNode, randomSeed, recordRun, showSummary, type RunContext } from './flow';
-import { TrainView } from '../render/trainView';
+import { TrainView } from '../render/views/trainView';
 import { CAPTION_MARGIN, createDemoWorld, DEMO, demoCaption, demoCaptionLines, demoClip, demoRun, prerollDemo, type DemoClip } from './demo';
 import { demoCommand } from '../input/demoBot';
 import { BotPace, botDriving, botLine, botLog, commandFor } from '../input/botSwitch';
@@ -111,7 +111,7 @@ function discoveredFor(asked: 'fresh' | 'all' | undefined): { discovered?: Enemy
  * Top-down battle (SPEC §4.1), scrolling vertically: the Behemoth drives up a centered column
  * with HUD panels on both sides. Owns no game rules: it turns input into commands, steps the sim
  * at a fixed 60 Hz, renders the sim state, and walks the sim's events through the effects' table
- * (`render/eventEffects.ts`).
+ * (`render/effects/eventEffects.ts`).
  */
 export class TopDownBattleScene extends Phaser.Scene {
   private world!: World;
@@ -119,11 +119,11 @@ export class TopDownBattleScene extends Phaser.Scene {
   private carry = 0;
   private controls!: Controls;
   private terrainView!: TerrainView;
-  /** The battle's lamp posts (render/streetLamps.ts): placed as the ground comes in, felled at each sim step; and their view. */
+  /** The battle's lamp posts (render/light/streetLamps.ts): placed as the ground comes in, felled at each sim step; and their view. */
   private posts!: StreetPosts;
-  /** The battle's lit buildings (render/litBuildings.ts): placed as the ground comes in (from the posts' ground as made), put out at each sim step. */
+  /** The battle's lit buildings (render/light/litBuildings.ts): placed as the ground comes in (from the posts' ground as made), put out at each sim step. */
   private buildings!: LitBuildings;
-  /** The battle's searchlights (render/searchlights.ts): the Monolith's and a Breach wall's, turned at each sim step; and their lenses. */
+  /** The battle's searchlights (render/light/searchLamps.ts): the Monolith's and a Breach wall's, turned at each sim step; and their lenses. */
   private search!: Searchlights;
   private searchView!: SearchlightView;
   private postView!: PostView;
@@ -1004,7 +1004,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     for (const ev of w.events) {
       // What the event says (`battleBanner.ts`): its moments noted, a call queued, or one up at once.
       this.showCall(eventCall(ev, w, this.banner, this.callQueue, goal));
-      // What it means to the run (the scene's own), then what it draws (`render/eventEffects.ts`).
+      // What it means to the run (the scene's own), then what it draws (`render/effects/eventEffects.ts`).
       this.noteEvent(ev);
       drawEvent(ev, this.eventCtx);
     }

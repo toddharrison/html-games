@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
 import { RESOLUTION } from '../config';
-import { CHAR_W, GLYPH_H, LINE_H } from '../render/textLayout';
-import { textBox } from '../render/uiText';
+import { CHAR_W, GLYPH_H, LINE_H } from '../render/text/textLayout';
+import { textBox } from '../render/text/uiText';
 
 /**
  * Dev tool: finds screen text that has left the screen, left the box it was fitted to
- * (render/uiText.ts), or run into other text. `npm run audit:text` (scripts/text-audit.mjs) opens
+ * (render/text/uiText.ts), or run into other text. `npm run audit:text` (scripts/text-audit.mjs) opens
  * every screen in a headless browser and runs this on each; in the dev server it's also
  * `__ui.audit()` in the browser's console, for whatever is on screen.
  */

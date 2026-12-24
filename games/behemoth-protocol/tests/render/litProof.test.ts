@@ -5,10 +5,10 @@ import { FAMILIES, STAGE_OPEN } from '../../src/render/lit/families';
 import { BASE_FRAME, matches } from '../../src/render/lit/family';
 import { LIT_POSTS, litPicture } from '../../src/render/lit';
 import { FACES, POST_LOOKS } from '../../src/render/lit/terrain/posts';
-import { fallOf, postFrame, type Post } from '../../src/render/streetLamps';
+import { fallOf, postFrame, type Post } from '../../src/render/light/streetLamps';
 import { oldArt } from '../../src/render/lit/old';
 import { LOOKS, lookPalette } from '../../src/render/looks';
-import { sheetFrameNames } from '../../src/render/tileFrames';
+import { sheetFrameNames } from '../../src/render/views/tileFrames';
 
 /**
  * The proof that nothing old is left in a lit battle (SPEC §11.5): every picture a battle can draw
@@ -178,7 +178,7 @@ describe('the proof that nothing old is left in a lit battle', { timeout: 60_000
     const sources = import.meta.glob<string>('../../src/**/*.ts', { query: '?raw', import: 'default', eager: true });
     const makes = /\.createCanvas\(|\bcanvasTexture\(|\.renderTexture\(|\btextures\.create\(|\.generateTexture\(|\.addDynamicTexture\(/;
     // The old art's own: everything these make is in `oldArt()` or `oldSheets()`, and so in the census above.
-    const oldArtFiles = (file: string) => ['render/painter.ts', 'render/placeholder.ts', 'render/monolithArt.ts', 'render/tileArt.ts'].includes(file) || file.startsWith('render/hulls/');
+    const oldArtFiles = (file: string) => ['render/painter.ts', 'render/oldPictures/placeholder.ts', 'render/oldPictures/monolithArt.ts', 'render/oldPictures/tileArt.ts'].includes(file) || file.startsWith('render/hulls/');
     const found = Object.entries(sources)
       .map(([path, text]) => [path.slice(path.indexOf('/src/') + '/src/'.length), text] as const)
       .filter(([file, text]) => makes.test(text) && !oldArtFiles(file))

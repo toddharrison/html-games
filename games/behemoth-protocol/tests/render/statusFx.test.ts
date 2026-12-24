@@ -14,7 +14,7 @@ import {
   visualLevel,
   UnitFx,
   type StatusEmitter,
-} from '../../src/render/statusFx';
+} from '../../src/render/effects/statusFx';
 import { createBehemoth } from '../../src/sim/behemoth';
 import { damageLevel } from '../../src/sim/damageLevel';
 import { Rng } from '../../src/sim/rng';

@@ -6,7 +6,7 @@ import { matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { oldArt } from '../../../src/render/lit/old';
 import { FAMILY, trainPictures } from '../../../src/render/lit/trains';
-import { ENEMY_ART } from '../../../src/render/placeholder';
+import { ENEMY_ART } from '../../../src/render/oldPictures/placeholder';
 import { ENEMY_TONES, hexOf, noCyan, opaque, top } from './support';
 
 /** The armored trains as lit pictures (render/lit/trains.ts): what is particular to them. */

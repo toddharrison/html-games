@@ -1,6 +1,6 @@
 import { Rng } from '../../../sim/rng';
 import { PAL } from '../../palette';
-import { ARMOR_STAGES } from '../../statusFx';
+import { ARMOR_STAGES } from '../../effects/statusFx';
 import { HEIGHTS } from '../heights';
 import { paint, type LitPicture } from '../picture';
 
@@ -10,7 +10,7 @@ import { paint, type LitPicture } from '../picture';
  * `treadWreck`), on its own pod's heights.
  */
 
-/** Burnt metal: soot, as the old art's scorch (render/placeholder.ts `CHAR`). */
+/** Burnt metal: soot, as the old art's scorch (render/oldPictures/placeholder.ts `CHAR`). */
 const CHAR = ['#0c0a09', '#1d1916', '#2b2521', '#3d342e'] as const;
 
 /**

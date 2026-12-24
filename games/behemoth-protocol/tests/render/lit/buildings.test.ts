@@ -5,7 +5,7 @@ import { hashOf } from '../../../src/render/lit/old';
 import { STRUCTURES, structuresOf, type StructureId } from '../../../src/content/structures';
 import { FAMILY } from '../../../src/render/lit/terrain/buildings';
 import { LOOKS, lookPalette } from '../../../src/render/looks';
-import { frameName, sheetFrameNames } from '../../../src/render/tileFrames';
+import { frameName, sheetFrameNames } from '../../../src/render/views/tileFrames';
 
 /** Houses and country buildings as lit pictures (render/lit/terrain/buildings.ts): what is particular to them. */
 

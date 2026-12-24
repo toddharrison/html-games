@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LIGHT } from '../../src/content/tuning';
 import { LIGHT_CAUSES, QUALITIES } from '../../src/params';
-import { chooseLight, noticeOf, startLine, TRIES, type LightChoice } from '../../src/render/lightChoice';
+import { chooseLight, noticeOf, startLine, TRIES, type LightChoice } from '../../src/render/light/lightChoice';
 
 /**
  * The game's use of the light package's start (`@html-games/light/machine`; the choice's own cases,

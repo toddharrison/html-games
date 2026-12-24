@@ -5,7 +5,7 @@ import { HEIGHTS } from '../../../src/render/lit/heights';
 import { FAMILY } from '../../../src/render/lit/hulls/dreadnought';
 import { hashOf, oldArt, oldPicture } from '../../../src/render/lit/old';
 import { LIGHT } from '../../../src/content/tuning';
-import { ARMOR_STAGES } from '../../../src/render/statusFx';
+import { ARMOR_STAGES } from '../../../src/render/effects/statusFx';
 import { ENEMY_TONES, hexOf, opaque, top } from './support';
 
 /** The Dreadnought as lit pictures (render/lit/hulls/dreadnought.ts): what is particular to them. */

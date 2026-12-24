@@ -12,7 +12,7 @@ import Phaser from 'phaser';
  * textures (blank ones of a pixel, made for it), a shape between batches to close each, and a tile
  * sprite; a few at a time, a frame each, as many as fit in `BUDGET` by the frame before, the bar
  * moved between. Nothing is kept: the objects and the textures go after their frame. The light's own
- * program is made with its layer, at the start (render/lightSwitch.ts). `done` is told the share
+ * program is made with its layer, at the start (render/light/lightSwitch.ts). `done` is told the share
  * made after each frame.
  *
  * It runs before the boot draws its pictures: the first link waits for whatever the graphics process

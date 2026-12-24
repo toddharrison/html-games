@@ -187,7 +187,7 @@ function rake(w: World, tower: Enemy, lane: LaserLane, from: number, length: num
  * but a Breach fortress's wall. A standing structure is cut (`cut` of damage: a house comes down, a
  * wall or bunker is holed; a bridge isn't touched), and what burns and still stands, a wood, a hedge,
  * a car, catches (`igniteTile`, the fire rules of SPEC §6.3). Open ground is only scorched, which is
- * the renderer's (`laserLanes.ts`): burning fuel there would set alight the units in the lane, and
+ * the renderer's (`render/views/laserLanes.ts`): burning fuel there would set alight the units in the lane, and
  * fire is a kill of the player's. Nothing paid for what it knocks down.
  */
 function rakeGround(w: World, lane: LaserLane, seg: Segment, cut: number): void {

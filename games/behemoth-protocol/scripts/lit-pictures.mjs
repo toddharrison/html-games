@@ -69,7 +69,7 @@ function png(w, h, rgba) {
 
 /** The game's own 3×5 pixel font, read from its source, for the labels. */
 const GLYPHS = new Map(
-  [...readFileSync(resolve(root, 'src/render/pixelFont.ts'), 'utf8').matchAll(/^\s+(?:'(.)'|"(.)"|([A-Z])): '([01]{15})',$/gm)].map((m) => [m[1] ?? m[2] ?? m[3], m[4]]),
+  [...readFileSync(resolve(root, 'src/render/text/pixelFont.ts'), 'utf8').matchAll(/^\s+(?:'(.)'|"(.)"|([A-Z])): '([01]{15})',$/gm)].map((m) => [m[1] ?? m[2] ?? m[3], m[4]]),
 );
 
 class Sheet {
@@ -284,11 +284,11 @@ try {
     written.push(sheet.write('laser-tower.png'));
   }
 
-  // A stretch of painted ground (render/ground.ts, the painter's `lit`), as painted and lit once, as a battle at off draws it: the
+  // A stretch of painted ground (render/views/ground.ts, the painter's `lit`), as painted and lit once, as a battle at off draws it: the
   // pilot battle's ground (seed 11) in the biome and look asked for, the chunk the battle starts on and the two after it.
   if (families.some((f) => f.id === 'ground')) {
-    const { GroundPainter } = await game.load('/src/render/ground.ts');
-    const { TILE } = await game.load('/src/render/tileFrames.ts');
+    const { GroundPainter } = await game.load('/src/render/views/ground.ts');
+    const { TILE } = await game.load('/src/render/views/tileFrames.ts');
     const { TERRAIN_GEN } = await game.load('/src/content/tuning.ts');
     const { createWorld } = await game.load('/src/sim/world.ts');
     const { newRun } = await game.load('/src/sim/run.ts');

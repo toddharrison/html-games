@@ -17,8 +17,8 @@ import { TerrainPreviewScene } from './scenes/TerrainPreviewScene';
 import { DemoBattleScene, TopDownBattleScene } from './scenes/TopDownBattleScene';
 import { DevConsole } from './dev/console';
 import { exposeTextAudit } from './dev/textAudit';
-import { startLine } from './render/lightChoice';
-import { checkLight, lightPilot, lightQuality, setLightQuality, startLight } from './render/lightSwitch';
+import { startLine } from './render/light/lightChoice';
+import { checkLight, lightPilot, lightQuality, setLightQuality, startLight } from './render/light/lightSwitch';
 import { openPage } from './scenes/page';
 import { VERSION } from './version';
 import { startUp, step } from './startup/screen';
@@ -56,7 +56,7 @@ const pilotCode = () => import('./render/light/pilot');
 await startLight(setup.quality, pilotCode);
 await step('pictures');
 
-// The start's light check (render/lightChoice.ts): with no quality asked for, a browser drawing in software, a light
+// The start's light check (render/light/lightChoice.ts): with no quality asked for, a browser drawing in software, a light
 // too slow on this machine, or no WebGL2 starts the page at off, and its first title says why (`?lightcheck=` pretends
 // each). Asked for, nothing is checked. Under `?perf` it is worked out and reported, not acted on.
 const lightChoice = await checkLight(asked.quality, asked.lightcheck, !asked.perf, (await pilotCode()).probeFrame);

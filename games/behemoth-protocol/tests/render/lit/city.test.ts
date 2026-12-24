@@ -6,7 +6,7 @@ import { HEIGHTS } from '../../../src/render/lit/heights';
 import { hashOf } from '../../../src/render/lit/old';
 import { FAMILY } from '../../../src/render/lit/terrain/city';
 import { LOOKS, lookPalette } from '../../../src/render/looks';
-import { frameName, sheetFrameNames } from '../../../src/render/tileFrames';
+import { frameName, sheetFrameNames } from '../../../src/render/views/tileFrames';
 
 /** The city's big buildings and the works as lit pictures (render/lit/terrain/city.ts): what is particular to them. */
 

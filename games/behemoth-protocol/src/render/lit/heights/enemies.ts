@@ -1,4 +1,4 @@
-import { LASER_TOWER } from '../../placeholder';
+import { LASER_TOWER } from '../../oldPictures/placeholder';
 
 /**
  * The light tank, the infantry squad, the command jeep, and the heavy laser tower: how tall each

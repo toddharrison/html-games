@@ -20,7 +20,7 @@ export type StepId = 'code' | 'pictures' | 'check' | 'sound' | 'engine' | 'art' 
 export const STEPS: Record<StepId, { line: string; weight: number }> = {
   /** The page to the game's first line: its code fetched, read, and run. */
   code: { line: 'Loading the game', weight: 120 },
-  /** The light's own code fetched, the lit pictures and their copies lit once made, and the light's drawing surface (render/lightSwitch.ts `startLight`). */
+  /** The light's own code fetched, the lit pictures and their copies lit once made, and the light's drawing surface (render/light/lightSwitch.ts `startLight`). */
   pictures: { line: 'Preparing the pictures', weight: 620 },
   /** The light worked once and timed, to choose whether this machine can run it (`checkLight`). */
   check: { line: 'Checking how fast this computer draws the light', weight: 60 },

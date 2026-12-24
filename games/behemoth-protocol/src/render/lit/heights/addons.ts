@@ -27,7 +27,7 @@ export const addons = {
 /**
  * The trailer: lower than the hull, as a smaller rig. Its treads' top run and its bed; each bay sunk
  * into the bed, and a module standing in its bay drawn standing on nothing, riding the bay's floor
- * (render/trailerView.ts says so): its housing's top over that floor. The burnt-out bed left behind
+ * (render/views/trailerView.ts says so): its housing's top over that floor. The burnt-out bed left behind
  * lies on the ground, the treads gone from under it.
  */
 export const trailer = {

@@ -20,8 +20,8 @@ try {
   const m = await game.load('/tests/render/nightMeasure.ts');
   const { BIOME_IDS } = await game.load('/src/content/biomes.ts');
   const { LIGHT } = await game.load('/src/content/tuning.ts');
-  const { HeatField } = await game.load('/src/render/flameField.ts');
-  const { paintShade, shadeDepth } = await game.load('/src/render/smokeShade.ts');
+  const { HeatField } = await game.load('/src/render/effects/flameField.ts');
+  const { paintShade, shadeDepth } = await game.load('/src/render/effects/smokeShade.ts');
   const { sunOf } = await game.load('/src/render/light/lights.ts');
 
   const night = m.nightLights();

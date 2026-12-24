@@ -5,7 +5,7 @@ import type { MaterialId } from '../../src/content/terrain';
 import { LIGHT, TERRAIN_GEN } from '../../src/content/tuning';
 import { botCommand } from '../../src/input/demoBot';
 import { StreetLights } from '../../src/render/light/streets';
-import { COUNTRY, placeChunk, postFrame, StreetPosts, type Post } from '../../src/render/streetLamps';
+import { COUNTRY, placeChunk, postFrame, StreetPosts, type Post } from '../../src/render/light/streetLamps';
 import { FACES, LIT_POSTS, POST_LOOKS, POST_REACH, type Face } from '../../src/render/lit/terrain/posts';
 import { hitched, hullBox } from '../../src/sim/behemoth';
 import type { SimEvent } from '../../src/sim/events';
@@ -18,7 +18,7 @@ import { createDemoWorld, demoClip, prerollDemo } from '../../src/scenes/demo';
 import { viewX, viewY } from '../../src/viewTransform';
 
 /**
- * The battle's lamp posts (render/streetLamps.ts; docs/features/03-settlements-under-the-light.md "Street
+ * The battle's lamp posts (render/light/streetLamps.ts; docs/features/03-settlements-under-the-light.md "Street
  * lamps"): where they stand, by country and on the road, spaced as a real street's and the same
  * however the ground arrives; and how they fall, the picture's only.
  */

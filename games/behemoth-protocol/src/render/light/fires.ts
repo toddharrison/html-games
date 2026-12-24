@@ -11,8 +11,8 @@ import { revealed } from '../reveal';
 
 /**
  * What burns, as light (SPEC §11.5 "The lights"; `LIGHT.fire`, `LIGHT.plasma`), for the drawing
- * only: read off the sim's state each frame as the flames and the pools are (render/fireView.ts,
- * poolView.ts), and never anything the sim hides. No Phaser here.
+ * only: read off the sim's state each frame as the flames and the pools are (render/views/fireView.ts,
+ * render/views/poolView.ts), and never anything the sim hides. No Phaser here.
  *
  * Each thing that burns has a part that comes up as it catches and goes down as it dies, kept here
  * after the sim has forgotten it. Fires near one another are gathered: every burning tile, and
@@ -40,7 +40,7 @@ export interface FireLight extends OpenLight {
   key: string;
 }
 
-/** A pool's light goes down over the last share of its burn, as its picture fades (render/poolView.ts `FADE`). */
+/** A pool's light goes down over the last share of its burn, as its picture fades (render/views/poolView.ts `FADE`). */
 const POOL_FADE = 0.3;
 /** A breath is three slow waves, each this fast (radians a second, at `pace` 1) and this big a share of it. */
 const WAVES = [
@@ -186,7 +186,7 @@ export class FireLights {
       const shown = revealed(e);
       if (e.alive && shown > 0 && e.burn) see(`u${e.id}`, viewX(e.x, e.y), viewY(e.x), F.size.unit * e.def.radius, 1, false, true, false, undefined, shown);
     }
-    // A wrecked train car while its fire burns (not one ploughed flat into the ground: render/trainView.ts draws none).
+    // A wrecked train car while its fire burns (not one ploughed flat into the ground: render/views/trainView.ts draws none).
     for (const v of w.train?.vehicles ?? []) {
       if (v.alive || v.state === 'gone' || (v.burnsUntil ?? 0) <= w.time) continue;
       const t = w.terrain.tileAt(v.x, v.y);

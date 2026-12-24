@@ -4,7 +4,7 @@ import { FAMILY } from '../../../src/render/lit/troops';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { matches } from '../../../src/render/lit/family';
 import { oldArt } from '../../../src/render/lit/old';
-import { JUMP_TROOPER, SKI_TROOPS, WEAPONS_TEAM } from '../../../src/render/placeholder';
+import { JUMP_TROOPER, SKI_TROOPS, WEAPONS_TEAM } from '../../../src/render/oldPictures/placeholder';
 import { hexOf, ENEMY_TONES, noCyan, opaque, top, withTone } from './support';
 
 /** The enemy's troops on foot as lit pictures (render/lit/troops.ts): what is particular to them. */

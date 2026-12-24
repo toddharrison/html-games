@@ -8,11 +8,11 @@ import { demoCommand } from '../../src/input/demoBot';
 import { NOTHING_DRAWN, type Drawn, type DrawnBeam } from '../../src/render/light/drawn';
 import { Lamps, underMonolith } from '../../src/render/light/lamps';
 import { BattleLight, type LightPilot } from '../../src/render/light/pilot';
-import { litSky, startLight } from '../../src/render/lightSwitch';
-import { MONO, MONO_BAY } from '../../src/render/monolithArt';
-import { LitBuildings } from '../../src/render/litBuildings';
-import { StreetPosts } from '../../src/render/streetLamps';
-import { TILE } from '../../src/render/tileFrames';
+import { litSky, startLight } from '../../src/render/light/lightSwitch';
+import { MONO, MONO_BAY } from '../../src/render/oldPictures/monolithArt';
+import { LitBuildings } from '../../src/render/light/litBuildings';
+import { StreetPosts } from '../../src/render/light/streetLamps';
+import { TILE } from '../../src/render/views/tileFrames';
 import type { Civilian } from '../../src/sim/civilians';
 import { stepCivilians } from '../../src/sim/civilians';
 import { devFire } from '../../src/sim/dev';
@@ -415,7 +415,7 @@ describe('?lamps= acted on where the light\'s battle is made', () => {
     // The battle's light is handed the lamps of that address's setup, as the battle scene hands them: it reads no address.
     const { lamps, sun } = pageSetup(new URLSearchParams('?lamps=traffic:on,hull:off')).values;
     const { BattleLight: Fresh } = await import('../../src/render/light/pilot');
-    const fresh = await import('../../src/render/lightSwitch');
+    const fresh = await import('../../src/render/light/lightSwitch');
     const pilot = { look: 'soft', layer: { render: () => {} } } as unknown as LightPilot;
     await fresh.startLight('full', async () => ({ makeLight: () => pilot }));
     const w = allKinds();

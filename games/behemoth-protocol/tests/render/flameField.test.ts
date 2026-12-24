@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLAME_RAMP, HeatField, HOT_RAMP, rampTable } from '../../src/render/flameField';
+import { FLAME_RAMP, HeatField, HOT_RAMP, rampTable } from '../../src/render/effects/flameField';
 
 const W = 40;
 const H = 40;

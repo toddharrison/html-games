@@ -23,7 +23,7 @@ export const weaponsTeam = { legHigh: 3.4, legLow: 2.2, mount: 3.8, tubeEdge: 4.
 /**
  * A sapper team: the charge's case (its edge, its stripes, its lamp), the shield's plate (a wall
  * standing on end), and a rope. Every frame stands on nothing, the ones seen only on the hull too:
- * on the hull its view says it rides the deck, or the track for the climb (render/unitViews.ts).
+ * on the hull its view says it rides the deck, or the track for the climb (render/views/unitViews.ts).
  */
 export const sappers = { caseEdge: 3.4, case: 3.9, lamp: 4.2, plateEdge: 5, plate: 5.6, rope: 1.2, ruin: 0.7 } as const;
 
@@ -32,7 +32,7 @@ export const sappers = { caseEdge: 3.4, case: 3.9, lamp: 4.2, plateEdge: 5, plat
  * the armor's edge and its top, the helmet and visor, the rocket tube along a shoulder. In the air
  * the whole figure stands `air` higher with open air under it (a leap's top, clear of a hull's
  * deck), and the flames out of its nozzles are a thin sheet just under the pack. That is a leap's top: on
- * the way up and down its view lowers him by how far short of it he is (render/unitViews.ts).
+ * the way up and down its view lowers him by how far short of it he is (render/views/unitViews.ts).
  */
 export const jumpTrooper = { packEdge: 5.4, pack: 6.4, armorEdge: 5, armor: 6, camber: 0.15, helmet: 7.2, visor: 7, tubeEdge: 5.6, tube: 6.4, air: 10, flame: 1.2 } as const;
 

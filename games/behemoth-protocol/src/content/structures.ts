@@ -47,7 +47,7 @@ export interface StructureDef {
   /** Footprint in tiles: columns along the direction of travel, rows across it. */
   cols: number;
   rows: number;
-  /** How many looks it comes in (render/tileArt.ts draws each). */
+  /** How many looks it comes in (render/oldPictures/tileArt.ts draws each). */
   styles: number;
   /** The single-tile structure its pieces turn into when something cuts the footprint (a river). */
   fallback: StructureId;

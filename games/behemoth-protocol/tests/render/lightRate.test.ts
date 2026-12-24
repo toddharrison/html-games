@@ -6,8 +6,8 @@ import { LIGHT_DEPTH } from '../../src/render/light/order';
 import { BattleLight, type LightPilot, type Thing } from '../../src/render/light/pilot';
 import { rateLine, SAMPLES, SKIP } from '../../src/render/light/rate';
 import { LIGHT } from '../../src/content/tuning';
-import { handOverTime, lightRate, rateSource, setLightRate, startLight } from '../../src/render/lightSwitch';
-import { TILE } from '../../src/render/tileFrames';
+import { handOverTime, lightRate, rateSource, setLightRate, startLight } from '../../src/render/light/lightSwitch';
+import { TILE } from '../../src/render/views/tileFrames';
 import { newRun } from '../../src/sim/run';
 import { createWorld, type World } from '../../src/sim/world';
 
@@ -219,7 +219,7 @@ describe("the battle's light choosing its rate", () => {
   /** The page's modules afresh (nothing chosen yet), with `search` as the address: the rate and the pretended check of its setup handed to the light's switch, as main.ts hands them (`openPage`). */
   async function page(search = '') {
     vi.resetModules();
-    const sw = await import('../../src/render/lightSwitch');
+    const sw = await import('../../src/render/light/lightSwitch');
     const { BattleLight: Light } = await import('../../src/render/light/pilot');
     const asked = pageSetup(new URLSearchParams(search)).values;
     sw.startLightRate(asked.lightrate, asked.lightratecheck);

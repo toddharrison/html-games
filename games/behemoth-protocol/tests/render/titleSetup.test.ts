@@ -9,7 +9,7 @@ import { endlessSummary, HULL_CHOICES, machineHint, NO_EXTRACTION_ENTRY, NO_SURV
 import { practiceRun } from '../../src/sim/practice';
 import { emptyRecord, lockFor, withCommendation, withEverything } from '../../src/sim/record';
 import { setDevice } from '../../src/input/gamepad';
-import { wrapText } from '../../src/render/textLayout';
+import { wrapText } from '../../src/render/text/textLayout';
 import { checkpoint, enterNode, startEndless } from '../../src/scenes/flow';
 import { pageSurvivors } from '../../src/scenes/recordHooks';
 import { sampleSurvivors } from '../../src/sim/survivors';

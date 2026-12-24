@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { RESOLUTION } from '../config';
-import { CHAR_W, LINE_H, tableRows, wrapText } from '../render/textLayout';
-import { below, updateText, uiText, type TextStyle } from '../render/uiText';
+import { CHAR_W, LINE_H, tableRows, wrapText } from '../render/text/textLayout';
+import { below, updateText, uiText, type TextStyle } from '../render/text/uiText';
 import { hex, PAL } from '../render/palette';
 import { BIOME_IDS } from '../content/biomes';
 import { ADDONS } from '../content/addons';
@@ -29,8 +29,8 @@ import { botDriving } from '../input/botSwitch';
 import { fitCamera } from './screen';
 import { keyLabel } from '../input/gamepad';
 import { padMenu } from '../input/padMenu';
-import { noticeOf } from '../render/lightChoice';
-import { offBy } from '../render/lightSwitch';
+import { noticeOf } from '../render/light/lightChoice';
+import { offBy } from '../render/light/lightSwitch';
 import { CAPTION_MARGIN, DEMO, demoCaptionLines } from './demo';
 import { VERSION } from '../version';
 
@@ -491,7 +491,7 @@ export class TitleScene extends Phaser.Scene {
 
   /**
    * Why the light is off, on the visit's first title, where the start's check put the page there by
-   * itself (render/lightChoice.ts `noticeOf`; none where the address asked for a quality): top right,
+   * itself (render/light/lightChoice.ts `noticeOf`; none where the address asked for a quality): top right,
    * on a dark backing as the attract mode's caption is, which it stands beside, above the menu's band
    * (clear of the run setup, the score list, and the version), for as long as the title is up.
    */

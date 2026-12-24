@@ -29,9 +29,9 @@ globalThis.ImageData = class {
 const game = await loadGame(root, { phaser: '/scripts/phaser-stand-in.mjs' });
 try {
   const { BattleLight } = await game.load('/src/render/light/pilot.ts');
-  const { startLight } = await game.load('/src/render/lightSwitch.ts');
+  const { startLight } = await game.load('/src/render/light/lightSwitch.ts');
   const { battleLayout, RESOLUTION } = await game.load('/src/config.ts');
-  const { TILE } = await game.load('/src/render/tileFrames.ts');
+  const { TILE } = await game.load('/src/render/views/tileFrames.ts');
   const { LIGHT } = await game.load('/src/content/tuning.ts');
   const { WEAPONS } = await game.load('/src/content/weapons.ts');
   const { createWorld } = await game.load('/src/sim/world.ts');

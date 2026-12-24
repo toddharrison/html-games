@@ -37,8 +37,8 @@ try {
     const once = await game.load('/src/render/lit/once.ts');
     const old = await game.load('/src/render/lit/old.ts');
     const { LOOKS, lookPalette } = await game.load('/src/render/looks.ts');
-    const { GroundPainter } = await game.load('/src/render/ground.ts');
-    const { TILE } = await game.load('/src/render/tileFrames.ts');
+    const { GroundPainter } = await game.load('/src/render/views/ground.ts');
+    const { TILE } = await game.load('/src/render/views/tileFrames.ts');
     const { TERRAIN_GEN, LIGHT } = await game.load('/src/content/tuning.ts');
     const { createWorld } = await game.load('/src/sim/world.ts');
     const { newRun } = await game.load('/src/sim/run.ts');

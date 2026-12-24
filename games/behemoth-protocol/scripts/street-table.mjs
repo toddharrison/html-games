@@ -1,6 +1,6 @@
 // The streetlights (docs/features/12-streetlights.md "Streetlights"), worked out in Node from the real battle's light
 // (`BattleLight.light`, the heights not built, the layer stood in for) and the battle's real lamp posts
-// (`StreetPosts`, render/streetLamps.ts, stepped beside the sim): for a night city (seed 5's temperate city, as section
+// (`StreetPosts`, render/light/streetLamps.ts, stepped beside the sim): for a night city (seed 5's temperate city, as section
 // 7's table), a night town (a temperate village), an industrial battle by night, and the wasteland by night (a
 // country road, and a ruined town), each played by the standard bot to the moment in its first minute with the most
 // lit posts on the screen: the posts on the field and on the screen, how many are alight, how many are full lights and
@@ -24,11 +24,11 @@ try {
   const m = await game.load('/tests/render/nightMeasure.ts');
   const { BattleLight } = await game.load('/src/render/light/pilot.ts');
   const { Pools } = await game.load('/src/render/light/pools.ts');
-  const { StreetPosts } = await game.load('/src/render/streetLamps.ts');
+  const { StreetPosts } = await game.load('/src/render/light/streetLamps.ts');
   const { NOTHING_DRAWN } = await game.load('/src/render/light/drawn.ts');
-  const { startLight } = await game.load('/src/render/lightSwitch.ts');
+  const { startLight } = await game.load('/src/render/light/lightSwitch.ts');
   const { battleLayout, RESOLUTION } = await game.load('/src/config.ts');
-  const { TILE } = await game.load('/src/render/tileFrames.ts');
+  const { TILE } = await game.load('/src/render/views/tileFrames.ts');
   const { LIGHT } = await game.load('/src/content/tuning.ts');
   const { createWorld, stepWorld } = await game.load('/src/sim/world.ts');
   const { newRun } = await game.load('/src/sim/run.ts');

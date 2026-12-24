@@ -1,4 +1,4 @@
-import { APC_ART, BOMB_TRUCK, GUN_TRUCK, HAUL, HOVER, HT, LASER_LIGHT, LAYER, ML, MOBILE_POST, PD_MOUNT, RADAR, SIEGE, WALKER } from '../placeholder';
+import { APC_ART, BOMB_TRUCK, GUN_TRUCK, HAUL, HOVER, HT, LASER_LIGHT, LAYER, ML, MOBILE_POST, PD_MOUNT, RADAR, SIEGE, WALKER } from '../oldPictures/placeholder';
 import { PAL } from '../palette';
 import { HEIGHTS } from './heights';
 import { dome, inset, paint, type LitPainter, type LitPicture, type Z } from './picture';
@@ -10,7 +10,7 @@ import type { Entry, LitFamily } from './family';
  * twin's turret and the barrage tank's pod, the mobile command post, the hauler, the mine layer, the
  * gun truck, the hovercraft, the bomb truck, the spider walker (body, both steps, turret), the two
  * point-defense mounts, and every wreck. Each keeps the old art's shape, size, and pivot
- * (render/placeholder.ts), drawn in the same order, so every pixel the old picture paints is painted
+ * (render/oldPictures/placeholder.ts), drawn in the same order, so every pixel the old picture paints is painted
  * and no other; each material is one colour (the old lit edges, shaded rows, and lit glacis plates
  * are the hull's own red, and their shape is in the heights); the outline, panel seams, grilles,
  * stowage, hazard stripes, windscreens, and lamps stay in the colours. A wreck is its body drawn

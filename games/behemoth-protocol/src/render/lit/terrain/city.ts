@@ -1,8 +1,8 @@
 import { HALL_STYLES, STRUCTURES, structuresOf, type StructureId } from '../../../content/structures';
 import { Rng } from '../../../sim/rng';
 import type { Pal } from '../../looks';
-import { shadeOf } from '../../structureArt';
-import { frameName, TILE } from '../../tileFrames';
+import { shadeOf } from '../../oldPictures/structureArt';
+import { frameName, TILE } from '../../views/tileFrames';
 import type { LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { paint, type LitPainter, type LitPicture } from '../picture';

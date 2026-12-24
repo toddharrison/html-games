@@ -106,7 +106,7 @@ export const LIGHT_LOOKS = ['soft', 'stepped', 'smooth'] as const;
 export const QUALITIES = ['full', 'low', 'off'] as const;
 
 /**
- * Why a page with no quality asked for starts with the light off by itself (render/lightChoice.ts):
+ * Why a page with no quality asked for starts with the light off by itself (render/light/lightChoice.ts):
  * the browser drawing in software, by either graphics context's renderer name; the light alone too
  * slow at the start's check (`LIGHT.tooSlow`); or no WebGL2. `?lightcheck=` pretends each.
  */

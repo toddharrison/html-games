@@ -8,9 +8,9 @@ import { NOTHING_DRAWN, type Drawn, type DrawnBeam } from '../../src/render/ligh
 import { BattleLight, type LightPilot } from '../../src/render/light/pilot';
 import { Pools } from '../../src/render/light/pools';
 import { flicker } from '../../src/render/light/streets';
-import { startLight } from '../../src/render/lightSwitch';
-import type { StreetLamp, StreetLamps } from '../../src/render/streetLamps';
-import { TILE } from '../../src/render/tileFrames';
+import { startLight } from '../../src/render/light/lightSwitch';
+import type { StreetLamp, StreetLamps } from '../../src/render/light/streetLamps';
+import { TILE } from '../../src/render/views/tileFrames';
 import type { Civilian } from '../../src/sim/civilians';
 import { devFire } from '../../src/sim/dev';
 import { spawnEnemy } from '../../src/sim/enemies';
@@ -24,7 +24,7 @@ import { viewX, viewY } from '../../src/viewTransform';
  * "Streetlights"): by night each standing working lamp is a pool on the road, the few nearest the
  * hull full lights that throw shadows, the change between them unseen; a felled lamp goes out
  * through the fade; the wasteland's few flicker; and every light before them is handed as it was.
- * The posts are plain lists here (render/streetLamps.ts places the battle's own).
+ * The posts are plain lists here (render/light/streetLamps.ts places the battle's own).
  */
 
 // The pilot is Phaser code; nothing here draws.
@@ -41,7 +41,7 @@ const S = LIGHT.street;
 /** The most a lamp's light may fall in a frame: its fall, or the fade's, whichever is quicker. */
 const STEP = DT / Math.min(S.fall, LIGHT.fade.seconds) + 1e-9;
 
-/** Posts as a plain list, the battle's seam (render/streetLamps.ts): added, felled. */
+/** Posts as a plain list, the battle's seam (render/light/streetLamps.ts): added, felled. */
 class Posts implements StreetLamps {
   lamps: StreetLamp[] = [];
   version = 0;
@@ -460,7 +460,7 @@ describe('the lever and ?lamps=', () => {
       // The battle's light is handed the lamps of that address's setup, as the battle scene hands them: it reads no address.
       const { lamps, sun } = pageSetup(new URLSearchParams(search)).values;
       const { BattleLight: Fresh } = await import('../../src/render/light/pilot');
-      const fresh = await import('../../src/render/lightSwitch');
+      const fresh = await import('../../src/render/light/lightSwitch');
       const pilot = { look: 'soft', layer: { render: () => {} } } as unknown as LightPilot;
       await fresh.startLight('full', async () => ({ makeLight: () => pilot }));
       const w = battle(time === 'night' ? 'night' : undefined);

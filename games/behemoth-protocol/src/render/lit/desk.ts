@@ -4,8 +4,8 @@ import { CHASSIS } from '../../content/chassis';
 import { LIGHT } from '../../content/tuning';
 import { sunOf } from '../light/lights';
 import { lookPalette, type Look } from '../looks';
-import { BH, ENEMY_ART, LASER_TOWER, TURRET_BARREL } from '../placeholder';
-import { sheetFrameNames } from '../tileFrames';
+import { BH, ENEMY_ART, LASER_TOWER, TURRET_BARREL } from '../oldPictures/placeholder';
+import { sheetFrameNames } from '../views/tileFrames';
 import { FAMILIES } from './families';
 import { BASE_FRAME, matches, type LitFamily } from './family';
 import { litPicture } from './index';
@@ -28,7 +28,7 @@ export type DeskLampKind = 'spotlight' | 'headlight';
 /** A family with more pictures than this is split, by what its pictures are, into parts the desk lists one under another. */
 const SPLIT_OVER = 60;
 
-/** How dark the old tall tower's painted shadow lies (render/unitViews.ts `TALL_SHADOW_ALPHA`, which is not exported). */
+/** How dark the old tall tower's painted shadow lies (render/views/unitViews.ts `TALL_SHADOW_ALPHA`, which is not exported). */
 const OLD_TOWER_SHADOW = 0.5;
 
 /**
@@ -203,7 +203,7 @@ function stockHull(): DeskEntry[] {
 
 /**
  * The heavy laser tower: lit, its head on its pad as the light pilot draws it (no lift); old, as its
- * view stands it up the screen (render/unitViews.ts): the painted shadow, the pad, the column, and
+ * view stands it up the screen (render/views/unitViews.ts): the painted shadow, the pad, the column, and
  * the head lifted up it. The head faces ahead.
  */
 function laserTower(): DeskEntry[] {

@@ -5,10 +5,10 @@ import { LIGHT } from '../../src/content/tuning';
 import { demoCommand } from '../../src/input/demoBot';
 import { NOTHING_DRAWN, type Drawn } from '../../src/render/light/drawn';
 import { BattleLight, type LightPilot } from '../../src/render/light/pilot';
-import { startLight } from '../../src/render/lightSwitch';
-import { LitBuildings, type BuildingLamps, type LitBuilding, type Outlet } from '../../src/render/litBuildings';
-import { StreetPosts } from '../../src/render/streetLamps';
-import { TILE } from '../../src/render/tileFrames';
+import { startLight } from '../../src/render/light/lightSwitch';
+import { LitBuildings, type BuildingLamps, type LitBuilding, type Outlet } from '../../src/render/light/litBuildings';
+import { StreetPosts } from '../../src/render/light/streetLamps';
+import { TILE } from '../../src/render/views/tileFrames';
 import { spawnEnemy } from '../../src/sim/enemies';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
@@ -211,7 +211,7 @@ describe('the lever and ?lamps=', () => {
       // The battle's light is handed the lamps of that address's setup, as the battle scene hands them: it reads no address.
       const { lamps, sun } = pageSetup(new URLSearchParams(search)).values;
       const { BattleLight: Fresh } = await import('../../src/render/light/pilot');
-      const fresh = await import('../../src/render/lightSwitch');
+      const fresh = await import('../../src/render/light/lightSwitch');
       const pilot = { look: 'soft', layer: { render: () => {} } } as unknown as LightPilot;
       await fresh.startLight('full', async () => ({ makeLight: () => pilot }));
       const w = city(time === 'night' ? 'night' : null);

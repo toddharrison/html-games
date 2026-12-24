@@ -1,4 +1,4 @@
-import { BH } from '../../placeholder';
+import { BH } from '../../oldPictures/placeholder';
 import { PAL } from '../../palette';
 import { stub, treadFrame, treadWreck, type PodWreckHeights } from '../behemoth';
 import type { Entry, LitFamily } from '../family';

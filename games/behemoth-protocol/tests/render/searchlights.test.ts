@@ -10,13 +10,13 @@ import { NOTHING_DRAWN, type Drawn } from '../../src/render/light/drawn';
 import { underMonolith } from '../../src/render/light/lamps';
 import { BattleLight, type LightPilot } from '../../src/render/light/pilot';
 import { searchLights } from '../../src/render/light/searchlights';
-import { startLight } from '../../src/render/lightSwitch';
-import { LitBuildings } from '../../src/render/litBuildings';
-import { hullHalf, MONO } from '../../src/render/monolithArt';
-import { lampSpots, Searchlights, wallSpots, type Searchlight } from '../../src/render/searchlights';
-import { SearchlightView } from '../../src/render/searchlightView';
-import { StreetPosts } from '../../src/render/streetLamps';
-import { TILE } from '../../src/render/tileFrames';
+import { startLight } from '../../src/render/light/lightSwitch';
+import { LitBuildings } from '../../src/render/light/litBuildings';
+import { hullHalf, MONO } from '../../src/render/oldPictures/monolithArt';
+import { lampSpots, Searchlights, wallSpots, type Searchlight } from '../../src/render/light/searchLamps';
+import { SearchlightView } from '../../src/render/light/searchlightView';
+import { StreetPosts } from '../../src/render/light/streetLamps';
+import { TILE } from '../../src/render/views/tileFrames';
 import { createDemoWorld, demoClip, prerollDemo } from '../../src/scenes/demo';
 import { battleWorldOptions } from '../../src/sim/battleSetup';
 import { destroyEnemy } from '../../src/sim/enemies';
@@ -29,7 +29,7 @@ import { viewX, viewY } from '../../src/viewTransform';
 
 /**
  * The searchlights (SPEC §11.5 "The lights" *Searchlights*; docs/features/12-searchlights.md
- * "Searchlights"; render/searchlights.ts, render/light/searchlights.ts, render/searchlightView.ts):
+ * "Searchlights"; render/light/searchLamps.ts, render/light/searchlights.ts, render/light/searchlightView.ts):
  * the Monolith's three and a Breach wall's, where they stand and how many; the wander, the find, the
  * hold, and the loss; what puts one out and how it goes; the lever and the night; the lens; and that
  * every other light handed, and the sim, are what they were without them.

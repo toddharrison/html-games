@@ -5,14 +5,14 @@ import { PAL } from './palette';
 /**
  * A battle's look (SPEC §4.6 "Looks"): the season, or its counterpart in a biome without seasons,
  * picked from the terrain seed. It recolors the biome's tiles and sets how the open ground is painted
- * (render/ground.ts): three ground tones laid out in big patches, bare patches, the river banks,
+ * (render/views/ground.ts): three ground tones laid out in big patches, bare patches, the river banks,
  * and the scattered detail. Cosmetic only: the sim never sees it.
  */
 
 /** A ground color with its speckle: [base, light, dark]. */
 export type Ramp = readonly [base: string, light: string, dark: string];
 
-/** Small details stamped on open ground (render/ground.ts `DECALS`). */
+/** Small details stamped on open ground (render/views/ground.ts `DECALS`). */
 export type DecalKind = 'tuft' | 'flowers' | 'stones' | 'scuff' | 'shrub' | 'scorch';
 
 export interface Look {

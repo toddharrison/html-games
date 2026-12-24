@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Enemy } from '../../src/sim/entities';
-import { AIR_DEPTH, JUMP_LOOK, jumpLook, markerAlpha } from '../../src/render/jumpView';
-import { BOARDER_DEPTH } from '../../src/render/sapperView';
+import { AIR_DEPTH, JUMP_LOOK, jumpLook, markerAlpha } from '../../src/render/views/jumpView';
+import { BOARDER_DEPTH } from '../../src/render/views/sapperView';
 
 describe('a jump trooper as drawn (jumpLook)', () => {
   it('stands on its shadow on the ground, jets off, among the units', () => {

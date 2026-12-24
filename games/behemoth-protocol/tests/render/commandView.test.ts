@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHEVRON, RANK, ranked } from '../../src/render/commandView';
+import { CHEVRON, RANK, ranked } from '../../src/render/views/commandView';
 import { stun } from '../../src/sim/emp';
 import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
 import { newRun } from '../../src/sim/run';

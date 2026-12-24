@@ -15,7 +15,7 @@ import { battleEnemy, battleSeed, newRun, type RunState } from '../sim/run';
 import { createWorld, stepWorld, type World } from '../sim/world';
 import { SIM_DT } from '../sim/loop';
 import { demoCommand } from '../input/demoBot';
-import { GLYPH_H, LINE_H } from '../render/textLayout';
+import { GLYPH_H, LINE_H } from '../render/text/textLayout';
 
 /**
  * The title screen's attract mode: a run of short clips, one per biome in turn, each a battle the

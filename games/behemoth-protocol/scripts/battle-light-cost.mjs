@@ -10,10 +10,10 @@
 // flash, leaping on through two of the tanks) under the overcast; and section 7's: a night town with its traffic
 // (seed 5's temperate city, the standard bot played to its busiest moment: eleven cars under way, the hull's lamps, the
 // cars' headlights), and the same with a hundred cars under way round the hull; and section 8's: the same night city
-// with its streetlights (its real posts, render/streetLamps.ts, stepped beside the sim, the standard bot driving on so the
+// with its streetlights (its real posts, render/light/streetLamps.ts, stepped beside the sim, the standard bot driving on so the
 // view moves every frame), the same with the streetlights' lever off, and the same with ten times its posts (each post
 // nine more times along its street, a plain list); and section 10's: a Pursuit by night on open ground (seed 4, the
-// Monolith behind, its three searchlights stepped beside the sim, render/searchlights.ts, the standard bot driving on, 20 s
+// Monolith behind, its three searchlights stepped beside the sim, render/light/searchLamps.ts, the standard bot driving on, 20 s
 // in), and the same with the searchlights' lever off. For each: how many lights and lines the layer is handed, how many throw
 // shadows at full and at low, and the main thread's time a frame to work out the battle's whole list of lights
 // (`BattleLight.light`, the heights not built, the layer stood in for), the median over many frames. No browser.
@@ -42,9 +42,9 @@ const game = await loadGame(root, { phaser: '/scripts/phaser-stand-in.mjs' });
 try {
   const { BattleLight } = await game.load('/src/render/light/pilot.ts');
   const { NOTHING_DRAWN } = await game.load('/src/render/light/drawn.ts');
-  const { startLight } = await game.load('/src/render/lightSwitch.ts');
+  const { startLight } = await game.load('/src/render/light/lightSwitch.ts');
   const { battleLayout, RESOLUTION } = await game.load('/src/config.ts');
-  const { TILE } = await game.load('/src/render/tileFrames.ts');
+  const { TILE } = await game.load('/src/render/views/tileFrames.ts');
   const { LIGHT } = await game.load('/src/content/tuning.ts');
   const { WEAPONS } = await game.load('/src/content/weapons.ts');
   const { createWorld } = await game.load('/src/sim/world.ts');
@@ -59,8 +59,8 @@ try {
   const { stepWorld } = await game.load('/src/sim/world.ts');
   const { LINK } = await game.load('/src/sim/terrain.ts');
   const { CONCEALMENT, CONDITION } = await game.load('/src/content/tuning.ts');
-  const { StreetPosts } = await game.load('/src/render/streetLamps.ts');
-  const { Searchlights } = await game.load('/src/render/searchlights.ts');
+  const { StreetPosts } = await game.load('/src/render/light/streetLamps.ts');
+  const { Searchlights } = await game.load('/src/render/light/searchLamps.ts');
 
   /** Section 8's and 10's scenes: each world's posts or searchlights, how it is driven, and the kind's lever. */
   const streets = new WeakMap();

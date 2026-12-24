@@ -1372,7 +1372,7 @@ export const LIGHT = {
    */
   lowCasters: 3,
   /**
-   * The start's light check (render/lightChoice.ts, FEATURES §12 "The light chosen at the start"):
+   * The start's light check (render/light/lightChoice.ts, FEATURES §12 "The light chosen at the start"):
    * the most the light alone may take, in ms, worked once over a battle's frame at full and waited
    * for (the middle of the check's tries), for a page with no `?quality` to start with it. Over it,
    * the page starts with the light off. One frame at 60 a second: over it the light alone can never
@@ -1550,7 +1550,7 @@ export const LIGHT = {
     spare: 2,
   },
   /**
-   * The streetlights (SPEC §11.5 "The lights" *Streetlights*; the posts: render/streetLamps.ts; the
+   * The streetlights (SPEC §11.5 "The lights" *Streetlights*; the posts: render/light/streetLamps.ts; the
    * light: render/light/streets.ts, the pools: render/light/pools.ts). `spacing`: game pixels along a
    * street from one post to the next, the sides alternating (about seven of the parked car's 9-px
    * lengths). `alight`: the wasteland's share of its posts that still light (the rest stand dead).
@@ -1581,7 +1581,7 @@ export const LIGHT = {
     fall: 0.2,
   },
   /**
-   * The lit buildings by night (SPEC §11.5 "The lights" *Lit buildings*; render/litBuildings.ts places
+   * The lit buildings by night (SPEC §11.5 "The lights" *Lit buildings*; render/light/litBuildings.ts places
    * them, render/light/windows.ts lights them): `share` of the buildings that could be lit have their
    * lights on, the same ones all battle (the wasteland's one in `lantern.share`). Seen from above the
    * light shows only where it gets out, each a cheap pool on the ground (never a full light, never a
@@ -1617,7 +1617,7 @@ export const LIGHT = {
     fall: 0.2,
   },
   /**
-   * The searchlights by night (SPEC §11.5 "The lights" *Searchlights*; render/searchlights.ts moves
+   * The searchlights by night (SPEC §11.5 "The lights" *Searchlights*; render/light/searchLamps.ts moves
    * them, render/light/searchlights.ts lights them): the Monolith's three and a Breach wall's, each a
    * spotlight that throws shadows, `color` a cool white bluer than the hull's lamps, laying `add` of
    * it over what it lights.
@@ -1686,7 +1686,7 @@ export const LIGHT = {
     cell: 64,
     slot: 0.8,
     keep: 1.25,
-    // FLAME_RAMP's orange and amber bands (render/flameField.ts), as the flames are drawn.
+    // FLAME_RAMP's orange and amber bands (render/effects/flameField.ts), as the flames are drawn.
     color: [0.949, 0.475, 0.165],
     big: [1, 0.69, 0.227],
     strength: 0.55,
@@ -1739,7 +1739,7 @@ export const LIGHT = {
    * gathered; at most `most` of them are handed on (apart from fire's and plasma's few, and after
    * them), none throws a shadow. The numbers mean what `fire`'s do; `size` by what burns. Their
    * colour is the flames' (`fire.color`), the enemy's stream the blue flame's (`HOT_RAMP` at heat
-   * 142, render/flameField.ts). First guesses.
+   * 142, render/effects/flameField.ts). First guesses.
    */
   flames: {
     most: 4,
@@ -1784,13 +1784,13 @@ export const LIGHT = {
   },
   /**
    * The reactor's glow as a light on the hull, where its glow is drawn, in its cyan (`glow`):
-   * `strength` times what the picture shows (its charge and slow pulse; render/compositor.ts
+   * `strength` times what the picture shows (its charge and slow pulse; render/hulls/compositor.ts
    * `glowShown`), `reach` px round, `z` px over the deck; while the fuse burns, at full and `blaze`
    * times as far. No shadow. Small: by night the deck and a little ground, by day hardly seen.
    */
   reactor: { color: [0.373, 0.949, 1], strength: 0.35, add: 0.8, reach: 22, z: 2, blaze: 2 },
   /**
-   * The EMP's pulse as light rolling out with its ring's front (render/effects.ts `empRing`):
+   * The EMP's pulse as light rolling out with its ring's front (render/effects/effects.ts `empRing`):
    * `lights` lights round the front, in the ring's cyan (`glow`), each `reach` times the gap
    * between two of them (at least `min` px), `z` px over the ground; at full while the front
    * crosses, then going down with the edge it leaves. No shadows.
@@ -1802,7 +1802,7 @@ export const LIGHT = {
    * so everything on screen throws a long hard shadow away from it (as long as the light package's
    * 96 px cut lets it). `strength` (past the noon sun's 0.72) for `hold` seconds, white-hot, then
    * down over `fall` seconds as it cools through the fireball's colours (`FLAME_RAMP`,
-   * render/flameField.ts). `sheet`: how strong the white sheet over the whole screen starts with the
+   * render/effects/flameField.ts). `sheet`: how strong the white sheet over the whole screen starts with the
    * light worked (it is 1 at off, as before the light).
    */
   detonation: { strength: 1.6, add: 0.4, reach: 480, z: 18, hold: 0.12, fall: 1.5, sheet: 0.25 },
@@ -1830,7 +1830,7 @@ export const LIGHT = {
    */
   exposed: { color: [1, 0.8, 0.45], strength: 0.35, add: 0.3, reach: 14, z: 8 },
   /**
-   * Smoke and the light (render/smokeShade.ts, render/flameLayer.ts). Thick smoke shades the ground
+   * Smoke and the light (render/effects/smokeShade.ts, render/effects/flameLayer.ts). Thick smoke shades the ground
    * and the enemy's units under it: at most `shade` of the light taken off where it is thickest by
    * day (held so nothing under it falls below the least light: at noon all of it, in the morning
    * and the late afternoon, under a dimmer sky, less), by night the moon's share of that, hardly
@@ -1848,7 +1848,7 @@ export const LIGHT = {
    * strong); `open`, how bright open ground is as a share of the same time's clear light, made up
    * by raising the sky's light (never lowered); `least`, the least light times this; `high`, how
    * far the sun is lifted toward straight overhead, so shadows are short; `tint`, how far the sun's
-   * and the sky's colour lean toward the storm's own (the haze's, render/weatherView.ts `STORM`),
+   * and the sky's colour lean toward the storm's own (the haze's, render/effects/weatherView.ts `STORM`),
    * its brightness kept. `ease`: seconds the light takes to come into a storm or out of it when the
    * dev console switches the weather (a squall's own ramp is slower than this and is followed
    * exactly). `haze`: how thick the storm's haze is drawn over the light, as a share of how the

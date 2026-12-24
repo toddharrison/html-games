@@ -1,7 +1,7 @@
 import { Rng } from '../../../sim/rng';
 import { CASEMATE, FRONT, halfW, HULL, OUTER, PROW, STERN, TREAD } from '../../hulls/lance';
 import { PAL } from '../../palette';
-import { BH, TURRET_BARREL } from '../../placeholder';
+import { BH, TURRET_BARREL } from '../../oldPictures/placeholder';
 import { behemothPictures, heat, stub, treadFrame } from '../behemoth';
 import type { Entry, LitFamily } from '../family';
 import { HEIGHTS } from '../heights';

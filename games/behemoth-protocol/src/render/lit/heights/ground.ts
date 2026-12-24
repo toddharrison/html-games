@@ -1,5 +1,5 @@
 /**
- * The ground itself under the light: the painted open ground (render/ground.ts `GroundPainter`
+ * The ground itself under the light: the painted open ground (render/views/ground.ts `GroundPainter`
  * with `lit`) and the ground's own tiles (water, ice, wadi, glass: render/lit/terrain/ground.ts).
  * Every number is in game pixels over still water, which is 0, the lowest anything goes. Gentle on
  * purpose: this is ground, and no slope of it throws a shadow that reads as a wall. Each group here
@@ -19,7 +19,7 @@ export const ruts = { depth: 0.35, half: 1.6 } as const;
 
 /**
  * How high a fringe stands over open ground where it meets the tile it spills from, falling smoothly
- * to nothing at its reach (render/ground.ts `FRINGE_WIDTH`): scree heaped at a rock's foot, the
+ * to nothing at its reach (render/views/ground.ts `FRINGE_WIDTH`): scree heaped at a rock's foot, the
  * apron a building or a road stands on, a rail's ballast bed, snow blown off a drift. The tile
  * itself stands on that much (a road on its apron, a rock on its scree). A bank does the other
  * thing: it falls from open ground to the water, the ice, or the wadi's bed at the edge.

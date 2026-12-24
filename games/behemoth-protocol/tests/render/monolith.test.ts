@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { battleLayout } from '../../src/config';
-import { charsIn } from '../../src/render/textLayout';
-import { hullHalf, lampsShown, MONO, MONO_LAMPS } from '../../src/render/monolithArt';
-import { leadReadout, LEAD_STEPS, postReadout, prowInFrame, prowTop } from '../../src/render/monolithView';
+import { charsIn } from '../../src/render/text/textLayout';
+import { hullHalf, lampsShown, MONO, MONO_LAMPS } from '../../src/render/oldPictures/monolithArt';
+import { leadReadout, LEAD_STEPS, postReadout, prowInFrame, prowTop } from '../../src/render/views/monolithView';
 import type { CommandState, MobileCommand } from '../../src/sim/objective';
 
-/** The Monolith on screen (render/monolithView.ts): the HUD's lead and post rows, and where the prow is drawn. */
+/** The Monolith on screen (render/views/monolithView.ts): the HUD's lead and post rows, and where the prow is drawn. */
 
 vi.mock('phaser', () => ({ default: { BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 } } }));
 
@@ -40,7 +40,7 @@ describe("the HUD's lead and post rows fit the left panel", () => {
   for (const [w, h] of [[480, 270], [576, 324], [640, 360]] as const) {
     it(`at ${w} wide`, () => {
       const { fieldX } = battleLayout({ width: w, height: h }, 16);
-      // The left panel's rows (render/hud.ts): 6 px in from either side.
+      // The left panel's rows (render/hud/hud.ts): 6 px in from either side.
       const chars = charsIn(fieldX - 12);
       const leads = [leadReadout(4180, 4180, false), leadReadout(0, 312, true), leadReadout(null, 312, false)];
       for (const r of leads) expect(`${r.label} ${r.value}`.length, `${r.label} ${r.value}`).toBeLessThanOrEqual(chars);

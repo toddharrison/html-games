@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import type { WeaponId } from '../../content/weapons';
 import { mountPosition, mountWorldAngle, type BehemothState, type HardpointState } from '../../sim/behemoth';
-import { retexture, showHeat } from '../compositor';
+import { retexture, showHeat } from './compositor';
 import type { Pose } from '../interp';
-import { lightPilot } from '../lightSwitch';
+import { lightPilot } from '../light/lightSwitch';
 import { behemoth as LIT } from '../lit/heights/behemoth';
-import { BH, MOUNT_ART, TURRET_ART, TURRET_BARREL } from '../placeholder';
-import { BarrelHeat } from '../statusFx';
+import { BH, MOUNT_ART, TURRET_ART, TURRET_BARREL } from '../oldPictures/placeholder';
+import { BarrelHeat } from '../effects/statusFx';
 import type { Muzzle } from './types';
 
 /** A main gun's barrel out of a turret, and its heat glow. */

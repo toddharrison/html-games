@@ -6,7 +6,7 @@ import { HEIGHTS } from '../../../src/render/lit/heights';
 import { hashOf, oldPicture, oldSheets } from '../../../src/render/lit/old';
 import { FAMILY } from '../../../src/render/lit/terrain/hazards';
 import { LOOKS, lookPalette } from '../../../src/render/looks';
-import { BENDS, CRATER_SIZES, CRATER_VARIANTS, frameName, sheetFrameNames, TILE } from '../../../src/render/tileFrames';
+import { BENDS, CRATER_SIZES, CRATER_VARIANTS, frameName, sheetFrameNames, TILE } from '../../../src/render/views/tileFrames';
 
 /** The rail line and hazards as lit pictures (render/lit/terrain/hazards.ts): what is particular to them. */
 

@@ -3,13 +3,13 @@ import { LIGHT } from '../../content/tuning';
 import type { MonolithState } from '../../sim/monolith';
 import { hashSeed } from '../../sim/rng';
 import { viewX, viewY } from '../../viewTransform';
-import type { StreetLamp, StreetLamps } from '../streetLamps';
+import type { StreetLamp, StreetLamps } from './streetLamps';
 import { underMonolith } from './lamps';
 import { Pools, type Pool } from './pools';
 
 /**
  * The streetlights (SPEC §11.5 "The lights" *Streetlights*; docs/features/12-streetlights.md
- * "Streetlights"): the lamps of the battle's posts (render/streetLamps.ts, which places and fells
+ * "Streetlights"): the lamps of the battle's posts (render/light/streetLamps.ts, which places and fells
  * them), by night. Every standing working lamp (and in the wasteland, every one still alight) is a
  * cheap pool on the ground (render/light/pools.ts); the `LIGHT.street.full` nearest the hull are
  * also full lights, handed to the layer through the battle's fade, so what passes under them is lit

@@ -6,7 +6,7 @@ import { FAMILY } from '../../../src/render/lit/addons';
 import { matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { oldArt, oldPicture } from '../../../src/render/lit/old';
-import { TR, trailerArt } from '../../../src/render/placeholder';
+import { TR, trailerArt } from '../../../src/render/oldPictures/placeholder';
 import { ENEMY_TONES, hexOf, opaque, top } from './support';
 
 /** The add-ons, the trailer, and the drones as lit pictures (render/lit/addons.ts): what is particular to them. */

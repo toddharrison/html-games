@@ -5,18 +5,18 @@ import { addonOf, fraction, hitched, treadIntegrity, type BehemothState } from '
 import { ownDrive } from '../../sim/depot';
 import { ecmSwitchedOn } from '../../sim/ecm';
 import type { Arc } from '../../sim/events';
-import { FLASH_SECONDS, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from '../compositor';
+import { FLASH_SECONDS, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from './compositor';
 import { belt } from '../depotProfile/kit';
 import { down, fore, up, type Layout, type Pt } from '../depotProfile/layout';
 import { Mask } from '../depotProfile/raster';
 import { DIAG, levelOf } from '../depotProfile/style';
 import type { Pose } from '../interp';
-import { lightPilot } from '../lightSwitch';
+import { lightPilot } from '../light/lightSwitch';
 import { behemoth as LIT } from '../lit/heights/behemoth';
 import { dreadnought as LIT_DN } from '../lit/heights/dreadnought';
 import { canvasTexture } from '../painter';
 import { PAL } from '../palette';
-import { BH, css, derive, makeStub, makeTreadSheet, makeTreadWreck, makeWear, pixelsOf, shape } from '../placeholder';
+import { BH, css, derive, makeStub, makeTreadSheet, makeTreadWreck, makeWear, pixelsOf, shape } from '../oldPictures/placeholder';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
 import { GunRig } from './gunRig';
 import type { Ground, HullArt, HullView, Muzzle, PieceArt, Schematic } from './types';
@@ -374,7 +374,7 @@ const STACK: readonly { ring: string; w: number; h: number }[] = [
   { ring: 'aft', ...DN.turret },
 ];
 
-/** Half the big muzzle flash's length (effects.ts `muzzle`: the 9-px `flash` at 1.4×). */
+/** Half the big muzzle flash's length (render/effects/effects.ts `muzzle`: the 9-px `flash` at 1.4×). */
 const FLASH_HALF = 6.5;
 
 /** A ring's place in `STACK` (−1: not stacked). */

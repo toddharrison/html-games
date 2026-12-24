@@ -7,13 +7,13 @@ import { TRIAL_IDS } from '../content/trials';
 import { keyLabel } from '../input/gamepad';
 import { WheelRows } from '../input/listScroll';
 import { padMenu } from '../input/padMenu';
-import { MONO } from '../render/monolithArt';
-import { outsideKey } from '../render/lightSwitch';
+import { MONO } from '../render/oldPictures/monolithArt';
+import { outsideKey } from '../render/light/lightSwitch';
 import { hex, PAL } from '../render/palette';
-import { ENEMY_ART, PD_MOUNT } from '../render/placeholder';
-import { arsenalLine, commendationLine, groupLine, kindLine, lastFirst, PAGE_HEIGHTS, RECOGNITION_ROWS, recordFrame, ROW_H, rowsShown, SPRITE_W, totalsLine, trialLine } from '../render/recordLayout';
-import { CHAR_W, LINE_H } from '../render/textLayout';
-import { below, uiText, type TextStyle } from '../render/uiText';
+import { ENEMY_ART, PD_MOUNT } from '../render/oldPictures/placeholder';
+import { arsenalLine, commendationLine, groupLine, kindLine, lastFirst, PAGE_HEIGHTS, RECOGNITION_ROWS, recordFrame, ROW_H, rowsShown, SPRITE_W, totalsLine, trialLine } from '../render/text/recordLayout';
+import { CHAR_W, LINE_H } from '../render/text/textLayout';
+import { below, uiText, type TextStyle } from '../render/text/uiText';
 import { arsenalOf, identified, isSeen } from '../sim/record';
 import { eraseRecord, markRecordViewed, pageRecord, recordOverridden } from './record';
 import { fitCamera } from './screen';
@@ -42,7 +42,7 @@ const SILHOUETTE = PAL.hudLine;
  * scrolls a row at a time by up/down, the wheel, or the pad, and a page at a time by Page Up/Down.
  * Esc, B, or the Back button wakes the title as it was. *Erase record* (X, or its button) asks
  * first, with *Keep the record* under the cursor; erased, the way back starts the title afresh, so
- * it reads the score list and the run save again. The text and the layout are `render/recordLayout.ts`.
+ * it reads the score list and the run save again. The text and the layout are `render/text/recordLayout.ts`.
  */
 export class RecordScene extends Phaser.Scene {
   private page: Page = 'recognition';

@@ -1,5 +1,5 @@
 import { ADDONS, type TrailerAddon } from '../../content/addons';
-import { BH, DRONE, TR, trailerArt } from '../placeholder';
+import { BH, DRONE, TR, trailerArt } from '../oldPictures/placeholder';
 import { PAL } from '../palette';
 import { stub, treadFrame } from './behemoth';
 import { HEIGHTS } from './heights';
@@ -8,7 +8,7 @@ import type { Entry, LitFamily } from './family';
 
 /**
  * What a hull can carry or tow, as lit pictures (SPEC §11.5), each the old one's shape and size
- * (render/placeholder.ts `makeBehemoth`, `makeTrailer`, `makeStatusArt`), with no lit edge or shaded
+ * (render/oldPictures/placeholder.ts `makeBehemoth`, `makeTrailer`, `makeStatusArt`), with no lit edge or shaded
  * side: the plow, hitch, blowout panels shut and blown, radome, and sponson housing, standing as on
  * the Class II's deck; the trailer in every size (its bed with each bay sunk into it, its treads, the
  * tow bar, every module whole, spent, and wrecked, the burnt-out bed); and the drones in the air, with

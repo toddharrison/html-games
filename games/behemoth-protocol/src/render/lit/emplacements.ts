@@ -1,4 +1,4 @@
-import { BATTERY, BUNKER, EMP, HEDGE_GUN, PIT, POST, TOWER, TRAIN_ART } from '../placeholder';
+import { BATTERY, BUNKER, EMP, HEDGE_GUN, PIT, POST, TOWER, TRAIN_ART } from '../oldPictures/placeholder';
 import { PAL } from '../palette';
 import { HEIGHTS } from './heights';
 import { dome, inset, paint, type LitPainter, type LitPicture } from './picture';
@@ -8,7 +8,7 @@ import type { Entry, LitFamily } from './family';
  * The enemy's fixed positions as lit pictures (SPEC §11.5): the gun emplacement, the howitzer pit
  * and its gun (which the train's howitzer car shares), the weapon tower, the rocket bunker, the
  * command post, the field battery, and the hedge gun. Each keeps the old art's shape, size, and
- * pivot (render/placeholder.ts), every material one colour (concrete, earth, the enemy's rust
+ * pivot (render/oldPictures/placeholder.ts), every material one colour (concrete, earth, the enemy's rust
  * red), the outline kept, and the shape in the heights: a wall's crown, a sunk floor, a turret
  * standing over its body. What the old art lit and shaded by hand (a concrete's bright top row and
  * dark bottom row, a disc's lit rim) is one tone here, for the light to find. A wreck is its body

@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { DIRECTIVES } from '../../src/content/directives';
 import { MODES } from '../../src/content/modes';
 import { RUN } from '../../src/content/tuning';
-import { exitMetres, progressReadout } from '../../src/render/progressBar';
+import { exitMetres, progressReadout } from '../../src/render/hud/progressBar';
 import { damageComponent, IDLE_COMMAND } from '../../src/sim/behemoth';
 import { endlessWorldOptions } from '../../src/sim/endless';
 import { createWorld, START_X, stepWorld, type World } from '../../src/sim/world';
 
-/** The progress bar across the top of the battlefield (render/progressBar.ts): how far along, and how far to go. */
+/** The progress bar across the top of the battlefield (render/hud/progressBar.ts): how far along, and how far to go. */
 
 vi.mock('phaser', () => ({ default: { BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 } } }));
 
@@ -20,10 +20,10 @@ function steps(w: World, n: number): void {
   }
 }
 
-/** The right panel's `Exit Nm` figure as the tally has always worked it out (render/hud.ts `updateReadouts`). */
+/** The right panel's `Exit Nm` figure as the tally has always worked it out (render/hud/hud.ts `updateReadouts`). */
 const tallyFigure = (w: World) => Math.max(0, Math.ceil((w.exitX - w.behemoth.x) / 10));
 
-describe('the progress bar (render/progressBar.ts)', () => {
+describe('the progress bar (render/hud/progressBar.ts)', () => {
   it('fills from the start to the extraction line in a standard Assault, and stays full once extracted', () => {
     const w = createWorld(OPTS);
     expect(w.behemoth.x).toBe(START_X);

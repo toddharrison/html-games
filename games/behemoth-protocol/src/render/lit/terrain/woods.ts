@@ -1,8 +1,8 @@
 import { TREE_IDS, type TreeId } from '../../../content/structures';
 import { Rng } from '../../../sim/rng';
 import type { Pal } from '../../looks';
-import { cutCorner, softFrame } from '../../softEdges';
-import { CLUMP, CLUMP_FRAMES, frameName, TILE, TILE_FRAMES, type ClumpFrame, type TileFrame } from '../../tileFrames';
+import { cutCorner, softFrame } from '../../views/softEdges';
+import { CLUMP, CLUMP_FRAMES, frameName, TILE, TILE_FRAMES, type ClumpFrame, type TileFrame } from '../../views/tileFrames';
 import type { LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { derive, dome, paint, rgbaOf, type LitPainter, type LitPicture } from '../picture';
@@ -11,7 +11,7 @@ import { derive, dome, paint, rgbaOf, type LitPainter, type LitPicture } from '.
  * Woods, hedges, crops, and lawns as lit pictures (SPEC §11.5), in every biome and look: the clump
  * frames, the six species, hedges, a burnt clump, and the floors (whole, rounded at their corners,
  * burnt, blown up, run over), fields, and lawns. Held under the old sheets' frame names
- * (render/tileFrames.ts), coloured from the look's palette, with no drop shadows, lit rims, or
+ * (render/views/tileFrames.ts), coloured from the look's palette, with no drop shadows, lit rims, or
  * shaded slopes: crowns are domes and cones.
  *
  * What a material looks like of itself is kept, in its own tones (SPEC §11.5 "The rule": a surface
@@ -24,7 +24,7 @@ const F = HEIGHTS.woodFloor;
 
 /**
  * How thick snow lies on the arctic's crowns and limbs, by look: how wide a cap it makes on a
- * crown's top (render/tileArt.ts flecks every arctic look's trees alike; here deep snow loads them,
+ * crown's top (render/oldPictures/tileArt.ts flecks every arctic look's trees alike; here deep snow loads them,
  * the wind strips them, and a thaw leaves a little).
  */
 const SNOW: Readonly<Record<string, number>> = { deepSnow: 0.8, windswept: 0.45, thaw: 0.2 };
@@ -263,7 +263,7 @@ function floor(wood: boolean, pal: Pal, seed: number): LitPicture {
   });
 }
 
-/** A whole floor with its rounded corners (`mask`, render/softEdges.ts) cut away, as the old sheet cuts them. */
+/** A whole floor with its rounded corners (`mask`, render/views/softEdges.ts) cut away, as the old sheet cuts them. */
 const rounded = (whole: LitPicture, mask: number) => derive(whole, (x, y, c, z) => (cutCorner(mask, x, y, TILE) >= 0 ? null : [c, z]));
 
 /**

@@ -263,7 +263,7 @@ describe('the setup handed down (scenes/page.ts)', () => {
   /** The page's modules afresh, as a page just loaded. */
   const fresh = async () => {
     vi.resetModules();
-    return { ...(await import('../../src/scenes/page')), bot: await import('../../src/input/botSwitch'), light: await import('../../src/render/lightSwitch') };
+    return { ...(await import('../../src/scenes/page')), bot: await import('../../src/input/botSwitch'), light: await import('../../src/render/light/lightSwitch') };
   };
 
   it('before a page is opened, it is the setup of an address with nothing in it', async () => {

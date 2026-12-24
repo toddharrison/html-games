@@ -11,7 +11,7 @@ import { groundLevel } from './ground';
 
 /**
  * The hull (`mono_body`). `foot`: what it stands on, the open ground's level over still water; it
- * covers what it is over and stands there whatever the ground under it does (render/monolithView.ts).
+ * covers what it is over and stands there whatever the ground under it does (render/views/monolithView.ts).
  *
  * - `toothTip`, `toothRoot`: a ram tooth's ridge at its point and where it meets the bumper; its
  *   edges stand `toothEdge` under its ridge.

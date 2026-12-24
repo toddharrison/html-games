@@ -19,10 +19,10 @@ try {
   const m = await game.load('/tests/render/nightMeasure.ts');
   const { BattleLight } = await game.load('/src/render/light/pilot.ts');
   const { keyedHeadlights, trafficLights } = await game.load('/src/render/light/lights.ts');
-  const { startLight } = await game.load('/src/render/lightSwitch.ts');
+  const { startLight } = await game.load('/src/render/light/lightSwitch.ts');
   const { battleLayout, RESOLUTION } = await game.load('/src/config.ts');
   const { LAMP_KINDS } = await game.load('/src/params.ts');
-  const { TILE } = await game.load('/src/render/tileFrames.ts');
+  const { TILE } = await game.load('/src/render/views/tileFrames.ts');
   const { LIGHT } = await game.load('/src/content/tuning.ts');
   const { ENEMIES } = await game.load('/src/content/enemies.ts');
   const { createWorld, stepWorld } = await game.load('/src/sim/world.ts');

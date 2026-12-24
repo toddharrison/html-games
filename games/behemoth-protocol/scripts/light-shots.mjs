@@ -261,7 +261,7 @@ const fail = (line) => {
 
 /**
  * A query with a quality in it: as it is; without one, asking for full. In SwiftShader a page with no quality starts
- * with the light off by itself (render/lightChoice.ts), and these pictures and checks are of the light at full.
+ * with the light off by itself (render/light/lightChoice.ts), and these pictures and checks are of the light at full.
  * And at the light's rate every, the picture shown in the frame it was worked for, unless the query names a rate:
  * with none, the page may choose late by itself (render/light/rate.ts; SwiftShader's hand-over can read slow), and
  * `relight` and the shots judge the picture of the frame they are taken in.

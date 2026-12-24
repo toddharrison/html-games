@@ -21,7 +21,7 @@ try {
   const { BIOME_IDS } = await game.load('/src/content/biomes.ts');
   const { CONDITION, LIGHT } = await game.load('/src/content/tuning.ts');
   const { overcast, sunOf } = await game.load('/src/render/light/lights.ts');
-  const { moteColor, STORM } = await game.load('/src/render/weatherView.ts');
+  const { moteColor, STORM } = await game.load('/src/render/effects/weatherView.ts');
   const { revealed, stepReveal } = await game.load('/src/render/reveal.ts');
   const { devSquall, devStrike } = await game.load('/src/sim/dev.ts');
   const { spawnEnemy } = await game.load('/src/sim/enemies.ts');

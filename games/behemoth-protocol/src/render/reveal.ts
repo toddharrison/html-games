@@ -40,7 +40,7 @@ const kept = new WeakMap<Enemy, Reveal>();
 const marksSeen = new WeakMap<World, readonly LightningMark[]>();
 
 /**
- * How a unit cover hid comes and goes (unitViews.ts, by day as ever): up over `in` seconds when it
+ * How a unit cover hid comes and goes (render/views/unitViews.ts, by day as ever): up over `in` seconds when it
  * is spotted, down over `out` when it is hidden again. In a storm such a unit's share keeps the same
  * time, so one passing from cover's rule to the storm's goes on from where its picture is.
  */

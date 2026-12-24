@@ -1,4 +1,4 @@
-import { ENEMY_ART, JUMP_TROOPER, RIFLEMAN, SKI_TROOPS, TRAPDOOR, WEAPONS_TEAM } from '../placeholder';
+import { ENEMY_ART, JUMP_TROOPER, RIFLEMAN, SKI_TROOPS, TRAPDOOR, WEAPONS_TEAM } from '../oldPictures/placeholder';
 import { PAL } from '../palette';
 import { HEIGHTS } from './heights';
 import { paint, type LitPainter, type LitPicture } from './picture';
@@ -7,7 +7,7 @@ import type { Entry, LitFamily } from './family';
 /**
  * The enemy's troops on foot as lit pictures (SPEC §11.5): riflemen and the fallen rifleman, the
  * heavy weapons team, sappers in every frame, jump troops on the ground and in the air, ski troops,
- * and the trapdoor team. Each keeps the old art's shape, size, and pivot (render/placeholder.ts),
+ * and the trapdoor team. Each keeps the old art's shape, size, and pivot (render/oldPictures/placeholder.ts),
  * every material one colour, the outline kept, and the shape in the heights; no lit helmet, no
  * shaded flank. A soldier is stage 1's (render/lit/enemies.ts `squad`): shoulders round the edge,
  * lower at the corners, the helmet in the middle. Every squad has one frame a soldier left, the

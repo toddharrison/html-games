@@ -1,7 +1,7 @@
 import type { OpenLight, Rgb } from '@html-games/light/webgl';
 import { LIGHT } from '../../content/tuning';
 import { viewX, viewY } from '../../viewTransform';
-import type { SearchLamps } from '../searchlights';
+import type { SearchLamps } from './searchLamps';
 
 const RAD = Math.PI / 180;
 
@@ -14,7 +14,7 @@ export interface SearchOffer {
 }
 
 /**
- * The searchlights' light (`LIGHT.search`; SPEC §11.5 "Searchlights"; render/searchlights.ts moves
+ * The searchlights' light (`LIGHT.search`; SPEC §11.5 "Searchlights"; render/light/searchLamps.ts moves
  * them): each a spotlight that throws shadows, at its lamp's place and height, along its beam, at
  * its lamp's level of its strength. Only those whose beam could reach the view's rectangle `view`
  * (view coordinates) are offered, so a lamp under the frame's foot is lit as soon as its light could

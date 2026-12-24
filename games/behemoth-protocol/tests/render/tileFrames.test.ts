@@ -3,7 +3,7 @@ import { APPROACH_IDS } from '../../src/content/approaches';
 import { BIOME_IDS } from '../../src/content/biomes';
 import { TERRAIN_GEN } from '../../src/content/tuning';
 import type { TileState } from '../../src/content/terrain';
-import { craterPiece, frameName, sheetFrameNames, tileFrame, tileOverlay, type Around } from '../../src/render/tileFrames';
+import { craterPiece, frameName, sheetFrameNames, tileFrame, tileOverlay, type Around } from '../../src/render/views/tileFrames';
 import type { Tile } from '../../src/sim/terrain';
 import { Terrain } from '../../src/sim/terrain';
 

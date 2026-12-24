@@ -1,9 +1,9 @@
 import { Rng } from '../../../sim/rng';
-import { SHORE } from '../../ground';
+import { SHORE } from '../../views/ground';
 import type { Pal } from '../../looks';
 import { PAL } from '../../palette';
-import { cutCorner, softFrame } from '../../softEdges';
-import { TILE, TILE_FRAMES, type TileFrame } from '../../tileFrames';
+import { cutCorner, softFrame } from '../../views/softEdges';
+import { TILE, TILE_FRAMES, type TileFrame } from '../../views/tileFrames';
 import type { LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { derive, paint, type LitPicture } from '../picture';
@@ -11,13 +11,13 @@ import { derive, paint, type LitPicture } from '../picture';
 /**
  * The tiles that are the ground's own surface, as lit pictures (SPEC §11.5), in every biome and look:
  * water's and the shallows' ripples, ice, thin ice whole and cracked, a dry wadi's bed, and glass,
- * with the rounded-corner frames of ice and thin ice. Each is the old frame (render/tileArt.ts
+ * with the rounded-corner frames of ice and thin ice. Each is the old frame (render/oldPictures/tileArt.ts
  * `drawTile`) at its seed, its pixels where they were, with its painted glints left out: ice's and
  * glass's long pale streaks, and the wadi's lit pebbles (the stone's own colour now). Ripples, foam,
  * bubbles, and cracks are the surface's own and stay, as colour.
  *
  * All of it lies level. The water, the ice, and a wadi's bed lie low between their banks, and that
- * level is the painted ground's under them (render/ground.ts with `lit`; render/lit/heights/ground.ts):
+ * level is the painted ground's under them (render/views/ground.ts with `lit`; render/lit/heights/ground.ts):
  * so these pictures stand 0 over it, but for thin ice, a sheet `groundLevel.thinIce` thick over the
  * water painted under it, with open water at 0 where it is holed.
  */
@@ -108,7 +108,7 @@ function glass(two: boolean, pal: Pal, seed: number): LitPicture {
   });
 }
 
-/** A whole frame with its rounded corners (`mask`, render/softEdges.ts) cut away, as the old sheet cuts them. */
+/** A whole frame with its rounded corners (`mask`, render/views/softEdges.ts) cut away, as the old sheet cuts them. */
 const rounded = (whole: LitPicture, mask: number) => derive(whole, (x, y, c, z) => (cutCorner(mask, x, y, TILE) >= 0 ? null : [c, z]));
 
 export const FAMILY: LitFamily = {

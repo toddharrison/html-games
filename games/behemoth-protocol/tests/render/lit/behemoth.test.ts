@@ -5,8 +5,8 @@ import { FAMILY } from '../../../src/render/lit/behemoth';
 import { BASE_FRAME, matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { hashOf, oldArt, oldPicture } from '../../../src/render/lit/old';
-import { BH, MOUNT_ART, TURRET_BARREL } from '../../../src/render/placeholder';
-import { ARMOR_STAGES } from '../../../src/render/statusFx';
+import { BH, MOUNT_ART, TURRET_BARREL } from '../../../src/render/oldPictures/placeholder';
+import { ARMOR_STAGES } from '../../../src/render/effects/statusFx';
 import { ENEMY_TONES, hexOf, opaque, top } from './support';
 
 /** The Class II and the shared hull parts as lit pictures (render/lit/behemoth.ts, mounts.ts): what is particular to them. */

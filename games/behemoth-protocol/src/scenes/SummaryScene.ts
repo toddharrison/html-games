@@ -8,8 +8,8 @@ import { CHASSIS } from '../content/chassis';
 import { conditionName } from '../content/conditions';
 import { DIRECTIVES, NO_EXTRACTION } from '../content/directives';
 import { ENEMIES } from '../content/enemies';
-import { charsIn, fitText } from '../render/textLayout';
-import { below, updateText, uiRow, uiText, type TextStyle } from '../render/uiText';
+import { charsIn, fitText } from '../render/text/textLayout';
+import { below, updateText, uiRow, uiText, type TextStyle } from '../render/text/uiText';
 import { hex, PAL } from '../render/palette';
 import { announceLines, trialLines } from '../sim/record';
 import { ENDLESS } from '../content/tuning';
@@ -136,7 +136,7 @@ export class SummaryScene extends Phaser.Scene {
     padMenu(this, { a: leave, b: leave, start: leave });
   }
 
-  /** Text fitted to its box (render/uiText.ts): with a `width` it wraps, and what's under it moves down. */
+  /** Text fitted to its box (render/text/uiText.ts): with a `width` it wraps, and what's under it moves down. */
   private text(x: number, y: number, str: string, color: string = PAL.hudText, style: TextStyle = {}): Phaser.GameObjects.BitmapText {
     return uiText(this, x, y, str, { color, ...style });
   }

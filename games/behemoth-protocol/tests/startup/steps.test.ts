@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FirstScreen } from '../../src/config';
 import { advance, FAILURES, lineOf, planOf, START, STEPS, type Bar, type StepId } from '../../src/startup/steps';
 import page from '../../index.html?raw';
-import fontSource from '../../src/render/pixelFont.ts?raw';
+import fontSource from '../../src/render/text/pixelFont.ts?raw';
 
 const FIRSTS: readonly FirstScreen[] = ['title', 'battle', 'screen'];
 const total = (plan: readonly StepId[]) => plan.reduce((n, s) => n + STEPS[s].weight, 0);

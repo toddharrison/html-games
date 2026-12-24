@@ -4,7 +4,7 @@ import { BASE_FRAME, matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { FAMILY } from '../../../src/render/lit/hulls/strider';
 import { hashOf, oldArt, oldPicture } from '../../../src/render/lit/old';
-import { ARMOR_STAGES } from '../../../src/render/statusFx';
+import { ARMOR_STAGES } from '../../../src/render/effects/statusFx';
 import { ENEMY_TONES, hexOf, opaque, top } from './support';
 
 /** The Strider as lit pictures (render/lit/hulls/strider.ts): what is particular to it. */

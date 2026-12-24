@@ -6,7 +6,7 @@ import type { Civilian } from '../../sim/civilians';
 import type { Enemy, LaserLane } from '../../sim/entities';
 import { hashSeed } from '../../sim/rng';
 import { viewX, viewY } from '../../viewTransform';
-import { FLAME_RAMP } from '../flameField';
+import { FLAME_RAMP } from '../effects/flameField';
 import { hullLampsOf } from '../lit';
 import { revealed } from '../reveal';
 
@@ -124,7 +124,7 @@ export function rampColor(heat: number): Rgb {
   return rgb([0, 1, 2].map((i) => a.c[i]! + (b.c[i]! - a.c[i]!) * t));
 }
 
-/** The explosions, muzzle flashes, EMP pulses, and the detonation alight now: each added as its effect is drawn (render/effects.ts, in sim coordinates), and gone when its time is up. */
+/** The explosions, muzzle flashes, EMP pulses, and the detonation alight now: each added as its effect is drawn (render/effects/effects.ts, in sim coordinates), and gone when its time is up. */
 export class BattleLights {
   private readonly lit: Lit[] = [];
   private readonly pulses: Pulse[] = [];
@@ -147,7 +147,7 @@ export class BattleLights {
     this.lit.push({ key: `flash:${this.made++}`, light, age: 0, hold: seconds, fade: 0 });
   }
 
-  /** An EMP pulse from (x, y) out to `radius`: its front crossing in `sweep` seconds, its edge left glowing `linger` seconds more (render/effects.ts `EMP_FX`). */
+  /** An EMP pulse from (x, y) out to `radius`: its front crossing in `sweep` seconds, its edge left glowing `linger` seconds more (render/effects/effects.ts `EMP_FX`). */
   emp(x: number, y: number, radius: number, sweep: number, linger: number): void {
     this.pulses.push({ n: this.made++, x: viewX(x, y), y: viewY(x), radius, sweep, linger, age: 0 });
   }

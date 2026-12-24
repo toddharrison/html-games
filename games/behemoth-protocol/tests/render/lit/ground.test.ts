@@ -8,8 +8,8 @@ import { rgbaOf } from '../../../src/render/lit/picture';
 import { FAMILY } from '../../../src/render/lit/terrain/ground';
 import { LOOKS, lookPalette } from '../../../src/render/looks';
 import { PAL } from '../../../src/render/palette';
-import { softFrame } from '../../../src/render/softEdges';
-import { sheetFrameNames } from '../../../src/render/tileFrames';
+import { softFrame } from '../../../src/render/views/softEdges';
+import { sheetFrameNames } from '../../../src/render/views/tileFrames';
 
 /** The ground's own tiles as lit pictures (render/lit/terrain/ground.ts): water, shallows, ice, thin ice, wadi, and glass. */
 

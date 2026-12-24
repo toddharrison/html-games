@@ -12,10 +12,10 @@ import { WEAPONS } from '../content/weapons';
 import { CALLSIGNS } from '../content/callsigns';
 import { DIFFICULTIES } from '../content/difficulties';
 import { DIRECTIVES } from '../content/directives';
-import { integrityColor } from '../render/cutaway';
-import { makeMapBackground, MAP_ICON, mapIconSheet, type MapIcon } from '../render/mapArt';
-import { firstFit, charsIn } from '../render/textLayout';
-import { below, updateText, uiRow, uiText, type TextStyle } from '../render/uiText';
+import { integrityColor } from '../render/hud/cutaway';
+import { makeMapBackground, MAP_ICON, mapIconSheet, type MapIcon } from '../render/oldPictures/mapArt';
+import { firstFit, charsIn } from '../render/text/textLayout';
+import { below, updateText, uiRow, uiText, type TextStyle } from '../render/text/uiText';
 import { hex, PAL } from '../render/palette';
 import { openDepot } from '../sim/depot';
 import { objectivePercent } from '../sim/objective';
@@ -231,7 +231,7 @@ export class MapScene extends Phaser.Scene {
 
   // ── Drawing ───────────────────────────────────────────────────────────────────────────────────
 
-  /** Text fitted to its box (render/uiText.ts): with a `width` it wraps, at the panels' line spacing. */
+  /** Text fitted to its box (render/text/uiText.ts): with a `width` it wraps, at the panels' line spacing. */
   private text(x: number, y: number, s: string, color: string = PAL.hudText, style: TextStyle = {}, list = this.ui): Phaser.GameObjects.BitmapText {
     const t = uiText(this, x, y, s, { color, pitch: LINE, ...style });
     list.push(t);

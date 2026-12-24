@@ -2,14 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHASSIS } from '../../src/content/chassis';
 import { LIGHT } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
-import { DRAWS_NOTHING, drawEvent, EFFECTS, type EffectContext } from '../../src/render/eventEffects';
-import { MONOLITH_BLAST } from '../../src/render/effects';
+import { DRAWS_NOTHING, drawEvent, EFFECTS, type EffectContext } from '../../src/render/effects/eventEffects';
+import { MONOLITH_BLAST } from '../../src/render/effects/effects';
 import { createBehemoth, mountPosition } from '../../src/sim/behemoth';
 import type { SimEvent } from '../../src/sim/events';
 import eventsSource from '../../src/sim/events.ts?raw';
 
 /**
- * What each sim event draws (render/eventEffects.ts): the table and the draws-nothing list between
+ * What each sim event draws (render/effects/eventEffects.ts): the table and the draws-nothing list between
  * them, the calls a handler makes on the scene's views, in order, and how many times it rolls
  * `Math.random` (no picture can be pinned, so the count is what says a roll was not dropped or added).
  */
@@ -18,7 +18,7 @@ import eventsSource from '../../src/sim/events.ts?raw';
 vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {}, Cameras: { Scene2D: { Events: { FLASH_COMPLETE: 'cameraflashcomplete' } } } } }));
 // The light's quality is the page's; here each test says what it is.
 const page = vi.hoisted(() => ({ light: 'off' }));
-vi.mock('../../src/render/lightSwitch', async (original) => ({ ...(await original<typeof import('../../src/render/lightSwitch')>()), lightQuality: () => page.light }));
+vi.mock('../../src/render/light/lightSwitch', async (original) => ({ ...(await original<typeof import('../../src/render/light/lightSwitch')>()), lightQuality: () => page.light }));
 
 const c2 = CHASSIS.class2;
 /** A Class II at (100, 50), heading 0: its magazine at (92, 50), its reactor at (81, 50). */

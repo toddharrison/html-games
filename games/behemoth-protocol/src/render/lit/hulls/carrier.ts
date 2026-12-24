@@ -1,6 +1,6 @@
 import { CARRIER } from '../../../content/hulls/carrier';
 import { PAL } from '../../palette';
-import { TR } from '../../placeholder';
+import { TR } from '../../oldPictures/placeholder';
 import { stub } from '../behemoth';
 import type { Entry, LitFamily } from '../family';
 import { HEIGHTS } from '../heights';

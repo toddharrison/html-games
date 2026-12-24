@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { createRateClock } from '@html-games/light/machine';
 import { createOpenLayer, LONGEST_SHADOW, MAX_LIGHTS, type OpenFrame, type OpenLayer, type OpenLight, type OpenLine } from '@html-games/light/webgl';
 import { battleLayout, PERF_SEED, RESOLUTION, type BattleLayout, type LampKind, type LampLever, type LightLook, type LightRate, type TimeOfDay } from '../../config';
-import { lightQuality, lightRate, noteHandOver, outsideKey, rateSource, setLitSky } from '../lightSwitch';
+import { lightQuality, lightRate, noteHandOver, outsideKey, rateSource, setLitSky } from './lightSwitch';
 import { BIOME_IDS, type BiomeId } from '../../content/biomes';
 import { stormy } from '../../content/conditions';
 import { CONCEALMENT, LIGHT } from '../../content/tuning';
@@ -14,7 +14,7 @@ import { LIT_POSTS, LIT_ROCKS, litOverlays, litSheet, makeLitSet, OUTCROP, rockF
 import { lightOnce, setOnce, sheetOnce } from '../lit/once';
 import { HEIGHTS } from '../lit/heights';
 import { LOOKS, type Look } from '../looks';
-import { TILE } from '../tileFrames';
+import { TILE } from '../views/tileFrames';
 import { FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine, type Footing, type HeightField, type HeightPicture } from './heights';
 import { beamLights, flamesOf, NOTHING_DRAWN, reactorLight, type Drawn } from './drawn';
 import { Fade, type Offer } from './fade';
@@ -27,11 +27,11 @@ import { rateLine, SKIP } from './rate';
 import { searchLights } from './searchlights';
 import { StreetLights } from './streets';
 import { BuildingLights } from './windows';
-import { STORM } from '../weatherView';
+import { STORM } from '../effects/weatherView';
 
 /**
  * The dynamic light (SPEC §11.5; docs/features/12-light-pilot.md "The light pilot"), on by default
- * and made at the page's start at every quality (main.ts, render/lightSwitch.ts): it holds the lit
+ * and made at the page's start at every quality (main.ts, render/light/lightSwitch.ts): it holds the lit
  * pictures, and the same pictures lit once by a fixed light (render/lit/once.ts), which are what
  * quality off draws, with no light worked a frame, and what the screens outside the battle show.
  * At full and low, Phaser goes on drawing the colours on its own canvas, as ever; the shared light
@@ -150,7 +150,7 @@ export class LightPilot {
     return !!this.layer;
   }
 
-  /** The rate a battle's light is handed over at (`lightRate`, render/lightSwitch.ts), for the performance report, which imports no value from the game's modules. */
+  /** The rate a battle's light is handed over at (`lightRate`, render/light/lightSwitch.ts), for the performance report, which imports no value from the game's modules. */
   rate(): LightRate {
     return lightRate();
   }
@@ -185,7 +185,7 @@ export class LightPilot {
     }
     for (const biome of BIOME_IDS) {
       for (const look of LOOKS[biome]) {
-        // As `lookSheets` names them (render/tileArt.ts).
+        // As `lookSheets` names them (render/oldPictures/tileArt.ts).
         for (const part of ['tiles', 'clumps'] as const) {
           const key = `${part}_${biome}_${look.id}`;
           if (textures.exists(key) && this.holds.get(textures.get(key)) !== worked) this.put(textures, key, litSheet(biome, look)[part], (worked ? litSheet(biome, look) : this.sheetOnce(biome, look))[part], worked, false);
@@ -380,7 +380,7 @@ function fieldSize(layout: BattleLayout): { w: number; h: number } {
 }
 
 /**
- * The start's light check's frame (render/lightChoice.ts; FEATURES §12 "The light chosen at the
+ * The start's light check's frame (render/light/lightChoice.ts; FEATURES §12 "The light chosen at the
  * start"): a battle's at full, of the size, look, and margin a battle's light is handed at the
  * page's resolution (`fieldSize`, as `light()` hands it), under the sun of the performance report's
  * battle (`PERF_SCENE`: a clear morning), with five lights of the kinds it hands ten seconds in
@@ -644,7 +644,7 @@ export interface LightAsk {
 
 /** One battle under the light: its time of day, its lights, its picture of heights, and the light picture over the field. */
 export class BattleLight {
-  /** The explosions and flashes alight; the effects add to them (render/effects.ts). */
+  /** The explosions and flashes alight; the effects add to them (render/effects/effects.ts). */
   readonly lights = new BattleLights();
   /** What burns (fire and plasma), read off the world each frame the light is worked (render/light/fires.ts). */
   readonly fires = new FireLights();
@@ -774,7 +774,7 @@ export class BattleLight {
   }
 
   /**
-   * `show`, timed for the dev console's readout (`handOverTime`, render/lightSwitch.ts) and, where
+   * `show`, timed for the dev console's readout (`handOverTime`, render/light/lightSwitch.ts) and, where
    * `timing`, for the rate chosen by itself: at night the pools' first draw of the light's canvas,
    * where the wait falls, is in it.
    */
@@ -811,7 +811,7 @@ export class BattleLight {
    * explosions and muzzle flashes, the strongest first; (3) where each beam lands, the strongest
    * first; (4) the test lights; (5) the hull's spotlights, then the searchlights, the Monolith's
    * and a Breach wall's whose beam could reach the view (render/light/searchlights.ts, moved by
-   * render/searchlights.ts), a held beam first; (6) the reactor's glow; (7) the EMP's
+   * render/light/searchLamps.ts), a held beam first; (6) the reactor's glow; (7) the EMP's
    * front; (8) what burns, the biggest first (render/light/fires.ts); (9) what section 3 left
    * unlit (the flames); (10) the headlights, nearest the hull first; (11) by night, a unit that gave
    * itself away by firing, while the sim shows it so (no shadow); (12) the streetlights' full lights,
@@ -842,7 +842,7 @@ export class BattleLight {
    * their kind's lamps are on (`Lamps.on`, render/light/lamps.ts: the one question, which the levers
    * and `?lamps=` answer), and each lamp only where the Monolith's body does not cover it
    * (`underMonolith`), but the Monolith's own searchlights, which stand on it. By night the least light handed is
-   * `LIGHT.nightLeast`; the sky it is worked under is said to `setLitSky` (render/lightSwitch.ts).
+   * `LIGHT.nightLeast`; the sky it is worked under is said to `setLitSky` (render/light/lightSwitch.ts).
    *
    * A lightning strike (`BattleLights.strikeLights`) is a flash offered straight after the detonation
    * and before the explosions, its claim on a shadow between theirs, and the legs it leapt along are

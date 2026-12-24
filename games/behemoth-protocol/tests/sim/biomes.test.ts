@@ -7,7 +7,7 @@ import { footprint, groundFootprint, IDLE_COMMAND, loadMass, speedLimits, type P
 import { spawnEnemy } from '../../src/sim/enemies';
 import type { SimEvent } from '../../src/sim/events';
 import { newRun, battleRecipe } from '../../src/sim/run';
-import { tileFrame } from '../../src/render/tileFrames';
+import { tileFrame } from '../../src/render/views/tileFrames';
 import { chunkRiver, generateChunk, laneCenter, Terrain, type TerrainRecipe } from '../../src/sim/terrain';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 

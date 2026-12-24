@@ -6,8 +6,8 @@ import { BASE_FRAME, matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { FAMILY } from '../../../src/render/lit/hulls/carrier';
 import { hashOf, oldArt, oldPicture } from '../../../src/render/lit/old';
-import { TR } from '../../../src/render/placeholder';
-import { ARMOR_STAGES } from '../../../src/render/statusFx';
+import { TR } from '../../../src/render/oldPictures/placeholder';
+import { ARMOR_STAGES } from '../../../src/render/effects/statusFx';
 import { ENEMY_TONES, hexOf, opaque, top } from './support';
 
 /** The Carrier as lit pictures (render/lit/hulls/carrier.ts): what is particular to them. */

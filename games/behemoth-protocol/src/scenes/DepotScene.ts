@@ -9,10 +9,10 @@ import { isDroneBay, moduleBlurb, moduleLoads, moduleMagazines, TRAILER_MODULES,
 import { ARMOR_PARTS, armorArcsOf, GRADES, gradeBlurb, gradeName, trackMax, TRACKS, type TrackId } from '../content/upgrades';
 import { TRIALS } from '../content/trials';
 import { BINDINGS, defaultBinding, SHELL_TYPES, shellsOf, WEAPONS, withShell, type Binding, type WeaponDef, type WeaponId } from '../content/weapons';
-import { integrityColor } from '../render/cutaway';
+import { integrityColor } from '../render/hud/cutaway';
 import { drawProfile, onHull, PROFILE_BOX, PROFILE_ORIGIN, type ProfileLabel, type ProfilePart } from '../render/depotProfile';
-import { CHAR_W, charsIn, clipText, firstFit, fitRow, LINE_H, wrapParts, wrapText } from '../render/textLayout';
-import { below, updateText, uiText, type TextStyle } from '../render/uiText';
+import { CHAR_W, charsIn, clipText, firstFit, fitRow, LINE_H, wrapParts, wrapText } from '../render/text/textLayout';
+import { below, updateText, uiText, type TextStyle } from '../render/text/uiText';
 import { hex, PAL } from '../render/palette';
 import { allowedBindings, bayId, bayIndex, bayName, channelCost, deckId, deckIndex, deckName, defaultBindingFor, isRingMain, usesChannel } from '../sim/behemoth';
 import {
@@ -409,7 +409,7 @@ export class DepotScene extends Phaser.Scene {
   }
 
   /**
-   * Text fitted to its box (render/uiText.ts): with a `width` it wraps, and without one it's
+   * Text fitted to its box (render/text/uiText.ts): with a `width` it wraps, and without one it's
    * clipped at the screen's edge. Anything that can run long goes through `para`.
    */
   private text(x: number, y: number, s: string, color: string = PAL.hudText, style: TextStyle = {}): Phaser.GameObjects.BitmapText {

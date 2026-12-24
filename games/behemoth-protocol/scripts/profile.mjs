@@ -14,7 +14,7 @@ import { resolve } from 'node:path';
 import { openBrowser, serve, sleep } from '@html-games/tools';
 
 const root = resolve(import.meta.dirname, '..');
-// In SwiftShader a page with no quality starts with the light off by itself (render/lightChoice.ts): full, as before, unless the query asks.
+// In SwiftShader a page with no quality starts with the light off by itself (render/light/lightChoice.ts): full, as before, unless the query asks.
 const given = process.argv[2] ?? '?seed=3&bot=standard';
 const query = /[?&]quality=/.test(given) ? given : `${given}${given.includes('?') ? '&' : '?'}quality=full`;
 const seconds = Number(process.argv[3] ?? 20);

@@ -1,7 +1,7 @@
 import type { LampKind, LampLever, TimeOfDay } from '../../config';
 import type { MonolithState } from '../../sim/monolith';
 import { viewY } from '../../viewTransform';
-import { MONO, MONO_BAY } from '../monolithArt';
+import { MONO, MONO_BAY } from '../oldPictures/monolithArt';
 
 /**
  * The lamps (SPEC §11.5 "The lights", "Stage 3's calls"; docs/features/12-lamps.md "The lamps
@@ -40,7 +40,7 @@ export class Lamps {
 }
 
 /**
- * Whether the Monolith's body, as drawn from above (render/monolithArt.ts, monolithView.ts), covers
+ * Whether the Monolith's body, as drawn from above (render/oldPictures/monolithArt.ts, render/views/monolithView.ts), covers
  * a lamp at the view's (x, y), for a field `fieldW` across: everything behind its prow line, across
  * the whole field (its hull is wider than the widest field and its treads stand at the edges), and
  * `MONO.teeth` ahead of the line where the body reaches that far whole (the bay mouths' frames,

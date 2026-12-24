@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { boundsOf, hullArt, SCHEMATIC_MID, schematicBoxes, schematicScale } from '../../src/render/hulls';
-import { endlessTally } from '../../src/render/hud';
+import { endlessTally } from '../../src/render/hud/hud';
 import { ENDLESS } from '../../src/content/tuning';
 import { endlessWorldOptions, stepSupplyLine } from '../../src/sim/endless';
 import { createWorld, START_X } from '../../src/sim/world';
-import { charsIn } from '../../src/render/textLayout';
+import { charsIn } from '../../src/render/text/textLayout';
 
-/** The battle HUD's right panel (render/hud.ts): how big the machine is drawn. */
+/** The battle HUD's right panel (render/hud/hud.ts): how big the machine is drawn. */
 
 vi.mock('phaser', () => ({ default: { BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 } } }));
 
@@ -38,7 +38,7 @@ describe("the HUD's schematic", () => {
   });
 });
 
-describe("an endless run's tally (render/hud.ts)", () => {
+describe("an endless run's tally (render/hud/hud.ts)", () => {
   it('counts the salvage earned (what scores, not the kills), the distance covered, and down to the next supply line, where a battle counts to the exit', () => {
     const w = createWorld(endlessWorldOptions(5, 'class2', 324, 21));
     expect(endlessTally(w, 0)).toEqual(['Salvage 0', 'Distance 0m', 'Line 1 in 500m']);

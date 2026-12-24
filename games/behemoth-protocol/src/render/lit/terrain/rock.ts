@@ -1,7 +1,7 @@
 import { BIOME_IDS, type BiomeId } from '../../../content/biomes';
 import { Rng } from '../../../sim/rng';
 import { LOOKS, lookPalette, type Pal } from '../../looks';
-import { CLUMP, TILE } from '../../tileFrames';
+import { CLUMP, TILE } from '../../views/tileFrames';
 import type { LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { paint, rgbaOf, type LitPicture } from '../picture';
@@ -9,7 +9,7 @@ import { paint, rgbaOf, type LitPicture } from '../picture';
 /**
  * Rock as lit pictures (SPEC §11.5): the outcrop's boulders, their rubble, and the gravel under
  * them, in every biome and look, coloured from the look's palette. A boulder is built as the old
- * one was (render/tileArt.ts `boulder`): a few big blocks lying over one another, seams where they
+ * one was (render/oldPictures/tileArt.ts `boulder`): a few big blocks lying over one another, seams where they
  * meet, a swirl, pale flecks, and moss (snow caps in the arctic). The old rock's lit and shaded
  * tones are not painted: each block's faces are tilted, so the light makes them, and they change
  * places when the sun does. What is painted is the stone's own pattern (SPEC §11.5 "The rule"):
@@ -84,7 +84,7 @@ interface Shape {
 }
 
 /**
- * The old rock's build with its blocks cut flat (render/tileArt.ts `boulder`: slabs lying over one
+ * The old rock's build with its blocks cut flat (render/oldPictures/tileArt.ts `boulder`: slabs lying over one
  * another round the middle). The outline is five or six sides, each rising from the foot at a
  * steepness of its own: a gentle side is broad and a steep one narrow, as the old rock's lit
  * crescent and dark rim were. Three blocks share the rock out round the middle, as the old one's

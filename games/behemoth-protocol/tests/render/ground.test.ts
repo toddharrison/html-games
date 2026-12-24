@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MaterialId } from '../../src/content/terrain';
 import { BIOME_IDS } from '../../src/content/biomes';
 import type { Tile } from '../../src/sim/terrain';
-import { paintGround, type GroundSource } from '../../src/render/ground';
+import { paintGround, type GroundSource } from '../../src/render/views/ground';
 import { LOOKS, lookFor, lookPalette, type Look } from '../../src/render/looks';
 
 const T = 16;
@@ -147,7 +147,7 @@ describe('looks', () => {
   });
 });
 
-import { GroundPainter } from '../../src/render/ground';
+import { GroundPainter } from '../../src/render/views/ground';
 import { hashSeed } from '../../src/sim/rng';
 /** The ground's own heights (render/lit/heights/ground.ts, part of `HEIGHTS`). */
 import * as HEIGHTS from '../../src/render/lit/heights/ground';

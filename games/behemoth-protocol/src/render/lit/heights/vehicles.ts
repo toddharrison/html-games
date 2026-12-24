@@ -30,7 +30,7 @@ export const heavyTank = stood(MID, { track: 2.2, skirt: 2.9, hull: 3.8, camber:
 /**
  * The APC: tracks, a high flat-topped box (its nose plate down to `nose`), grab rails, the rear door;
  * the ramp let down from `hinge` to the ground and the troop bay's floor seen through the open back;
- * the small autocannon turret. Riders stand on `deck` (render/unitViews.ts), and so does its
+ * the small autocannon turret. Riders stand on `deck` (render/views/unitViews.ts), and so does its
  * point-defense gun.
  */
 export const apc = stood(MID, { track: 2.2, deck: 4.4, nose: 3.2, rail: 4.8, door: 3.9, hinge: 1, ramp: 0.2, bay: 1.2, turretFoot: 5, turretTop: 6.2, gun: 5.6 });
@@ -99,8 +99,8 @@ export const bombTruck = stood(SMALL, { wheel: 2.2, bed: 1.8, cab: 4.2, windscre
  */
 export const spiderWalker = stood(SMALL, { under: 2.2, rim: 3, top: 4, root: 3, knee: 3.6, foot: 0.3, turretFoot: 4.4, turretTop: 5, guns: 4.6 });
 
-/** A point-defense mount, standing on nothing (what carries it says how high it rides: render/unitViews.ts): its ring and dome, its barrels or lens housing. */
+/** A point-defense mount, standing on nothing (what carries it says how high it rides: render/views/unitViews.ts): its ring and dome, its barrels or lens housing. */
 export const pointDefense = stood(SMALL, { ring: 1, dome: 1.6, barrel: 1.3 });
 
-/** How high each carrier's point-defense mount rides (render/unitViews.ts), by enemy id: on the APC's deck at its front, the hauler's cargo box, the mine layer's hull, the gun truck's cab roof, the walker's rim. */
+/** How high each carrier's point-defense mount rides (render/views/unitViews.ts), by enemy id: on the APC's deck at its front, the hauler's cargo box, the mine layer's hull, the gun truck's cab roof, the walker's rim. */
 export const pdRide = { apc: apc.deck, hauler: hauler.box, mineLayer: mineLayer.hull, gunTruck: gunTruck.cab, spiderWalker: spiderWalker.rim } as const;

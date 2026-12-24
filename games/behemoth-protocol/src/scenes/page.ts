@@ -1,6 +1,6 @@
 import { pageSetup, type PageSetup } from '../config';
 import { startBot } from '../input/botSwitch';
-import { startLightRate } from '../render/lightSwitch';
+import { startLightRate } from '../render/light/lightSwitch';
 
 /**
  * The page's setup (`PageSetup`, config.ts), where the scenes and what runs under them (`record.ts`,

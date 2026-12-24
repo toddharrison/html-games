@@ -57,31 +57,31 @@ export const EXEMPT: Readonly<Record<string, string>> = {
  * here (or is here and makes none).
  */
 export const MADE_ELSEWHERE: Readonly<Record<string, { readonly makes: string; readonly why: string }>> = {
-  'render/terrainView.ts': {
+  'render/views/terrainView.ts': {
     makes: '`ground_<chunk>`: the open ground, painted a chunk at a time while a battle runs',
-    why: 'the ground painter’s own (render/ground.ts): its colours and its heights under the light are made there, not as a lit picture',
+    why: 'the ground painter’s own (render/views/ground.ts): its colours and its heights under the light are made there, not as a lit picture',
   },
-  'render/flameLayer.ts': {
+  'render/effects/flameLayer.ts': {
     makes: '`flame_field`, `hot_flame_field`, `smoke_field`, `flame_glow`, `smoke_shade`: fire, smoke, and the shade under smoke',
     why: 'effects, over the light or lit as flat (render/light/order.ts): fire is a light of its own (render/light/fires.ts), the smoke is lit as flat, and its shade is black laid under it',
   },
-  'render/railView.ts': {
+  'render/views/railView.ts': {
     makes: '`rail_wake`, `rail_flash0`, `rail_flash1`: a rail slug’s wake and its muzzle flash',
     why: 'effects',
   },
-  'render/weatherView.ts': {
+  'render/effects/weatherView.ts': {
     makes: 'the night’s veil and the round light that cuts a hole in it',
     why: 'the weather, drawn over the light',
   },
-  'render/mapArt.ts': {
+  'render/oldPictures/mapArt.ts': {
     makes: 'the sector map’s ground (its icons are made at boot and are in `EXEMPT`)',
     why: 'outside the battle',
   },
-  'render/pixelFont.ts': {
+  'render/text/pixelFont.ts': {
     makes: '`font_pixel`: the font',
     why: 'letters, over the light and outside the battle',
   },
-  'render/lightSwitch.ts': {
+  'render/light/lightSwitch.ts': {
     makes: '`<key>~outside`: a copy of each boot texture the lit pictures take, made before they take it, for the screens outside the battle',
     why: 'outside the battle (the service record draws them)',
   },

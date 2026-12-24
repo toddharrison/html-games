@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOLT, boltAlpha, boltLegs, makeJags } from '../../src/render/bolt';
+import { BOLT, boltAlpha, boltLegs, makeJags } from '../../src/render/effects/bolt';
 import { Rng } from '../../src/sim/rng';
 
 const rng = new Rng(11);

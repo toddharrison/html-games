@@ -3,9 +3,9 @@ import { RESOLUTION } from '../config';
 import { ARMOR_ARCS } from '../content/chassis';
 import { MAP_EVENTS } from '../content/mapEvents';
 import { EVENTS } from '../content/tuning';
-import { integrityColor } from '../render/cutaway';
-import { MAP_ICON, mapIconSheet } from '../render/mapArt';
-import { below, uiRow, uiText, updateText, type TextStyle } from '../render/uiText';
+import { integrityColor } from '../render/hud/cutaway';
+import { MAP_ICON, mapIconSheet } from '../render/oldPictures/mapArt';
+import { below, uiRow, uiText, updateText, type TextStyle } from '../render/text/uiText';
 import { hex, PAL } from '../render/palette';
 import { canChoose, chooseEventOption, currentEvent, eventOptions, lastEventOutcome } from '../sim/mapEvents';
 import { treadIntegrity } from '../sim/behemoth';
@@ -154,7 +154,7 @@ export class EventScene extends Phaser.Scene {
     this.draw();
   }
 
-  /** Text fitted to its box (render/uiText.ts): with a `width` it wraps, at the screen's line spacing. */
+  /** Text fitted to its box (render/text/uiText.ts): with a `width` it wraps, at the screen's line spacing. */
   private text(x: number, y: number, s: string, color: string = PAL.hudText, style: TextStyle = {}): Phaser.GameObjects.BitmapText {
     const t = uiText(this, x, y, s, { color, ...(style.scale ? {} : { pitch: LINE }), ...style });
     this.ui.push(t);

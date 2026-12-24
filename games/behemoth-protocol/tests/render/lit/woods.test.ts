@@ -8,8 +8,8 @@ import { hashOf, oldPicture, oldSheets } from '../../../src/render/lit/old';
 import { FAMILY } from '../../../src/render/lit/terrain/woods';
 import { rgbaOf } from '../../../src/render/lit/picture';
 import { LOOKS, lookPalette } from '../../../src/render/looks';
-import { SOFT_FRAMES, softFrame } from '../../../src/render/softEdges';
-import { frameName, sheetFrameNames } from '../../../src/render/tileFrames';
+import { SOFT_FRAMES, softFrame } from '../../../src/render/views/softEdges';
+import { frameName, sheetFrameNames } from '../../../src/render/views/tileFrames';
 
 /** Woods as lit pictures (render/lit/terrain/woods.ts): what is particular to them. */
 

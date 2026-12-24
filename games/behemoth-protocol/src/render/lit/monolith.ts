@@ -1,5 +1,5 @@
 import { Rng } from '../../sim/rng';
-import { MONO, MONO_BAY, MONO_LAMPS, TREAD_RUN } from '../monolithArt';
+import { MONO, MONO_BAY, MONO_LAMPS, TREAD_RUN } from '../oldPictures/monolithArt';
 import { PAL } from '../palette';
 import { HEIGHTS } from './heights';
 import { dome, paint, type LitPicture } from './picture';
@@ -8,7 +8,7 @@ import type { Entry, LitFamily } from './family';
 /**
  * The Monolith as lit pictures (SPEC §11.5): its hull (`mono_body`), a tread's housing (`mono_tread`,
  * the left; the view flips it for the right), a link of the moving run (`mono_track`), and a bay mouth
- * standing open (`mono_bay`). Each is the old picture's size and footprint (render/monolithArt.ts),
+ * standing open (`mono_bay`). Each is the old picture's size and footprint (render/oldPictures/monolithArt.ts),
  * drawn in the same order. What the old art painted as light is gone: the bumper's lit top and dark
  * foot, the glacis's lit edge, the crest's bands, the seams' lit lines, the ports' and frames' lit
  * lips, the inner rail's and the cupola guns' lit middles, the braces' lit tops and dark feet, the
@@ -24,7 +24,7 @@ const M = HEIGHTS.monolith;
 const T = HEIGHTS.monolithTread;
 const B = HEIGHTS.monolithBay;
 
-// The old art's measurements it does not export (render/monolithArt.ts): change one there and change it here.
+// The old art's measurements it does not export (render/oldPictures/monolithArt.ts): change one there and change it here.
 /** The prow line's row: the teeth stand ahead of it. */
 const LINE = MONO.teeth;
 /** The crest, where the glacis meets the deck, and the deck's first row. */

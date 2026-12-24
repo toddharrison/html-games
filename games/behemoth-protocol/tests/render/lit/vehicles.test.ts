@@ -5,7 +5,7 @@ import { matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { oldArt } from '../../../src/render/lit/old';
 import { FAMILY } from '../../../src/render/lit/vehicles';
-import { ENEMY_ART, WALKER } from '../../../src/render/placeholder';
+import { ENEMY_ART, WALKER } from '../../../src/render/oldPictures/placeholder';
 import { ENEMY_TONES, hexOf, noCyan, opaque, top, withTone } from './support';
 
 /** The enemy's vehicles as lit pictures (render/lit/vehicles.ts): what is particular to them. */

@@ -8,7 +8,7 @@ import { hashOf, oldPicture, oldSheets } from '../../../src/render/lit/old';
 import { rgbaOf } from '../../../src/render/lit/picture';
 import { FAMILY } from '../../../src/render/lit/terrain/roads';
 import { LOOKS, lookPalette } from '../../../src/render/looks';
-import { frameName, sheetFrameNames, TILE } from '../../../src/render/tileFrames';
+import { frameName, sheetFrameNames, TILE } from '../../../src/render/views/tileFrames';
 
 /** Roads, walls, bridges, and cars as lit pictures (render/lit/terrain/roads.ts): what is particular to them. */
 

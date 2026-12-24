@@ -352,7 +352,7 @@ export function yardLot(f: Block, col: number, row: number): Lot | null {
  * setting (village, town, or city) of the last settlement to paint the cell, if what it put there is
  * a structure; null for a cell no settlement built on (a farm's yard, a station, a works, open land).
  * Read only: it hands out what the generator already decided, from the same cached features, and
- * changes no tile, roll, or order (render/litBuildings.ts reads it for which buildings may be lit).
+ * changes no tile, roll, or order (render/light/litBuildings.ts reads it for which buildings may be lit).
  */
 export function settlementAt(seed: number, col: number, row: number, rows: number, recipe: TerrainRecipe = DEFAULT_RECIPE): Setting | null {
   const rc = resolve(recipe);

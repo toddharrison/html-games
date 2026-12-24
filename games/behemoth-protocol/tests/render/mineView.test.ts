@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MINE_RING, mineRing } from '../../src/render/mineView';
+import { MINE_RING, mineRing } from '../../src/render/views/mineView';
 
 describe("a swept mine's warning ring", () => {
   it('swells from the lid to the edge of its tile, fading as it goes', () => {

@@ -1,8 +1,8 @@
 import { ROAD_STYLES, type RoadStyle } from '../../../content/structures';
 import { Rng } from '../../../sim/rng';
 import type { Pal } from '../../looks';
-import { shadeOf } from '../../structureArt';
-import { BEND_W, BENDS, CLUMP, frameName, TILE, TILE_FRAMES, type TileFrame } from '../../tileFrames';
+import { shadeOf } from '../../oldPictures/structureArt';
+import { BEND_W, BENDS, CLUMP, frameName, TILE, TILE_FRAMES, type TileFrame } from '../../views/tileFrames';
 import type { LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { dome, paint, type LitPainter, type LitPicture } from '../picture';
@@ -13,8 +13,8 @@ import { scorch } from './woods';
  * road frame (seven styles, by their links, two ways each) and the plain road, a one-tile road's
  * bends, fortification walls by their links and the plain wall frames in every state, bridge decks
  * (girder and light, by span edge, whole and damaged), rail bridge decks, a bridge fallen into the
- * river, footbridges, and parked cars. Each is the old frame (render/structureArt.ts `drawRoad`,
- * `drawWall`, `drawFootbridge`, `drawCar`; render/tileArt.ts `drawBend`, `deck`, `sunkBridge`, and
+ * river, footbridges, and parked cars. Each is the old frame (render/oldPictures/structureArt.ts `drawRoad`,
+ * `drawWall`, `drawFootbridge`, `drawCar`; render/oldPictures/tileArt.ts `drawBend`, `deck`, `sunkBridge`, and
  * `drawTile`'s road and wall frames) at its seed, its damage where the old one's is, with no drop
  * shadow, lit top, or shaded rim: a wall stands, a car stands, a kerb steps up.
  *
@@ -490,7 +490,7 @@ export const FAMILY: LitFamily = {
   id: 'roads',
   title: 'Roads, walls, bridges, and cars',
   sheets(_biome, _look, pal) {
-    // The old sheets' seeds (render/tileArt.ts `tilePieces`, `clumpPieces`, `drawTile`'s).
+    // The old sheets' seeds (render/oldPictures/tileArt.ts `tilePieces`, `clumpPieces`, `drawTile`'s).
     const seed = (name: TileFrame) => new Rng(1000 + TILE_FRAMES.indexOf(name) * 77);
     const tiles = new Map<string, LitPicture>();
     ROAD_STYLES.forEach((style, si) => {

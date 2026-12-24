@@ -4,18 +4,18 @@ import type { BehemothState } from '../../sim/behemoth';
 import { damageLevel } from '../../sim/damageLevel';
 import type { World } from '../../sim/world';
 import { viewX, viewY } from '../../viewTransform';
-import { glowShown, SPUTTER } from '../compositor';
+import { glowShown, SPUTTER } from '../hulls/compositor';
 import { revealed } from '../reveal';
-import { burningParts } from '../statusFx';
-import type { BuildingLamps } from '../litBuildings';
-import type { SearchLamps } from '../searchlights';
-import type { StreetLamps } from '../streetLamps';
+import { burningParts } from '../effects/statusFx';
+import type { BuildingLamps } from './litBuildings';
+import type { SearchLamps } from './searchLamps';
+import type { StreetLamps } from './streetLamps';
 import type { Keyed } from './lights';
 
 /**
  * The battle's lights that follow what a view drew this frame (SPEC §11.5 "The lights"): every
  * laser and energy beam, the reactor's glow, and the flames section 3 left unlit. The views say what
- * they drew (render/laserView.ts, pinnedLines.ts, fireView.ts, monolithView.ts, the hull's
+ * they drew (render/views/laserView.ts, render/effects/pinnedLines.ts, render/views/fireView.ts, render/views/monolithView.ts, the hull's
  * `reactorAt`) and the battle scene hands it to `BattleLight` once they have drawn; the light
  * follows the drawing and never changes it. No Phaser here, and no randomness: the same battle
  * gives the same lights frame for frame.
@@ -83,7 +83,7 @@ export function beamLights(beams: readonly DrawnBeam[]): { lines: { key: string;
 
 /**
  * The reactor's glow as a light where it is drawn (`LIGHT.reactor`), following what the picture
- * shows from the sim's state (`glowShown`, render/compositor.ts): its strength the glow's alpha,
+ * shows from the sim's state (`glowShown`, render/hulls/compositor.ts): its strength the glow's alpha,
  * with its charge and slow pulse; while the reactor is badly hurt or the capacitor near dry, the
  * picture's random sputter taken at its mean (a steady dimming, never a flicker); while the fuse
  * burns, at full and `blaze` times as far, the picture's random swell taken at its middle. None

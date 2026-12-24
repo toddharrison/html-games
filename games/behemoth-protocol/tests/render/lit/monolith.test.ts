@@ -7,7 +7,7 @@ import { matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { FAMILY } from '../../../src/render/lit/monolith';
 import { hashOf, oldArt } from '../../../src/render/lit/old';
-import { MONO, MONO_BAY, MONO_LAMPS, TREAD_RUN } from '../../../src/render/monolithArt';
+import { MONO, MONO_BAY, MONO_LAMPS, TREAD_RUN } from '../../../src/render/oldPictures/monolithArt';
 import { PAL } from '../../../src/render/palette';
 import { hexOf, noCyan, opaque, top } from './support';
 

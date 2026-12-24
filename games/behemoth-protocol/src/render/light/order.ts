@@ -41,7 +41,7 @@ export function litDepth(o: Drawn): number {
 }
 
 /**
- * Where an effect drawn over the light on a clear day (a puff of smoke or dust, debris, spray: render/effects.ts) is drawn by
+ * Where an effect drawn over the light on a clear day (a puff of smoke or dust, debris, spray: render/effects/effects.ts) is drawn by
  * night and in a storm with the light worked, so the moon or the overcast and what is alight light it and nothing of it reads as lit by a clear day:
  * just under the light, over the drones (5.72), keeping the order its day depth (6 to 9) gave it among its kind.
  */

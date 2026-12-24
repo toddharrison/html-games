@@ -26,12 +26,12 @@ try {
   const { LIGHT_MAX } = await game.load('@html-games/light/webgl');
   const { BattleLight } = await game.load('/src/render/light/pilot.ts');
   const { Pools } = await game.load('/src/render/light/pools.ts');
-  const { StreetPosts } = await game.load('/src/render/streetLamps.ts');
-  const { LitBuildings } = await game.load('/src/render/litBuildings.ts');
+  const { StreetPosts } = await game.load('/src/render/light/streetLamps.ts');
+  const { LitBuildings } = await game.load('/src/render/light/litBuildings.ts');
   const { NOTHING_DRAWN } = await game.load('/src/render/light/drawn.ts');
-  const { startLight } = await game.load('/src/render/lightSwitch.ts');
+  const { startLight } = await game.load('/src/render/light/lightSwitch.ts');
   const { battleLayout, RESOLUTION } = await game.load('/src/config.ts');
-  const { TILE } = await game.load('/src/render/tileFrames.ts');
+  const { TILE } = await game.load('/src/render/views/tileFrames.ts');
   const { LIGHT } = await game.load('/src/content/tuning.ts');
   const { LOOKS, lookPalette } = await game.load('/src/render/looks.ts');
   const { createWorld, stepWorld } = await game.load('/src/sim/world.ts');

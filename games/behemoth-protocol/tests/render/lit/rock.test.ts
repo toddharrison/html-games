@@ -8,7 +8,7 @@ import { HEIGHTS } from '../../../src/render/lit/heights';
 import { hashOf } from '../../../src/render/lit/old';
 import { FAMILY, SMALLEST_FACE } from '../../../src/render/lit/terrain/rock';
 import { LOOKS, lookPalette, type Look } from '../../../src/render/looks';
-import { CLUMP, TILE } from '../../../src/render/tileFrames';
+import { CLUMP, TILE } from '../../../src/render/views/tileFrames';
 
 /** Rock as lit pictures (render/lit/terrain/rock.ts): the boulders an outcrop is laid from, their rubble and gravel, and how the light pilot hands the boulders out. */
 
@@ -227,7 +227,7 @@ describe('rock as lit pictures', { timeout: 60_000 }, () => {
     return { made, sheet, textures, pilot: new LightPilot({} as HTMLCanvasElement, {} as never, 'soft') };
   }
 
-  /** A rock tile's overlay image where the terrain puts it (render/terrainView.ts `makeOverlay`: its jitter and flip), and what `vary` sets it to. */
+  /** A rock tile's overlay image where the terrain puts it (render/views/terrainView.ts `makeOverlay`: its jitter and flip), and what `vary` sets it to. */
   function tile(tex: Texture, name: string | number, col: number, row: number) {
     const h = hashSeed(col, row, 0xc1);
     const half = Math.floor(CLUMP / 2);

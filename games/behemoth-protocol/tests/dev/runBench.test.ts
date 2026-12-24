@@ -5,7 +5,7 @@ import { BOT_STYLES } from '../../src/content/botStyles';
 import { CHASSIS } from '../../src/content/chassis';
 import { RUN } from '../../src/content/tuning';
 import { battleLayout, RESOLUTION } from '../../src/config';
-import { TILE } from '../../src/render/tileFrames';
+import { TILE } from '../../src/render/views/tileFrames';
 import { DOCTRINE_IDS, DOCTRINES } from '../../src/content/doctrines';
 import { apcTallyReport, benchReport, fixedTallyReport, jeepTallyReport, newTally, PURSUIT_BENCH, regimentTallyReport, runBench, tallyReport, tallyStep, withBenchPatch, type BenchPatch } from '../../src/dev/bench';
 import { benchPost, benchRun, INCOMES, postReport, RUN_FIELD, runBenchReport, runTallyReport, SPEND_OF, SPENDS, type RunResult } from '../../src/dev/runBench';

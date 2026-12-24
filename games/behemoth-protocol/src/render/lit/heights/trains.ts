@@ -136,7 +136,7 @@ export const trainTurrets = {
 /** A sandbagged nest on a car's roof, standing on nothing (the view lifts it by `trainRide`): its outer rim, the gap between bags, a bag, the floor inside. */
 export const trainNest = { rim: 0.3, gap: 1, bag: 1.8, floor: 0.2 } as const;
 
-/** How high a car's roof is by the car (`TrainCarDef.id`) for the troops riding it: only the box cars carry riders (render/unitViews.ts). */
+/** How high a car's roof is by the car (`TrainCarDef.id`) for the troops riding it: only the box cars carry riders (render/views/unitViews.ts). */
 export const trainRide = { boxcar: trainBox.roof, troopCar: trainBox.troopRoof, ammoCar: trainBox.ammoRoof } as const;
 
 /** A mine a flinger has thrown, lying on the ground. */

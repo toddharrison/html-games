@@ -5,7 +5,7 @@ import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { drawProfile, onHull, PROFILE_BOX, PROFILE_ORIGIN, type ProfileFrame } from '../../src/render/depotProfile';
 import type { Box } from '../../src/render/depotProfile/raster';
 import { hullArt } from '../../src/render/hulls';
-import { CHAR_W, LINE_H } from '../../src/render/textLayout';
+import { CHAR_W, LINE_H } from '../../src/render/text/textLayout';
 import { applyWear, practiceBehemoth } from '../../src/sim/practice';
 import type { BehemothSnapshot } from '../../src/sim/run';
 

@@ -234,7 +234,7 @@ export interface Facts {
   game: GraphicsContext | 'canvas';
   /** The light's context; null where there is none (no WebGL2). */
   light: GraphicsContext | null;
-  /** What the page would start at with no quality asked for, in a line (render/lightChoice.ts `startLine`): worked out as it started, not acted on; null where it was not. */
+  /** What the page would start at with no quality asked for, in a line (render/light/lightChoice.ts `startLine`): worked out as it started, not acted on; null where it was not. */
   start: string | null;
   /** The rate the light's picture is handed over at, asked for or chosen by itself, with its reading, in a line (render/light/rate.ts `rateLine`), as the tour ended; null without the light's pilot. */
   rate: string | null;

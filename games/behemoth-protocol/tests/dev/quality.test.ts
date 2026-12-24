@@ -10,16 +10,16 @@ import { BattleLight, LightPilot } from '../../src/render/light/pilot';
 import { BASE_FRAME, litOverlays, litSheet, makeLitSet, type LitPicture, type LitSet } from '../../src/render/lit';
 import { hashOf, oldArt, oldSheets, type OldTexture } from '../../src/render/lit/old';
 import { setOnce, sheetOnce } from '../../src/render/lit/once';
-import { keepOutside, lightPilot, lightQuality, outsideKey, setLightQuality, startLight } from '../../src/render/lightSwitch';
+import { keepOutside, lightPilot, lightQuality, outsideKey, setLightQuality, startLight } from '../../src/render/light/lightSwitch';
 import { LOOKS } from '../../src/render/looks';
-import { TILE } from '../../src/render/tileFrames';
-import { WeatherView } from '../../src/render/weatherView';
+import { TILE } from '../../src/render/views/tileFrames';
+import { WeatherView } from '../../src/render/effects/weatherView';
 import { devFire, devSmoke } from '../../src/sim/dev';
 import { spawnEnemy } from '../../src/sim/enemies';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 
-/** The light's quality as the page stands at it (SPEC §11.5 "Slow machines and old browsers"; render/lightSwitch.ts): full, low, off, and off by itself without WebGL2. */
+/** The light's quality as the page stands at it (SPEC §11.5 "Slow machines and old browsers"; render/light/lightSwitch.ts): full, low, off, and off by itself without WebGL2. */
 
 // The pilot is Phaser code; nothing here draws. The weather's view makes images of its own: anything asked of one gives it back.
 vi.mock('phaser', () => {
@@ -136,7 +136,7 @@ function battleTextures() {
   return { manager, pixels };
 }
 
-/** What the battle's veil or haze (weatherView.ts) draws in a frame at the page's quality, on a scene that draws nothing: how dark each fill, and how many holes are erased in it. */
+/** What the battle's veil or haze (render/effects/weatherView.ts) draws in a frame at the page's quality, on a scene that draws nothing: how dark each fill, and how many holes are erased in it. */
 function veilDrawn(w: World): { fills: number[]; holes: number } {
   const fills: number[] = [];
   let holes = 0;

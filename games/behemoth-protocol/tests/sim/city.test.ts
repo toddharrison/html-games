@@ -4,7 +4,7 @@ import { STRUCTURES } from '../../src/content/structures';
 import { CIVILIANS, TERRAIN_GEN } from '../../src/content/tuning';
 import { IDLE_COMMAND, type PlayerCommand } from '../../src/sim/behemoth';
 import type { SimEvent } from '../../src/sim/events';
-import { tileFrame } from '../../src/render/tileFrames';
+import { tileFrame } from '../../src/render/views/tileFrames';
 import { chunkRiver, LINK, riverCenter, Terrain, type TerrainRecipe } from '../../src/sim/terrain';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 

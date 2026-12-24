@@ -5,9 +5,9 @@ import { BIOME_IDS, type BiomeId } from '../../src/content/biomes';
 import type { MaterialId } from '../../src/content/terrain';
 import { LIGHT, TERRAIN_GEN } from '../../src/content/tuning';
 import { botCommand } from '../../src/input/demoBot';
-import { BIG, LEFT_OUT, LIT_COUNTRY, LitBuildings, type Building } from '../../src/render/litBuildings';
+import { BIG, LEFT_OUT, LIT_COUNTRY, LitBuildings, type Building } from '../../src/render/light/litBuildings';
 import { underMonolith } from '../../src/render/light/lamps';
-import { StreetPosts } from '../../src/render/streetLamps';
+import { StreetPosts } from '../../src/render/light/streetLamps';
 import { IDLE_COMMAND } from '../../src/sim/behemoth';
 import { spawnEnemy } from '../../src/sim/enemies';
 import { igniteTile } from '../../src/sim/fire';
@@ -18,7 +18,7 @@ import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { createDemoWorld, demoClip, prerollDemo } from '../../src/scenes/demo';
 
 /**
- * The battle's lit buildings (render/litBuildings.ts; docs/features/03-settlements-under-the-light.md "Lit
+ * The battle's lit buildings (render/light/litBuildings.ts; docs/features/03-settlements-under-the-light.md "Lit
  * buildings"): which buildings have their lights on by night, by country and over many seeds, the
  * same ones every play and however the ground arrives; where each one's light gets out (never on its
  * own roof, never past its wall, never against another building, water, or the field's edge); and

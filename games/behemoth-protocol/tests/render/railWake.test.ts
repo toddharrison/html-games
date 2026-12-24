@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeWake, paintWake, SNAP, splatWake, WAKE_LOOKS, WAKE_RAMP, wakeDone, wakeTable, type Wake, type WakeLook } from '../../src/render/railWake';
+import { makeWake, paintWake, SNAP, splatWake, WAKE_LOOKS, WAKE_RAMP, wakeDone, wakeTable, type Wake, type WakeLook } from '../../src/render/effects/railWake';
 import { Rng } from '../../src/sim/rng';
 
 const W = 80;

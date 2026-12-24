@@ -1,4 +1,4 @@
-import { INFANTRY, JEEP, LASER_HOT, LASER_LIGHT, LASER_TOWER, LT } from '../placeholder';
+import { INFANTRY, JEEP, LASER_HOT, LASER_LIGHT, LASER_TOWER, LT } from '../oldPictures/placeholder';
 import { PAL } from '../palette';
 import { HEIGHTS } from './heights';
 import { dome, paint, type LitPicture } from './picture';
@@ -7,7 +7,7 @@ import type { Entry, LitFamily } from './family';
 /**
  * Four enemy kinds as lit pictures (SPEC §11.5): the light tank, the infantry squad, the command
  * jeep, and the heavy laser tower, in plan. Each keeps the old art's shape, size, and pivot
- * (render/placeholder.ts), with each material one colour, the outline kept, and the shape in the
+ * (render/oldPictures/placeholder.ts), with each material one colour, the outline kept, and the shape in the
  * heights. The laser tower is redrawn from straight above (SPEC §11.5 "Seen from straight above"):
  * its base with an open mast of four legs standing on it, and the head on top of them with open
  * air under it; no side of the mast, no lift up the screen, no shadow in the picture.

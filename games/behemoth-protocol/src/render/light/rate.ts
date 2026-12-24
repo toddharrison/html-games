@@ -11,7 +11,7 @@ import type { LightRate } from '../../config';
  * worked waits for the card); `half`, every other frame. Never a frame without a picture.
  *
  * With no rate asked for, the page chooses between every and late by itself, once a visit
- * (`chooseRate`, kept in render/lightSwitch.ts): the hand-over timed at every over a battle's
+ * (`chooseRate`, kept in render/light/lightSwitch.ts): the hand-over timed at every over a battle's
  * frames after its first `SKIP`, `SAMPLES` of them, the middle against `LIGHT.slowHandOver`.
  */
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { charsIn, clipText, firstFit, fitRow, fitText, tableRows, textWidth, wrapParts, wrapText } from '../../src/render/textLayout';
+import { charsIn, clipText, firstFit, fitRow, fitText, tableRows, textWidth, wrapParts, wrapText } from '../../src/render/text/textLayout';
 
 describe('measuring', () => {
   it('counts the characters that fit a width', () => {

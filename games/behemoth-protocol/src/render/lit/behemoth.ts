@@ -1,5 +1,5 @@
 import { Rng } from '../../sim/rng';
-import { BH, MOUNT_ART, THROWN, TURRET_BARREL } from '../placeholder';
+import { BH, MOUNT_ART, THROWN, TURRET_BARREL } from '../oldPictures/placeholder';
 import { PAL } from '../palette';
 import { HEIGHTS } from './heights';
 import { MOUNTS } from './mounts';
@@ -12,7 +12,7 @@ import { wearSheet } from './hulls/shared';
  * plates cut from it, their wear, the tread pods (built in and outboard) and their wrecks, the track
  * thrown and shed, the three turrets, every main gun's barrel, every weapon mount (render/lit/mounts.ts),
  * and each one's charred stub and heat mask, derived from the new pictures as the old art derives
- * them from its own (render/placeholder.ts `makeStatusArt`, render/hulls/class2.ts). One gunmetal for
+ * them from its own (render/oldPictures/placeholder.ts `makeStatusArt`, render/hulls/class2.ts). One gunmetal for
  * all the steel (`steelMid`), the outline kept, and every facet, ridge, and chamfer a height. Each
  * stands as on the Class II's deck; another hull's view rides them by its deck's difference
  * (render/hulls/gunRig.ts).
@@ -21,7 +21,7 @@ import { wearSheet } from './hulls/shared';
 const H = HEIGHTS.behemoth;
 const STEEL: string = PAL.steelMid;
 
-/** Burnt metal, darkest to lightest (as the old art's stubs and scorch: render/placeholder.ts `CHAR`). */
+/** Burnt metal, darkest to lightest (as the old art's stubs and scorch: render/oldPictures/placeholder.ts `CHAR`). */
 const CHAR = ['#0c0a09', '#1d1916', '#2b2521', '#3d342e'] as const;
 
 // ── The hull and its plates ──────────────────────────────────────────────────────────────────
@@ -384,7 +384,7 @@ function ring(h: number): (x: number, y: number) => number {
 }
 
 /**
- * The other main guns' barrels (`TURRET_BARREL`), each the old one's shape (render/placeholder.ts
+ * The other main guns' barrels (`TURRET_BARREL`), each the old one's shape (render/oldPictures/placeholder.ts
  * `makeBehemoth`) and each standing out from its turret with open air under it, as the heavy
  * cannon's: every pixel's underside at `barrelUnder`, a pixel of it or more under its top.
  */

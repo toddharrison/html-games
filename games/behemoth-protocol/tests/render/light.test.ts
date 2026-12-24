@@ -6,9 +6,9 @@ import { FieldBuild, type Thing } from '../../src/render/light/pilot';
 import { BattleLights, beamLines, DAY_TIMES, headlights, lampLights, onArc, sunOf, testLights, timeOfDay } from '../../src/render/light/lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth, overLight } from '../../src/render/light/order';
 import { litOverlays, litPicture, makeLitSet } from '../../src/render/lit';
-import { ENEMY_ART, PD_MOUNT } from '../../src/render/placeholder';
+import { ENEMY_ART, PD_MOUNT } from '../../src/render/oldPictures/placeholder';
 import { HEIGHTS } from '../../src/render/lit/heights';
-import { VEIL_DEPTH } from '../../src/render/weatherView';
+import { VEIL_DEPTH } from '../../src/render/effects/weatherView';
 import { ENEMIES } from '../../src/content/enemies';
 import { IDLE_COMMAND } from '../../src/sim/behemoth';
 import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
@@ -912,7 +912,7 @@ describe("the vehicles' headlights (headlights)", () => {
   /** The ones given no lamps: the walker walks on its legs, a carapace with no front to carry a pair. */
   const DARK = ['spiderWalker'];
 
-  /** A kind as drawn facing +x, each part's picture and where its origin is from the unit's middle (and how high it rides), as unitViews.ts places them. */
+  /** A kind as drawn facing +x, each part's picture and where its origin is from the unit's middle (and how high it rides), as render/views/unitViews.ts places them. */
   const parts = (id: (typeof VEHICLES)[number]) => {
     const art = ENEMY_ART[id];
     const body = litPicture(art.body)!;

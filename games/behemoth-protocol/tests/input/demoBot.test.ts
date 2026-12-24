@@ -20,7 +20,7 @@ import type { AddonId } from '../../src/content/addons';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { APPROACH_IDS } from '../../src/content/approaches';
 import { TRAILER_MODULES } from '../../src/content/trailer';
-import { charsIn, wrapText } from '../../src/render/textLayout';
+import { charsIn, wrapText } from '../../src/render/text/textLayout';
 import type { WeaponId } from '../../src/content/weapons';
 
 const OPTS = { seed: 2, frameWidth: 324, fieldRows: 36 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SapperState } from '../../src/sim/entities';
-import { BOARDER_DEPTH, BOARDING, boarderRide, chargeRing, fuseTrail, sapperLook } from '../../src/render/sapperView';
+import { BOARDER_DEPTH, BOARDING, boarderRide, chargeRing, fuseTrail, sapperLook } from '../../src/render/views/sapperView';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { behemoth } from '../../src/render/lit/heights/behemoth';
 import { carrier } from '../../src/render/lit/heights/carrier';
@@ -8,7 +8,7 @@ import { dreadnought } from '../../src/render/lit/heights/dreadnought';
 import { lance } from '../../src/render/lit/heights/lance';
 import { skimmer } from '../../src/render/lit/heights/skimmer';
 import { strider } from '../../src/render/lit/heights/strider';
-import { MINE_RING } from '../../src/render/mineView';
+import { MINE_RING } from '../../src/render/views/mineView';
 
 const state = (over: Partial<SapperState>): SapperState => ({ phase: 'wait', charge: true, t: 0, hx: 0, hy: 0, target: null, ...over });
 

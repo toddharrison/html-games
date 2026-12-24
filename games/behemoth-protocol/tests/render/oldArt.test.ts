@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BIOME_IDS } from '../../src/content/biomes';
 import type { MaterialId } from '../../src/content/terrain';
-import { paintGround, type GroundSource } from '../../src/render/ground';
+import { paintGround, type GroundSource } from '../../src/render/views/ground';
 import { hashOf, oldArt, oldSheets, type OldTexture } from '../../src/render/lit/old';
 import { LOOKS, lookPalette } from '../../src/render/looks';
 import { hashSeed } from '../../src/sim/rng';

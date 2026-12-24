@@ -214,6 +214,11 @@ function letOut(w: World, e: Enemy, kind: EnemyId, spots: readonly { x: number; 
 /** Under this speed (units/s) it counts as stopped, and the ramp can come down. */
 const STOPPED = 2;
 
+/** Whom an APC keeps clear of (from `moveEnemy`, the kind's row in sim/unitKinds.ts): everyone but the riders on its own deck, as the world without them. */
+export function withoutRiders(w: World, e: Enemy): World {
+  return { ...w, enemies: w.enemies.filter((o) => o.ai.carrier !== e.id) };
+}
+
 /**
  * An APC's step (from `stepEnemies`, after it has moved): on its run, whether it has reached its drop
  * point (`dropPoint`, within `arrive`, on screen), run out of time on screen (`late`), or fallen back

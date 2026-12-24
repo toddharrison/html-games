@@ -113,6 +113,15 @@ export function fanning(w: World, e: Enemy): boolean {
 }
 
 /**
+ * Whether a rifleman may aim and fire this step (from `stepEnemies`, the kind's row in
+ * sim/unitKinds.ts): he holds his fire on a rush (SPEC §7.12; in the last stand he closes in as
+ * anyone, firing), but not fanning out of the pack into the line: the regiment opens fire as it spreads.
+ */
+export function firing(w: World, e: Enemy): boolean {
+  return !e.ai.rushing || fanning(w, e) || w.lastStand !== null;
+}
+
+/**
  * The nearest cover within `reach` of (x, y) where `ok` lets a rifleman stand: a tile that conceals or
  * shelters troops, at a spot jittered within it as a squad's is (`COVER.jitter`). Null if none.
  */

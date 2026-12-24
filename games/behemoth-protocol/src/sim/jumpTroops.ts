@@ -208,6 +208,17 @@ export function stepJump(w: World, e: Enemy, dt: number): void {
   if (to) takeOff(w, e, s, to);
 }
 
+/** A soldier moves itself (from `stepEnemies`, the kind's row in sim/unitKinds.ts): its own step, and never the common move after it. */
+export function moveJump(w: World, e: Enemy, dt: number): true {
+  stepJump(w, e, dt);
+  return true;
+}
+
+/** With the Behemoth destroyed (from `stepEnemies`, when nothing else is stepped): a soldier in the air comes down; one on the ground holds where it is. */
+export function settleJump(w: World, e: Enemy, dt: number): void {
+  if (aloft(e)) stepJump(w, e, dt);
+}
+
 /**
  * Whether a soldier may aim and fire now (SPEC §7.7): only on the ground, and only standing at least
  * `abaft` off the hull's bow, so its rocket strikes a flank or the rear. Otherwise whatever it was

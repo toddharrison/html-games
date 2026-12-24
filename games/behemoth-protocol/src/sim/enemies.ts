@@ -1,5 +1,5 @@
 import { ENEMIES, type EnemyId, type EnemyTurretDef, type Facing, type GunTarget } from '../content/enemies';
-import { CONCEALMENT, ENEMY, FIRE, PURSUIT, RAM, TRAPDOOR } from '../content/tuning';
+import { CONCEALMENT, ENEMY, FIRE, PURSUIT, RAM } from '../content/tuning';
 import { WEAPONS, type WeaponDef } from '../content/weapons';
 import { behaviorBand } from '../content/behaviors';
 import { behave } from './ai';
@@ -7,27 +7,25 @@ import { joinSiege } from './ai/besiege';
 import { separation } from './ai/nav';
 import { hiddenNow } from './concealment';
 import { enemyCanSee, hoverScale } from './conditions';
-import { allocId, aloft, type Enemy, type EnemyGun } from './entities';
+import { allocId, type Enemy, type EnemyGun } from './entities';
 import type { KillCause } from './events';
 import { burnWreck, shootFlame, smoky } from './fire';
 import { frameRight, inFrame } from './frame';
-import { footprint, hitched, hullBox, revealRadius, trailerBox } from './behemoth';
-import { angleDiff, boxBounds, circleIntersectsBox, circleIntersectsRect, clamp, distanceToBox, rotateToward, type Box, type Rect } from './math';
+import { footprint, hitched, hullBox, trailerBox } from './behemoth';
+import { angleDiff, boxBounds, circleIntersectsBox, circleIntersectsRect, clamp, rotateToward, type Box, type Rect } from './math';
 import { objectiveTaken } from './objective';
-import { stepMask } from './mask';
 import { legged } from './strider';
 import { roundSpec, shotSpec } from './projectiles';
 import { spawnProjectile } from './weapons';
 import type { World } from './world';
 import { paySalvage } from './salvage';
-import { sapperCourse, stepSapper } from './sappers';
-import { mayFire, pairUp, stepJump } from './jumpTroops';
+import { pairUp } from './jumpTroops';
 import { served } from './radar';
 import { trainSalvageShare, trainVehicleDestroyed } from './train';
-import { stepLaserTower } from './laser';
-import { apcDestroyed, stepApc } from './apc';
-import { crowds, fanOut, fanning, lastOfRegiment, lineSpots, packSpots, spread } from './regiment';
+import { apcDestroyed } from './apc';
+import { fanOut, lastOfRegiment, lineSpots, packSpots } from './regiment';
 import { commanders, reloadPace } from './command';
+import { firstHook, kindsOf, type KindHooks } from './unitKinds';
 
 /** Shared enemy systems: spawning an instance, movement over terrain, turret, and firing. */
 
@@ -143,10 +141,15 @@ export function destroyEnemy(w: World, e: Enemy, cause: KillCause): void {
   if (e.def.command) w.events.push({ type: 'commandLost', id: e.id, x: e.x, y: e.y });
 }
 
+/**
+ * Every unit's step. What a unit's kinds have to say (sappers, jump troops, an APC, …) is asked
+ * through their table, in its order (`kindsOf`, sim/unitKinds.ts, which says why the order of
+ * asking must not move): neither this nor `moveEnemy` tests a kind's block.
+ */
 export function stepEnemies(w: World, dt: number): void {
   // Nothing left to fight once the Behemoth is gone; survivors hold where they are (a soldier in the air comes down first).
   if (w.behemoth.destroyed) {
-    for (const e of w.enemies) if (e.alive && aloft(e)) stepJump(w, e, dt);
+    for (const e of w.enemies) if (e.alive) for (const k of kindsOf(e.def)) k.hullGone?.(w, e, dt);
     return;
   }
   // The command jeeps at work this step (SPEC §7.13): the units in their reach reload faster.
@@ -171,109 +174,22 @@ export function stepEnemies(w: World, dt: number): void {
       if (!e.ai.sighted && !e.hidden && e.x <= frameRight(w.frame) && e.x >= w.frame.left) sight(w, e);
       continue;
     }
-    if (e.def.jump) stepJump(w, e, dt);
-    else if (!(e.def.sappers && stepSapper(w, e, dt))) moveEnemy(w, e, dt);
-    // A bomb truck that reaches the hull goes up against it (a moving hull runs it down first, in
-    // collision.ts; this catches one driving into a stopped or slower hull, which it stops against
-    // at its own radius, so a little slack).
-    if (e.def.bomb && distanceToBox(hullBox(w.behemoth), e.x, e.y) <= e.def.radius + 1) {
-      destroyEnemy(w, e, 'crushed');
-      continue;
-    }
+    const kinds = kindsOf(e.def);
+    if (!kinds.some((k) => k.moves?.(w, e, dt))) moveEnemy(w, e, dt, kinds);
+    // A bomb truck that reaches the hull goes up against it (`againstHull`, sim/bomb.ts).
+    if (kinds.some((k) => k.ends?.(w, e))) continue;
     // A trapdoor team only shoots with its lid up, a masked unit with its cover off, a jump trooper on the ground off the bow.
-    // An APC fires only once it has unloaded.
-    // A rifleman holds his fire on a rush (SPEC §7.12; in the last stand he closes in as anyone, firing),
-    // but not fanning out of the pack into the line: the regiment opens fire as it spreads.
-    const ready = e.def.trapdoor ? stepLid(w, e, dt) : e.def.masked ? stepMask(w, e, dt) : e.def.jump ? mayFire(w, e) : e.def.apc ? stepApc(w, e, dt) : e.def.regiment ? !e.ai.rushing || fanning(w, e) || w.lastStand !== null : true;
+    // An APC fires only once it has unloaded. A rifleman holds his fire on a rush (`firing`, sim/regiment.ts).
+    // The first of its kinds with a say decides; the ones after it are not asked (asking steps a lid, a mask, an APC's run).
+    const ready = firstHook(kinds, 'mayFire')?.(w, e, dt) ?? true;
     // A heavy laser tower lays its lanes and fires its beam by its own rules (SPEC §7.11, sim/laser.ts).
     if (ready) {
       const pace = reloadPace(jeeps, e);
-      if (e.def.laser) stepLaserTower(w, e, dt, pace);
-      else aimAndFire(w, e, dt, pace);
+      (firstHook(kinds, 'fires') ?? aimAndFire)(w, e, dt, pace);
     }
     if (e.ai.ramIn) e.ai.ramIn = Math.max(0, e.ai.ramIn - dt);
     if (!e.ai.sighted && !e.hidden && e.x <= frameRight(w.frame) && e.x >= w.frame.left) sight(w, e);
   }
-}
-
-/**
- * A trapdoor team's lid (SPEC §7.4): shut until the hull comes level within range and in sight,
- * then it lifts (the telegraph), stays up while the team lines up and fires, lingers a moment, and
- * shuts for a few seconds. The sensors sweeping the hole, or the lid lifting, mark it for good.
- * Returns whether the team may aim and fire this step.
- */
-function stepLid(w: World, e: Enemy, dt: number): boolean {
-  const td = e.def.trapdoor!;
-  const b = w.behemoth;
-  const ai = e.ai;
-  const d = Math.hypot(b.x - e.x, b.y - e.y);
-  if (!ai.marked && d - e.def.radius <= revealRadius(b) * CONCEALMENT.mineSweep) ai.marked = true;
-  ai.lidT = (ai.lidT ?? 0) - dt;
-  switch (ai.lid ?? 'shut') {
-    case 'shut': {
-      if (ai.lidT > 0 || w.extractedAt !== null) return false;
-      const level = b.x >= e.x - TRAPDOOR.lead;
-      if (!inFrame(w.frame, e) || !level || d > e.def.fireRange || !enemyCanSee(w, e) || w.terrain.lineBlocked(e.x, e.y, b.x, b.y, legged(b))) return false;
-      ai.lid = 'lifting';
-      ai.lidT = td.lift;
-      ai.marked = true;
-      e.turret = Math.atan2(b.y - e.y, b.x - e.x);
-      w.events.push({ type: 'lidOpen', id: e.id, x: e.x, y: e.y });
-      return false;
-    }
-    case 'lifting':
-      if (ai.lidT > 0) return false;
-      ai.lid = 'open';
-      ai.lidT = td.maxOpen;
-      e.cooldown = 0;
-      return true;
-    case 'open':
-      if (incoming(w, e)) return duck(w, e);
-      // Fired (the shot set the reload going) or waited long enough: hold a moment, then down.
-      if ((e.cooldown > 0 && e.windup <= 0 && e.salvoLeft <= 0) || ai.lidT <= 0) {
-        ai.lid = 'lingering';
-        ai.lidT = td.linger;
-      }
-      return true;
-    case 'lingering':
-      if (incoming(w, e)) return duck(w, e);
-      if (ai.lidT > 0) return true;
-      ai.lid = 'shut';
-      ai.lidT = w.rng.range(td.shut[0], td.shut[1]);
-      e.windup = 0;
-      e.salvoLeft = 0;
-      return false;
-  }
-}
-
-/**
- * Fire coming for a trapdoor team that it can see in time (`TRAPDOOR.duck`): a player round whose
- * course passes within reach of the hole, arriving no sooner than the team can react.
- */
-function incoming(w: World, e: Enemy): boolean {
-  const { react, look, margin } = TRAPDOOR.duck;
-  const reach = e.def.radius + margin;
-  for (const p of w.projectiles) {
-    if (!p.alive || p.owner !== 'player') continue;
-    const speed2 = p.vx * p.vx + p.vy * p.vy;
-    if (speed2 <= 0) continue;
-    // Closest approach along the round's course, and when.
-    const t = ((e.x - p.x) * p.vx + (e.y - p.y) * p.vy) / speed2;
-    if (t < react || t > look) continue;
-    if (Math.hypot(p.x + p.vx * t - e.x, p.y + p.vy * t - e.y) <= reach) return true;
-  }
-  return false;
-}
-
-/** Down with the lid: sealed again at once, the shot it was lining up dropped, and a full wait before the next lift. */
-function duck(w: World, e: Enemy): false {
-  const td = e.def.trapdoor!;
-  e.ai.lid = 'shut';
-  e.ai.lidT = w.rng.range(td.shut[0], td.shut[1]);
-  e.windup = 0;
-  e.salvoLeft = 0;
-  w.events.push({ type: 'lidDuck', id: e.id, x: e.x, y: e.y });
-  return false;
 }
 
 /**
@@ -295,21 +211,22 @@ function sight(w: World, e: Enemy): void {
   w.events.push({ type: 'sighted', enemy: id, x: e.x, y: e.y });
 }
 
-function moveEnemy(w: World, e: Enemy, dt: number): void {
+function moveEnemy(w: World, e: Enemy, dt: number, kinds: readonly KindHooks[]): void {
   // Fixed positions never move; only their turrets turn. Troops riding a train are carried (`sim/trainCars.ts`).
   if (e.def.maxSpeed <= 0 || e.ai.riding) return;
   const t = w.terrain;
   // In the last stand everyone with a siege ring drops their usual behavior and closes in (`behave`).
   // Units keep clear of each other on top of that.
   // A sapper team's own module says where it goes (its run for the hull, or its behavior at a walk).
-  const want = e.def.sappers ? sapperCourse(w, e, dt) : behave(e, w, dt);
+  const want = firstHook(kinds, 'course')?.(w, e, dt) ?? behave(e, w, dt);
   // An APC keeps clear of everyone but the riders on its own deck.
-  const apart = separation(e, e.def.apc ? { ...w, enemies: w.enemies.filter((o) => o.ai.carrier !== e.id) } : w);
+  const apart = separation(e, firstHook(kinds, 'clearOf')?.(w, e) ?? w);
   want.vx += apart.vx;
   want.vy += apart.vy;
   // A rifleman keeps spread out from the rest of the line (SPEC §7.12).
-  if (e.def.regiment) {
-    const out = spread(w, e);
+  for (const k of kinds) {
+    if (!k.push) continue;
+    const out = k.push(w, e);
     want.vx += out.vx;
     want.vy += out.vy;
   }
@@ -348,14 +265,14 @@ function moveEnemy(w: World, e: Enemy, dt: number): void {
     // swerve against it cancelled its way out of a gap between buildings, and a Chase convoy stood
     // stuck behind its lead for good: the user's playtest, Dec 6, 2026.)
     if (Math.abs(want.vy) < Math.abs(want.vx)) e.vy += e.ai.orbitDir * e.def.accel * dt;
-  } else if (entersHull(hull, e, nx, e.y) || (e.def.regiment && crowds(w, e, nx, e.y))) {
+  } else if (entersHull(hull, e, nx, e.y) || kinds.some((k) => k.crowds?.(w, e, nx, e.y))) {
     e.vx = 0;
   } else {
     e.x = nx;
   }
   const y0 = e.y;
   const ny = e.y + e.vy * dt;
-  if (t.speedAt(e.x, ny + Math.sign(e.vy) * r, mob) === 0 || entersHull(hull, e, e.x, ny) || (e.def.regiment && crowds(w, e, e.x, ny))) {
+  if (t.speedAt(e.x, ny + Math.sign(e.vy) * r, mob) === 0 || entersHull(hull, e, e.x, ny) || kinds.some((k) => k.crowds?.(w, e, e.x, ny))) {
     e.vy = 0;
   } else {
     e.y = ny;

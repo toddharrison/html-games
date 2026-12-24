@@ -45,6 +45,22 @@ export function reloadPace(jeeps: readonly Enemy[], e: Enemy): number {
   return j ? 1 / (1 - j.def.command!.cut) : 1;
 }
 
+/**
+ * What the jeeps give the units round them this step (SPEC §7.13; from `stepEnemies`, the kind's row
+ * in sim/unitKinds.ts): asked once, before any unit is stepped, it gathers the jeeps at work then
+ * (`commanders`), and what it returns is any unit's reload pace under them (`reloadPace`) for the
+ * rest of the step.
+ */
+export function pacing(w: World): (e: Enemy) => number {
+  const jeeps = commanders(w);
+  return (e) => reloadPace(jeeps, e);
+}
+
+/** A command jeep's command ends with it (SPEC §7.13): called on the banner and the radio. From `destroyEnemy`, the last thing a kill does. */
+export function commandEnds(w: World, e: Enemy): void {
+  w.events.push({ type: 'commandLost', id: e.id, x: e.x, y: e.y });
+}
+
 /** Whether a unit is commanded now. */
 export function commanded(w: World, e: Enemy): boolean {
   return commandedBy(commanders(w), e) !== null;

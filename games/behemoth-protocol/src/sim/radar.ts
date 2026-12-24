@@ -48,6 +48,7 @@ export function stepRadars(w: World): void {
 /**
  * What a track does for this unit's fire just now: its kind's entry in a radar's `serves`, if a live
  * radar holding a track is within that radar's `reach` of it; else null. Several radars don't add up.
+ * Asked of any unit as a round leaves its gun (from `fireRound`, the kind's row in sim/unitKinds.ts).
  */
 export function served(w: World, e: Enemy): Served | null {
   for (const r of w.enemies) {

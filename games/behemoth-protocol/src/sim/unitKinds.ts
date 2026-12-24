@@ -1,12 +1,15 @@
-import type { EnemyDef } from '../content/enemies';
+import type { EnemyDef, Served } from '../content/enemies';
 import type { Velocity } from './ai/nav';
-import { stepApc, withoutRiders } from './apc';
-import { againstHull } from './bomb';
+import { apcDestroyed, riding, stepApc, withoutRiders } from './apc';
+import { againstHull, goesUp } from './bomb';
+import { commandEnds, pacing } from './command';
 import type { Enemy } from './entities';
-import { mayFire, moveJump, settleJump } from './jumpTroops';
+import type { KillCause } from './events';
+import { fieldPair, mayFire, moveJump, settleJump } from './jumpTroops';
 import { stepLaserTower } from './laser';
-import { stepMask } from './mask';
-import { crowds, firing, spread } from './regiment';
+import { maskOn, stepMask } from './mask';
+import { served } from './radar';
+import { crowds, fallen, firing, muster, spread } from './regiment';
 import { sapperCourse, stepSapper } from './sappers';
 import { stepLid } from './trapdoor';
 import type { World } from './world';
@@ -15,15 +18,21 @@ import type { World } from './world';
  * The unit kinds, one table. A kind is a unit with rules of its own: an optional block on its
  * definition (`EnemyDef.sappers`, `.jump`, …, content/enemies.ts) and a file here in `sim/` that
  * holds the rules. This table names every kind and what each answers when shared code asks
- * (`UNIT_KINDS`: a row a kind, a hook a question). Shared code asks a unit's kinds through it
- * (`kindsOf`) and tests no kind's block itself; so far the enemy step does (`stepEnemies` and its
- * `moveEnemy`, sim/enemies.ts).
+ * (`UNIT_KINDS`: a row a kind, a hook a question). Shared code asks through it and tests no kind's
+ * block itself; so far the file that holds the spawn, the destroy, and the enemy step does, all of it
+ * (`spawnEnemy` with `makeEnemy`, `destroyEnemy`, `stepEnemies` with `moveEnemy` and `fireRound`,
+ * sim/enemies.ts).
  *
- * **A new kind is a file and a row.** Its rules go in a file of its own, each one the step calls an
+ * **Two sorts of hook.** The first is a question about a unit of the kind's own (`OwnHooks`): it is
+ * asked of the kinds on that unit's definition (`kindsOf`, `firstHook`). The second is what a kind
+ * gives the units round it, whatever their kinds (`RoundHooks`: a jeep's pace, a radar's aid, a ride on
+ * an APC's deck): it is asked of the table about any unit (`anyKind`).
+ *
+ * **A new kind is a file and a row.** Its rules go in a file of its own, each one shared code calls an
  * exported `function` there; its row goes in `UNIT_KINDS`, placed by the order below. A new optional
  * field on `EnemyDef` fails the typecheck until it is a row here or a line in `NOT_A_KIND` saying
  * why it is not a kind. A question no kind has been asked before is a new optional hook on
- * `KindHooks` and one line where it is asked: no row built before it changes.
+ * `OwnHooks` or `RoundHooks` and one line where it is asked: no row built before it changes.
  *
  * **The order, and why it must not move.** A battle is pinned by its seed: the seeded tests and
  * the bench replay it draw for draw. A hook may draw from the world's seeded streams or
@@ -32,10 +41,12 @@ import type { World } from './world';
  *
  * 1. With the Behemoth destroyed, each living unit's kinds are asked `hullGone` and nothing else is
  *    stepped (a soldier in the air comes down; everyone else holds).
- * 2. Otherwise the command jeeps at work are gathered once, before any unit is stepped.
+ * 2. Otherwise `paces` is asked of the table once, before any unit is stepped: the command jeeps at
+ *    work are gathered then, and not again that step.
  * 3. The units are walked in the live list's order. A unit added during the walk (an APC's teams
  *    let out) is reached by the same walk.
- * 4. For a unit, after the stunned and the carried have been passed over:
+ * 4. For a unit, after the stunned have been passed over, and then the carried (`carries`, asked of
+ *    the table about every unit that is not stunned):
  *    - `moves`, each kind in the rows' order (jump before sappers); the first that says it moved
  *      ends the asking, and the common move is not made.
  *    - Else the common move: `course` in place of its behavior's (the first kind with one); then
@@ -45,12 +56,25 @@ import type { World } from './world';
  *    - `ends`: the first kind that says so ends the unit's step there.
  *    - `mayFire`: **the first kind on the unit with this hook decides, and the ones after it are not
  *      asked**, since asking steps them (a lid, a mask, an APC's run).
- *    - Only a unit found free to fire is asked its reload's pace (a jeep's, `reloadPace`); then
+ *    - Only a unit found free to fire is asked its reload's pace (of what `paces` gave back); then
  *      `fires` (the first kind with one) in place of the common aim and fire.
+ *    - As each round leaves a gun, `aids` is asked of the table about the unit firing.
+ *
+ * As a unit is bought (`spawnEnemy`): `fields`, of the first kind with one, in place of the one unit
+ * (it draws: a regiment's line and pack, and every unit it makes its own cooldowns and orbit). As
+ * each unit is made (`makeEnemy`): `starts`, each kind in the rows' order, after its record is built
+ * and its draws are made, before it is put on the field.
+ *
+ * As a unit dies (`destroyEnemy`): `uncounted` first, before anything is counted (the first kind that
+ * says so ends it there); then the kill is counted and its event raised; then `dies`, each kind in
+ * the rows' order; then the common rules (the wreck's fire, the salvage, the objective, the train);
+ * then `leaves`, each kind in the rows' order (an APC before a jeep).
  *
  * **One order serves every question: the rows', top to bottom.** No unit carries two blocks today,
  * so it shows only where two meet on a made-up unit; it is the chains the step had, written once
  * (trapdoor, masked, jump, APC, regiment for who may fire; jump before sappers for who moves itself).
+ * A hook of the second sort is the first row's that has one, and the rows after it are not asked; no
+ * two rows have the same one today.
  *
  * **The import ring.** This file and the kinds' files import each other round through
  * sim/enemies.ts, and that works because nothing runs as they load. So the table is built only
@@ -90,8 +114,18 @@ export const NOT_A_KIND = {
 /** A unit kind: every optional field of `EnemyDef` not in `NOT_A_KIND`, by the block's own name. */
 export type UnitKind = Exclude<OptionalField, keyof typeof NOT_A_KIND>;
 
-/** What a kind answers to shared code. Every hook is optional: a kind has only the ones it needs. */
-export interface KindHooks {
+/**
+ * What a kind answers about a unit of its own (the first sort of hook): asked of the kinds on that
+ * unit's definition. Every hook is optional: a kind has only the ones it needs.
+ */
+export interface OwnHooks {
+  /**
+   * As one is bought: what that puts on the field, in place of the one unit. `make` makes one unit
+   * of it at a spot (and makes that unit's draws). Returns the unit the buyer is handed.
+   */
+  fields?: (w: World, def: EnemyDef, x: number, y: number, make: (x: number, y: number) => Enemy) => Enemy;
+  /** As each unit is made: what it starts with, set before it is on the field. */
+  starts?: (w: World, e: Enemy) => void;
   /** With the Behemoth destroyed: what the unit still does (nothing else is stepped then). */
   hullGone?: (w: World, e: Enemy, dt: number) => void;
   /** It moves itself this step, in place of the common move: true if it did (false: the common move takes it). */
@@ -110,24 +144,53 @@ export interface KindHooks {
   mayFire?: (w: World, e: Enemy, dt: number) => boolean;
   /** It aims and fires by its own rules, in place of the common aim and fire; its reload counts down at `pace`. */
   fires?: (w: World, e: Enemy, dt: number, pace: number) => void;
+  /**
+   * As it dies: whether its death is no kill, so that it is counted nowhere, pays nothing, and
+   * nothing more follows it. Asked before anything is counted, and once a death: asking may count it.
+   */
+  uncounted?: (w: World, e: Enemy, cause: KillCause) => boolean;
+  /** A kill: what its death sets off, once the kill is counted and its event raised, before its wreck burns and its salvage is paid. */
+  dies?: (w: World, e: Enemy, cause: KillCause) => void;
+  /** A kill: what it leaves behind, after everything common to a kill (the wreck's fire, the salvage, the objective, the train). */
+  leaves?: (w: World, e: Enemy, cause: KillCause) => void;
 }
 
 /**
+ * What a kind gives the units round it (the second sort of hook): asked of the table about any unit,
+ * whatever that unit's own kinds (`anyKind`). Every hook is optional.
+ */
+export interface RoundHooks {
+  /**
+   * Asked once a step, before any unit is stepped: its units at work are gathered then, and what it
+   * returns gives any unit's reload pace under them for the rest of that step (×; 1 for a unit it
+   * gives nothing).
+   */
+  paces?: (w: World) => (e: Enemy) => number;
+  /** Whether it carries this unit: the enemy step passes a carried unit over (it neither moves itself nor fires), but for its first sighting. */
+  carries?: (w: World, e: Enemy) => boolean;
+  /** What it does for this unit's fire as a round leaves its gun; null for nothing. */
+  aids?: (w: World, e: Enemy) => Served | null;
+}
+
+/** A kind's row: its hooks, of both sorts. */
+export interface KindHooks extends OwnHooks, RoundHooks {}
+
+/**
  * Every kind's row, **in the order a unit's kinds are asked** (see the head of this file: the rows
- * are not in the alphabet's order, and must not be put in it). A kind the enemy step asks nothing
- * of has a row with no hook yet.
+ * are not in the alphabet's order, and must not be put in it). A kind shared code asks nothing of
+ * has a row with no hook yet.
  */
 export const UNIT_KINDS: Record<UnitKind, KindHooks> = {
   trapdoor: { mayFire: stepLid },
-  masked: { mayFire: stepMask },
-  jump: { hullGone: settleJump, moves: moveJump, mayFire },
+  masked: { starts: maskOn, mayFire: stepMask },
+  jump: { fields: fieldPair, hullGone: settleJump, moves: moveJump, mayFire },
   sappers: { moves: stepSapper, course: sapperCourse },
-  apc: { clearOf: withoutRiders, mayFire: stepApc },
-  regiment: { push: spread, crowds, mayFire: firing },
+  apc: { clearOf: withoutRiders, mayFire: stepApc, leaves: apcDestroyed, carries: riding },
+  regiment: { fields: muster, push: spread, crowds, mayFire: firing, uncounted: fallen },
   laser: { fires: stepLaserTower },
-  bomb: { ends: againstHull },
-  radar: {},
-  command: {},
+  bomb: { ends: againstHull, dies: goesUp },
+  radar: { aids: served },
+  command: { leaves: commandEnds, paces: pacing },
   shield: {},
 };
 
@@ -139,7 +202,20 @@ export function kindsOf(def: EnemyDef): KindHooks[] {
 }
 
 /** A hook of the first of `kinds` that has it (the first decides: the ones after it are not asked); undefined if none has. */
-export function firstHook<H extends keyof KindHooks>(kinds: readonly KindHooks[], hook: H): KindHooks[H] {
+export function firstHook<H extends keyof OwnHooks>(kinds: readonly KindHooks[], hook: H): OwnHooks[H] {
   for (const k of kinds) if (k[hook]) return k[hook];
+  return undefined;
+}
+
+/**
+ * A hook of the second sort, for a question asked about any unit: the first row's that has it, in
+ * the rows' order (the rows after it are not asked); undefined if no row has. The table is read
+ * each time it is asked, and nothing is kept.
+ */
+export function anyKind<H extends keyof RoundHooks>(hook: H): RoundHooks[H] {
+  for (const kind in UNIT_KINDS) {
+    const h = UNIT_KINDS[kind as UnitKind][hook];
+    if (h) return h;
+  }
   return undefined;
 }

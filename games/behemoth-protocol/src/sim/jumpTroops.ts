@@ -8,7 +8,7 @@ import type { World } from './world';
 
 /**
  * Jump troops (SPEC §7.7, `EnemyDef.jump`): two soldiers in powered armor with jump jets, fielded
- * together (`spawnEnemy` puts the second beside the first and `pairUp` links them). Each is its own
+ * together (`fieldPair` puts the second beside the first and `pairUp` links them). Each is its own
  * unit: its own position, health, and kill.
  *
  * - **On the ground** (`ground`) a soldier stands: it turns and fires the one rocket its landing
@@ -39,6 +39,21 @@ export function pairUp(a: Enemy, b: Enemy): void {
   const d = a.def.jump!;
   a.ai.jump = fresh(a, b.id, d.ready);
   b.ai.jump = fresh(b, a.id, d.ready + d.air);
+}
+
+/**
+ * Jump troops come as a pair (SPEC §7.7): the second beside the first, on ground it can stand on.
+ * What buying one puts on the field (from `spawnEnemy`, the kind's row in sim/unitKinds.ts); `make`
+ * makes one soldier at a spot. Returns the first.
+ */
+export function fieldPair(w: World, def: EnemyDef, x: number, y: number, make: (x: number, y: number) => Enemy): Enemy {
+  const e = make(x, y);
+  const jump = def.jump!;
+  const t = w.terrain;
+  const r = e.def.radius;
+  const dy = [jump.gap, -jump.gap].find((d) => y + d > r && y + d < t.height - r && t.speedAt(x, y + d, e.def.mobility) > 0) ?? 0;
+  pairUp(e, make(x, y + dy));
+  return e;
 }
 
 /** A box (the hull's, its trailer's) moved on `lead` s at the hull's speed. */

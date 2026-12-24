@@ -15,6 +15,11 @@ export function masked(e: Enemy): boolean {
   return !!e.ai.masked;
 }
 
+/** A masked unit starts with its cover on (from `makeEnemy`, the kind's row in sim/unitKinds.ts). */
+export function maskOn(_w: World, e: Enemy): void {
+  e.ai.masked = true;
+}
+
 /**
  * Steps a masked unit's cover. Returns whether it may aim and fire this step: not with the mask on,
  * nor for `drop` s after it comes off. A unit out of the fight (abandoned, underground) keeps it on.

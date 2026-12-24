@@ -6,10 +6,19 @@ import type { World } from './world';
 
 /**
  * The bomb truck (SPEC §7.4, `EnemyDef.bomb`): a truck that drives at the hull and goes up against
- * it. Here: what the enemy step asks of it (the kind's row in sim/unitKinds.ts). Its run is its
- * behavior's (`charge`, sim/ai/charge.ts), the blast it leaves however it dies is `destroyEnemy`'s
- * (sim/enemies.ts), and what the bomb does to a hull it touches is `stepHazards`' (sim/hazards.ts).
+ * it. Here: what the enemy step asks of it, and the blast it leaves however it dies (the kind's row
+ * in sim/unitKinds.ts). Its run is its behavior's (`charge`, sim/ai/charge.ts), and what the bomb
+ * does to a hull it touches is `stepHazards`' (sim/hazards.ts).
  */
+
+/**
+ * A bomb goes up however its carrier dies (SPEC §7.4 bomb truck); `stepHazards` sets it off. From
+ * `destroyEnemy`, once the kill is counted and called and before the wreck burns.
+ */
+export function goesUp(w: World, e: Enemy): void {
+  const bomb = e.def.bomb;
+  if (bomb) w.blasts.push({ x: e.x, y: e.y, radius: bomb.radius, damage: bomb.damage, fuse: 0, bomb: true });
+}
 
 /**
  * A bomb truck that reaches the hull goes up against it (a moving hull runs it down first, in

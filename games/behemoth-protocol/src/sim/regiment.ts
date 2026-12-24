@@ -2,16 +2,32 @@ import type { EnemyDef } from '../content/enemies';
 import { COVER, TERRAIN_GEN } from '../content/tuning';
 import { hitched, hullBox, trailerBox } from './behemoth';
 import type { Enemy } from './entities';
+import type { KillCause } from './events';
 import { circleIntersectsBox, clamp } from './math';
 import type { World } from './world';
 
 /**
  * The infantry regiment (SPEC §7.12): sixteen riflemen bought as one unit (`EnemyDef.regiment`).
  * Each is an ordinary unit, linked to the rest by the `Regiment` they share (`AiMemory.regiment`).
- * Here: the pack they arrive in, the line they fan out to, the spacing it keeps once they have, and
- * which rifleman's death is the regiment's (the last). Where each one goes is his behavior's
+ * Here: buying one (`muster`), the pack they arrive in, the line they fan out to, the spacing it keeps
+ * once they have, and which rifleman's death is the regiment's (the last). Where each one goes is his behavior's
  * (`sim/ai/skirmishLine.ts`); that any hit kills one is `damageEnemy`'s.
  */
+
+/**
+ * An infantry regiment comes as all its riflemen, sharing one `Regiment` (SPEC §7.12): packed in one
+ * tile at (x, y), fanning out to their line across the field through it. What buying one puts on the
+ * field (from `spawnEnemy`, the kind's row in sim/unitKinds.ts); `make` makes one rifleman at a spot.
+ * Returns the first.
+ */
+export function muster(w: World, def: EnemyDef, x: number, y: number, make: (x: number, y: number) => Enemy): Enemy {
+  const line = lineSpots(w, def, x, y);
+  const men = packSpots(w, def, x, y, line.length).map((at) => make(at.x, at.y));
+  const regiment = { id: men[0]!.id, left: men.length };
+  for (const m of men) m.ai.regiment = regiment;
+  fanOut(w, men, line);
+  return men[0]!;
+}
 
 /** How far clear of the hull and its trailer a rifleman is put down (units, past his radius). */
 const HULL_CLEAR = 8;
@@ -185,6 +201,20 @@ export function spread(w: World, e: Enemy): { vx: number; vy: number } {
   const m = Math.hypot(vx, vy);
   const scale = (e.def.maxSpeed * r.push) / Math.max(1, m);
   return { vx: vx * scale, vy: vy * scale };
+}
+
+/**
+ * An infantry regiment is one kill, the last of its riflemen's (SPEC §7.12): any before him is none,
+ * counted nowhere and paid nothing; he falls as any troop does (`riflemanDown`). Whether a rifleman's
+ * death is no kill (from `destroyEnemy`, the kind's row in sim/unitKinds.ts): asked once a death, since
+ * asking takes him off his regiment's count.
+ */
+export function fallen(w: World, e: Enemy, cause: KillCause): boolean {
+  if (!lastOfRegiment(e)) {
+    w.events.push({ type: 'riflemanDown', id: e.id, x: e.x, y: e.y, cause });
+    return true;
+  }
+  return false;
 }
 
 /** A rifleman has died: whether he was the last of his regiment (any other unit is its own last). */

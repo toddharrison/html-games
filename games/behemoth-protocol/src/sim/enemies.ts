@@ -19,37 +19,24 @@ import { roundSpec, shotSpec } from './projectiles';
 import { spawnProjectile } from './weapons';
 import type { World } from './world';
 import { paySalvage } from './salvage';
-import { pairUp } from './jumpTroops';
-import { served } from './radar';
 import { trainSalvageShare, trainVehicleDestroyed } from './train';
-import { apcDestroyed } from './apc';
-import { fanOut, lastOfRegiment, lineSpots, packSpots } from './regiment';
-import { commanders, reloadPace } from './command';
-import { firstHook, kindsOf, type KindHooks } from './unitKinds';
+import { anyKind, firstHook, kindsOf, type KindHooks } from './unitKinds';
 
-/** Shared enemy systems: spawning an instance, movement over terrain, turret, and firing. */
+/**
+ * Shared enemy systems: spawning an instance, movement over terrain, turret, and firing. What a
+ * unit's kind has to say in any of them (sappers, jump troops, an APC, …) is asked through the kinds'
+ * table (sim/unitKinds.ts): nothing in this file tests a kind's block.
+ */
 
+/**
+ * One unit bought at (x, y). What that puts on the field is its kind's to say (`fields`: an infantry
+ * regiment is all its riflemen, jump troops a pair, the first of them handed back); any other is the
+ * one unit.
+ */
 export function spawnEnemy(w: World, id: EnemyId, x: number, y: number): Enemy {
-  // An infantry regiment comes as all its riflemen, sharing one `Regiment` (SPEC §7.12): packed in one
-  // tile at (x, y), fanning out to their line across the field through it.
-  if (ENEMIES[id].regiment) {
-    const line = lineSpots(w, ENEMIES[id], x, y);
-    const men = packSpots(w, ENEMIES[id], x, y, line.length).map((at) => makeEnemy(w, id, at.x, at.y));
-    const regiment = { id: men[0]!.id, left: men.length };
-    for (const m of men) m.ai.regiment = regiment;
-    fanOut(w, men, line);
-    return men[0]!;
-  }
-  const e = makeEnemy(w, id, x, y);
-  // Jump troops come as a pair (SPEC §7.7): the second beside the first, on ground it can stand on.
-  const jump = e.def.jump;
-  if (jump) {
-    const t = w.terrain;
-    const r = e.def.radius;
-    const dy = [jump.gap, -jump.gap].find((d) => y + d > r && y + d < t.height - r && t.speedAt(x, y + d, e.def.mobility) > 0) ?? 0;
-    pairUp(e, makeEnemy(w, id, x, y + dy));
-  }
-  return e;
+  const def = ENEMIES[id];
+  const fields = firstHook(kindsOf(def), 'fields');
+  return fields ? fields(w, def, x, y, (ax, ay) => makeEnemy(w, id, ax, ay)) : makeEnemy(w, id, x, y);
 }
 
 function makeEnemy(w: World, id: EnemyId, x: number, y: number): Enemy {
@@ -93,7 +80,8 @@ function makeEnemy(w: World, id: EnemyId, x: number, y: number): Enemy {
       anchor: null,
     },
   };
-  if (def.masked) e.ai.masked = true;
+  // What a unit of its kind starts with (a masked unit, its cover on).
+  for (const k of kindsOf(def)) k.starts?.(w, e);
   // Under a live Monolith's prow: it's rolling out of a bay (SPEC §4.4), faster than the Monolith comes on.
   const m = w.monolith;
   if (m?.alive && x < m.x) {
@@ -110,12 +98,10 @@ function makeEnemy(w: World, id: EnemyId, x: number, y: number): Enemy {
 export function destroyEnemy(w: World, e: Enemy, cause: KillCause): void {
   if (!e.alive) return;
   e.alive = false;
-  // An infantry regiment is one kill, the last of its riflemen's (SPEC §7.12): any before him is none,
-  // counted nowhere and paid nothing; he falls as any troop does (`riflemanDown`).
-  if (!lastOfRegiment(e)) {
-    w.events.push({ type: 'riflemanDown', id: e.id, x: e.x, y: e.y, cause });
-    return;
-  }
+  const kinds = kindsOf(e.def);
+  // A death its kind says is no kill (a rifleman before the last of his regiment: `fallen`, sim/regiment.ts)
+  // is counted nowhere and paid nothing. Asked first, and once: asking takes him off his regiment's count.
+  if (kinds.some((k) => k.uncounted?.(w, e, cause))) return;
   // A heavy laser tower's beam is no kill of the player's (SPEC §7.11): it isn't counted, and pays nothing.
   const credited = cause !== 'laser';
   if (credited) w.stats.kills++;
@@ -126,25 +112,24 @@ export function destroyEnemy(w: World, e: Enemy, cause: KillCause): void {
     if (!best || e.def.threat > ENEMIES[best].threat) w.stats.blastBest = e.def.id;
   }
   w.events.push(credited ? { type: 'enemyDestroyed', id: e.id, enemy: e.def.id, x: e.x, y: e.y, cause } : { type: 'enemyBurned', id: e.id, enemy: e.def.id, x: e.x, y: e.y, cause: 'laser' });
-  // A bomb goes up however its carrier dies (SPEC §7.4 bomb truck); `stepHazards` sets it off.
-  const bomb = e.def.bomb;
-  if (bomb) w.blasts.push({ x: e.x, y: e.y, radius: bomb.radius, damage: bomb.damage, fuse: 0, bomb: true });
+  // What its death sets off, before the wreck burns (a bomb goes up however its carrier dies: `goesUp`, sim/bomb.ts).
+  for (const k of kinds) k.dies?.(w, e, cause);
   // A vehicle brews up where it died and its wreck burns (SPEC §6 "Fire"); one crushed flat or lost to the ground doesn't.
   if (e.def.mobility !== 'foot' && cause !== 'crushed' && cause !== 'hazard') burnWreck(w, e.x, e.y);
   if (credited) paySalvage(w, e.x, e.y, Math.round(e.def.salvage * (e.train ? trainSalvageShare(w, e, cause) : 1)), 'unit');
   if (e.objective) objectiveTaken(w, e);
   // A train's vehicle wrecks where it is and parts the chain (SPEC §7.3).
   if (e.train) trainVehicleDestroyed(w, e, cause);
-  // An APC's riders are thrown off and its teams inside discharged (SPEC §7.10, sim/apc.ts).
-  if (e.def.apc) apcDestroyed(w, e);
-  // A command jeep's command ends with it (SPEC §7.13): called on the banner and the radio.
-  if (e.def.command) w.events.push({ type: 'commandLost', id: e.id, x: e.x, y: e.y });
+  // What it leaves behind, last, each kind in the table's order: an APC's riders are thrown off and its teams
+  // inside discharged (`apcDestroyed`, sim/apc.ts); a command jeep's command ends with it (`commandEnds`, sim/command.ts).
+  for (const k of kinds) k.leaves?.(w, e, cause);
 }
 
 /**
  * Every unit's step. What a unit's kinds have to say (sappers, jump troops, an APC, …) is asked
  * through their table, in its order (`kindsOf`, sim/unitKinds.ts, which says why the order of
- * asking must not move): neither this nor `moveEnemy` tests a kind's block.
+ * asking must not move): neither this nor `moveEnemy` tests a kind's block. What a kind gives the
+ * units round it, whatever their own kinds, is asked of the whole table (`anyKind`).
  */
 export function stepEnemies(w: World, dt: number): void {
   // Nothing left to fight once the Behemoth is gone; survivors hold where they are (a soldier in the air comes down first).
@@ -152,8 +137,9 @@ export function stepEnemies(w: World, dt: number): void {
     for (const e of w.enemies) if (e.alive) for (const k of kindsOf(e.def)) k.hullGone?.(w, e, dt);
     return;
   }
-  // The command jeeps at work this step (SPEC §7.13): the units in their reach reload faster.
-  const jeeps = commanders(w);
+  // The command jeeps at work this step (SPEC §7.13), gathered once, here: the units in their reach reload faster.
+  const paceOf = anyKind('paces')?.(w);
+  const carried = anyKind('carries');
   for (const e of w.enemies) {
     if (!e.alive) continue;
     // Knocked out by an EMP (SPEC §6): dead in the water, guns frozen, until it comes back.
@@ -170,7 +156,7 @@ export function stepEnemies(w: World, dt: number): void {
     // A sapper team on the hull is carried by it (SPEC §7.5); on the ground it walks like anyone.
     // Jump troops leap instead of walking (SPEC §7.7).
     // Riders on an APC's deck are carried by it, and hold their fire (SPEC §7.10, `sim/apc.ts`).
-    if (e.ai.carrier !== undefined) {
+    if (carried?.(w, e)) {
       if (!e.ai.sighted && !e.hidden && e.x <= frameRight(w.frame) && e.x >= w.frame.left) sight(w, e);
       continue;
     }
@@ -184,7 +170,7 @@ export function stepEnemies(w: World, dt: number): void {
     const ready = firstHook(kinds, 'mayFire')?.(w, e, dt) ?? true;
     // A heavy laser tower lays its lanes and fires its beam by its own rules (SPEC §7.11, sim/laser.ts).
     if (ready) {
-      const pace = reloadPace(jeeps, e);
+      const pace = paceOf?.(e) ?? 1;
       (firstHook(kinds, 'fires') ?? aimAndFire)(w, e, dt, pace);
     }
     if (e.ai.ramIn) e.ai.ramIn = Math.max(0, e.ai.ramIn - dt);
@@ -341,7 +327,7 @@ type GunMount = Omit<EnemyTurretDef, 'weapon'>;
 
 const CENTER = { x: 0, y: 0 };
 
-/** Every gun on the unit: the main one (on its center), then any extra turrets; their reloads count down at `pace` (a command jeep's, `reloadPace`). */
+/** Every gun on the unit: the main one (on its center), then any extra turrets; their reloads count down at `pace` (a command jeep's, `pacing` in sim/command.ts). */
 function aimAndFire(w: World, e: Enemy, dt: number, pace: number): void {
   const d = e.def;
   // A train's vehicle abandoned behind a wreck: its crew has left the guns (SPEC §7.3). One in a tunnel can't see to shoot.
@@ -609,7 +595,7 @@ function fireRound(w: World, e: Enemy, g: EnemyGun, at: { x: number; y: number }
   const { x: mx, y: my } = muzzleAt(at, g.turret, g.weapon, nextBarrel(g));
   const zone = g.weapon.barrage ? g.zone : undefined;
   // A mobile radar's track on the hull steadies the guns it serves (SPEC §7.8), as each round leaves.
-  const aid = served(w, e);
+  const aid = anyKind('aids')?.(w, e);
   if (g.weapon.projectile.kind === 'flame') {
     // A lick of a flamethrower's gout, drawn as a stream of its own from this gun.
     shootFlame(w, g.weapon, mx, my, g.turret, `enemy${e.id}.${g === e ? 'main' : e.guns.indexOf(g as (typeof e.guns)[number])}`, 'enemy');

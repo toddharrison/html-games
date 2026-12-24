@@ -214,6 +214,15 @@ function letOut(w: World, e: Enemy, kind: EnemyId, spots: readonly { x: number; 
 /** Under this speed (units/s) it counts as stopped, and the ramp can come down. */
 const STOPPED = 2;
 
+/**
+ * Whether a unit, of any kind, is riding an APC's deck (from `stepEnemies`, asked of every unit: the
+ * kind's row in sim/unitKinds.ts). One that is is carried by it and holds its fire (`carry`), so the
+ * enemy step passes it over.
+ */
+export function riding(_w: World, e: Enemy): boolean {
+  return e.ai.carrier !== undefined;
+}
+
 /** Whom an APC keeps clear of (from `moveEnemy`, the kind's row in sim/unitKinds.ts): everyone but the riders on its own deck, as the world without them. */
 export function withoutRiders(w: World, e: Enemy): World {
   return { ...w, enemies: w.enemies.filter((o) => o.ai.carrier !== e.id) };
@@ -279,7 +288,8 @@ export function hitDeck(w: World, e: Enemy, spec: RoundSpec, amount: number): vo
 }
 
 /**
- * The APC is destroyed: the riders are thrown off its deck alive (what killed it may still catch
+ * The APC is destroyed (from `destroyEnemy`, the kind's row in sim/unitKinds.ts, after everything
+ * common to a kill): the riders are thrown off its deck alive (what killed it may still catch
  * them). The teams inside stay aboard the wreck for now, to be discharged at the end of the step
  * (`dischargeWrecks`), past whatever destroyed it, so they come out unhurt. Only the reactor's
  * detonation (the one thing that destroys the hull) takes them with it.

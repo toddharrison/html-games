@@ -53,8 +53,10 @@ src/
     lit/              # the lit pictures (colour and height): one module a family (family.ts, families.ts, index.ts), heights/, hulls/, terrain/,
                       #   once.ts (lit once, for quality off and the screens outside the battle), old.ts (the old pictures as data), desk.ts (the picture desk's content)
     light/            # the battle's light on `@html-games/light/webgl`'s open layer: pilot.ts (the layer and a battle's frame), lights.ts, fires.ts,
-                      #   lamps.ts, streets.ts, windows.ts, searchlights.ts, pools.ts, heights.ts, fade.ts, rate.ts, order.ts, drawn.ts
-    lightSwitch.ts  lightChoice.ts  lightProbe.ts    # the page's light: the pilot, the quality, the start's check
+                      #   lamps.ts, streets.ts, windows.ts, searchlights.ts, pools.ts, heights.ts, fade.ts, order.ts, drawn.ts,
+                      #   rate.ts (the rate's counts and line, on `@html-games/light/machine`'s clock and choice)
+    lightSwitch.ts  lightChoice.ts                   # the page's light: the pilot, the quality, the start's check (on `@html-games/light/machine`:
+                      #   the renderer's name, the software test, the timed probe, the choice), the game's limit and words
     depotProfile/     # the depot's exploded view
     placeholder.ts  tileArt.ts  tileFrames.ts  structureArt.ts  monolithArt.ts  mapArt.ts  painter.ts  palette.ts   # the old pictures' generators (still in the build)
     uiText.ts  textLayout.ts  pixelFont.ts           # screen text

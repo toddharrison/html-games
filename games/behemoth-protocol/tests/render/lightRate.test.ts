@@ -1,10 +1,10 @@
 import type Phaser from 'phaser';
+import { chooseRate } from '@html-games/light/machine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { battleLayout, pageSetup, RESOLUTION } from '../../src/config';
-import { LIGHT_RATES } from '../../src/params';
 import { LIGHT_DEPTH } from '../../src/render/light/order';
 import { BattleLight, type LightPilot, type Thing } from '../../src/render/light/pilot';
-import { chooseRate, LightClock, rateLine, SAMPLES, SKIP, type Corner, type RateStep } from '../../src/render/light/rate';
+import { rateLine, SAMPLES, SKIP } from '../../src/render/light/rate';
 import { LIGHT } from '../../src/content/tuning';
 import { handOverTime, lightRate, rateSource, setLightRate, startLight } from '../../src/render/lightSwitch';
 import { TILE } from '../../src/render/tileFrames';
@@ -13,97 +13,16 @@ import { createWorld, type World } from '../../src/sim/world';
 
 /**
  * The light's rate (render/light/rate.ts; FEATURES §12 "The light a frame late, or every other
- * frame"): which frames work the light and which show it, at every, late, and half; that a frame
- * with nothing earlier to show is worked and shown at once; that no second is lost; and the
- * battle's light doing it, with Phaser and the light's layer stood in for.
+ * frame"), the game's use of the light package's (`@html-games/light/machine`, whose clock and
+ * choice are tested in `packages/light/tests/machine.test.ts`): the battle's light at every, late,
+ * and half, with Phaser and the light's layer stood in for; the game's limit and its line; and the
+ * page choosing its rate by itself.
  */
 
 // The pilot is Phaser code; nothing here draws.
 vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, GameObjects: { Image: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
 
 const DT = 1 / 120;
-const at = (i: number): Corner => ({ x: 10, y: -i });
-
-/** `n` frames at `rate` (or each frame's own), the corner moving a pixel a frame. */
-function run(clock: LightClock, n: number, rate: (i: number) => (typeof LIGHT_RATES)[number], dt = (_: number) => DT, look = (_: number) => 'soft' as const): RateStep[] {
-  return Array.from({ length: n }, (_, i) => clock.step(rate(i), look(i), at(i), dt(i)));
-}
-
-describe('which frames work the light and which show it', () => {
-  it('every: each frame worked and shown in that same frame, at its own corner, for its own seconds', () => {
-    const steps = run(new LightClock(), 10, () => 'every');
-    for (const s of steps) expect(s).toEqual({ before: null, work: true, show: true, dt: DT });
-  });
-
-  it("late: each frame worked; from the second on, the frame before's picture shown first, at the corner it was worked for, and nothing shown after", () => {
-    const steps = run(new LightClock(), 10, () => 'late');
-    expect(steps[0]).toEqual({ before: null, work: true, show: true, dt: DT });
-    steps.slice(1).forEach((s, k) => expect(s).toEqual({ before: at(k), work: true, show: false, dt: DT }));
-  });
-
-  it('half: the first worked and shown, then every other frame, never two running unworked', () => {
-    const steps = run(new LightClock(), 11, () => 'half');
-    expect(steps.map((s) => s.work)).toEqual([true, false, true, false, true, false, true, false, true, false, true]);
-    for (const s of steps) {
-      expect(s.before).toBeNull();
-      expect(s.show).toBe(s.work);
-    }
-  });
-
-  it('half by uneven frames (a long frame, a pause at 0 s, a single step): still every other frame', () => {
-    const dts = [DT, 0.25, 0, 0, 1 / 60, 0, DT, 0.05, 0];
-    const steps = run(new LightClock(), dts.length, () => 'half', (i) => dts[i]!);
-    expect(steps.map((s) => s.work)).toEqual([true, false, true, false, true, false, true, false, true]);
-  });
-
-  it("a frame with nothing earlier to show is worked and shown at once: the first, the first after a change of rate, of look, or the light off", () => {
-    for (const rate of ['late', 'half'] as const) {
-      // A change of rate: from every, and from the other.
-      const other = rate === 'late' ? 'half' : 'late';
-      for (const before of ['every', other] as const) {
-        const steps = run(new LightClock(), 6, (i) => (i < 3 ? before : rate));
-        expect(steps[3], `${before} to ${rate}`).toEqual({ before: null, work: true, show: true, dt: steps[3]!.dt });
-      }
-      // A new look (a canvas of a new size).
-      const looked = run(new LightClock(), 6, () => rate, undefined, (i) => (i < 3 ? 'soft' : 'smooth') as 'soft');
-      expect(looked[3]).toMatchObject({ before: null, work: true, show: true });
-      // The light off and back.
-      const clock = new LightClock();
-      run(clock, 3, () => rate);
-      clock.forget();
-      expect(clock.step(rate, 'soft', at(9), DT)).toEqual({ before: null, work: true, show: true, dt: DT });
-    }
-  });
-
-  it("late after a change: the frame after the fresh one shows that one's picture at its corner", () => {
-    const steps = run(new LightClock(), 5, (i) => (i < 2 ? 'every' : 'late'));
-    expect(steps[2]).toMatchObject({ before: null, show: true });
-    expect(steps[3]).toMatchObject({ before: at(2), show: false });
-    expect(steps[4]).toMatchObject({ before: at(3), show: false });
-  });
-
-  it("the seconds of frames not worked reach the next worked frame whole, and none are lost by a change of rate or count twice", () => {
-    const dts = [DT, 0.031, 0.007, 0.25, 0, 0.002, DT, 0.04, 0.013];
-    const clock = new LightClock();
-    const steps = run(clock, dts.length, () => 'half', (i) => dts[i]!);
-    expect(steps.filter((s) => !s.work).every((s) => s.dt === 0)).toBe(true);
-    expect(steps[2]!.dt).toBeCloseTo(0.031 + 0.007, 12);
-    expect(steps[4]!.dt).toBeCloseTo(0.25 + 0, 12);
-    // Everything up to the last worked frame was handed, once.
-    const handed = steps.reduce((sum, s) => sum + s.dt, 0);
-    expect(handed).toBeCloseTo(dts.reduce((a, b) => a + b, 0), 12);
-    // A frame owed from half goes to the first at every.
-    const fresh = new LightClock();
-    expect(fresh.step('half', 'soft', at(20), 0.5).work).toBe(true);
-    expect(fresh.step('half', 'soft', at(21), 0.125).work).toBe(false);
-    expect(fresh.step('every', 'soft', at(22), 0.0625).dt).toBe(0.125 + 0.0625);
-  });
-
-  it("every hands the frame's own seconds exactly, as they are", () => {
-    const odd = [1 / 60, 1 / 120, 0.1 + 0.2, 0, 1e-7];
-    run(new LightClock(), odd.length, () => 'every', (i) => odd[i]!).forEach((s, i) => expect(s.dt).toBe(odd[i]));
-  });
-});
 
 // ── The battle's light at each rate, with Phaser and the layer stood in for ─────────────────────────────────────────
 
@@ -272,59 +191,15 @@ describe("the battle's light at each rate", () => {
 
 // ── The rate chosen by itself ────────────────────────────────────────────────────────────────────────────────────
 
-/** A seeded run of numbers in [0, 1). */
-const dice = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
-
-/**
- * A hand-over of `ms` timed `n` times by a clock that gives whole milliseconds, as an ordinary
- * Firefox's does: each reading the clock floored, the call starting at a random point of its millisecond.
- */
-const wholeClock = (ms: number, n: number, seed = 1): number[] => {
-  const r = dice(seed);
-  return Array.from({ length: n }, () => {
-    const t = r() * 1000;
-    return Math.floor(t + ms) - Math.floor(t);
-  });
-};
-
 describe('choosing the rate by itself', () => {
   const L = LIGHT.slowHandOver;
 
-  it('is late over the limit and every at or under it, by the middle of the times', () => {
+  it('is late over LIGHT.slowHandOver and every at or under it, by the middle of the times', () => {
     expect(L).toBe(1);
     expect(chooseRate(Array(SAMPLES).fill(0.01), L)).toEqual({ rate: 'every', ms: 0.01 });
     expect(chooseRate(Array(SAMPLES).fill(2.8), L)).toEqual({ rate: 'late', ms: 2.8 });
     expect(chooseRate(Array(SAMPLES).fill(1), L).rate).toBe('every');
     expect(chooseRate(Array(SAMPLES).fill(1.01), L).rate).toBe('late');
-  });
-
-  it('a frame or a few the browser held up do not count: a collection, a texture made', () => {
-    const fast = [...Array(SAMPLES - 6).fill(0.02), 40, 16, 9, 5, 3, 2];
-    expect(chooseRate(fast, L)).toMatchObject({ rate: 'every', ms: 0.02 });
-    const slow = [...Array(SAMPLES - 6).fill(2.8), 0.1, 0.1, 0.1, 0.1, 0.1, 0.1];
-    expect(chooseRate(slow, L).rate).toBe('late');
-  });
-
-  it("reads true from a clock that gives whole milliseconds: 0.01 ms is never slow, 2.8 never fast (Chromium's and Firefox's on this Mac, the M1's 4.5)", () => {
-    for (let seed = 1; seed <= 200; seed++) {
-      const chrome = wholeClock(0.01, SAMPLES, seed);
-      expect(chrome.every((x) => x === 0 || x === 1)).toBe(true);
-      expect(chooseRate(chrome, L), `0.01 ms, seed ${seed}`).toEqual({ rate: 'every', ms: 0 });
-      const night = wholeClock(0.08, SAMPLES, seed);
-      expect(chooseRate(night, L).rate, `0.08 ms, seed ${seed}`).toBe('every');
-      const firefox = wholeClock(2.8, SAMPLES, seed);
-      expect(firefox.every((x) => x === 2 || x === 3)).toBe(true);
-      expect(chooseRate(firefox, L).rate, `2.8 ms, seed ${seed}`).toBe('late');
-      expect(chooseRate(wholeClock(4.5, SAMPLES, seed), L).rate, `4.5 ms, seed ${seed}`).toBe('late');
-    }
-    // All zeros, or all whole numbers.
-    expect(chooseRate(Array(SAMPLES).fill(0), L)).toEqual({ rate: 'every', ms: 0 });
-    expect(chooseRate([...Array(20).fill(3), ...Array(10).fill(2)], L)).toEqual({ rate: 'late', ms: 3 });
-  });
-
-  it('pretended (?lightratecheck=), decides by the pretence and keeps the reading', () => {
-    expect(chooseRate(Array(SAMPLES).fill(0.01), L, 'slow')).toEqual({ rate: 'late', ms: 0.01, pretend: 'slow' });
-    expect(chooseRate(Array(SAMPLES).fill(2.8), L, 'fast')).toEqual({ rate: 'every', ms: 2.8, pretend: 'fast' });
   });
 
   it('says where the rate comes from in a line', () => {

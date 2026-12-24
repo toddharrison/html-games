@@ -1,50 +1,29 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LIGHT } from '../../src/content/tuning';
 import { LIGHT_CAUSES, QUALITIES } from '../../src/params';
-import { chooseLight, isSoftware, noticeOf, startLine, TRIES, type Found, type LightChoice } from '../../src/render/lightChoice';
+import { chooseLight, noticeOf, startLine, TRIES, type LightChoice } from '../../src/render/lightChoice';
+
+/**
+ * The game's use of the light package's start (`@html-games/light/machine`; the choice's own cases,
+ * the software names, and the probe are tested there, `packages/light/tests/machine.test.ts`): the
+ * game's limit, its qualities' names, and its words.
+ */
 
 const MAC = 'ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, Unspecified Version)';
-const WINDOWS = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)';
 const SWIFTSHADER = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)';
-const BASIC = 'ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)';
-const LLVMPIPE = 'llvmpipe (LLVM 15.0.7, 256 bits)';
 
-const card = (name = MAC): Found => ({ webgl2: true, game: name, light: name });
+const card = (name = MAC) => ({ webgl2: true, renderers: [name, name] });
 /** A probe that must not run: the test fails on a call. */
 const never = () => vi.fn((): number => expect.fail('the probe ran'));
 const reads = (ms: number) => vi.fn(() => ms);
 
 describe('choosing the light at the start', () => {
-  it('takes what the address asks for, on any machine, looking at nothing and running no probe', () => {
-    for (const q of QUALITIES) {
-      for (const pretend of [null, ...LIGHT_CAUSES]) {
-        const probe = never();
-        const found = vi.fn(() => card(SWIFTSHADER));
-        expect(chooseLight(q, pretend, found, probe)).toEqual({ quality: q, by: 'asked', probe: null });
-        expect(found).not.toHaveBeenCalled();
-        expect(probe).not.toHaveBeenCalled();
-      }
-    }
-  });
-
-  it('starts a software renderer at off without the probe, named in either context', () => {
-    for (const soft of [SWIFTSHADER, BASIC, LLVMPIPE]) {
-      for (const f of [card(soft), { webgl2: true, game: soft, light: MAC }, { webgl2: true, game: MAC, light: soft }]) {
-        const probe = never();
-        expect(chooseLight(null, null, () => f, probe)).toEqual({ quality: 'off', by: 'software', probe: null });
-        expect(probe).not.toHaveBeenCalled();
-      }
-    }
-  });
-
-  it("puts a card (this Mac's, a Windows card's through Direct3D) to the probe, and starts it at full under the limit", () => {
-    for (const name of [MAC, WINDOWS]) {
-      const probe = reads(2.5);
-      expect(chooseLight(null, null, () => card(name), probe)).toEqual({ quality: 'full', by: 'passed', probe: 2.5 });
-      expect(probe).toHaveBeenCalledOnce();
-    }
-    // A browser that names neither: the probe decides.
-    expect(chooseLight(null, null, () => ({ webgl2: true, game: null, light: null }), reads(30))).toEqual({ quality: 'off', by: 'slow', probe: 30 });
+  it("hands the package the game's names: a quality asked for as it is, else full or off, the pretence and the report's always", () => {
+    for (const q of QUALITIES) expect(chooseLight(q, null, () => card(SWIFTSHADER), never())).toEqual({ quality: q, by: 'asked', probe: null });
+    expect(chooseLight(null, null, () => card(), reads(2.5))).toEqual({ quality: 'full', by: 'passed', probe: 2.5 });
+    expect(chooseLight(null, null, () => card(SWIFTSHADER), never())).toEqual({ quality: 'off', by: 'software', probe: null });
+    for (const cause of LIGHT_CAUSES) expect(chooseLight(null, cause, () => card(), never())).toEqual({ quality: 'off', by: cause, probe: null, pretend: true });
+    expect(chooseLight(null, null, () => card(SWIFTSHADER), reads(48), true)).toEqual({ quality: 'off', by: 'software', probe: 48 });
   });
 
   it('holds the probe to LIGHT.tooSlow: at or under it full, just over it off', () => {
@@ -62,54 +41,6 @@ describe('choosing the light at the start', () => {
     } finally {
       LIGHT.tooSlow = was;
     }
-  });
-
-  it('leaves full where the probe fails', () => {
-    const fails = vi.fn((): number => {
-      throw new Error('context lost');
-    });
-    expect(chooseLight(null, null, () => card(), fails)).toEqual({ quality: 'full', by: 'passed', probe: null });
-  });
-
-  it('starts at off without WebGL2, with no probe to run', () => {
-    const probe = never();
-    expect(chooseLight(null, null, () => ({ webgl2: false, game: MAC, light: null }), probe, true)).toEqual({ quality: 'off', by: 'nowebgl2', probe: null });
-    expect(probe).not.toHaveBeenCalled();
-  });
-
-  it('lets ?lightcheck= stand in for what was found, each cause at off, the probe not run', () => {
-    for (const cause of LIGHT_CAUSES) {
-      const probe = never();
-      expect(chooseLight(null, cause, () => card(), probe)).toEqual({ quality: 'off', by: cause, probe: null, pretend: true });
-      expect(probe).not.toHaveBeenCalled();
-    }
-    // What it pretends wins over what was found.
-    expect(chooseLight(null, 'slow', () => card(SWIFTSHADER), never())).toMatchObject({ by: 'slow', pretend: true });
-  });
-
-  it('runs the probe whatever decided for the performance report, which acts on nothing', () => {
-    expect(chooseLight(null, null, () => card(SWIFTSHADER), reads(48), true)).toEqual({ quality: 'off', by: 'software', probe: 48 });
-    expect(chooseLight(null, 'nowebgl2', () => card(), reads(2.4), true)).toEqual({ quality: 'off', by: 'nowebgl2', probe: 2.4, pretend: true });
-    expect(chooseLight(null, null, () => card(), reads(2.4), true)).toEqual({ quality: 'full', by: 'passed', probe: 2.4 });
-  });
-});
-
-describe('the software check, by the renderer\'s name', () => {
-  it('knows a card', () => {
-    expect(isSoftware(MAC)).toBe(false);
-    expect(isSoftware(WINDOWS)).toBe(false);
-  });
-
-  it('knows SwiftShader, the Basic Render Driver, and llvmpipe as software', () => {
-    expect(isSoftware(SWIFTSHADER)).toBe(true);
-    expect(isSoftware(BASIC)).toBe(true);
-    expect(isSoftware(LLVMPIPE)).toBe(true);
-    expect(isSoftware('ANGLE (Mesa, llvmpipe (LLVM 15.0.7 256 bits), OpenGL 4.5)')).toBe(true);
-  });
-
-  it('says nothing of no name', () => {
-    expect(isSoftware(null)).toBeNull();
-    expect(isSoftware('')).toBeNull();
   });
 });
 

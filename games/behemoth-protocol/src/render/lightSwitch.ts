@@ -1,11 +1,11 @@
 import type Phaser from 'phaser';
+import { chooseRate, rendererFor, rendererOf, timeLight, type RateChoice } from '@html-games/light/machine';
 import type { OpenFrame, OpenLight, OpenLine, Sun } from '@html-games/light/webgl';
 import type { LampKind, LightCause, LightRate, LightRateCheck, Quality, TimeOfDay } from '../config';
 import { LIGHT } from '../content/tuning';
 import type { LightPilot } from './light/pilot';
-import { chooseLight, type LightChoice } from './lightChoice';
-import { chooseRate, SAMPLES, type RateChoice, type RateSource } from './light/rate';
-import { gameRenderer, probeLight, rendererOf } from './lightProbe';
+import { chooseLight, TRIES, type LightChoice } from './lightChoice';
+import { SAMPLES, type RateSource } from './light/rate';
 
 /**
  * The page's light (SPEC §11.5; render/light/pilot.ts): the pilot, and the quality the page is at.
@@ -36,18 +36,22 @@ export async function startLight(quality: Quality, load: () => Promise<{ makeLig
 /**
  * The start's light check (render/lightChoice.ts; FEATURES §12 "The light chosen at the start"),
  * after `startLight` and before the game is made: with no quality asked for (`ask`), each graphics
- * context's renderer by its name (Phaser's by a throwaway context of its kind), then, where neither
- * is software, the light worked over a battle's frame (`frame`, the pilot's `probeFrame`) and
- * waited for (render/lightProbe.ts); off where they say so, which the page then starts at (`act`),
- * and its first title says why. `pretend` (`?lightcheck=`) stands in for what is found. Not acting
- * (the performance report), the page stays as it was and the check runs whatever decided, for its
- * figure. Timed whole.
+ * context's renderer by its name (Phaser's by a throwaway WebGL1 context, `rendererFor`), then,
+ * where neither is software, the light worked over a battle's frame (`frame`, the pilot's
+ * `probeFrame`) and waited for, `TRIES` times (`timeLight`; both `@html-games/light/machine`'s);
+ * off where they say so, which the page then starts at (`act`), and its first title says why.
+ * `pretend` (`?lightcheck=`) stands in for what is found. Not acting (the performance report), the
+ * page stays as it was and the check runs whatever decided, for its figure. Timed whole.
  */
 export async function checkLight(ask: Quality | null, pretend: LightCause | null, act: boolean, frame: () => OpenFrame): Promise<LightChoice> {
   const t = performance.now();
   const layer = pilot?.layer ?? null;
   const gl = layer ? pilot!.canvas.getContext('webgl2') : null;
-  const choice = chooseLight(ask, pretend, () => ({ webgl2: !!gl, game: gameRenderer(), light: gl && rendererOf(gl) }), () => probeLight(layer!, gl!, frame()), !act);
+  const probe = () => {
+    const f = frame();
+    return timeLight(gl!, () => layer!.render(f), TRIES);
+  };
+  const choice = chooseLight(ask, pretend, () => ({ webgl2: !!gl, renderers: [rendererFor('webgl'), gl && rendererOf(gl)] }), probe, !act);
   start = { ...choice, took: performance.now() - t };
   if (act && choice.by !== 'asked' && choice.quality === 'off') {
     asked = 'off';
@@ -124,10 +128,11 @@ export function setLightQuality(quality: Quality, textures: Phaser.Textures.Text
 }
 
 /**
- * How often a battle's light is worked and shown (render/light/rate.ts): asked for (`?lightrate=` at
- * the start, `startLightRate`; the dev console's lever live), obeyed with nothing timed; or, with
- * none asked (null), chosen by itself once a visit (`choice`) from the hand-overs timed at every
- * (`timed`), and kept for every battle after. Nothing at off.
+ * How often a battle's light is worked and shown (render/light/rate.ts, on the light package's
+ * `chooseRate`): asked for (`?lightrate=` at the start, `startLightRate`; the dev console's lever
+ * live), obeyed with nothing timed; or, with none asked (null), chosen by itself once a visit
+ * (`choice`) from the hand-overs timed at every (`timed`), and kept for every battle after. Nothing
+ * at off.
  */
 let rateAsked: LightRate | null = null;
 let askedBy: 'address' | 'lever' = 'address';

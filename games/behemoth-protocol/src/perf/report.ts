@@ -175,7 +175,7 @@ export function cardName(renderer: string): string {
 
 /**
  * One of the game's two graphics contexts: its renderer's name (null: the browser did not say), whether that
- * is a software renderer (the start's own check, render/lightChoice.ts `isSoftware`, handed in by the page:
+ * is a software renderer (the start's own check, `@html-games/light/machine`'s `isSoftware`, handed in by the page:
  * null without a name), and whether a context refusing a major performance caveat was granted (null: not asked).
  */
 export interface GraphicsContext {

@@ -1,6 +1,6 @@
 # Cleanup: the architecture review of Dec 22, 2026, step by step
 
-The user asked for a review of Behemoth's code architecture and its documented architecture (Dec 22, 2026): "correct where the docs are wrong since you use that for orchestrating. let's look where this can be made better, more organized, follow better patterns, more performant, etc. and where pieces should be moved off to the common libraries". This file is what the review found and the steps it proposes that are still to do (seven at first, numbered 1 to 7, with a step 0 for the docs that were wrong; 5 to 7 are left). **He clears the context between steps and points a fresh session at one step here.** Each step's section stands on its own.
+The user asked for a review of Behemoth's code architecture and its documented architecture (Dec 22, 2026): "correct where the docs are wrong since you use that for orchestrating. let's look where this can be made better, more organized, follow better patterns, more performant, etc. and where pieces should be moved off to the common libraries". This file is what the review found and the steps it proposes that are still to do (seven at first, numbered 1 to 7, with a step 0 for the docs that were wrong; 6 and 7 are left). **He clears the context between steps and points a fresh session at one step here.** Each step's section stands on its own.
 
 Reviewed at 0.34.0 (`0f5436a`). Numbers below were measured then; the commands that measure them again are at the end. Paths are relative to `games/behemoth-protocol/` unless they start with `packages/` or name the repo root.
 
@@ -14,11 +14,10 @@ Reviewed at 0.34.0 (`0f5436a`). Numbers below were measured then; the commands t
 
 ## Status
 
-Done and removed from this file (FEATURES §1 "The architecture review's cleanup"): step 0, the docs that were wrong; step 1, the session docs slimmed (1a to 1c and the first section of 1d built; the rest closed unbuilt on his word, Dec 23: "move on to step 2. clear out the rest of step 1"; what it left over the size rules is in that entry's Limits, and its open calls are a task in `docs/TODO.md` "Code health"); step 2, the battle scene split (Dec 23: 2a, what the battle's banner says, in `src/scenes/battleBanner.ts`; 2b with 2c in it, what each sim event draws, a table by event type in `src/render/eventEffects.ts`, and every event type ruled on; the scene 1,978 lines to 1,226; his played battle on it is asked for in `docs/PLAYTEST.md`); step 3, the URL params as one table parsed once (Dec 23: 3a, every row of the params table carries its parse; 3b, the page's address read once into one setup and handed down, and the 76 `…FromUrl` doors gone; 3c, `params.ts`, `config.ts`, and `urlParams.ts` import only `content/`, `sim/`, and each other, `?music` reads to a piece's id, and the layers test has a row for every folder and top-level file of `src/`; his practice links on all three are asked for in `docs/PLAYTEST.md`); step 4, a tools package (Dec 23: 4a, `packages/tools`, `@html-games/tools`, holds the headless browser, `sleep`, and `serve`, and every script in the repo takes them from it; 4b, it gained a loader for a game's TypeScript in Node and the table printers, and this game's measuring scripts, benches, and text audit are on them, the ten pasted Phaser stand-ins now one file, `scripts/phaser-stand-in.mjs`).
+Done and removed from this file (FEATURES §1 "The architecture review's cleanup"): step 0, the docs that were wrong; step 1, the session docs slimmed (1a to 1c and the first section of 1d built; the rest closed unbuilt on his word, Dec 23: "move on to step 2. clear out the rest of step 1"; what it left over the size rules is in that entry's Limits, and its open calls are a task in `docs/TODO.md` "Code health"); step 2, the battle scene split (Dec 23: 2a, what the battle's banner says, in `src/scenes/battleBanner.ts`; 2b with 2c in it, what each sim event draws, a table by event type in `src/render/eventEffects.ts`, and every event type ruled on; the scene 1,978 lines to 1,226; his played battle on it is asked for in `docs/PLAYTEST.md`); step 3, the URL params as one table parsed once (Dec 23: 3a, every row of the params table carries its parse; 3b, the page's address read once into one setup and handed down, and the 76 `…FromUrl` doors gone; 3c, `params.ts`, `config.ts`, and `urlParams.ts` import only `content/`, `sim/`, and each other, `?music` reads to a piece's id, and the layers test has a row for every folder and top-level file of `src/`; his practice links on all three are asked for in `docs/PLAYTEST.md`); step 4, a tools package (Dec 23: 4a, `packages/tools`, `@html-games/tools`, holds the headless browser, `sleep`, and `serve`, and every script in the repo takes them from it; 4b, it gained a loader for a game's TypeScript in Node and the table printers, and this game's measuring scripts, benches, and text audit are on them, the ten pasted Phaser stand-ins now one file, `scripts/phaser-stand-in.mjs`); step 5, the slow-machine lessons into the light package (Dec 23: the renderer's name, the software test, the light timed once, the start's choice, and the light's rate and its clock are the light package's fourth entry, `@html-games/light/machine`, general for either layer; this game calls it and keeps its limits, its names, and its words in `src/render/lightChoice.ts` and `src/render/light/rate.ts`; `src/render/lightProbe.ts` is gone; his practice links are asked for in `docs/PLAYTEST.md`).
 
 | # | Step | Touches | Risk | State |
 |---|---|---|---|---|
-| 5 | The slow-machine lessons into the light package | `packages/light`, `render/` | low | not started |
 | 6 | Unit kinds as one table of hooks | `sim/`, `render/unitViews.ts` | **the highest here** | not started |
 | 7 | `sim/terrain.ts` split, `render/` regrouped | `sim/`, `render/`, imports everywhere | low, wide | not started; waits on the old pictures' removal for its second half |
 
@@ -27,7 +26,7 @@ The order is the order recommended: 6 is last because it is the one that can cha
 ## Rules for every step
 
 - **Nothing in play changes.** Every step is a restructuring. No number in `content/` moves, no save changes shape or key, no seeded battle draws differently. A step that finds a bug writes it in `docs/TODO.md` "Known bugs and gaps" and leaves it.
-- **The gates, each step:** root `npm run typecheck`; `npm test -w behemoth-protocol` (3,687 tests after step 3c; a step that touches a package or another game's scripts runs the root `npm test`, 8,445 tests after step 4b; on a busy machine rerun timeouts with `--maxWorkers=3`); `npm run build`; `npm run smoke` at the root. After anything that touches screen text, `npm run audit:text`.
+- **The gates, each step:** root `npm run typecheck`; `npm test -w behemoth-protocol` (3,667 tests after step 5; a step that touches a package or another game's scripts runs the root `npm test`, 8,452 tests after step 5; on a busy machine rerun timeouts with `--maxWorkers=3`); `npm run build`; `npm run smoke` at the root. After anything that touches screen text, `npm run audit:text`.
 - **For a step that touches `sim/` (6, 7):** the autopilot bench before and after, the same seeds, **every row identical** (`npm run bench`; FEATURES §1 "Autopilot bench"; since step 4b the bench loads the game through the tools package's `loadGame`, and printed the same rows before and after that move). That, with the seeded tests, is the proof that no draw moved. The CI runner is x64 and plays seeded battles differently from this Mac: "identical here" is the claim, and the deploy's test run is the second check.
 - **No headless screenshot tours unless he asks.** After any headless run, `pgrep -fl chrome-headless-shell` shows none.
 - **Leave changes uncommitted**; no version bump (a restructuring is not a release).
@@ -43,34 +42,6 @@ The order is the order recommended: 6 is last because it is the one that can cha
 - **`audio/cues.ts`**: sim events to placed cues as a pure, tested function. Step 2 copied this shape (`render/eventEffects.ts`).
 - **The URL params declared once** (`PARAM_DEFS`) with the mission builder drawn from them, parsed by their own rows and read once into the page's setup (step 3, done).
 - **Performance work done by measuring first** (`npm run profile`, `?perf`, the baseline). See "Not recommended".
-
----
-
-## Step 5. The slow-machine lessons into the light package
-
-**Why.** The performance work of Dec 21 and 22 learned three things about drawing with `@html-games/light` on other people's machines, and they are written in this game alone:
-
-- **A browser drawing in software ruins the light** (19 fps against 59 with it off, in the baseline). `render/lightChoice.ts` (110 lines, pure): `isSoftware(renderer)`, `chooseLight` (software, a light too slow on this machine, or no WebGL2 starts at off, and says why), the words for the title.
-- **Reading the machine:** `render/lightProbe.ts` (42 lines): `rendererOf(gl)` (the renderer's name where the browser gives it), `probeLight` (the light worked once and waited for, timed).
-- **Firefox makes the page wait for the card when the light's canvas is handed over in the frame it was drawn** (about a third of the light's cost on the M1). `render/light/rate.ts` (115 lines, pure): `chooseRate` and `LightClock`, the light shown a frame late or every other frame, never a frame without a picture.
-
-Half a Share draws with the same package (`createLightLayer`, `games/half-a-share/src/render/view.ts`) and has none of this; it is public with an in-development notice.
-
-**What these three depend on today:** types from `config.ts` (`Quality`, `LightCause`, `LightRate`, `LightRateCheck`, `LightLook`), two knobs from `content/tuning.ts` (`LIGHT.tooSlow`, `LIGHT.slowHandOver`), and `probeLight` on the open layer's `OpenLayer` and `OpenFrame`. `render/lightSwitch.ts` (204 lines) is the page's own state (the pilot, the quality, Phaser's textures) and stays in the game.
-
-**What to do.**
-- **Into `@html-games/light/webgl`** (or an entry beside it, the lead's call): the renderer's name and the software test; a timed probe that works for either layer; the choice of a starting quality from what was found and a limit the game gives; the rate's choice and its clock. The limits, the qualities' names, and every word shown stay the game's, passed in.
-- **Behemoth calls the package's** and keeps `lightSwitch.ts`, its `?quality`, `?lightcheck`, `?lightrate` params, the title's notice, and `?perf`'s lines.
-- **Half a Share is not changed here.** Its docs get one line saying the package now has the check, and its light meets the same machines. Using it there is its own piece of work, on his word (the root `CLAUDE.md` puts his direction on what that game is before more building).
-- The package's docs: a FEATURES entry and the two findings in its `CLAUDE.md` as rules of thumb (software rendering, the hand-over in Firefox), with the numbers and where they came from.
-
-**What must not change.** What Behemoth chooses at the start on any machine, what it says, and when it shows the light a frame late; `tests/render/lightChoice.test.ts`, `lightRate.test.ts`, and `tests/dev/lightParams.test.ts` keep what they assert (those that test the moved code move with it into the package, pinned as literals: a package never imports from a game).
-
-**Depends on.** Nothing now: step 3, which touched the same types in `config.ts`, is done. Those types come from constants in `params.ts`, which imports only `content/`, `sim/`, and `urlParams.ts`.
-
-**Candidates for later, not in this step** (one user each today): the start-up screen's steps and weights (`startup/steps.ts`, pure), the shader warming (`startup/warm.ts`, Phaser's), and the `?perf` report (`perf/tour.ts`, `perf/report.ts`, 1,050 lines, already handed everything it needs through one `App` object, so it lifts cleanly when a second game has a slow machine to diagnose).
-
-**Proof.** The package's tests and Behemoth's; `?perf` on this Mac reading as before; the smoke run.
 
 ---
 
@@ -130,6 +101,7 @@ It is two things in one file. **Lines 1 to about 2,098 are generation**: pure fu
 - **Left by step 4a: other games' scripts that start their own Vite server.** Seven of Snowline's (`places`, `feel`, `seasons`, `shots`, `kidmap`, `tour`, `sheet`) paste exactly the package's `serve` and could call it. Eight more start one with other settings (`watch: null`, `hmr: false`, `appType: 'mpa'`): Deadhead's `tour`; Half a Share's `desk`, `play`, `screen`, `tour`; Results May Vary's `sounds`, `tour`, `check-save`; and the light package's `shots`. `serve` would need options before they could. Each is its game's business, on his word.
 - **Left by step 4b.** `npm run lit:lamps` crashes, as it did before the step (`docs/TODO.md` "Known bugs and gaps"). The weapon lab and the run bench print their rows in the order their workers finish, so with more than one worker the order can differ from run to run (sort before comparing two runs). Half a Share's `scripts/bot.ts` has a padded table of its own, not the package's `printColumns` character for character (it trims line ends): its game's business.
 - **Left by step 4a: the browser helper's two gotchas**, kept as they were in the move (`packages/tools/docs/FEATURES.md` 2): `close()` always takes its full 2 s, and a browser killed at the script's exit leaves its throwaway profile in the temp folder.
+- **Left by step 5** (the slow-machine lessons into the light package, done Dec 23). Candidates for a package later, one user each today: the start-up screen's steps and weights (`startup/steps.ts`, pure), the shader warming (`startup/warm.ts`, Phaser's), and the `?perf` report (`perf/tour.ts`, `perf/report.ts`, 1,050 lines, already handed everything it needs through one `App` object, so it lifts cleanly when a second game has a slow machine to diagnose). Half a Share draws with the same package and uses none of the new entry: a line in its `docs/TODO.md`, on his word. The light package's `description` in its `package.json` names neither its desk nor the new entry.
 - **`packages/core/docs/TODO.md`'s hand-off notes are stale** (left by step 0): they still say the package is uncommitted, that Results May Vary is its only user, and that the root docs don't list it.
 
 ## Not recommended, and why

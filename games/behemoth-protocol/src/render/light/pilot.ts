@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { createRateClock } from '@html-games/light/machine';
 import { createOpenLayer, LONGEST_SHADOW, MAX_LIGHTS, type OpenFrame, type OpenLayer, type OpenLight, type OpenLine } from '@html-games/light/webgl';
 import { battleLayout, PERF_SEED, RESOLUTION, type BattleLayout, type LampKind, type LampLever, type LightLook, type LightRate, type TimeOfDay } from '../../config';
 import { lightQuality, lightRate, noteHandOver, outsideKey, rateSource, setLitSky } from '../lightSwitch';
@@ -22,7 +23,7 @@ import { Lamps, underMonolith, type LampSky } from './lamps';
 import { BattleLights, beamLines, keyedHeadlights, lampLights, overcast, sunOf, testLights, timeOfDay, trafficLights } from './lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth } from './order';
 import type { Pools } from './pools';
-import { LightClock, rateLine, SKIP } from './rate';
+import { rateLine, SKIP } from './rate';
 import { searchLights } from './searchlights';
 import { StreetLights } from './streets';
 import { BuildingLights } from './windows';
@@ -699,8 +700,8 @@ export class BattleLight {
   /** Each kind's pools (the streetlights', the lit buildings') as a canvas (its upper half their light, its lower what they add), and the light picture with them laid in: made when a pool is first lit. */
   private readonly poolCanvases = new Map<Pools, { canvas: HTMLCanvasElement; image: ImageData }>();
   private mixed: HTMLCanvasElement | null = null;
-  /** Which frames work the light and which show it, at the page's rate (render/light/rate.ts). */
-  private readonly clock = new LightClock();
+  /** Which frames work the light and which show it, at the page's rate (render/light/rate.ts, the light package's clock). */
+  private readonly clock = createRateClock();
   /** Hand-overs at every in the same frame since this battle's light began working (or came back from off): past `SKIP`, each is timed for the rate's choice. */
   private atEvery = 0;
 

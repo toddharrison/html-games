@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { isSoftware, rendererOf } from '@html-games/light/machine';
 import { follow } from '@html-games/sound';
 import { pageSetup, RESOLUTION, renderScale } from './config';
 import { chooseTier, makeAudioContexts, shareMusic, soundFacts } from './audio/context';
@@ -16,8 +17,7 @@ import { TerrainPreviewScene } from './scenes/TerrainPreviewScene';
 import { DemoBattleScene, TopDownBattleScene } from './scenes/TopDownBattleScene';
 import { DevConsole } from './dev/console';
 import { exposeTextAudit } from './dev/textAudit';
-import { isSoftware, startLine } from './render/lightChoice';
-import { rendererOf } from './render/lightProbe';
+import { startLine } from './render/lightChoice';
 import { checkLight, lightPilot, lightQuality, setLightQuality, startLight } from './render/lightSwitch';
 import { openPage } from './scenes/page';
 import { VERSION } from './version';

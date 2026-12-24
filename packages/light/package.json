@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./webgl": "./src/webgl/index.ts",
-    "./desk": "./src/desk/index.ts"
+    "./desk": "./src/desk/index.ts",
+    "./machine": "./src/machine/index.ts"
   },
   "scripts": {
     "test": "vitest run",

@@ -1,12 +1,11 @@
 import type Phaser from 'phaser';
+import type { isSoftware, rendererOf } from '@html-games/light/machine';
 import type { LightRate, Quality } from '../config';
 import type { BattleDev } from '../scenes/TopDownBattleScene';
 import type { BattleAudio } from '../audio/battleAudio';
 import type { soundFacts } from '../audio/context';
 import type { Hud } from '../render/hud';
 import type { BattleLight } from '../render/light/pilot';
-import type { isSoftware } from '../render/lightChoice';
-import type { rendererOf } from '../render/lightProbe';
 import type { lightPilot, lightQuality, setLightQuality } from '../render/lightSwitch';
 import type { World } from '../sim/world';
 import { measure, reportText, SECONDS, type FrameRow, type GraphicsContext, type Heard, type PassReport, type ShaderTally } from './report';
@@ -20,7 +19,7 @@ import { measure, reportText, SECONDS, type FrameRow, type GraphicsContext, type
 /**
  * What the tour needs of the game's page: the scene it plays (`perfScene`), the version stamp, the light's switch,
  * what the start's light check chose, in its line (render/lightChoice.ts `startLine`), and
- * the check's own reading of a context's renderer and whether it is software (render/lightProbe.ts), so the report
+ * the check's own reading of a context's renderer and whether it is software (`@html-games/light/machine`), so the report
  * reads them as the start does; and what the sound was made for and what it is (audio/context.ts `soundFacts`).
  */
 export interface App {

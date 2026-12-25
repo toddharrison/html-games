@@ -1,7 +1,7 @@
 import type { MaterialId } from '../../content/terrain';
 import { hashSeed, Rng } from '../../sim/rng';
 import type { Tile } from '../../sim/terrain';
-import type { DecalKind, Look, Pal, Ramp } from '../looks';
+import type { DecalKind, Look, Pal, Ramp, Verge } from '../looks';
 import { drifts as DRIFT, fringeRise, groundDecals, groundLevel as LEVEL, ruts as RUT } from '../lit/heights/ground';
 import { PAL } from '../palette';
 import { cornersOf, type Corners, cutCorner, distToTile, paints, ROUND, softClass, type SoftClass } from './softEdges';
@@ -114,6 +114,18 @@ const FRINGE_EDGE = 0.75;
  */
 export const SHORE = { spacing: 12, amp: 4, max: 3 };
 
+/**
+ * The green along a desert river (`Look.verge`; SPEC §W2), in pixels out from the edge of the water's
+ * tiles (the bank keeps its place at the water, over the first few): its `near` green out to `near`,
+ * its `far` green out to `far`, each edge wandering up to `swing` px either way on a slow noise
+ * `spacing` px across (each its own, so the two bands widen and narrow apart) and ragged over
+ * `ragged` px on the fringes' fine wobble. So the green runs about a tile and a half out from the
+ * water's tiles and two at most (`far` + `swing` + half of `ragged`: the painter looks for water
+ * within `reach` tiles). Solid out to its ragged edges and then sand, as the fringes are (dithered
+ * falloffs read as a checkerboard: the playtest of Dec 6, 2026).
+ */
+const VERGE = { near: 12, far: 24, swing: 6, spacing: 28, ragged: 4, reach: 2 };
+
 /** Speckle: the share of pixels in a light and a dark fleck (the tile art's ~12 of 256 each). */
 const FLECK = { light: 0.05, dark: 0.1 };
 
@@ -175,7 +187,7 @@ function smooth(t: number): number {
  */
 const LIT_STAMP: Readonly<Record<string, string>> = { h: 's', k: 's', C: 'c', x: 'c' };
 
-const SALT = { tone: 0x70e1, bare: 0xba4e, wobble: 0x3b61, decal: 0xdeca, fleck: 0xf1ec, ruts: 0x2075, ridge: 0x21d6, shoreU: 0x5e0a, shoreV: 0x5e0b };
+const SALT = { tone: 0x70e1, bare: 0xba4e, wobble: 0x3b61, decal: 0xdeca, fleck: 0xf1ec, ruts: 0x2075, ridge: 0x21d6, shoreU: 0x5e0a, shoreV: 0x5e0b, vergeNear: 0x7e20, vergeFar: 0x7e21 };
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((b) => (b + 0.5) / 16);
 
@@ -322,6 +334,8 @@ export class GroundPainter {
   private readonly fringes: Record<FringeKey, RampRgb>;
   private readonly soft: Record<Exclude<SoftClass, 'ground'>, SoftPaint>;
   private readonly ruts: Rut[];
+  /** The look's river green, its ramps, and the noises its two edges wander on; null in a look without one. */
+  private readonly verge: { look: Verge; near: RampRgb; far: RampRgb; nearEdge: Grid; farEdge: Grid } | null;
 
   constructor(
     private readonly src: GroundSource,
@@ -374,6 +388,24 @@ export class GroundPainter {
       hedge: { base: rgb(pal.grassDark), specks: lit ? [[rgb(pal.dirt), 0.023]] : [[rgb(pal.dirt), 0.023], [rgb(pal.canopyShadow), 0.117]] },
     };
     this.ruts = rutsNear(seed, look, ci, cols, tile, src.rows);
+    this.verge = look.verge
+      ? { look: look.verge, near: ramp(look.verge.near), far: ramp(look.verge.far), nearEdge: new Grid(seed, SALT.vergeNear, VERGE.spacing, 0, v0, W, H), farEdge: new Grid(seed, SALT.vergeFar, VERGE.spacing, 0, v0, W, H) }
+      : null;
+  }
+
+  /**
+   * The river green at a point (`px`, `py` in its tile's pixels; `x`, `v` the world pixel) of open
+   * ground, given the water's shore tiles near it (`bx`, `by`: their boxes in the same pixels); null
+   * where it is sand.
+   */
+  private green(px: number, py: number, x: number, v: number, bx: readonly number[], by: readonly number[]): RampRgb | null {
+    const g = this.verge!;
+    let d = Infinity;
+    for (let i = 0; i < bx.length; i++) d = Math.min(d, distToTile(px, py, bx[i]!, by[i]!, this.tile, 0));
+    const rag = (this.wobble.at(x, v) - 0.5) * VERGE.ragged;
+    if (d + rag - (g.nearEdge.at(x, v) - 0.5) * 2 * VERGE.swing < VERGE.near) return g.near;
+    if (d + rag - (g.farEdge.at(x, v) - 0.5) * 2 * VERGE.swing < VERGE.far) return g.far;
+    return null;
   }
 
   /** Paint local tile column `lc` (0 = the chunk's first, at the bottom). */
@@ -505,6 +537,26 @@ export class GroundPainter {
       }
       const own = nbCorners[4]!;
       const spills = skey.length;
+      // The river green: on open ground, the boxes of the water's tiles within reach that face the land
+      // (the nearest water to any point of land is on one of those).
+      const vx: number[] = [];
+      const vy: number[] = [];
+      if (this.verge && open) {
+        // Water, shallows, and a bridge over them (not thin ice, which the painter paints as water under it).
+        const wetAt = (c: number, r: number): boolean => {
+          const k = softClass(src.tile(c, r));
+          return k === 'deep' || k === 'shallow';
+        };
+        const R = VERGE.reach;
+        for (let dc = -R; dc <= R; dc++) {
+          for (let dr = -R; dr <= R; dr++) {
+            const [c, r] = [col + dc, row + dr];
+            if (!wetAt(c, r) || (wetAt(c + 1, r) && wetAt(c - 1, r) && wetAt(c, r + 1) && wetAt(c, r - 1))) continue;
+            vx.push(dr * tile);
+            vy.push(-dc * tile);
+          }
+        }
+      }
       // A dune or a drift: its ridges, fading toward any side where the patch ends.
       const drift = here ? DRIFTS[here.mat] : undefined;
       // Under the light, how a dune or a drift rises in this look; at its edge, as high as the fringe it spills.
@@ -594,6 +646,7 @@ export class GroundPainter {
               if (d < FRINGE_EDGE) r = this.fringes[key];
             }
           }
+          if (!r && vx.length && shows === 'ground') r = this.green(xi + 0.5, yi + 0.5, x, v, vx, vy);
           if (!r) {
             if (this.bare.at(x, v) + b * DITHER > this.bareAt) r = this.bareRamp;
             else {
@@ -643,7 +696,12 @@ export class GroundPainter {
         if (heights) dipRuts(heights, W, tx, ty, tile, vTop, this.ruts);
         else shadeRuts(out, W, tx, ty, tile, vTop, this.ruts, seed);
       }
-      if (!spills && !own.mask) stampDecal(seed, this.look, this.pal, col, row, tx, ty, tile, this.decalField, this.tones, this.tone, put, heights && ((x, y, z) => (heights[y * W + x]! += z)));
+      if (!spills && !own.mask) {
+        // A tile whose middle is in the river green grows the green's decals, in its colours.
+        const g = vx.length ? this.green(tile / 2, tile / 2, tx + tile / 2, vTop - 1 - ty - tile / 2, vx, vy) : null;
+        const look = g ? { ...this.look, decalDensity: this.verge!.look.decalDensity, decals: this.verge!.look.decals } : this.look;
+        stampDecal(seed, look, this.pal, col, row, tx, ty, tile, this.decalField, g ? [g, g, g] : this.tones, this.tone, put, heights && ((x, y, z) => (heights[y * W + x]! += z)));
+      }
     }
   }
 }

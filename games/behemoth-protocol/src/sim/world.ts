@@ -40,7 +40,7 @@ import { stepProjectiles } from './projectiles';
 import { Rng, hashSeed } from './rng';
 import { newRun, restoreBehemoth, type BehemothSnapshot } from './run';
 import { stepHazards } from './hazards';
-import { DEFAULT_RECIPE, Terrain, type RailLineSpec, type TerrainBlast, type TerrainRecipe } from './terrain';
+import { DEFAULT_RECIPE, Terrain, type RailLineSpec, type TerrainBlast, type TerrainRecipe, type WaterwaySpec } from './terrain';
 import { stepMines, stepTrailer } from './trailer';
 import { stepEnemyPointDefense, stepWeapons } from './weapons';
 import { stepEcm } from './ecm';
@@ -98,7 +98,16 @@ export interface WorldOptions {
   trial?: { weapon: WeaponId; have: number } | null;
   /** Practice (`?citygun`): a city battle's railway gun for certain (still only where it can stand), or none; missing, the battle's own draw (`planCityGun`). */
   cityGun?: 'on' | 'off';
+  /**
+   * Practice (`?river`): the battle is fought beside a river down the length of the field (SPEC §W3),
+   * its side the seed's (`on`) or the side of the screen it starts on (`left`: the low rows, `right`:
+   * the high). An Assault only: a battle of any other mode, and an endless world, has none.
+   */
+  river?: RiverSide;
 }
+
+/** A river battle's river as asked for: on, its side the seed's, or starting down the left or the right of the screen. */
+export type RiverSide = 'on' | 'left' | 'right';
 
 export interface World {
   seed: number;
@@ -235,6 +244,19 @@ export function railLine(exitX: number = START_X + RUN.battleLength * (MODES.int
   };
 }
 
+/**
+ * A river battle's river (SPEC §W3): it crosses the field at `TERRAIN_GEN.waterway.crossovers` of the
+ * way to the extraction line. Screen x is the sim's row, so the screen's left is the low rows.
+ */
+export function battleRiver(side: RiverSide = 'on', exitX: number = START_X + RUN.battleLength * (MODES.assault.length ?? 1)): WaterwaySpec {
+  const col = (x: number) => Math.round(x / TERRAIN_GEN.tileSize);
+  return {
+    ...(side === 'on' ? {} : { side: side === 'left' ? -1 : 1 }),
+    crossovers: TERRAIN_GEN.waterway.crossovers.map((share) => col(START_X + (exitX - START_X) * share)),
+    end: col(exitX),
+  };
+}
+
 export function createWorld(opts: WorldOptions): World {
   const threat = opts.threat ?? ENCOUNTER.baseThreat;
   const mix = opts.mix ?? homeMix(DOCTRINES.combined.mix, (opts.recipe ?? DEFAULT_RECIPE).biome);
@@ -248,12 +270,14 @@ export function createWorld(opts: WorldOptions): World {
   let recipe = opts.recipe ?? DEFAULT_RECIPE;
   // An Intercept's rail line runs the whole battle (SPEC §4.4).
   if (mode.train) recipe = { ...recipe, line: railLine(exitX) };
+  // A river battle (practice only, for now): an Assault's whole length runs beside a river (SPEC §W3).
+  if (opts.river && mode.id === 'assault' && !endless) recipe = { ...recipe, river: battleRiver(opts.river, exitX) };
   if (spec?.mode === 'breach') {
     recipe = { ...recipe, fortress: planFortress(opts.seed, terrainSeed, opts.fieldRows, recipe, START_X, exitX, spec.strength, spec.command ?? false) };
   }
   const terrain = new Terrain(terrainSeed, opts.fieldRows, recipe);
-  // Beside a rail line it starts in the lane, on the line's wide side.
-  const behemoth = restoreBehemoth(opts.behemoth ?? newRun(opts.seed).behemoth, startX, terrain.hasLine ? terrain.laneY(START_X) : terrain.height / 2);
+  // Beside a rail line it starts in the lane, on the line's wide side; beside a river, in the lane on the land side.
+  const behemoth = restoreBehemoth(opts.behemoth ?? newRun(opts.seed).behemoth, startX, terrain.hasLine || recipe.river ? terrain.laneY(START_X) : terrain.height / 2);
   const frame = createFrame({ ...CAMERA, width: opts.frameWidth }, frameFocus(behemoth), behemoth.chassis.speed.cruise);
   const world: World = {
     seed: opts.seed,

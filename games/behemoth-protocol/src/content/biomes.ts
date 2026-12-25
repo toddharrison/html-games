@@ -75,6 +75,12 @@ export interface BiomeDef {
    */
   river: { shallows: MaterialId; channel: MaterialId };
   /**
+   * What a river battle's river is made of (SPEC §W2: a real river in every biome, the desert's
+   * and the arctic's included): the strip along each bank, the channel, and its fords and shoals
+   * (bank to bank).
+   */
+  waterway: { bank: MaterialId; channel: MaterialId; ford: MaterialId };
+  /**
    * An old battlefield: this share of the structures (buildings, factory halls, walls, bunkers)
    * already stand damaged, and this share lie in rubble, when the battle starts.
    */
@@ -84,6 +90,9 @@ export interface BiomeDef {
   /** Multipliers on the defenders' doctrine mix (missing = 1), like `ApproachDef.forces`. */
   forces?: Partial<Record<EnemyId, number>>;
 }
+
+/** A river of open water: shallows along the banks and over its fords, deep water between. */
+const OPEN_WATER = { bank: 'shallows', channel: 'water', ford: 'shallows' } as const;
 
 export const BIOMES: Record<BiomeId, BiomeDef> = {
   temperate: {
@@ -116,6 +125,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
       footbridges: 0.8,
     },
     river: { shallows: 'shallows', channel: 'water' },
+    waterway: OPEN_WATER,
   },
   arctic: {
     // Weight and momentum matter even more: ice sheets slide, thin ice breaks under a heavy hull,
@@ -148,6 +158,8 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
       footbridges: 0,
     },
     river: { shallows: 'ice', channel: 'thinIce' },
+    // Open water down the channel, ice along each bank; a ford is open shallow water over a gravel bar.
+    waterway: { ...OPEN_WATER, bank: 'ice' },
     // Open snowfields: fewer places for troops to hide, more armor.
     forces: { infantry: 0.7, sappers: 0.7, heavyTank: 1.2 },
   },
@@ -182,6 +194,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
       footbridges: 0.8,
     },
     river: { shallows: 'shallows', channel: 'water' },
+    waterway: OPEN_WATER,
     // Troops garrison the halls.
     forces: { infantry: 1.3, sappers: 1.3 },
   },
@@ -217,6 +230,8 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
       footbridges: 0,
     },
     river: { shallows: 'wadi', channel: 'wadi' },
+    // A river from wetter country: real water where its other rivers are dry.
+    waterway: OPEN_WATER,
     // Fast, open ground: skirmishers range wide; few troops.
     forces: { lightTank: 1.3, infantry: 0.6, sappers: 0.6 },
   },
@@ -254,6 +269,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
       footbridges: 0.6,
     },
     river: { shallows: 'shallows', channel: 'water' },
+    waterway: OPEN_WATER,
     ruins: { damaged: 0.35, destroyed: 0.4 },
   },
 };

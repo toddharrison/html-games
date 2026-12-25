@@ -39,7 +39,35 @@ export interface Look {
   ruts: number;
   /** Tile palette overrides on top of the biome's (canopy colors in autumn, red sandstone, …). */
   pal?: Partial<Pal>;
+  /**
+   * The green along a river where the biome's own rivers are dry (the desert's: SPEC §W2, "real rivers
+   * in both"): only a river battle has water there, so open ground near water or shallows is that
+   * river's bank. `near` by the water, `far` out to where it gives way to the sand (render/views/ground.ts
+   * `VERGE` has the widths), and the decals the green grows in place of the look's own. A look without
+   * it paints its rivers' banks as it always has.
+   */
+  verge?: Verge;
 }
+
+/** A look's river green (`Look.verge`). */
+export interface Verge {
+  near: Ramp;
+  far: Ramp;
+  decalDensity: number;
+  decals: Partial<Record<DecalKind, number>>;
+}
+
+/**
+ * The desert's river green: reeds and grass by the water (the desert's own palm green, a little
+ * fresher), olive scrub grass past it (its lawn's colours), and tufts and bushes thick in it. The same
+ * in every desert look: the plants are the river's, not the sand's.
+ */
+const DESERT_VERGE: Verge = {
+  near: ['#5c7032', '#748a40', '#4a5a28'],
+  far: ['#7c8442', '#949c52', '#646a34'],
+  decalDensity: 0.9,
+  decals: { tuft: 4, shrub: 2 },
+};
 
 export const LOOKS: Record<BiomeId, readonly Look[]> = {
   temperate: [
@@ -221,6 +249,7 @@ export const LOOKS: Record<BiomeId, readonly Look[]> = {
       decalDensity: 0.25,
       decals: { stones: 2, tuft: 1.5, shrub: 0.6 },
       ruts: 0.5,
+      verge: DESERT_VERGE,
     },
     {
       id: 'redSand',
@@ -237,6 +266,7 @@ export const LOOKS: Record<BiomeId, readonly Look[]> = {
       decalDensity: 0.25,
       decals: { stones: 2, tuft: 1, shrub: 0.6 },
       ruts: 0.5,
+      verge: DESERT_VERGE,
       pal: {
         dirt: '#8c5a38',
         dirtDark: '#6e442a',
@@ -267,6 +297,7 @@ export const LOOKS: Record<BiomeId, readonly Look[]> = {
       decalDensity: 0.55,
       decals: { stones: 6, tuft: 1, scuff: 0.5 },
       ruts: 0.6,
+      verge: DESERT_VERGE,
     },
   ],
   wasteland: [

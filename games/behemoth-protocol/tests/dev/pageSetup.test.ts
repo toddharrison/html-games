@@ -229,7 +229,7 @@ describe('a run and its battles made from the frozen setup, as the scenes make t
     let run = practiceRun(v.seed ?? 1, loadout, { directive: v.directive, difficulty: v.difficulty, sectors: v.sectors });
     applyWear(run.behemoth, v.wear);
     run = enterMapNode(run, reachable(run.map, null)[0]!);
-    const w = createWorld(battleWorldOptions(run, 324, 21, { recipe, mix: v.mix, threat: v.threat, doctrine: v.doctrine, battleLength: v.exit ?? undefined, alertPace: v.pace, mode: v.mode, strength: v.strength, train: v.train, monolith, post: v.post, cityGun: v.citygun, condition: v.condition }));
+    const w = createWorld(battleWorldOptions(run, 324, 21, { recipe, mix: v.mix, threat: v.threat, doctrine: v.doctrine, battleLength: v.exit ?? undefined, alertPace: v.pace, mode: v.mode, strength: v.strength, train: v.train, monolith, post: v.post, cityGun: v.citygun, river: v.river, condition: v.condition }));
     for (const [id, n] of Object.entries(v.spawn)) for (let i = 0; i < n; i++) devSpawn(w, id as EnemyId, 'near');
     if (v.sappers) devSappers(w, v.sappers.state, v.sappers.component);
     if (apc) devApc(w, apc.how, apc.load);
@@ -255,6 +255,23 @@ describe('a run and its battles made from the frozen setup, as the scenes make t
       expect(first.enemies.length, link).toBeGreaterThan(0);
       expect(told(fought(setup, 8)), link).toBe(told(first));
       expect(structuredClone(setup), link).toStrictEqual(before);
+    }
+  }, 30_000);
+
+  // `?river` (SPEC §W3): the link's river is on the battle's ground, on the side asked for, and only an Assault's.
+  it('a river link opens an Assault on the river, on the side of the screen asked for; a mode that ignores it has none', () => {
+    const river = (link: string) => fought(pageSetup(q(link)), 0).terrain.waterway();
+    for (let seed = 1; seed <= 4; seed++) {
+      expect(river(`seed=${seed}&mode=assault&river`), `seed ${seed}`).not.toBeNull();
+      expect(river(`seed=${seed}&mode=assault&river=on`)?.side, `seed ${seed}`).toBe(river(`seed=${seed}&mode=assault&river`)!.side);
+      // Screen x is the sim's row: the left of the screen is the low rows.
+      expect(river(`seed=${seed}&mode=assault&river=left`)?.side, `seed ${seed}`).toBe(-1);
+      expect(river(`seed=${seed}&mode=assault&river=right`)?.side, `seed ${seed}`).toBe(1);
+      expect(river(`seed=${seed}&mode=assault`), `seed ${seed}`).toBeNull();
+      expect(river(`seed=${seed}&mode=assault&river=kazoo`), `seed ${seed}`).toBeNull();
+    }
+    for (const mode of ['breach', 'chase', 'intercept', 'gauntlet', 'pursuit']) {
+      for (const side of ['', '=left', '=right']) expect(river(`seed=3&mode=${mode}&river${side}`), `${mode} river${side}`).toBeNull();
     }
   }, 30_000);
 });

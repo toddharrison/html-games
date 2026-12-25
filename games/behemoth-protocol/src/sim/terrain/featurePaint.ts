@@ -136,6 +136,8 @@ export function featurePaint(seed: number, ci: number, f: Feature, col: number, 
     }
     case 'fort': {
       const g = TERRAIN_GEN.fortLine;
+      // (The whole field, but on a river battle, where a line stops at the bank.)
+      if (row < f.rows[0] || row >= f.rows[1]) return null;
       if (col === f.col && f.embrasures && inRanges(f.embrasures, row)) return 'ground';
       if (col === f.col) return inRanges(f.gates, row) ? (cur === 'forest' || SOFT.has(cur) ? null : 'ground') : 'wall';
       if (col === f.col + g.bunkerBehind) return f.bunkers.includes(row) ? 'bunker' : null;

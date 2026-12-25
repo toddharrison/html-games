@@ -60,6 +60,9 @@ The buildings under the light · The city under the light · Street lamps · Lit
 ## [3. Terrain: the rail line, hazards, mine rings](features/03-rail-and-hazards.md)
 Rail line (an armored train's track, station, and bridges) · Terrain hazards · Swept mines pulse a warning ring · The rail line and hazards under the light
 
+## [3. Terrain: the river down the field](features/03-river.md)
+The river battle's ground (a river the whole length of the field) · The desert's and the arctic's river, drawn
+
 ## [4. Collisions](features/04-collisions.md)
 Crush and plow · Trees and hedges cost nothing; rubble is easier on the treads · Trailer crush · The trailer meets rock, trains, bridges, and ice · Deflect off rock · Meeting the armored train · Ground box · Turned hit box
 

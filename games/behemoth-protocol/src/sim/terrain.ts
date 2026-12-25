@@ -8,7 +8,8 @@
 // live grid in `grid.ts`, the generation by what it makes), and this file only re-exports.
 
 export { BEND, LINK, stopsShots, type Tile } from './terrain/tile';
-export { DEFAULT_RECIPE, type FortressSpec, type RailLineSpec, type TerrainRecipe } from './terrain/recipe';
+export { DEFAULT_RECIPE, type FortressSpec, type RailLineSpec, type TerrainRecipe, type WaterwaySpec } from './terrain/recipe';
+export type { WaterwayCrossover, WaterwayPlan } from './terrain/waterway';
 export type { FortressPlan } from './terrain/fortress';
 export { laneCenter } from './terrain/lane';
 export { chunkRiver, riverCenter, type River } from './terrain/rivers';

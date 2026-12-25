@@ -9,6 +9,7 @@ import { CHUNK, mixOf, scaleOf, type Resolved } from './recipe';
 import { riverOf, type River } from './rivers';
 import { ROAD_KNOT, roadKnots } from './roads';
 import { boulevardRows, layoutTown, layoutYard } from './settlements';
+import { siteTown, waterwayLand } from './waterway';
 
 /**
  * The features a chunk holds (forests, towns, rock, fields, works, defenses, roads), drawn from the
@@ -183,6 +184,8 @@ function chunkFeatures(seed: number, ci: number, rows: number, rc: Resolved): Fe
       setting: cols * trows < g.settlement.townArea ? 'village' : 'town',
       lots: [],
     };
+    // On a river battle a town stands at a crossing's bridge, or beside the river, never in it.
+    if (rc.river) siteTown(seed, ci, town, rows, rc);
     town.lots = layoutTown(seed, ci, town, rows, rc);
     out.push(town);
   }
@@ -292,12 +295,16 @@ function chunkFeatures(seed: number, ci: number, rows: number, rc: Resolved): Fe
       if (riverNear()) return null;
       const f = g.fortLine;
       const col = baseCol + r.int(f.trapsAhead + 1, CHUNK - f.bunkerBehind - 1);
-      const wallGates = gates(r, r.int(f.gates[0], f.gates[1]), f.gateWidth, 0, rows);
-      const trapGates = gates(r, r.int(f.gates[0], f.gates[1]), f.gateWidth, 0, rows);
+      // On a river battle the line covers the land on the hull's side: its wall ends at the bank,
+      // with its gates on that land, and none is built where the river crosses the field.
+      const span: [number, number] | null = rc.river ? waterwayLand(seed, col, rows, rc) : [0, rows];
+      if (!span) return null;
+      const wallGates = gates(r, r.int(f.gates[0], f.gates[1]), f.gateWidth, span[0], span[1]);
+      const trapGates = gates(r, r.int(f.gates[0], f.gates[1]), f.gateWidth, span[0], span[1]);
       const bunkers: number[] = [];
       const nb = r.int(f.bunkers[0], f.bunkers[1]);
-      for (let i = 0; i < nb; i++) bunkers.push(r.int(1, rows - 2));
-      return { kind: 'fort', id, col, rows: [0, rows], gates: wallGates, trapGates, bunkers };
+      for (let i = 0; i < nb; i++) bunkers.push(r.int(span[0] + 1, span[1] - 2));
+      return { kind: 'fort', id, col, rows: span, gates: wallGates, trapGates, bunkers };
     });
     each('traps', mixOf(rc, 'trapLines'), (r, id) => {
       const t = g.trapLine;
@@ -401,7 +408,10 @@ const CHUNK_CACHE_SIZE = 96;
 
 export function neighborOf(seed: number, ci: number, rows: number, rc: Resolved): Neighbor {
   const fort = rc.fortress;
-  const key = `${seed}|${rows}|${rc.biome.id}|${rc.approach?.id ?? ''}|${fort ? `${fort.col}/${fort.guns}/${fort.gates}/${fort.keep ? 'k' : ''}` : ''}|${rc.line ? `l${rc.line.spec.rivers.join('/')}` : ''}|${ci}`;
+  // Everything of a river battle's river that shapes a chunk is in the key (its side, its crossovers, its end),
+  // so a river battle and the same seed without it never share one.
+  const river = rc.river ? `r${rc.river.spec.side ?? ''}/${rc.river.spec.crossovers.join('/')}/${rc.river.spec.end}` : '';
+  const key = `${seed}|${rows}|${rc.biome.id}|${rc.approach?.id ?? ''}|${fort ? `${fort.col}/${fort.guns}/${fort.gates}/${fort.keep ? 'k' : ''}` : ''}|${rc.line ? `l${rc.line.spec.rivers.join('/')}` : ''}${river}|${ci}`;
   let n = chunkCache.get(key);
   if (!n) {
     n = { ci, features: chunkFeatures(seed, ci, rows, rc), river: riverOf(seed, ci, rows, rc) };

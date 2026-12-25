@@ -53,6 +53,8 @@ function riverRoll(seed: number, ci: number, chance: number): boolean {
  * rather than suppressing itself.
  */
 function hasRiver(seed: number, ci: number, rc: Resolved): boolean {
+  // A river battle has its one river, down the length of the field (SPEC §W3): none cross it.
+  if (rc.river) return false;
   const chance = Math.min(TERRAIN_GEN.riverMaxChance, mixOf(rc, 'rivers'));
   // An armored train's line forces a river in some chunks (it always crosses a bridge, SPEC §4.4).
   const forced = rc.line?.spec.rivers;

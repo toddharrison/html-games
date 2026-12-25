@@ -4,6 +4,7 @@ import { cellNoise } from './draws';
 import { lineAt, lineLean } from './railLine';
 import { CHUNK, type Resolved } from './recipe';
 import { riverShape } from './rivers';
+import { waterwayLane, waterwayYard } from './waterway';
 
 /** The guaranteed lane (SPEC §4.2): the way forward the generation keeps clear. */
 
@@ -23,10 +24,12 @@ export function laneCenter(seed: number, col: number, rows: number, amplitude: n
 
 /**
  * The lane's center for a recipe: `laneCenter`, pushed over to the wide side of an armored train's
- * line where there is one, so the way forward never runs down the track.
+ * line where there is one, so the way forward never runs down the track, or held beside a river
+ * battle's river on its land side.
  */
 export function laneAt(seed: number, col: number, rows: number, rc: Resolved): number {
   const base = laneCenter(seed, col, rows, rc.approach?.laneAmplitude);
+  if (rc.river) return waterwayLane(seed, col, rows, rc, base);
   // (An armored train's battle has its own rule for the lane, city or not.)
   if (!rc.line) return rc.shapes ? heldAtRivers(seed, col, rows, rc, base) : base;
   const g = TERRAIN_GEN;
@@ -86,8 +89,10 @@ export function besideLane(seed: number, rows: number, rc: Resolved, rng: Rng, c
   const above = Math.floor(lo) - height; // last first-row that fits before the lane
   const below = Math.ceil(hi); // first first-row past it
   const sides: [number, number][] = [];
-  if (above >= 0) sides.push([0, above]);
-  if (below + height <= rows) sides.push([below, rows - height]);
+  // On a river battle, only the side of the lane away from the river.
+  const yard = rc.river ? waterwayYard(seed, c0, c1, rc) : 0;
+  if (above >= 0 && yard !== null && yard <= 0) sides.push([0, above]);
+  if (below + height <= rows && yard !== null && yard >= 0) sides.push([below, rows - height]);
   if (sides.length === 0) return null;
   const [a, b] = sides[rng.int(0, sides.length - 1)]!;
   return rng.int(a, b);

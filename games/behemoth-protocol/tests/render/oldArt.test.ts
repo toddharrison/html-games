@@ -486,9 +486,11 @@ const GROUND: Record<string, string> = {
   industrial_cinders: 'a5eb931e',
   industrial_rust: '3002160e',
   industrial_chemical: 'f31d5809',
-  desert_paleSand: '4511eada',
-  desert_redSand: 'af0a2943',
-  desert_hamada: 'de349f03',
+  // Recorded again for the desert's river green (the river, section 1): the made-up terrain puts water beside the
+  // desert's ground, which no desert battle had before; without water it paints as it did (tests/render/riverBanks.test.ts).
+  desert_paleSand: '3473ac34',
+  desert_redSand: '30d17d5d',
+  desert_hamada: '25432418',
   wasteland_ash: 'a39a3b30',
   wasteland_rustDust: '2783eb7a',
   wasteland_toxic: '2a2ca881',

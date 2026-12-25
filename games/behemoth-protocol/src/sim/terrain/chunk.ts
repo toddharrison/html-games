@@ -12,6 +12,7 @@ import { CHUNK, DEFAULT_RECIPE, mixOf, resolve, type Resolved, type TerrainRecip
 import { inApproach, inRiver, riverPaint, type River } from './rivers';
 import { boulevardRows } from './settlements';
 import { LINK, type Tile } from './tile';
+import { WATER, waterwayKeeps, waterwayKinds, waterwayNear, waterwayPlan } from './waterway';
 
 /**
  * A chunk's painting: every column painted from its neighbors' features, rivers, and lines, dead
@@ -89,6 +90,9 @@ interface Painted {
   art: (TileArt | undefined)[];
 }
 
+/** Whether a cell's ground is closed to tracked units as it stands (a building, a wall, rock). */
+const closed = (mat: MaterialId) => MATERIALS[mat].speed.tracked.intact === 0;
+
 /** Raw material of every cell in a column, before dead ends are filled. */
 function paintColumn(seed: number, col: number, rows: number, neighbors: Neighbor[], rc: Resolved, crossers: River[]): Painted {
   const out: Painted = { mats: [], under: [], art: [] };
@@ -103,6 +107,11 @@ function paintColumn(seed: number, col: number, rows: number, neighbors: Neighbo
   const avenue = boulevardRows(seed, col, rows, rc);
   // A portal's columns: the tunnel's first and last few.
   const portal = tunnel !== null && Math.min(col - tunnel.c0, tunnel.c1 - col) < TERRAIN_GEN.railLine.crossover.portal;
+  // A river battle's river: what it is in each row here, the crossover this column is near enough
+  // to for the bridge's road through a town (`xing`), and whether the bridge itself is here (`deck`).
+  const water = rc.river ? waterwayKinds(seed, col, rows, rc) : null;
+  const xing = rc.river ? waterwayPlan(seed, rows, rc).crossovers.find((k) => Math.abs(col + 0.5 - k.col) < TERRAIN_GEN.waterway.crossover.flat + TERRAIN_GEN.waterway.crossover.road) : undefined;
+  const deck = xing !== undefined && Math.abs(col + 0.5 - xing.col) < TERRAIN_GEN.waterway.crossover.flat;
   for (let row = 0; row < rows; row++) {
     let mat: MaterialId = 'ground';
     let under: MaterialId | undefined;
@@ -136,7 +145,9 @@ function paintColumn(seed: number, col: number, rows: number, neighbors: Neighbo
         // Nor the approach to a ford or a bridge: every crossing leads to the lane.
         !inApproach(seed, crossers, col, row, rows, rc) &&
         // Nor a Breach fortress's gun positions.
-        !(reach.get('fort') ?? []).some(({ f }) => inEmbrasure(f, col, row));
+        !(reach.get('fort') ?? []).some(({ f }) => inEmbrasure(f, col, row)) &&
+        // Nor a river battle's river, its far bank, the ground between it and the lane, or a crossover.
+        !(rc.river && waterwayKeeps(seed, col, row, rows, rc));
       for (const n of rivers) {
         const rv = n.river;
         const paint = rv && riverPaint(seed, rv, col, row, rows);
@@ -178,6 +189,30 @@ function paintColumn(seed: number, col: number, rows: number, neighbors: Neighbo
         }
       }
       if (mat !== featured) art = abutment && mat === 'road' ? { kind: 'road', style: 'avenue' } : undefined;
+    }
+    if (water) {
+      // The river runs through everything, from the first column (SPEC §W3), and wins its bed: its
+      // bank strip, its channel, its fords. At a crossover the lane's rows are a road bridge and
+      // the road that leads onto it.
+      const kind = water[row]!;
+      const was = mat;
+      const onRoad = xing !== undefined && row >= xing.bridge.rows[0] && row < xing.bridge.rows[1];
+      // On a ford's bank: within the margin of one, up or down the column.
+      const fordBank = () => Array.from({ length: TERRAIN_GEN.riverMargin }, (_, k) => k + 1).some((k) => water[row - k] === WATER.ford || water[row + k] === WATER.ford);
+      if (kind !== WATER.none) {
+        const made = rc.biome.waterway[kind === WATER.bank ? 'bank' : kind === WATER.ford ? 'ford' : 'channel'];
+        mat = onRoad && deck ? xing.bridge.mat : made;
+        under = onRoad && deck ? made : undefined;
+      } else if (onRoad && deck) {
+        mat = 'road';
+      } else if (closed(mat) && (onRoad || fordBank())) {
+        // The bridge's road is a town's main street, and a ford's banks are open, so tracked units can reach it.
+        mat = 'road';
+      } else if (mat === 'dune' && waterwayNear(seed, col, row, rows, rc, TERRAIN_GEN.waterway.bankClear)) {
+        // No dune stands on the river's bank: a desert river's bank is green (SPEC §W2), and sand does not drift over it.
+        mat = 'ground';
+      }
+      if (mat !== was) art = rc.approach?.district && mat === 'road' && onRoad && deck ? { kind: 'road', style: 'avenue' } : undefined;
     }
     if (line) {
       // The line runs through everything, from the first column: its two tracks with gravel between
@@ -250,7 +285,8 @@ export function generateChunk(seed: number, ci: number, rows: number, recipe: Te
     const span = rc.line ? lineSpan(seed, col, lineRowOf(seed, col, rows, rc), rc) : null;
     const railbed = (row: number) => span !== null && row >= span[0] - TERRAIN_GEN.railLine.rockClear && row <= span[1] + TERRAIN_GEN.railLine.rockClear;
     const pit = (row: number) => rc.fortress?.col === col && neighbors.some((n) => n.features.some((f) => inEmbrasure(f, col, row)));
-    fillDeadEnds(p.mats, ahead, (row) => inLane(seed, col, row, rows, rc) || inRiver(seed, neighbors, col, row, rows) || railbed(row) || inApproach(seed, crossers, col, row, rows, rc) || pit(row));
+    const kept = (row: number) => !!rc.river && waterwayKeeps(seed, col, row, rows, rc);
+    fillDeadEnds(p.mats, ahead, (row) => inLane(seed, col, row, rows, rc) || inRiver(seed, neighbors, col, row, rows) || railbed(row) || inApproach(seed, crossers, col, row, rows, rc) || pit(row) || kept(row));
     if (col < first + CHUNK) cols[col - first] = p;
     painted.set(col, p);
     ahead.unshift(p.mats);

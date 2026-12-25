@@ -15,6 +15,7 @@ import { CHUNK, DEFAULT_RECIPE, resolve, type Resolved, type TerrainRecipe } fro
 import { riverCenter, type River } from './rivers';
 import { boulevardRows } from './settlements';
 import { stopsShots, type Tile } from './tile';
+import { waterwayPlan, waterwaySideAt, type WaterwayPlan } from './waterway';
 
 /** The live grid (`Terrain`): chunks generated ahead and dropped behind, queries, damage, and what it hands the world. */
 
@@ -303,6 +304,19 @@ export class Terrain {
   mainRoad(x: number): [number, number] | null {
     const band = boulevardRows(this.seed, Math.floor(x / TS), this.rows, this.rc);
     return band ? [band[0] * TS, (band[1] + 1) * TS] : null;
+  }
+
+  /**
+   * A river battle's river (SPEC §W3): the side of the field it starts down, each crossover's bridge
+   * and fords, and each reach's shoal, as generated; null on any other battle.
+   */
+  waterway(): WaterwayPlan | null {
+    return this.rc.river ? waterwayPlan(this.seed, this.rows, this.rc) : null;
+  }
+
+  /** Which side of the field a river battle's river is on at world x (-1 the low rows, 1 the high): the other is the hull's. */
+  waterwaySideAt(x: number): 1 | -1 {
+    return waterwaySideAt(this.seed, x / TS, this.rc);
   }
 
   /** World y of the guaranteed lane's center at world x (SPEC §4.2): rock-free, the way forward. */

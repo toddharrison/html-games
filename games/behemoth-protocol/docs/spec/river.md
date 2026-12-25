@@ -1,6 +1,6 @@
 # The river: a waterway down the length of the field (§W, a draft)
 
-Part of the design spec; the index is [SPEC.md](../SPEC.md). **Status: a draft, written Dec 25, 2026. Nothing is built.** It stays apart from the chapters, as the armored train's did, until the user signs it off. Lines marked *(user)* are his words or his calls. Everything else is a proposal of mine, and every number is provisional. The wider water this leads to (an estuary, the coast, the navy's boss) and the ideas held back are in [../coast.md](../coast.md), to be sorted out once rivers are in.
+Part of the design spec; the index is [SPEC.md](../SPEC.md). **Status: a draft, written Dec 25, 2026. Section 1 of W7 (the river's ground, no boats) is built and waits on his look; it is reached only by `?river`. Nothing else is built.** It stays apart from the chapters, as the armored train's did, until the user signs it off. Lines marked *(user)* are his words or his calls. Everything else is a proposal of mine, and every number is provisional. The wider water this leads to (an estuary, the coast, the navy's boss) and the ideas held back are in [../coast.md](../coast.md), to be sorted out once rivers are in.
 
 Units: 1 tile = 16 world units. The field is 21 tiles wide at the default resolution; the stock hull is 2.5 wide. Sim +x is forward, y is across the field.
 
@@ -39,6 +39,15 @@ Built as the rail line is: an option on the battle's terrain recipe, so every ot
 - **Shoals** (mine): one ford in each reach besides the crossovers', where the hull can wade out cheaply and tracked units can cross from the far bank.
 - **No other rivers** on a river battle at first: the crossovers are its river crossings. Tributaries and confluences are for later.
 - **From processes:** a town on a river battle stands at a crossing, with its bridge; a shoal sits on the inside of a bend.
+- **As built (section 1; each call mine or the builders', his to overturn):**
+  - The param: `?river` or `?river=on` (the side seeded), `?river=left`, `?river=right`. Only an Assault and the terrain preview take it; every other mode and an endless run ignore it.
+  - The course is laid as steps: a bank moves one row at a time and holds it 8 to 14 columns, and most steps move the whole river over, so it reads as slow bends. The widths leave it about a row to wander (W8 Q4).
+  - A crossover is where W3 said, at 30% and 65% of the way in every battle, the river running straight across the field over 6 columns. It has **two fords**, one on each reach at its bend (8 columns shallow bank to bank), so units on either side have a second way; the run under the bridge is deep. The bridge is light or girder by the ordinary rivers' odds, and a girder as wide as the boulevard in a city.
+  - The lane runs 5 to 6.5 rows off the near bank, so its edge is never over water.
+  - The arctic's bank strip is real ice under ice's own rules: the hull slides there where it wades in the other biomes. Its fords and shoals are open shallows.
+  - The desert's river is ordinary water with a green strip up to two tiles wide on each bank, drawn only (the ground under it is open ground); no dune stands within two tiles of the water.
+  - Rock keeps off the river, the far bank, and the ground between the river and the lane, so a pass has its cliff only on the side away from the river. A fortified line covers the land side only. Works, tank farms, and oilfields stand on the side of the lane away from the river. A town stands at a crossing only where the seed rolled one near it; a city is built to both banks.
+  - Left for their sections: units made on the far bank stay there and fire across (4); the autopilot does not know the river (5).
 
 ## W4. Boats
 
@@ -79,7 +88,7 @@ Two boats in the first build. Each is a unit kind with a row in the kinds' table
 
 He approves each before it starts, and looks at each before the next.
 
-1. **The river's ground.** The recipe option, the course, the banks and the far bank, the crossovers with their bridge and ford, the shoals, the lane; the `river` param and the terrain preview. No boats. *His look:* the terrain preview, and an Assault driven down it.
+1. **The river's ground.** The recipe option, the course, the banks and the far bank, the crossovers with their bridge and ford, the shoals, the lane; the `river` param and the terrain preview. No boats. *His look:* the terrain preview, and an Assault driven down it. **Built Dec 25** (FEATURES §3 "The river battle's ground", "The desert's and the arctic's river, drawn"); what was decided in the building is under W3 "As built", and its questions are W8's 4 to 8.
 2. **Boats that move, and the patrol boat.** The boat's movement and draft, its way along the river, the patrol boat with a placeholder picture, crushed in the shallows, salvage paid when sunk, the dev spawn. *His look:* a practice battle with patrol boats.
 3. **The gunboat, and what bridges and fords do to boats.** The gunboat holding its reach; the fallen span that blocks the channel.
 4. **The node and the spawner.** A river on the map (odds, intel, the icon's mark); land arrivals kept to the land side; guns on the far bank.
@@ -97,3 +106,8 @@ Open, each for its own section:
 1. **How often** (section 4). One battle in four, at most two a sector, never with a rail line: right?
 2. **A fallen bridge blocks boats** (section 3). It rewards dropping the span behind the hull. Too strong, if every boat is stranded at the first crossover?
 3. **The first two boats** (sections 2 and 3). The patrol boat and the gunboat, with the rest of the list held in the coast file. Is that the right first pair?
+4. **The river hardly wanders** (from section 1). A far bank of 2 to 3 tiles and a river of 5 to 6 leave the course about a row of room, so between crossovers it is close to straight with slow one-row bends. To let it meander the far bank would have to vary more (say 2 to 5), which takes land from the hull's side (down to 10 tiles). As it is, or looser?
+5. **Two fords a crossover** (from section 1), each 8 columns long, one on each reach beside the bridge. Too easy a crossing, so that the bridge does not matter?
+6. **The arctic's ice banks** (from section 1): the hull slides on the bank strip where other biomes hold it to cruise. Keep, or shallows drawn as ice?
+7. **The crossovers at the same two places every battle** (from section 1), as the train's are. Fixed, or moved about by the seed?
+8. **The look of the desert's green and the arctic's river** (from section 1): right, or what should change?

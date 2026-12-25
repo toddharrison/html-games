@@ -286,6 +286,7 @@ export class TopDownBattleScene extends Phaser.Scene {
         monolith,
         post: v.post,
         cityGun: v.citygun,
+        river: v.river,
         condition: v.condition,
         ...discoveredFor(v.discoveries),
       });

@@ -1,4 +1,4 @@
-import { railLine } from '../sim/world';
+import { battleRiver, railLine } from '../sim/world';
 import Phaser from 'phaser';
 import { battleLayout, renderScale, RESOLUTION } from '../config';
 import { APPROACH_IDS, type ApproachId } from '../content/approaches';
@@ -17,10 +17,11 @@ import { fitCamera } from './screen';
  * Dev tool (`?terrain`): a battle's terrain with nothing on it, to look over the tile art (SPEC
  * §4.6). The same seed, biome, approach, and look URL params as a battle (`?terrain&seed=3&biome=
  * desert&approach=urban&look=redSand`, `&col=N` to start N tiles in, `&zoom=2` zoomed out); the
- * terrain is the one that battle would get. The look comes from the page's setup; the rest it reads
- * off the address itself, in its own way, and `col` and `zoom` are its own, which it writes back.
- * Keys: up/down or W/S (Shift: faster) or the wheel to scroll, Z to zoom out, [ and ] for the seed,
- * B for the biome, A for the approach, L for the look.
+ * terrain is the one that battle would get. `&river` (or `river=left`, `river=right`) shows an
+ * Assault's river down the field (SPEC §W3). The look and the river come from the page's setup; the
+ * rest it reads off the address itself, in its own way, and `col` and `zoom` are its own, which it
+ * writes back. Keys: up/down or W/S (Shift: faster) or the wheel to scroll, Z to zoom out, [ and ]
+ * for the seed, B for the biome, A for the approach, L for the look, R for the river on and off.
  */
 export class TerrainPreviewScene extends Phaser.Scene {
   private terrain!: Terrain;
@@ -43,7 +44,10 @@ export class TerrainPreviewScene extends Phaser.Scene {
     const layout = battleLayout(RESOLUTION, TILE);
     // `mode=intercept`: with an armored train's rail line (SPEC §4.4).
     const line = params.get('mode') === 'intercept' || params.get('mode') === 'gauntlet' ? { line: railLine() } : {};
-    this.terrain = new Terrain(hashSeed(seed, 0x7e44), layout.fieldTiles, { biome, approach, ...line });
+    // `river`: with a river battle's river, as an Assault of the usual length has it (never beside a rail line).
+    const side = page().values.river;
+    const river = side && !('line' in line) ? { river: battleRiver(side) } : {};
+    this.terrain = new Terrain(hashSeed(seed, 0x7e44), layout.fieldTiles, { biome, approach, ...line, ...river });
     this.view = new TerrainView(this, this.terrain, page().values.look);
     this.left = Number(params.get('col') ?? 0) * TILE;
     this.zoomOut = params.get('zoom') === '2' ? 2 : 1;
@@ -69,6 +73,7 @@ export class TerrainPreviewScene extends Phaser.Scene {
       const order: (ApproachId | null)[] = [null, ...APPROACH_IDS];
       reload({ approach: order[(order.indexOf(approach) + 1) % order.length] ?? null });
     });
+    kb.on('keydown-R', () => reload({ river: side ? null : 'on' }));
     kb.on('keydown-L', () => {
       const looks = LOOKS[biome];
       reload({ look: looks[(looks.findIndex((l) => l.id === this.view.look.id) + 1) % looks.length]!.id });
@@ -92,6 +97,6 @@ export class TerrainPreviewScene extends Phaser.Scene {
     const r = this.terrain.recipe;
     this.info
       .setScale(z)
-      .setText(fontText(`${r.biome} ${r.approach ?? 'mix'} ${this.view.look.name}  col ${Math.floor(this.left / TILE)}\n[ ] seed  b biome  a approach  l look  z zoom`.toUpperCase()));
+      .setText(fontText(`${r.biome} ${r.approach ?? 'mix'} ${this.view.look.name}${r.river ? ' river' : ''}  col ${Math.floor(this.left / TILE)}\n[ ] seed  b biome  a approach  l look  r river  z zoom`.toUpperCase()));
   }
 }

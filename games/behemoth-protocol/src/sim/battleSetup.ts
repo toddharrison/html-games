@@ -9,7 +9,7 @@ import type { MonolithSetup } from './monolith';
 import { battleAlertPace, battleCondition, battleEnemy, battleLength, battleObjective, battleRecipe, battleSeed, salvageScale, type RunState } from './run';
 import { battleTrial } from './trials';
 import type { Strength } from './sectorMap';
-import type { WorldOptions } from './world';
+import type { RiverSide, WorldOptions } from './world';
 
 /**
  * What a battle is fought with in place of what the run's node gives (the practice URL params, read
@@ -38,6 +38,8 @@ export interface BattleOverrides {
   discovered?: readonly EnemyId[];
   /** A city battle's railway gun for certain (where it can stand) or none (`WorldOptions.cityGun`); missing, the battle's own draw. */
   cityGun?: 'on' | 'off';
+  /** The battle fought beside a river down the field (`WorldOptions.river`): an Assault only; missing, none. */
+  river?: RiverSide;
 }
 
 /**
@@ -67,6 +69,7 @@ export function battleWorldOptions(run: RunState, frameWidth: number, fieldRows:
     sighted: run.sighted,
     ...(over.discovered ? { discovered: over.discovered } : {}),
     ...(over.cityGun ? { cityGun: over.cityGun } : {}),
+    ...(over.river ? { river: over.river } : {}),
     salvageScale: salvageScale(run),
     trial: battleTrial(run),
   };

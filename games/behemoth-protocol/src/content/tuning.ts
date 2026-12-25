@@ -1181,6 +1181,55 @@ export const TERRAIN_GEN = {
     fordWidth: 4,
     station: { col: 4, cols: 24, depth: 2, gap: 6 },
   },
+  /**
+   * A river battle's river (SPEC §W3; sim/terrain/waterway.ts): a waterway the whole length of the
+   * battle, off to one side of the field as an armored train's line is (the side is the seed's, or
+   * the one asked for), crossing to the other side at each crossover. Rows here are counted in from
+   * the river's own side of the field.
+   * - `farBank`: tiles of land between the field's edge and the river (least, most).
+   * - `width`: tiles bank to bank (least, most). The tile along each bank is the biome's
+   *   `waterway.bank` (shallows; ice in the arctic), the rest the channel.
+   * - Its banks step a row at a time, within the limits above, so it reads as slow bends: one step
+   *   comes `step` columns after the last (least, most), so a bank holds its row at least that
+   *   long; a bank does not step back within `back` columns of stepping out; and a step that moves
+   *   the whole river over (both banks, the width kept) is `sway` times as likely as one of a
+   *   single bank (the river widening or narrowing).
+   * - `laneGap`: the lane's center keeps this many rows off the near bank (least, most), following
+   *   each of the bank's steps over `follow` columns either side of it (under half of `step`'s
+   *   least, so two never overlap). The bank's tiles lie within half a row of that, so with a least
+   *   of 5 the lane's edge (3.5 from its center) is never over the water.
+   * - `bankClear`: no dune stands within this many tiles of the river (along, across, or
+   *   cornerwise): the desert river's bank is green, and the drawing looks for water as far
+   *   (render/views/ground.ts, `VERGE.reach`).
+   * - `crossovers`: where along the battle it crosses the field (shares of the way to the extraction
+   *   line), as `TRAIN.crossovers` are for a line.
+   * - `crossover`: at one, the river runs straight across the field over `run` columns (at 6 on a
+   *   field of 21 rows it is 5.6 tiles of water to drive across, a crossing river's 4.6 to 7).
+   *   Within `taper` columns of its middle the river is at its narrowest with its least far bank,
+   *   so the land the hull leaves and the land it comes to share a window of rows (7 of 21) that the
+   *   bridge spans, and no rock stands there. The lane holds mid-field for `flat` columns either
+   *   side of the middle (the bridge and its road), and takes `ease` more to reach its own course
+   *   beside the river. `bar`: columns of each reach, at its bend, that are shallow all the way
+   *   across (the crossover's fords). `road`: columns past `flat` that the bridge's road is kept
+   *   open through a town standing at its end.
+   * - `shoal`: the one ford each reach has besides: `cols` columns shallow all the way across
+   *   (least, most), at the reach's sharpest bend, and a bar thinning along the inside bank for
+   *   `tail` columns either end. A reach shorter than `minReach` columns between its crossovers'
+   *   tapers gets none.
+   */
+  waterway: {
+    farBank: [2, 3] as const,
+    width: [5, 6] as const,
+    step: [8, 14] as const,
+    back: 14,
+    sway: 2,
+    laneGap: [5, 6.5] as const,
+    follow: 3,
+    bankClear: 2,
+    crossovers: [0.3, 0.65] as const,
+    crossover: { run: 6, taper: 14, flat: 6, ease: 12, bar: 8, road: 8 },
+    shoal: { cols: [5, 8] as const, tail: 6, minReach: 24 },
+  },
   /** Dune ridges: long across the field (rows), shallow along it (columns). */
   dune: { across: [5, 12] as const, along: [1.2, 2.2] as const },
   /** Oilfields: a square patch (tiles a side) of derricks on a 3-tile grid. */

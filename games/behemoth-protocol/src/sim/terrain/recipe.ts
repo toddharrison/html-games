@@ -2,11 +2,12 @@ import { APPROACHES, type ApproachDef, type ApproachId } from '../../content/app
 import { BIOMES, type BiomeDef, type BiomeId, type MixKey } from '../../content/biomes';
 import { TERRAIN_GEN } from '../../content/tuning';
 import type { River } from './rivers';
+import type { WaterwayPlan, WaterwayReach } from './waterway';
 
 /**
- * What a battle's terrain is built from (a biome, an approach, and a Breach fortress or an armored
- * train's line), and the recipe's content looked up once (`Resolved`), which every piece of the
- * generation reads.
+ * What a battle's terrain is built from (a biome, an approach, and a Breach fortress, an armored
+ * train's line, or a river down its length), and the recipe's content looked up once (`Resolved`),
+ * which every piece of the generation reads.
  */
 
 /** What a battle's terrain is built from. A null approach is the biome's own balanced mix. */
@@ -17,6 +18,21 @@ export interface TerrainRecipe {
   fortress?: FortressSpec;
   /** An Intercept battle's rail line (SPEC §4.4): a hardened double track the whole length of the field. */
   line?: RailLineSpec;
+  /**
+   * A river battle's river (SPEC §W3): a waterway the whole length of the field, in place of the
+   * rivers that cross it. Never beside a rail line: a recipe with both has the line and no river.
+   */
+  river?: WaterwaySpec;
+}
+
+/** What a river battle's river needs beyond the seed (its course is `TERRAIN_GEN.waterway`'s). */
+export interface WaterwaySpec {
+  /** The side of the field it starts down (-1 the low rows, 1 the high); missing, the seed's. */
+  side?: 1 | -1;
+  /** Columns where it crosses to the other side of the field, the lane crossing it on a bridge. */
+  crossovers: readonly number[];
+  /** The battle's last column (the extraction line's): the last reach's shoal lies before it. */
+  end: number;
 }
 
 /** What an armored train's line needs beyond the seed (its course is `TERRAIN_GEN.railLine`'s). */
@@ -54,6 +70,8 @@ export interface Resolved {
   line: { spec: RailLineSpec; seed: number; rows: number; memo: Map<number, number> } | null;
   /** A city's rivers by chunk, as `riverShape` drew them (the lane holds straight across each one): remembered for the seed and field last asked for. */
   shapes: { seed: number; rows: number; memo: Map<number, River | null> } | null;
+  /** The river down the field, with what it covers remembered by column for the seed and field it was last asked for, and each reach's course for its seed. */
+  river: { spec: WaterwaySpec; seed: number; rows: number; masks: Map<number, Uint8Array>; kinds: Map<number, Uint8Array>; plan: WaterwayPlan | null; reaches: Map<number, WaterwayReach> } | null;
 }
 
 export function resolve(r: TerrainRecipe): Resolved {
@@ -63,6 +81,7 @@ export function resolve(r: TerrainRecipe): Resolved {
     fortress: r.fortress ?? null,
     line: r.line ? { spec: r.line, seed: NaN, rows: 0, memo: new Map() } : null,
     shapes: r.approach && APPROACHES[r.approach].district ? { seed: NaN, rows: 0, memo: new Map() } : null,
+    river: r.river && !r.line ? { spec: r.river, seed: NaN, rows: 0, masks: new Map(), kinds: new Map(), plan: null, reaches: new Map() } : null,
   };
 }
 

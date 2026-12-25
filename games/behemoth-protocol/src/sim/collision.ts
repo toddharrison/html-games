@@ -31,6 +31,7 @@ import { feet, footCrushes, legged, legGround, stepsOver } from './strider';
 import type { Terrain, Underfoot } from './terrain';
 import { wearTrailer } from './trailer';
 import { plowVehicle, trainBodies, trainStrikes, type TrainBody } from './train';
+import { kindsOf } from './unitKinds';
 import type { World } from './world';
 
 /**
@@ -188,8 +189,9 @@ function crushUnder(w: World, box: Box, dt: number, by: Rammer): void {
       ramBig(w, e, box, dt, by);
       continue;
     }
-    // Running down a bomb truck sets its bomb off under the nose: the bomb does the damage.
-    if (e.def.bomb) {
+    // A unit its kind says costs nothing to run down (`spares`, asked through the kinds' table,
+    // sim/unitKinds.ts: a bomb truck, whose bomb does the damage).
+    if (kindsOf(e.def).some((k) => k.spares?.(w, e))) {
       destroyEnemy(w, e, 'crushed');
       continue;
     }

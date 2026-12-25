@@ -7,6 +7,7 @@ import { cutVolley } from './enemies';
 import { aloft, type Enemy, type HullCharge } from './entities';
 import { fryFlung } from './trainCars';
 import { trialPulse } from './trials';
+import { kindsOf } from './unitKinds';
 import type { World } from './world';
 
 /**
@@ -95,7 +96,8 @@ export function pulseWorth(w: World, x: number, y: number, spec: PulseSpec): boo
   let n = 0;
   for (const e of w.enemies) {
     if (!empable(e) || (e.stunned ?? 0) > EMP.renew || !inReach(e, x, y, spec.radius)) continue;
-    if (e.def.bomb) return true;
+    // A unit its kind says is worth a pulse by itself (`merits`, asked through the kinds' table, sim/unitKinds.ts: a bomb truck).
+    if (kindsOf(e.def).some((k) => k.merits?.(w, e))) return true;
     n++;
   }
   if (n >= EMP.autoMin) return true;

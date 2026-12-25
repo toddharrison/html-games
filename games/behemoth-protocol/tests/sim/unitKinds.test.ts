@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ENEMIES, type EnemyDef, type EnemyId } from '../../src/content/enemies';
 import enemiesSource from '../../src/content/enemies.ts?raw';
-import { WEAPONS } from '../../src/content/weapons';
+import { DETONATION } from '../../src/content/tuning';
+import { WEAPONS, type PulseSpec } from '../../src/content/weapons';
 import { fieldApc } from '../../src/sim/apc';
+import { detonationRadius } from '../../src/sim/behemoth';
+import { resolveBehemothCollisions } from '../../src/sim/collision';
+import { detonate } from '../../src/sim/detonation';
+import { pulseWorth, stun } from '../../src/sim/emp';
 import { destroyEnemy, spawnEnemy, stepEnemies } from '../../src/sim/enemies';
 import { aloft, sealed, type Enemy } from '../../src/sim/entities';
 import { holdJump } from '../../src/sim/jumpTroops';
@@ -10,6 +15,7 @@ import { SIM_DT } from '../../src/sim/loop';
 import { coverProtection, damageEnemy, damageMultiplier, fireBeam, roundRange, shotSpec, stepProjectiles } from '../../src/sim/projectiles';
 import { shootRail } from '../../src/sim/rail';
 import { boarding } from '../../src/sim/sappers';
+import { startTrial } from '../../src/sim/trials';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { anyKind, kindsOf, NOT_A_KIND, UNIT_KINDS, type KindHooks, type RoundHooks, type UnitKind } from '../../src/sim/unitKinds';
 import { createWorld, type World } from '../../src/sim/world';
@@ -18,8 +24,10 @@ import { createWorld, type World } from '../../src/sim/world';
  * The unit kinds' table (sim/unitKinds.ts): it and the not-a-kind list cover the unit definition's
  * optional fields between them, its rows are in the order the enemy step asks in, and the step
  * reaches a unit's kinds through it, each hook where the written order says. So do a unit bought, a
- * unit made, a unit destroyed, a unit hit, and the helper that says a unit is sealed; and what a kind
- * gives the units round it, or sets in the way of the hull's fire, is asked of the whole table.
+ * unit made, a unit destroyed, a unit hit, and the helper that says a unit is sealed; a unit run
+ * down, a unit in the fringe of the reactor's blast, a unit in reach of a pulse on Auto, and a kill a
+ * field trial may count; and what a kind gives the units round it, or sets in the way of the hull's
+ * fire, is asked of the whole table.
  */
 
 /** The rows, in the order they are asked. */
@@ -32,9 +40,9 @@ const HOOKS: Record<UnitKind, Partial<Record<keyof KindHooks, string>>> = {
   jump: { fields: 'jumpTroops.fieldPair', hullGone: 'jumpTroops.settleJump', moves: 'jumpTroops.moveJump', mayFire: 'jumpTroops.mayFire' },
   sappers: { moves: 'sappers.stepSapper', course: 'sappers.sapperCourse', boards: 'sappers.boarding' },
   apc: { clearOf: 'apc.withoutRiders', mayFire: 'apc.stepApc', leaves: 'apc.apcDestroyed', carries: 'apc.riding' },
-  regiment: { fields: 'regiment.muster', push: 'regiment.spread', crowds: 'regiment.crowds', mayFire: 'regiment.firing', takes: 'regiment.oneHit', uncounted: 'regiment.fallen' },
+  regiment: { fields: 'regiment.muster', push: 'regiment.spread', crowds: 'regiment.crowds', mayFire: 'regiment.firing', takes: 'regiment.oneHit', scores: 'regiment.lastLeft', uncounted: 'regiment.fallen', succumbs: 'regiment.toFringe' },
   laser: { fires: 'laser.stepLaserTower' },
-  bomb: { ends: 'bomb.againstHull', ignores: 'bomb.ownFire', dies: 'bomb.goesUp' },
+  bomb: { ends: 'bomb.againstHull', ignores: 'bomb.ownFire', dies: 'bomb.goesUp', spares: 'bomb.runDown', merits: 'bomb.worthPulse' },
   radar: { aids: 'radar.served' },
   command: { leaves: 'command.commandEnds', paces: 'command.pacing' },
   shield: { stops: 'shield.shieldStop' },
@@ -565,6 +573,219 @@ describe('a unit hit asks through the table', () => {
   });
 });
 
+describe('a unit run down, the reactor\'s fringe, a pulse on Auto, and a trial\'s kill ask through the table', () => {
+  /** The `collision` events raised: the obstacles the hull paid for. */
+  const paid = (w: World) => w.events.filter((ev) => ev.type === 'collision').length;
+
+  /** A made-up unit of every kind under the middle of the hull. */
+  function under(w: World): Enemy {
+    const e = unitOf(w, ORDER);
+    e.x = w.behemoth.x;
+    e.y = w.behemoth.y;
+    return e;
+  }
+
+  it('a unit under the hull is asked whether running it down costs the hull nothing: it is destroyed either way, and paid for only if not', () => {
+    for (const free of [true, false]) {
+      const w = field();
+      const e = under(w);
+      const asked: unknown[][] = [];
+      const log = listen((hook, kind, args) => {
+        if (hook !== 'spares') return through(hook, kind, args);
+        asked.push([args[1], paid(w), e.alive]);
+        return free;
+      });
+      resolveBehemothCollisions(w, SIM_DT, 0);
+      expect(log.filter((h) => h.endsWith('.spares')), String(free)).toEqual(['bomb.spares']);
+      expect(asked).toEqual([[e, 0, true]]);
+      expect([e.alive, paid(w)], String(free)).toEqual([false, free ? 0 : 1]);
+      expect(w.events.find((ev) => ev.type === 'enemyDestroyed')).toMatchObject({ cause: 'crushed' });
+    }
+  });
+
+  it('a unit too big to crush is rammed and not asked, and a unit of no kind is asked nothing and paid for', () => {
+    const w = field();
+    const big = under(w);
+    big.def = { ...big.def, ramDamage: 60 };
+    const log = listen(through);
+    resolveBehemothCollisions(w, SIM_DT, 0);
+    expect(log.filter((h) => h.endsWith('.spares'))).toEqual([]);
+
+    const w2 = field();
+    const tank = put(w2, 'lightTank');
+    tank.x = w2.behemoth.x;
+    tank.y = w2.behemoth.y;
+    const log2 = listen();
+    resolveBehemothCollisions(w2, SIM_DT, 0);
+    expect(log2).toEqual([]);
+    expect([tank.alive, paid(w2)]).toEqual([false, 1]);
+  });
+
+  it("the kind's own answer: a bomb truck run down costs nothing but its bomb, and a tank beside it is paid for", () => {
+    const w = field();
+    const truck = put(w, UNIT.bomb);
+    truck.x = w.behemoth.x;
+    truck.y = w.behemoth.y;
+    resolveBehemothCollisions(w, SIM_DT, 0);
+    expect([truck.alive, paid(w)]).toEqual([false, 0]);
+    expect(w.blasts.filter((b) => b.bomb)).toHaveLength(1);
+    const tank = put(w, 'lightTank');
+    tank.x = w.behemoth.x;
+    tank.y = w.behemoth.y;
+    resolveBehemothCollisions(w, SIM_DT, 0);
+    expect([tank.alive, paid(w)]).toEqual([false, 1]);
+  });
+
+  /** A way to stand a unit `share` of the fringe past the blast's full reach (below 0: inside it), and what the falling-off damage is there. */
+  function blast(w: World): { stand: (e: Enemy, share: number, side?: 1 | -1) => Enemy; hurt: (share: number) => number } {
+    const b = w.behemoth;
+    const reach = detonationRadius(b);
+    const fringe = reach * DETONATION.fringe;
+    return {
+      stand: (e, share, side = 1) => Object.assign(e, { x: b.x + side * (reach + fringe * share + e.def.radius), y: b.y }),
+      hurt: (share) => b.chassis.reactor.blastDamage * (1 - share) * 0.5,
+    };
+  }
+
+  it("the reactor's blast asks every unit beyond its full reach whether its fringe kills it outright, and none inside: one that says so dies in the fringe, one that does not is hurt there", () => {
+    for (const dies of [true, false]) {
+      const w = field();
+      const { stand } = blast(w);
+      const [inside, edge, beyond] = [-0.5, 0.95, 1.5].map((share) => stand(unitOf(w, ORDER), share)) as [Enemy, Enemy, Enemy];
+      const hp = edge.hp;
+      const asked: unknown[] = [];
+      const log = listen((hook, kind, args) => {
+        if (hook !== 'succumbs') return through(hook, kind, args);
+        asked.push(args[1]);
+        return dies;
+      });
+      detonate(w);
+      expect(log.filter((h) => h.endsWith('.succumbs')), String(dies)).toEqual(['regiment.succumbs', 'regiment.succumbs']);
+      expect(asked).toEqual([edge, beyond]);
+      expect([inside.alive, edge.alive, beyond.alive], String(dies)).toEqual([false, !dies, true]);
+      expect(beyond.hp).toBe(hp);
+      if (!dies) expect(edge.hp).toBeCloseTo(hp - blast(w).hurt(0.95), 6);
+    }
+  });
+
+  it("the kind's own answer: a rifleman dies anywhere in the fringe, at its far edge too, where a unit of another kind with as little left lives", () => {
+    const w = field();
+    const { stand, hurt } = blast(w);
+    put(w, UNIT.regiment);
+    const [man, ...rest] = w.enemies as [Enemy, ...Enemy[]];
+    for (const [i, o] of rest.entries()) Object.assign(stand(o, 1.5), { y: o.y + i * 4 });
+    stand(man, 0.999);
+    const tank = stand(put(w, 'lightTank'), 0.999, -1);
+    tank.hp = man.hp;
+    expect(hurt(0.999)).toBeLessThan(man.hp);
+    detonate(w);
+    expect([man.alive, tank.alive, tank.hp > 0, rest.every((o) => o.alive)]).toEqual([false, true, true, true]);
+  });
+
+  const PULSE = WEAPONS.empEmitter.projectile as PulseSpec;
+
+  it('a pulse on Auto asks each working vehicle in its reach whether it alone is worth one, in the order they stand in, and the first that says so ends the asking', () => {
+    const w = field();
+    const b = w.behemoth;
+    const near = (dy: number) => Object.assign(unitOf(w, ORDER), { x: b.x + 40, y: b.y + dy });
+    const [stunned, far, first, second] = [near(-20), near(0), near(20), near(40)] as [Enemy, Enemy, Enemy, Enemy];
+    stun(stunned, 5);
+    far.x = b.x + PULSE.radius + far.def.radius + 1;
+    let worth: Enemy | null = null;
+    const asked: unknown[] = [];
+    const log = listen((hook, kind, args) => {
+      if (hook !== 'merits') return through(hook, kind, args);
+      asked.push(args[1]);
+      return args[1] === worth;
+    });
+    // Nobody alone is worth it: both in reach are asked, and the two of them together are.
+    expect(pulseWorth(w, b.x, b.y, PULSE)).toBe(true);
+    expect(log).toEqual(['bomb.merits', 'bomb.merits']);
+    expect(asked).toEqual([first, second]);
+    // One of them alone, and the other out of it: asked, and not worth it.
+    second.alive = false;
+    expect(pulseWorth(w, b.x, b.y, PULSE)).toBe(false);
+    expect(asked).toEqual([first, second, first]);
+    // The first says it is: worth it, and nobody after it is asked.
+    second.alive = true;
+    worth = first;
+    expect(pulseWorth(w, b.x, b.y, PULSE)).toBe(true);
+    expect(asked).toEqual([first, second, first, first]);
+  });
+
+  it("the kind's own answer: one bomb truck in reach is worth a pulse, one tank is not, and two tanks are; a unit of no kind is asked nothing", () => {
+    const w = field();
+    const b = w.behemoth;
+    const tank = Object.assign(put(w, 'lightTank'), { x: b.x + 40, y: b.y + 30 });
+    expect(pulseWorth(w, b.x, b.y, PULSE)).toBe(false);
+    const truck = Object.assign(put(w, UNIT.bomb), { x: b.x + 40, y: b.y - 30 });
+    expect(pulseWorth(w, b.x, b.y, PULSE)).toBe(true);
+    truck.alive = false;
+    Object.assign(put(w, 'lightTank'), { x: b.x + 40, y: b.y });
+    const log = listen();
+    expect(pulseWorth(w, b.x, b.y, PULSE)).toBe(true);
+    expect(log).toEqual([]);
+    expect(tank.alive).toBe(true);
+  });
+
+  const LASER = shotSpec(WEAPONS.heavyLaser);
+
+  /** A field with the heavy laser on trial, nothing counted yet. */
+  function onTrial(): World {
+    const w = field();
+    w.trial = startTrial({ weapon: 'heavyLaser', have: 0 });
+    return w;
+  }
+
+  it('a hit that destroys a unit asks whether a field trial may count the kill, after what the hit deals it and before its death is asked about; the trial counts it only if so', () => {
+    for (const counts of [true, false]) {
+      const w = onTrial();
+      const e = unitOf(w, ORDER);
+      const asked: unknown[][] = [];
+      const log = listen((hook, kind, args) => {
+        if (hook === 'takes') return e.hp;
+        if (hook !== 'scores') return hook === 'ignores' || hook === 'seals' ? false : through(hook, kind, args);
+        asked.push([args[1], e.alive, e.hp, w.trial!.have]);
+        return counts;
+      });
+      damageEnemy(w, e, LASER, 5, 'top');
+      expect(log, String(counts)).toEqual(['bomb.ignores', 'trapdoor.seals', 'regiment.takes', 'regiment.scores', 'regiment.uncounted', 'bomb.dies', 'apc.leaves', 'command.leaves']);
+      expect(asked).toEqual([[e, true, 0, 0]]);
+      expect([e.alive, w.trial!.have], String(counts)).toEqual([false, counts ? 1 : 0]);
+    }
+  });
+
+  it('a hit that leaves a unit standing does not ask it, nor does a hit on a unit already dead; a unit of no kind is asked nothing and its kill counts', () => {
+    const w = onTrial();
+    const e = unitOf(w, ORDER);
+    const log = listen((hook, kind, args) => (hook === 'takes' ? args[2] : hook === 'ignores' || hook === 'seals' ? false : through(hook, kind, args)));
+    damageEnemy(w, e, LASER, 1, 'top');
+    expect(e.alive).toBe(true);
+    e.alive = false;
+    damageEnemy(w, e, LASER, 1e6, 'top');
+    expect(log).not.toContain('regiment.scores');
+    expect(w.trial!.have).toBe(0);
+
+    const tank = put(w, 'lightTank');
+    const plain = listen();
+    damageEnemy(w, tank, LASER, 1e6, 'top');
+    expect(plain).toEqual([]);
+    expect([tank.alive, w.trial!.have]).toEqual([false, 1]);
+  });
+
+  it("the kind's own answer: of a regiment's riflemen a trial counts only the last, and asking takes nobody off the regiment's count", () => {
+    const w = onTrial();
+    put(w, UNIT.regiment);
+    const men = [...w.enemies];
+    const regiment = men[0]!.ai.regiment!;
+    expect(regiment.left).toBe(men.length);
+    for (const [i, man] of men.entries()) {
+      damageEnemy(w, man, LASER, 1, 'top');
+      expect([man.alive, regiment.left, w.trial!.have], `rifleman ${i}`).toEqual([false, men.length - i - 1, i === men.length - 1 ? 1 : 0]);
+    }
+  });
+});
+
 describe('what a kind gives the units round it is asked of the whole table', () => {
   /**
    * The hooks of the second sort wrapped for a test, each call written to `log` as `kind.hook`, and
@@ -760,6 +981,9 @@ describe('the import ring', () => {
     command: () => import('../../src/sim/command'),
     shield: () => import('../../src/sim/shield'),
     entities: () => import('../../src/sim/entities'),
+    emp: () => import('../../src/sim/emp'),
+    collision: () => import('../../src/sim/collision'),
+    detonation: () => import('../../src/sim/detonation'),
   };
 
   it.each(Object.keys(RING) as (keyof typeof RING)[])('the table is whole whichever file is loaded first: %s', { timeout: 30_000 }, async (first) => {

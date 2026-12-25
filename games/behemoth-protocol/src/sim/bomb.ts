@@ -7,9 +7,10 @@ import type { World } from './world';
 
 /**
  * The bomb truck (SPEC §7.4, `EnemyDef.bomb`): a truck that drives at the hull and goes up against
- * it. Here: what the enemy step asks of it, whose fire can set it off, and the blast it leaves
- * however it dies (the kind's row in sim/unitKinds.ts). Its run is its behavior's (`charge`,
- * sim/ai/charge.ts), and what the bomb does to a hull it touches is `stepHazards`' (sim/hazards.ts).
+ * it. Here: what the enemy step asks of it, whose fire can set it off, the blast it leaves
+ * however it dies, what running it down costs, and what it is worth to an EMP on Auto (the kind's
+ * row in sim/unitKinds.ts). Its run is its behavior's (`charge`, sim/ai/charge.ts), and what the
+ * bomb does to a hull it touches is `stepHazards`' (sim/hazards.ts).
  */
 
 /**
@@ -42,4 +43,22 @@ export function againstHull(w: World, e: Enemy): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * Running down a bomb truck sets its bomb off under the nose: the bomb does the damage. Whether
+ * a truck under the hull or its trailer is destroyed with no obstacle paid for (from `crushUnder`,
+ * sim/collision.ts: the kind's row in sim/unitKinds.ts).
+ */
+export function runDown(_w: World, _e: Enemy): boolean {
+  return true;
+}
+
+/**
+ * One bomb truck is worth a pulse (SPEC §6 EMP emitter). Whether a truck in an emitter's reach, not
+ * knocked out already, is worth its power on Auto by itself (from `pulseWorth`, sim/emp.ts: the
+ * kind's row in sim/unitKinds.ts).
+ */
+export function worthPulse(_w: World, _e: Enemy): boolean {
+  return true;
 }

@@ -1,7 +1,7 @@
 import type { EnemyDef, Served } from '../content/enemies';
 import type { Velocity } from './ai/nav';
 import { apcDestroyed, riding, stepApc, withoutRiders } from './apc';
-import { againstHull, goesUp, ownFire } from './bomb';
+import { againstHull, goesUp, ownFire, runDown, worthPulse } from './bomb';
 import { commandEnds, pacing } from './command';
 import type { Enemy } from './entities';
 import type { KillCause } from './events';
@@ -9,7 +9,7 @@ import { fieldPair, mayFire, moveJump, settleJump } from './jumpTroops';
 import { stepLaserTower } from './laser';
 import { maskOn, stepMask } from './mask';
 import { served } from './radar';
-import { crowds, fallen, firing, muster, oneHit, spread } from './regiment';
+import { crowds, fallen, firing, lastLeft, muster, oneHit, spread, toFringe } from './regiment';
 import { boarding, sapperCourse, stepSapper } from './sappers';
 import { shieldStop } from './shield';
 import { lidDown, stepLid } from './trapdoor';
@@ -23,8 +23,10 @@ import type { World } from './world';
  * block itself; so far: the file that holds the spawn, the destroy, and the enemy step, all of it
  * (`spawnEnemy` with `makeEnemy`, `destroyEnemy`, `stepEnemies` with `moveEnemy` and `fireRound`,
  * sim/enemies.ts); the landing of a hit (`damageEnemy`, sim/projectiles.ts); whether a unit is out of
- * reach (`sealed`, sim/entities.ts); and the hull's rounds, laser, and slugs where a shield's plate
- * may stop them (sim/projectiles.ts, sim/rail.ts).
+ * reach (`sealed`, sim/entities.ts); the hull's rounds, laser, and slugs where a shield's plate
+ * may stop them (sim/projectiles.ts, sim/rail.ts); a unit run down (`crushUnder`, sim/collision.ts);
+ * the reactor's detonation (`detonate`, sim/detonation.ts); and whether an EMP pulse on Auto is worth
+ * its power (`pulseWorth`, sim/emp.ts).
  *
  * **Two sorts of hook.** The first is a question about a unit of the kind's own (`OwnHooks`): it is
  * asked of the kinds on that unit's definition (`kindsOf`, `firstHook`). The second is what a kind
@@ -78,14 +80,29 @@ import type { World } from './world';
  * As a hit lands on a unit (`damageEnemy`, sim/projectiles.ts): `ignores` first, each kind in the
  * rows' order (the first that says so ends the hit there, and nothing after is asked); then whether
  * the unit is sealed; then `takes`, of the first kind with one, in place of the common figure, whose
- * factors are then not worked out (a direct hit's `facingHit` is raised in working them out). Whether
- * a unit is sealed (`sealed`, sim/entities.ts, asked there and by everything that aims or reaches):
- * its own tests first (in a tunnel, on the hull, in the air), then `seals`, each kind in the rows'
- * order until one says so.
+ * factors are then not worked out (a direct hit's `facingHit` is raised in working them out). When
+ * the hit has left it nothing and it was not dead already: `scores`, of the first kind with one, and
+ * a field trial counts the kill or not; then the unit is destroyed (so `scores` is asked before
+ * `uncounted`, which takes a rifleman off the count `scores` reads).
+ *
+ * Whether a unit is sealed (`sealed`, sim/entities.ts, asked there and by everything that aims or
+ * reaches): its own tests first (in a tunnel, on the hull, in the air), then `seals`, each kind in
+ * the rows' order until one says so.
  *
  * The hull's fire asks `stops` of the table: a round in flight every time it moves (several times a
  * step for a fast one; never a lobbed shell), a laser and a slug once as each fires, before anything
  * else along its line.
+ *
+ * Three more places ask a unit's own kinds, each kind in the rows' order until one says so. Under the
+ * hull's box or its trailer's (`crushUnder`, sim/collision.ts): `spares`, of a unit the box is over,
+ * after the units out of the treads' reach are passed over, the walker's feet have had theirs, and
+ * the ones too big to crush are rammed; so never under a walker but of a unit too heavy to step
+ * over. In the reactor's detonation (`detonate`, sim/detonation.ts): `succumbs`, of every living
+ * unit not inside the full reach, in the live list's order, before its distance is tried against
+ * the fringe (so of units far beyond it too). As an EMP on Auto weighs a pulse (`pulseWorth`,
+ * sim/emp.ts, every step its emitter is ready and has the power): `merits`, of each unit a pulse can
+ * knock out that is in reach and not knocked out already, in the live list's order; the first that
+ * says so ends the asking.
  *
  * **One order serves every question: the rows', top to bottom.** No unit carries two blocks today,
  * so it shows only where two meet on a made-up unit; it is the chains the step had, written once
@@ -95,8 +112,8 @@ import type { World } from './world';
  *
  * **The import ring.** This file and the kinds' files import each other round through
  * sim/enemies.ts, and since `sealed` asks the table sim/entities.ts is in the ring too (it imports
- * `kindsOf` from here, its one import that is not a type). That works because nothing runs as they
- * load. So the table is built only from `function` declarations (they exist before any file of the
+ * `kindsOf` from here, its one import that is not a type); sim/emp.ts is in it as well. That works
+ * because nothing runs as they load. So the table is built only from `function` declarations (they exist before any file of the
  * ring has run; a `const` arrow would not), no file of the ring exports a constant built from
  * another's export, and the table is read only inside a call.
  */
@@ -180,6 +197,11 @@ export interface OwnHooks {
    */
   takes?: (w: World, e: Enemy, amount: number) => number;
   /**
+   * As a hit destroys it (it was not dead already): whether a field trial may count the kill
+   * (`trialKill`, sim/trials.ts). Asked before its death is (`uncounted`), and it must change nothing.
+   */
+  scores?: (w: World, e: Enemy) => boolean;
+  /**
    * As it dies: whether its death is no kill, so that it is counted nowhere, pays nothing, and
    * nothing more follows it. Asked before anything is counted, and once a death: asking may count it.
    */
@@ -188,6 +210,18 @@ export interface OwnHooks {
   dies?: (w: World, e: Enemy, cause: KillCause) => void;
   /** A kill: what it leaves behind, after everything common to a kill (the wreck's fire, the salvage, the objective, the train). */
   leaves?: (w: World, e: Enemy, cause: KillCause) => void;
+  /**
+   * Under the hull's box or its trailer's, small enough to crush: whether running it down costs
+   * nothing, so that it is destroyed with no obstacle paid for (`crushUnder`, sim/collision.ts).
+   */
+  spares?: (w: World, e: Enemy) => boolean;
+  /**
+   * In the reactor's detonation, beyond its full reach: whether the fringe kills it outright, in
+   * place of the falling-off damage (`detonate`, sim/detonation.ts).
+   */
+  succumbs?: (w: World, e: Enemy) => boolean;
+  /** In reach of an EMP emitter on Auto, and working: whether it alone is worth a pulse (`pulseWorth`, sim/emp.ts). */
+  merits?: (w: World, e: Enemy) => boolean;
 }
 
 /**
@@ -226,9 +260,9 @@ export const UNIT_KINDS: Record<UnitKind, KindHooks> = {
   jump: { fields: fieldPair, hullGone: settleJump, moves: moveJump, mayFire },
   sappers: { moves: stepSapper, course: sapperCourse, boards: boarding },
   apc: { clearOf: withoutRiders, mayFire: stepApc, leaves: apcDestroyed, carries: riding },
-  regiment: { fields: muster, push: spread, crowds, mayFire: firing, takes: oneHit, uncounted: fallen },
+  regiment: { fields: muster, push: spread, crowds, mayFire: firing, takes: oneHit, scores: lastLeft, uncounted: fallen, succumbs: toFringe },
   laser: { fires: stepLaserTower },
-  bomb: { ends: againstHull, ignores: ownFire, dies: goesUp },
+  bomb: { ends: againstHull, ignores: ownFire, dies: goesUp, spares: runDown, merits: worthPulse },
   radar: { aids: served },
   command: { leaves: commandEnds, paces: pacing },
   shield: { stops: shieldStop },

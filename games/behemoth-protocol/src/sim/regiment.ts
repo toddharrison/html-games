@@ -11,7 +11,8 @@ import type { World } from './world';
  * Each is an ordinary unit, linked to the rest by the `Regiment` they share (`AiMemory.regiment`).
  * Here: buying one (`muster`), the pack they arrive in, the line they fan out to, the spacing it keeps
  * once they have, and which rifleman's death is the regiment's (the last). Where each one goes is his behavior's
- * (`sim/ai/skirmishLine.ts`); that any hit kills one is `oneHit`.
+ * (`sim/ai/skirmishLine.ts`); that any hit kills one is `oneHit`, that the reactor's fringe does is
+ * `toFringe`, and which of them a field trial counts is `lastLeft`.
  */
 
 /**
@@ -210,6 +211,25 @@ export function spread(w: World, e: Enemy): { vx: number; vy: number } {
  */
 export function oneHit(_w: World, e: Enemy, amount: number): number {
   return amount > 0 ? e.hp : 0;
+}
+
+/**
+ * A rifleman of an infantry regiment (SPEC §7.12) dies to any of the reactor's detonation, the fringe
+ * too. Whether its fringe kills him outright, as its full reach kills anything (from `detonate`,
+ * sim/detonation.ts: the kind's row in sim/unitKinds.ts).
+ */
+export function toFringe(_w: World, _e: Enemy): boolean {
+  return true;
+}
+
+/**
+ * A regiment's riflemen are one kill, the last's (SPEC §7.12): a field trial counts only that.
+ * Whether a rifleman a round has just destroyed is one a trial may count (from `damageEnemy`,
+ * sim/projectiles.ts, before his death is asked about, so the count still has him in it: the kind's
+ * row in sim/unitKinds.ts). It reads the count and takes nobody off it (`fallen` does that).
+ */
+export function lastLeft(_w: World, e: Enemy): boolean {
+  return (e.ai.regiment?.left ?? 1) <= 1;
 }
 
 /**

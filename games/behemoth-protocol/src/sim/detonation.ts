@@ -3,6 +3,7 @@ import { detonationRadius } from './behemoth';
 import { destroyEnemy } from './enemies';
 import { fireBurst } from './fire';
 import { wreckTrailer } from './trailer';
+import { kindsOf } from './unitKinds';
 import type { World } from './world';
 
 /**
@@ -33,8 +34,9 @@ export function detonate(w: World): void {
   for (const e of w.enemies) {
     if (!e.alive) continue;
     const d = Math.hypot(e.x - b.x, e.y - b.y) - e.def.radius;
-    // A rifleman of an infantry regiment (SPEC §7.12) dies to any of it, the fringe too.
-    if (d <= radius || (e.def.regiment && d < radius + fringe)) destroyEnemy(w, e, 'blast');
+    // A unit its kind says the fringe kills outright (`succumbs`, asked through the kinds' table,
+    // sim/unitKinds.ts: a rifleman of an infantry regiment) dies to any of it, the fringe too.
+    if (d <= radius || (kindsOf(e.def).some((k) => k.succumbs?.(w, e)) && d < radius + fringe)) destroyEnemy(w, e, 'blast');
     else if (d < radius + fringe) {
       e.hp -= damage * (1 - (d - radius) / fringe) * 0.5;
       if (e.hp <= 0) destroyEnemy(w, e, 'blast');

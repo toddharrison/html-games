@@ -495,8 +495,9 @@ export function damageEnemy(w: World, e: Enemy, spec: RoundSpec, amount: number,
   e.hp -= dealt;
   e.exposed = Math.max(e.exposed, CONCEALMENT.afterHit);
   if (e.hp <= 0) {
-    // A regiment's riflemen are one kill, the last's (SPEC §7.12): a field trial counts only that.
-    if (e.alive && (e.ai.regiment?.left ?? 1) <= 1) trialKill(w, e, spec);
+    // Whether a field trial may count the kill is its kind's to say (`scores`, of the first kind with
+    // one: of a regiment's riflemen only the last).
+    if (e.alive && (firstHook(kinds, 'scores')?.(w, e) ?? true)) trialKill(w, e, spec);
     destroyEnemy(w, e, cause);
   }
   // A hit throws a lock-on off its target (SPEC §7 heavy weapons team).

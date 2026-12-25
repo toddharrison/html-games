@@ -1,21 +1,17 @@
 import Phaser from 'phaser';
 import { WEAPONS } from '../../content/weapons';
 import { gunPivot, muzzleAt, telegraph } from '../../sim/enemies';
-import { aloft, altitude, type Enemy, type EnemyGun, type Projectile } from '../../sim/entities';
-import { masked } from '../../sim/mask';
-import { clamp } from '../../sim/math';
+import type { Enemy, EnemyGun, Projectile } from '../../sim/entities';
 import { shieldFacing, shieldUp } from '../../sim/sappers';
 import type { World } from '../../sim/world';
 import { pose, type Interp } from '../interp';
-import { JUMP_LOOK, jumpLook } from './jumpView';
+import { JUMP_LOOK } from './jumpView';
+import { drawsOf, firstDraw, type KindDraws } from './kindDraws';
 import { lightPilot, lightQuality } from '../light/lightSwitch';
-import { jumpTrooper } from '../lit/heights/troops';
 import { trainRide } from '../lit/heights/trains';
 import { apc, pdRide } from '../lit/heights/vehicles';
-import { dishTurn } from './radarView';
 import { byNight, COVER_FADE, onFade, revealed } from '../reveal';
-import { boarderRide, sapperLook } from './sapperView';
-import { ENEMY_ART, INFANTRY, JUMP_TROOPER, PD_MOUNT, type EnemyArt } from '../oldPictures/placeholder';
+import { ENEMY_ART, INFANTRY, PD_MOUNT, type EnemyArt } from '../oldPictures/placeholder';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
 
 /** Sprites for enemies and projectiles, kept in sync with sim entities by id. */
@@ -41,15 +37,13 @@ function roofOf(e: Enemy, w: World): number {
 
 /**
  * Under the light pilot, how much higher than its picture says a unit stands (render/light/pilot.ts
- * `rides`; docs/features/12-light-pilot.md "A thing that rides"): troops riding an APC's deck or a train car's roof; a
- * sapper team climbing the hull's side or on its deck, by the hull it is on (`boarderRide`); a jump
- * trooper in the air, whose picture stands at the top of a leap, lowered by how far short of it he is.
+ * `rides`; docs/features/12-light-pilot.md "A thing that rides"): troops riding an APC's deck or a train car's roof; and
+ * what its kind says in place of that (`rides`, render/views/kindDraws.ts: a sapper team climbing
+ * the hull's side or on its deck, a jump trooper in the air).
  */
-function rideOf(e: Enemy, w: World, deck: boolean): number {
+function rideOf(e: Enemy, w: World, deck: boolean, kinds: readonly KindDraws[]): number {
   const on = deck ? apc.deck : e.ai.riding ? roofOf(e, w) : 0;
-  if (e.def.sappers) return boarderRide(e.ai.sap, w.behemoth.chassis.id) ?? on;
-  if (e.def.jump && aloft(e)) return on + jumpTrooper.air * (clamp(altitude(e), 0, 1) - 1);
-  return on;
+  return firstDraw(kinds, 'rides')?.(e, w, on) ?? on;
 }
 
 class EnemyView {
@@ -60,9 +54,9 @@ class EnemyView {
   private readonly glint: Phaser.GameObjects.Image;
   /** Troops riding a train car: the sandbagged nest they're in, made the first time they're seen riding. */
   private nest: Phaser.GameObjects.Image | null = null;
-  /** Jump troops: drawn by their height (`jumpLook`). */
-  private readonly jumps: boolean;
-  /** A unit that leaves the ground (jump troops): its shadow (its own silhouette), which it rises off in the air. Shown only where the light is not worked (at off): the light throws the figure's own. */
+  /** A unit drawn by a look of its own (jump troops, by their height): its kind's `looks` (render/views/kindDraws.ts), kept as the view is made. */
+  private readonly looks: KindDraws['looks'];
+  /** A unit that leaves the ground (jump troops): its shadow (its own silhouette, made by its kind's `made`), which it rises off in the air. Shown only where the light is not worked (at off): the light throws the figure's own. */
   private readonly shadow: Phaser.GameObjects.Image | null;
   /** A tall emplacement (`EnemyArt.tall`): the pylon its turret stands on, and its long shadow. */
   private readonly column: Phaser.GameObjects.Image | null;
@@ -75,8 +69,8 @@ class EnemyView {
   private readonly extra: { img: Phaser.GameObjects.Image; glint: Phaser.GameObjects.Image }[];
   /** Last sim heading, so the wreck can be oriented after the entity is gone. */
   heading: number;
-  /** A mobile radar's dish (sim radians): the view turns it, the sim has no aim for it (render/views/radarView.ts). */
-  private dish: number;
+  /** The angle a kind that turns its turret by its own rule keeps for it (`turns`, render/views/kindDraws.ts: a mobile radar's dish), sim radians: the view turns it, the sim has no aim for it. */
+  private turretAngle: number;
   private lastHp: number;
   private flash = 0;
   /** Seconds this view has run, for a charging bomb truck's strobe. */
@@ -89,11 +83,10 @@ class EnemyView {
 
   constructor(scene: Phaser.Scene, e: Enemy) {
     const art = ENEMY_ART[e.def.id];
+    const kinds = drawsOf(e.def);
     this.body = scene.add.image(0, 0, art.body).setDepth(3);
-    // A jump trooper turns about its body, not the middle of a frame with room for its jets' flames.
-    if (e.def.jump) this.body.setOrigin(JUMP_TROOPER.cx / JUMP_TROOPER.w, 0.5);
-    this.jumps = !!e.def.jump;
-    this.shadow = e.def.jump ? scene.add.image(0, 0, art.body).setOrigin(this.body.originX, 0.5).setTint(0x000000).setTintMode(Phaser.TintModes.FILL) : null;
+    this.shadow = firstDraw(kinds, 'made')?.(scene, art, this.body) ?? null;
+    this.looks = firstDraw(kinds, 'looks');
     this.turret = art.turret ? scene.add.image(0, 0, art.turret.key).setOrigin(art.turret.pivotX / art.turret.w, 0.5).setDepth(3.1) : null;
     const tall = tallOf(art);
     this.column = tall ? scene.add.image(0, 0, tall.column).setOrigin(0.5, 1).setDepth(3.05) : null;
@@ -109,13 +102,14 @@ class EnemyView {
       glint: scene.add.image(0, 0, 'glint').setDepth(6.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false),
     }));
     this.heading = e.heading;
-    this.dish = e.heading;
+    this.turretAngle = e.heading;
     this.lastHp = e.hp;
     this.visibility = e.hidden ? 0 : 1;
     this.wasHidden = e.hidden;
   }
 
   update(e: Enemy, w: World, ip: Interp, dt: number): void {
+    const kinds = drawsOf(e.def);
     const at = pose(ip, e, e.turret);
     // How much of it is drawn (render/reveal.ts): on the fade (by night, what a squall hid) eased, else as the sim says. What goes with it (its nest, its glints) follows it.
     const shown = revealed(e);
@@ -134,10 +128,8 @@ class EnemyView {
       this.body.setTexture(gait.frames[Math.floor(this.walked / gait.stride) % gait.frames.length]!);
     }
     const lid = ENEMY_ART[e.def.id].lid;
-    // A masked unit is drawn as what it pretends to be, its guns out of sight, until its cover comes off.
-    const mask = ENEMY_ART[e.def.id].masked;
-    const covered = !!mask && masked(e);
-    if (mask) this.body.setTexture(covered ? mask : ENEMY_ART[e.def.id].body);
+    // A masked unit is drawn as what it pretends to be, its guns out of sight, until its cover comes off (its kind's `covers`).
+    const covered = firstDraw(kinds, 'covers')?.(e, this.body) ?? false;
     // An APC unloading has its ramp down (SPEC §7.10).
     const ramp = ENEMY_ART[e.def.id].ramp;
     if (ramp) this.body.setTexture(e.ai.apc?.phase === 'drop' ? ramp : ENEMY_ART[e.def.id].body);
@@ -146,7 +138,7 @@ class EnemyView {
     // Troops riding an APC's deck are drawn over it the same way, with no nest.
     const deck = e.ai.carrier !== undefined;
     this.body.setDepth(e.ai.riding || deck ? RIDER_DEPTH : 3);
-    lightPilot()?.rides(this.body, rideOf(e, w, deck));
+    lightPilot()?.rides(this.body, rideOf(e, w, deck, kinds));
     if (e.ai.riding) {
       this.nest ??= this.body.scene.add.image(0, 0, 'rider_nest').setDepth(RIDER_DEPTH - 0.05);
       this.nest.setPosition(x, y).setRotation(viewAngle(at.heading)).setAlpha(shown).setVisible(!buried && shown > 0);
@@ -166,24 +158,12 @@ class EnemyView {
       this.turret.setPosition(x, y - lift).setRotation(viewAngle(at.turret));
       this.column?.setPosition(x, y);
       this.tallShadow?.setPosition(x, y);
-      if (e.def.radar) {
-        // A radar's dish (SPEC §7.8): on the hull while it tracks, sweeping round otherwise; still while it's stunned.
-        const b = w.behemoth;
-        this.dish = dishTurn(this.dish, e.ai.track ? Math.atan2(b.y - at.y, b.x - at.x) : null, e.stunned ? 0 : dt);
-        this.turret.setRotation(viewAngle(this.dish));
-      }
-    } else if (this.jumps) {
-      // A jump trooper (SPEC §7.7), drawn by its height: in the air its shadow falls away from it, its
-      // jets flare, and it grows a little to the top of the leap; it faces the way it leaps, and on the
-      // ground the way its launcher points.
-      const up = aloft(e);
-      const look = jumpLook(up, altitude(e), this.clock);
-      this.body.setTexture(look.key).setScale(look.scale).setDepth(deck ? RIDER_DEPTH : look.depth).setPosition(x, y).setRotation(viewAngle(up ? at.heading : at.turret));
-      this.shadow
-        ?.setPosition(Math.round(x + look.shadow.x), Math.round(y + look.shadow.y))
-        .setRotation(this.body.rotation)
-        .setScale(look.shadow.scale)
-        .setDepth(look.shadow.depth);
+      // A turret its kind turns by its own rule (a radar's dish).
+      const turns = firstDraw(kinds, 'turns');
+      if (turns) this.turretAngle = turns(this.turret, this.turretAngle, e, w, at, dt);
+    } else if (this.looks) {
+      // Drawn by its kind's own look (a jump trooper, by its height).
+      this.looks(this.body, this.shadow, e, at, x, y, this.clock, deck, RIDER_DEPTH);
     } else if (e.def.mobility !== 'foot') {
       // An unarmed vehicle (convoy): just the hull; a lamp on it blinks (the command jeep's mast), but not while it's stunned.
       const blink = ENEMY_ART[e.def.id].blink;
@@ -195,11 +175,10 @@ class EnemyView {
       const left = Math.max(1, Math.ceil((e.hp / e.def.hp) * squad.soldiers));
       // A sapper team with its shield up turns it to the hull, wherever it runs (SPEC §7.5).
       const facing = shieldUp(e) ? shieldFacing(w, e) : squad.faceCourse ? at.heading : at.turret;
-      if (e.def.sappers) {
-        // A sapper team: drawn by what it's doing, on the ground or on the hull (SPEC §7.5).
-        const look = sapperLook(e.ai.sap, left, this.clock, e.def.sappers.climb);
-        this.body.setTexture(look.key).setOrigin(look.originX, 0.5).setDepth(look.depth).setPosition(x, y).setRotation(viewAngle(facing + look.turn));
-      } else this.body.setTexture(`${squad.prefix}${left}`).setPosition(x, y).setRotation(viewAngle(facing));
+      // A squad drawn by its kind's own look (a sapper team, by what it's doing).
+      const squadLook = firstDraw(kinds, 'squad');
+      if (squadLook) squadLook(this.body, e, left, this.clock, x, y, facing);
+      else this.body.setTexture(`${squad.prefix}${left}`).setPosition(x, y).setRotation(viewAngle(facing));
     }
     const pd = ENEMY_ART[e.def.id].pd;
     if (this.pd && pd) {
@@ -227,9 +206,9 @@ class EnemyView {
     this.flash = Math.max(0, this.flash - dt);
     this.clock += dt;
     // A bomb truck on its run strobes white like a Behemoth on its reactor fuse (SPEC §7.4), faster
-    // in the last stretch.
+    // in the last stretch (its kind's `strobes`).
     // A train's vehicle abandoned behind a wreck strobes the same way while its scuttling charge counts down (SPEC §7.3).
-    const strobe = (!!e.def.bomb || !!e.train) && !!e.ai.charging && Math.floor(this.clock * (e.ai.close ? 20 : 8)) % 2 === 0;
+    const strobe = (kinds.some((k) => k.strobes?.(e)) || !!e.train) && !!e.ai.charging && Math.floor(this.clock * (e.ai.close ? 20 : 8)) % 2 === 0;
     // Concealed units melt into the trees, and pop out quickly when spotted; by night, and out of a squall, they come and go with their share.
     const fade = e.hidden ? -dt / COVER_FADE.out : dt / COVER_FADE.in;
     this.visibility = eased ? shown : Phaser.Math.Clamp(this.visibility + fade, 0, 1);

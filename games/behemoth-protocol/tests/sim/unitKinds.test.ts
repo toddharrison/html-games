@@ -3,9 +3,11 @@ import { ENEMIES, type EnemyDef, type EnemyId } from '../../src/content/enemies'
 import enemiesSource from '../../src/content/enemies.ts?raw';
 import { DETONATION } from '../../src/content/tuning';
 import { WEAPONS, type PulseSpec } from '../../src/content/weapons';
+import { separation } from '../../src/sim/ai/nav';
 import { fieldApc } from '../../src/sim/apc';
 import { detonationRadius } from '../../src/sim/behemoth';
 import { resolveBehemothCollisions } from '../../src/sim/collision';
+import { concealed, stepConcealment } from '../../src/sim/concealment';
 import { detonate } from '../../src/sim/detonation';
 import { pulseWorth, stun } from '../../src/sim/emp';
 import { destroyEnemy, spawnEnemy, stepEnemies } from '../../src/sim/enemies';
@@ -15,6 +17,7 @@ import { SIM_DT } from '../../src/sim/loop';
 import { coverProtection, damageEnemy, damageMultiplier, fireBeam, roundRange, shotSpec, stepProjectiles } from '../../src/sim/projectiles';
 import { shootRail } from '../../src/sim/rail';
 import { boarding } from '../../src/sim/sappers';
+import { liveThreat, unitThreat } from '../../src/sim/spawner';
 import { startTrial } from '../../src/sim/trials';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { anyKind, kindsOf, NOT_A_KIND, UNIT_KINDS, type KindHooks, type RoundHooks, type UnitKind } from '../../src/sim/unitKinds';
@@ -26,7 +29,8 @@ import { createWorld, type World } from '../../src/sim/world';
  * reaches a unit's kinds through it, each hook where the written order says. So do a unit bought, a
  * unit made, a unit destroyed, a unit hit, and the helper that says a unit is sealed; a unit run
  * down, a unit in the fringe of the reactor's blast, a unit in reach of a pulse on Auto, and a kill a
- * field trial may count; and what a kind gives the units round it, or sets in the way of the hull's
+ * field trial may count; a unit's threat and the live enemies', whether a unit is hidden, and whom a
+ * unit keeps clear of; and what a kind gives the units round it, or sets in the way of the hull's
  * fire, is asked of the whole table.
  */
 
@@ -35,12 +39,12 @@ const ORDER: UnitKind[] = ['trapdoor', 'masked', 'jump', 'sappers', 'apc', 'regi
 
 /** Each row's hooks, and the function of the kind's own file each one is. */
 const HOOKS: Record<UnitKind, Partial<Record<keyof KindHooks, string>>> = {
-  trapdoor: { mayFire: 'trapdoor.stepLid', seals: 'trapdoor.lidDown' },
+  trapdoor: { mayFire: 'trapdoor.stepLid', seals: 'trapdoor.lidDown', hides: 'trapdoor.unfound', cedes: 'trapdoor.underSand' },
   masked: { starts: 'mask.maskOn', mayFire: 'mask.stepMask' },
-  jump: { fields: 'jumpTroops.fieldPair', hullGone: 'jumpTroops.settleJump', moves: 'jumpTroops.moveJump', mayFire: 'jumpTroops.mayFire' },
-  sappers: { moves: 'sappers.stepSapper', course: 'sappers.sapperCourse', boards: 'sappers.boarding' },
-  apc: { clearOf: 'apc.withoutRiders', mayFire: 'apc.stepApc', leaves: 'apc.apcDestroyed', carries: 'apc.riding' },
-  regiment: { fields: 'regiment.muster', push: 'regiment.spread', crowds: 'regiment.crowds', mayFire: 'regiment.firing', takes: 'regiment.oneHit', scores: 'regiment.lastLeft', uncounted: 'regiment.fallen', succumbs: 'regiment.toFringe' },
+  jump: { fields: 'jumpTroops.fieldPair', hullGone: 'jumpTroops.settleJump', moves: 'jumpTroops.moveJump', mayFire: 'jumpTroops.mayFire', counts: 'jumpTroops.halfPair' },
+  sappers: { moves: 'sappers.stepSapper', course: 'sappers.sapperCourse', boards: 'sappers.boarding', threatens: 'sappers.unspent' },
+  apc: { clearOf: 'apc.withoutRiders', mayFire: 'apc.stepApc', leaves: 'apc.apcDestroyed', holds: 'apc.insideThreat', carries: 'apc.riding' },
+  regiment: { fields: 'regiment.muster', push: 'regiment.spread', crowds: 'regiment.crowds', mayFire: 'regiment.firing', takes: 'regiment.oneHit', scores: 'regiment.lastLeft', uncounted: 'regiment.fallen', succumbs: 'regiment.toFringe', weighs: 'regiment.share' },
   laser: { fires: 'laser.stepLaserTower' },
   bomb: { ends: 'bomb.againstHull', ignores: 'bomb.ownFire', dies: 'bomb.goesUp', spares: 'bomb.runDown', merits: 'bomb.worthPulse' },
   radar: { aids: 'radar.served' },
@@ -84,15 +88,23 @@ type AnyHook = (...args: unknown[]) => unknown;
 const real = Object.fromEntries(ORDER.map((k) => [k, { ...UNIT_KINDS[k] }])) as Record<UnitKind, KindHooks>;
 
 /**
+ * The hooks asked whatever a test is about (as any unit is made, whether it is hidden; of every
+ * other unit as one keeps clear, whether it need be kept clear of). Wrapped, they would add to the
+ * lists of tests about something else, so `listen` leaves them as they are but for the ones a test
+ * names.
+ */
+const APART: Hook[] = ['hides', 'cedes'];
+
+/**
  * Every hook in the table wrapped for a test: each call is written to the list returned, as
  * `kind.hook`, and answered by `answer` if one is given (the kind's own code is not run then),
- * else by the real hook.
+ * else by the real hook. A hook in `APART` is wrapped only if it is in `also`.
  */
-function listen(answer?: (hook: Hook, kind: UnitKind, args: unknown[]) => unknown): string[] {
+function listen(answer?: (hook: Hook, kind: UnitKind, args: unknown[]) => unknown, also: readonly Hook[] = []): string[] {
   const log: string[] = [];
   for (const k of ORDER) {
     for (const h of Object.keys(real[k]) as Hook[]) {
-      if ((ROUND as Hook[]).includes(h)) continue;
+      if ((ROUND as Hook[]).includes(h) || (APART.includes(h) && !also.includes(h))) continue;
       const fn = real[k][h] as AnyHook;
       (UNIT_KINDS[k] as Record<Hook, AnyHook>)[h] = (...args) => {
         log.push(`${k}.${h}`);
@@ -960,6 +972,273 @@ describe('what a kind gives the units round it is asked of the whole table', () 
   });
 });
 
+describe("a unit's threat, a unit hidden, and a unit kept clear of ask through the table", () => {
+  /** A light tank whose kind's threat is `threat`. */
+  function priced(w: World, threat: number): Enemy {
+    const e = put(w, 'lightTank');
+    e.def = { ...e.def, threat };
+    return e;
+  }
+
+  /** A hook lent to a row that has none of it, for the length of `run`: each call is written to `log` and answered `value`. */
+  function lent(log: string[], kind: UnitKind, hook: Hook, value: unknown, run: () => void): void {
+    (UNIT_KINDS[kind] as Record<Hook, AnyHook>)[hook] = () => {
+      log.push(`${kind}.${hook}`);
+      return value;
+    };
+    try {
+      run();
+    } finally {
+      delete UNIT_KINDS[kind][hook];
+    }
+  }
+
+  it("a unit's own threat: the first of its kinds with a say gives it in place of its kind's figure, and a unit of no kind is asked nothing", () => {
+    const w = field();
+    const e = unitOf(w, ORDER);
+    const tank = put(w, 'lightTank');
+    const asked: unknown[][] = [];
+    const log = listen((hook, kind, args) => {
+      if (hook !== 'weighs') return through(hook, kind, args);
+      asked.push(args);
+      return 7;
+    });
+    expect(unitThreat(e)).toBe(7);
+    expect(log).toEqual(['regiment.weighs']);
+    expect(asked).toEqual([[e]]);
+    lent(log, 'jump', 'weighs', 5, () => {
+      log.length = 0;
+      expect(unitThreat(unitOf(w, ORDER))).toBe(5);
+      expect(log).toEqual(['jump.weighs']);
+    });
+    log.length = 0;
+    expect(unitThreat(tank)).toBe(ENEMIES.lightTank.threat);
+    expect(log).toEqual([]);
+  });
+
+  it("the kind's own answer: a rifleman weighs his share of his regiment's price, and a unit of any other kind its kind's whole figure", () => {
+    const reg = ENEMIES[UNIT.regiment];
+    expect(reg.regiment!.size).toBeGreaterThan(1);
+    expect(unitThreat(put(field(), UNIT.regiment))).toBe(reg.threat / reg.regiment!.size);
+    for (const k of ORDER.filter((o) => o !== 'regiment')) expect(unitThreat(put(field(), UNIT[k])), k).toBe(ENEMIES[UNIT[k]].threat);
+  });
+
+  it('the live threat asks of each unit, in the list\'s order: whether it counts at all, then what it counts in place of its own threat, then what it holds', () => {
+    const w = field();
+    priced(w, 0.1);
+    const e = unitOf(w, ORDER);
+    priced(w, 0.3);
+    const asked: unknown[][] = [];
+    const log = listen((hook, kind, args) => {
+      if (hook !== 'threatens' && hook !== 'counts' && hook !== 'holds' && hook !== 'weighs') return through(hook, kind, args);
+      asked.push(args);
+      return { threatens: true, counts: 0.1, holds: 0.4, weighs: 9 }[hook];
+    });
+    // What it holds is added to its own figure before that goes on the sum, and the sum runs down the list.
+    const sum = liveThreat(w);
+    expect(sum).toBe(0 + 0.1 + (0.1 + 0.4) + 0.3);
+    expect(sum).not.toBe(0 + 0.1 + 0.1 + 0.4 + 0.3);
+    expect(sum).not.toBe(0 + 0.3 + (0.1 + 0.4) + 0.1);
+    expect(log).toEqual(['sappers.threatens', 'jump.counts', 'apc.holds']);
+    expect(asked).toEqual([[e], [e], [e]]);
+  });
+
+  it('with no kind to say what it counts, a unit counts its own threat (so a rifleman his share), and a kind with no say on whether it counts lets it', () => {
+    const w = field();
+    const e = unitOf(w, ['trapdoor', 'regiment', 'bomb']);
+    const log = listen((hook, kind, args) => (hook === 'weighs' ? 0.25 : through(hook, kind, args)));
+    expect(liveThreat(w)).toBe(0.25);
+    expect(log).toEqual(['regiment.weighs']);
+    expect(unitThreat(e)).toBe(0.25);
+  });
+
+  it('a kind that says its unit does not count ends the asking: the unit adds nothing, and the kinds after it are not asked', () => {
+    const w = field();
+    unitOf(w, ORDER);
+    priced(w, 0.5);
+    const log = listen((hook, kind, args) => (hook === 'threatens' ? false : hook === 'counts' || hook === 'holds' ? 3 : through(hook, kind, args)));
+    expect(liveThreat(w)).toBe(0.5);
+    expect(log).toEqual(['sappers.threatens']);
+    lent(log, 'trapdoor', 'threatens', false, () => {
+      log.length = 0;
+      expect(liveThreat(w)).toBe(0.5);
+      expect(log).toEqual(['trapdoor.threatens']);
+    });
+    lent(log, 'trapdoor', 'threatens', true, () => {
+      log.length = 0;
+      expect(liveThreat(w)).toBe(0.5);
+      expect(log).toEqual(['trapdoor.threatens', 'sappers.threatens']);
+    });
+  });
+
+  it("a dead unit, a train's, and the tank the brake brings are asked nothing and add nothing", () => {
+    for (const out of ['dead', 'train', 'chaser'] as const) {
+      const w = field();
+      const e = unitOf(w, ORDER);
+      priced(w, 0.5);
+      if (out === 'dead') e.alive = false;
+      else e[out] = true;
+      const log = listen(through);
+      expect(liveThreat(w), out).toBe(0.5);
+      expect(log, out).toEqual([]);
+      for (const k of ORDER) Object.assign(UNIT_KINDS[k], real[k]);
+    }
+  });
+
+  it("the kinds' own answers: a jump trooper counts half his pair's price, a spent sapper team nothing, and an APC its teams still inside as well", () => {
+    const w = field();
+    const pair = ENEMIES[UNIT.jump].threat;
+    const one = put(w, UNIT.jump);
+    expect(w.enemies).toHaveLength(2);
+    expect(liveThreat(w)).toBe(pair);
+    one.alive = false;
+    expect(liveThreat(w)).toBe(pair / 2);
+
+    const w2 = field();
+    const team = put(w2, UNIT.sappers);
+    expect(liveThreat(w2)).toBe(team.def.threat);
+    team.ai.sap = { phase: 'wait', charge: true, t: 0, hx: 0, hy: 0, target: null };
+    expect(liveThreat(w2)).toBe(team.def.threat);
+    team.ai.sap.phase = 'spent';
+    expect(liveThreat(w2)).toBe(0);
+
+    const w3 = field();
+    const apc = fieldApc(w3, { inside: ['infantry', 'sappers'], riders: null }, w3.behemoth.x + 150, w3.behemoth.y - 60);
+    expect(w3.enemies).toHaveLength(1);
+    expect(liveThreat(w3)).toBe(apc.def.threat + (ENEMIES.infantry.threat + ENEMIES.sappers.threat));
+    apc.ai.apc!.inside.pop();
+    expect(liveThreat(w3)).toBe(apc.def.threat + ENEMIES.infantry.threat);
+    apc.ai.apc!.inside = [];
+    expect(liveThreat(w3)).toBe(apc.def.threat);
+  });
+
+  it("a regiment counts its riflemen's shares, so its whole price while all stand and less with each one down", () => {
+    const w = field();
+    put(w, UNIT.regiment);
+    const reg = ENEMIES[UNIT.regiment];
+    expect(w.enemies).toHaveLength(reg.regiment!.size);
+    expect(liveThreat(w)).toBe(reg.threat);
+    w.enemies[0]!.alive = false;
+    w.enemies[5]!.alive = false;
+    expect(liveThreat(w)).toBe((reg.threat / reg.regiment!.size) * (reg.regiment!.size - 2));
+  });
+
+  it('whether a unit is hidden: the first of its kinds with a say answers, in place of the common rule, as it is made and at every step', () => {
+    const w = field();
+    const e = unitOf(w, ORDER);
+    let say = true;
+    const asked: unknown[][] = [];
+    const log = listen((hook, kind, args) => {
+      if (hook !== 'hides') return through(hook, kind, args);
+      asked.push(args);
+      return say;
+    }, ['hides']);
+    // In the open beside the hull, and shown by a hit: the common rule would say no.
+    e.exposed = 1;
+    expect(concealed(w, e)).toBe(true);
+    expect(log).toEqual(['trapdoor.hides']);
+    expect(asked).toEqual([[w, e]]);
+    say = false;
+    expect(concealed(w, e)).toBe(false);
+    stepConcealment(w, SIM_DT);
+    expect(e.hidden).toBe(false);
+    say = true;
+    stepConcealment(w, SIM_DT);
+    expect(e.hidden).toBe(true);
+    expect(log).toEqual(['trapdoor.hides', 'trapdoor.hides', 'trapdoor.hides', 'trapdoor.hides']);
+    log.length = 0;
+    const made = put(w, UNIT.trapdoor);
+    expect(log).toEqual(['trapdoor.hides']);
+    expect(made.hidden).toBe(true);
+    lent(log, 'masked', 'hides', false, () => {
+      log.length = 0;
+      expect(concealed(w, unitOf(w, ORDER))).toBe(true);
+      expect(log).toEqual(['trapdoor.hides']);
+      expect(concealed(w, unitOf(w, ['masked', 'jump']))).toBe(false);
+      expect(log).toEqual(['trapdoor.hides', 'masked.hides']);
+    });
+  });
+
+  it("a unit of no kind is hidden by the common rule and asked nothing; the kind's own answer: a trapdoor team is hidden until its hole is found, whatever else", () => {
+    const w = field();
+    const tank = put(w, 'lightTank');
+    const team = put(w, UNIT.trapdoor);
+    const log = listen(undefined, ['hides']);
+    expect(concealed(w, tank)).toBe(false);
+    expect(log).toEqual([]);
+    expect(concealed(w, team)).toBe(true);
+    team.exposed = 1;
+    team.windup = 1;
+    expect(concealed(w, team)).toBe(true);
+    team.ai.marked = true;
+    expect(concealed(w, team)).toBe(false);
+    team.exposed = 0;
+    team.windup = 0;
+    expect(concealed(w, team)).toBe(false);
+    expect(log).toEqual(['trapdoor.hides', 'trapdoor.hides', 'trapdoor.hides', 'trapdoor.hides']);
+  });
+
+  it('keeping clear: every other living unit, near or far, is asked whether it need not be kept clear of, and one that says so gives no push', () => {
+    const w = field();
+    const e = put(w, 'lightTank');
+    const near = unitOf(w, ORDER);
+    const dead = unitOf(w, ORDER);
+    const far = unitOf(w, ORDER);
+    Object.assign(near, { x: e.x + 1, y: e.y });
+    Object.assign(dead, { x: e.x + 1, y: e.y, alive: false });
+    Object.assign(far, { x: e.x + 500, y: e.y });
+    let yes = false;
+    const asked: unknown[][] = [];
+    const log = listen((hook, kind, args) => {
+      if (hook !== 'cedes') return through(hook, kind, args);
+      asked.push(args);
+      return yes;
+    }, ['cedes']);
+    const push = separation(e, w);
+    expect(push.vx).toBeLessThan(0);
+    expect(push.vy).toBe(0);
+    expect(log).toEqual(['trapdoor.cedes', 'trapdoor.cedes']);
+    expect(asked).toEqual([[near], [far]]);
+    yes = true;
+    expect(separation(e, w)).toEqual({ vx: 0, vy: 0 });
+    // A unit is not asked about itself; the tank beside it has no kind to ask.
+    log.length = 0;
+    expect(separation(near, w).vx).toBeGreaterThan(0);
+    expect(asked.slice(-1)).toEqual([[far]]);
+    expect(log).toEqual(['trapdoor.cedes']);
+    lent(log, 'masked', 'cedes', true, () => {
+      yes = false;
+      log.length = 0;
+      far.alive = false;
+      expect(separation(e, w)).toEqual({ vx: 0, vy: 0 });
+      expect(log).toEqual(['trapdoor.cedes', 'masked.cedes']);
+    });
+  });
+
+  it("the enemy step's keeping clear asks it, of the units `clearOf` leaves", () => {
+    const w = field();
+    const e = put(w, 'lightTank');
+    const hole = unitOf(w, ['trapdoor']);
+    Object.assign(hole, { x: e.x + 1, y: e.y });
+    const log = listen((hook, kind, args) => (hook === 'cedes' ? true : through(hook, kind, args)), ['cedes']);
+    stepEnemies(w, SIM_DT);
+    expect(log.filter((h) => h.endsWith('.cedes'))).toEqual(['trapdoor.cedes']);
+  });
+
+  it("the kind's own answer: a trapdoor hole is not kept clear of, and a unit of any other kind is", () => {
+    for (const k of ORDER) {
+      const w = field();
+      const e = put(w, 'lightTank');
+      const o = spawnEnemy(w, UNIT[k], e.x + 1, e.y);
+      Object.assign(o, { x: e.x + 1, y: e.y });
+      w.enemies = [e, o];
+      const push = separation(e, w);
+      if (k === 'trapdoor') expect(push, k).toEqual({ vx: 0, vy: 0 });
+      else expect(push.vx, k).toBeLessThan(0);
+    }
+  });
+});
+
 describe('the import ring', () => {
   /** The files of the battle's ring the table reaches, each of which may be the first one loaded. */
   const RING = {
@@ -984,6 +1263,9 @@ describe('the import ring', () => {
     emp: () => import('../../src/sim/emp'),
     collision: () => import('../../src/sim/collision'),
     detonation: () => import('../../src/sim/detonation'),
+    spawner: () => import('../../src/sim/spawner'),
+    concealment: () => import('../../src/sim/concealment'),
+    nav: () => import('../../src/sim/ai/nav'),
   };
 
   it.each(Object.keys(RING) as (keyof typeof RING)[])('the table is whole whichever file is loaded first: %s', { timeout: 30_000 }, async (first) => {

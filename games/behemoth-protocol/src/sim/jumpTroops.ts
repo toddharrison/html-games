@@ -248,6 +248,15 @@ export function mayFire(w: World, e: Enemy): boolean {
 }
 
 /**
+ * A jump trooper is half his pair's price (SPEC §7.7), so a lone survivor counts half. What a
+ * soldier counts in the live enemies' threat, in place of his own (from `liveThreat`,
+ * sim/spawner.ts: the kind's row in sim/unitKinds.ts).
+ */
+export function halfPair(e: Enemy): number {
+  return e.def.threat / 2;
+}
+
+/**
  * Dev (`devJumpTroops`): a soldier held at the top of a leap where it is (`air`), or brought down where
  * it is and held on the ground (`ground`), until let go (`null`), when it carries on as before.
  */

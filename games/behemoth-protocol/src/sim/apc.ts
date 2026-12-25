@@ -316,7 +316,11 @@ function discharge(w: World, e: Enemy): void {
   s.inside = [];
 }
 
-/** What an APC's teams inside cost the battle (for the alert clock's cap: they are on the field, if not yet out). */
+/**
+ * What an APC's teams inside cost the battle (for the alert clock's cap: they are on the field, if not
+ * yet out). What it holds, added to its own threat (from `liveThreat`, sim/spawner.ts: the kind's row
+ * in sim/unitKinds.ts).
+ */
 export function insideThreat(e: Enemy): number {
   return e.ai.apc?.inside.reduce((t, id) => t + ENEMIES[id].threat, 0) ?? 0;
 }

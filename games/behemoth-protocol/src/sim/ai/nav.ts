@@ -4,6 +4,7 @@ import { towedFootprint } from '../behemoth';
 import { aloft, onHull, type Enemy } from '../entities';
 import { circleIntersectsRect, type Rect } from '../math';
 import type { Terrain } from '../terrain';
+import { kindsOf } from '../unitKinds';
 import type { World } from '../world';
 import { capped, goTo, keepPace } from './steer';
 
@@ -147,8 +148,9 @@ function toward(e: Enemy, x: number, y: number, speed: number): Velocity {
 
 /**
  * Units keep clear of each other: each pair closer than their radii plus `NAV.sep.gap` pushes apart,
- * harder the deeper the overlap, up to `NAV.sep.max` × the unit's top speed. A shut trapdoor hole
- * doesn't count (it's under the sand), nor a sapper team on the hull (it's up there), nor a unit in the air.
+ * harder the deeper the overlap, up to `NAV.sep.max` × the unit's top speed. A unit whose kind says
+ * so doesn't count (`cedes`, sim/unitKinds.ts: a trapdoor hole, it's under the sand), nor a sapper
+ * team on the hull (it's up there), nor a unit in the air.
  */
 export function separation(e: Enemy, w: World): Velocity {
   const s = NAV.sep;
@@ -159,7 +161,7 @@ export function separation(e: Enemy, w: World): Velocity {
   // stood waiting: the user's playtest, Dec 6, 2026, "the convoy got stuck on a town").
   const column = e.def.behavior.kind === 'convoy' && e.ai.wardId === undefined;
   for (const o of w.enemies) {
-    if (o === e || !o.alive || o.def.trapdoor || onHull(o) || aloft(o)) continue;
+    if (o === e || !o.alive || kindsOf(o.def).some((k) => k.cedes?.(o)) || onHull(o) || aloft(o)) continue;
     if (column && (o.ai.wardId !== undefined || o.role?.kind === 'screen')) continue;
     const min = e.def.radius + o.def.radius + s.gap;
     const dx = e.x - o.x;

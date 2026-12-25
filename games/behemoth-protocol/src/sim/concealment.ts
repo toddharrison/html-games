@@ -3,6 +3,7 @@ import { revealRadius } from './behemoth';
 import { beyondSight } from './conditions';
 import type { Enemy } from './entities';
 import { smoky } from './fire';
+import { firstHook, kindsOf } from './unitKinds';
 import type { World } from './world';
 
 /**
@@ -13,8 +14,10 @@ import type { World } from './world';
  */
 
 export function concealed(w: World, e: Enemy): boolean {
-  // A trapdoor team is hidden by its lid until the hole is found (SPEC §7.4); then it stays marked.
-  if (e.def.trapdoor) return !e.ai.marked;
+  // A kind may hide its units by a rule of its own, in place of everything below (`hides`,
+  // sim/unitKinds.ts): a trapdoor team, by its lid until the hole is found (SPEC §7.4).
+  const hides = firstHook(kindsOf(e.def), 'hides');
+  if (hides) return hides(w, e);
   if (e.exposed > 0 || e.windup > 0 || e.salvoLeft > 0) return false;
   // Troops hide in the trees; smoke hides anything that isn't itself on fire (SPEC §6 "Fire").
   const inCover = e.def.canHide && w.terrain.concealsAt(e.x, e.y);

@@ -205,6 +205,15 @@ export function spread(w: World, e: Enemy): { vx: number; vy: number } {
 }
 
 /**
+ * A rifleman's kind's threat is his whole regiment's price (SPEC §7.12): his own is his share of it.
+ * What he weighs, in place of his kind's figure (from `unitThreat`, sim/spawner.ts: the kind's row
+ * in sim/unitKinds.ts).
+ */
+export function share(e: Enemy): number {
+  return e.def.threat / e.def.regiment!.size;
+}
+
+/**
  * A rifleman of an infantry regiment has no durability (SPEC §7.12): any hit at all kills him, whatever
  * its class or his cover. What a hit of `amount` deals him (from `damageEnemy`, in place of the common
  * figure: the kind's row in sim/unitKinds.ts).

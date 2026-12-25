@@ -100,6 +100,14 @@ export function boarding(_w: World, e: Enemy): boolean {
   return e.ai.sap?.phase === 'board';
 }
 
+/**
+ * A team whose charge is gone is no threat (SPEC §7.5). Whether a team counts in the live enemies'
+ * threat (from `liveThreat`, sim/spawner.ts: the kind's row in sim/unitKinds.ts).
+ */
+export function unspent(e: Enemy): boolean {
+  return e.ai.sap?.phase !== 'spent';
+}
+
 /** Whether the hull can be boarded now: Immobilized, or moving forward slower than the boarding speed. */
 export function boardable(w: World, e: Enemy): boolean {
   const b = w.behemoth;

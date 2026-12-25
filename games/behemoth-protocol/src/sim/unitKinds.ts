@@ -1,18 +1,18 @@
 import type { EnemyDef, Served } from '../content/enemies';
 import type { Velocity } from './ai/nav';
-import { apcDestroyed, riding, stepApc, withoutRiders } from './apc';
+import { apcDestroyed, insideThreat, riding, stepApc, withoutRiders } from './apc';
 import { againstHull, goesUp, ownFire, runDown, worthPulse } from './bomb';
 import { commandEnds, pacing } from './command';
 import type { Enemy } from './entities';
 import type { KillCause } from './events';
-import { fieldPair, mayFire, moveJump, settleJump } from './jumpTroops';
+import { fieldPair, halfPair, mayFire, moveJump, settleJump } from './jumpTroops';
 import { stepLaserTower } from './laser';
 import { maskOn, stepMask } from './mask';
 import { served } from './radar';
-import { crowds, fallen, firing, lastLeft, muster, oneHit, spread, toFringe } from './regiment';
-import { boarding, sapperCourse, stepSapper } from './sappers';
+import { crowds, fallen, firing, lastLeft, muster, oneHit, share, spread, toFringe } from './regiment';
+import { boarding, sapperCourse, stepSapper, unspent } from './sappers';
 import { shieldStop } from './shield';
-import { lidDown, stepLid } from './trapdoor';
+import { lidDown, stepLid, underSand, unfound } from './trapdoor';
 import type { World } from './world';
 
 /**
@@ -25,8 +25,10 @@ import type { World } from './world';
  * sim/enemies.ts); the landing of a hit (`damageEnemy`, sim/projectiles.ts); whether a unit is out of
  * reach (`sealed`, sim/entities.ts); the hull's rounds, laser, and slugs where a shield's plate
  * may stop them (sim/projectiles.ts, sim/rail.ts); a unit run down (`crushUnder`, sim/collision.ts);
- * the reactor's detonation (`detonate`, sim/detonation.ts); and whether an EMP pulse on Auto is worth
- * its power (`pulseWorth`, sim/emp.ts).
+ * the reactor's detonation (`detonate`, sim/detonation.ts); whether an EMP pulse on Auto is worth
+ * its power (`pulseWorth`, sim/emp.ts); a unit's threat and the live enemies' (`unitThreat`,
+ * `liveThreat`, sim/spawner.ts); whether a unit is hidden (`concealed`, sim/concealment.ts); and whom
+ * a unit keeps clear of (`separation`, sim/ai/nav.ts).
  *
  * **Two sorts of hook.** The first is a question about a unit of the kind's own (`OwnHooks`): it is
  * asked of the kinds on that unit's definition (`kindsOf`, `firstHook`). The second is what a kind
@@ -103,6 +105,22 @@ import type { World } from './world';
  * sim/emp.ts, every step its emitter is ready and has the power): `merits`, of each unit a pulse can
  * knock out that is in reach and not knocked out already, in the live list's order; the first that
  * says so ends the asking.
+ *
+ * A unit's own threat (`unitThreat`, sim/spawner.ts, asked by the sum below, the autopilot, and the
+ * music): `weighs`, of the first kind with one, in place of its kind's figure. The live enemies'
+ * threat (`liveThreat`, sim/spawner.ts, read by the alert clock and the last stand's waves) is a sum
+ * over the live list in its order, and of each living unit that is not a train's or the brake's
+ * tank: `threatens`, each kind in the rows' order until one says no (the unit adds nothing then, and
+ * nothing more is asked of it); then `counts`, of the first kind with one, in place of its own
+ * threat (so `weighs` is not asked of it then); then `holds`, of the first kind with one, added to
+ * that figure before the figure goes on the sum.
+ *
+ * Whether a unit is hidden (`concealed`, sim/concealment.ts, as each unit is made and of every living
+ * unit each step): `hides`, of the first kind with one, asked first and in place of the common rule.
+ * As a unit keeps clear of the others in the common move (`separation`, sim/ai/nav.ts): `cedes`, of
+ * every other living unit it is handed (`clearOf` says which), near or far, in the live list's
+ * order, each kind in the rows' order until one says so, before the two helpers that pass over a
+ * team on the hull and a soldier in the air.
  *
  * **One order serves every question: the rows', top to bottom.** No unit carries two blocks today,
  * so it shows only where two meet on a made-up unit; it is the chains the step had, written once
@@ -222,6 +240,24 @@ export interface OwnHooks {
   succumbs?: (w: World, e: Enemy) => boolean;
   /** In reach of an EMP emitter on Auto, and working: whether it alone is worth a pulse (`pulseWorth`, sim/emp.ts). */
   merits?: (w: World, e: Enemy) => boolean;
+  /**
+   * Its own threat, in place of its kind's figure (`unitThreat`, sim/spawner.ts). It is handed no
+   * world: `unitThreat` has none.
+   */
+  weighs?: (e: Enemy) => number;
+  /** In the live enemies' threat (`liveThreat`, sim/spawner.ts): whether it counts at all (a kind with no say counts). */
+  threatens?: (e: Enemy) => boolean;
+  /** In the live enemies' threat: what it counts, in place of its own threat (so `weighs` is not asked then). */
+  counts?: (e: Enemy) => number;
+  /** In the live enemies' threat: what is added to its figure for what it holds that is not yet a unit on the field. */
+  holds?: (e: Enemy) => number;
+  /** Whether it is hidden now, in place of the common rule of cover and smoke (`concealed`, sim/concealment.ts). */
+  hides?: (w: World, e: Enemy) => boolean;
+  /**
+   * Whether the units round it need not keep clear of it (`separation`, sim/ai/nav.ts). It is handed
+   * no world: the one `separation` has may hold only some of the units (`clearOf`).
+   */
+  cedes?: (e: Enemy) => boolean;
 }
 
 /**
@@ -255,12 +291,12 @@ export interface KindHooks extends OwnHooks, RoundHooks {}
  * would have a row with no hook (every kind has one now).
  */
 export const UNIT_KINDS: Record<UnitKind, KindHooks> = {
-  trapdoor: { mayFire: stepLid, seals: lidDown },
+  trapdoor: { mayFire: stepLid, seals: lidDown, hides: unfound, cedes: underSand },
   masked: { starts: maskOn, mayFire: stepMask },
-  jump: { fields: fieldPair, hullGone: settleJump, moves: moveJump, mayFire },
-  sappers: { moves: stepSapper, course: sapperCourse, boards: boarding },
-  apc: { clearOf: withoutRiders, mayFire: stepApc, leaves: apcDestroyed, carries: riding },
-  regiment: { fields: muster, push: spread, crowds, mayFire: firing, takes: oneHit, scores: lastLeft, uncounted: fallen, succumbs: toFringe },
+  jump: { fields: fieldPair, hullGone: settleJump, moves: moveJump, mayFire, counts: halfPair },
+  sappers: { moves: stepSapper, course: sapperCourse, boards: boarding, threatens: unspent },
+  apc: { clearOf: withoutRiders, mayFire: stepApc, leaves: apcDestroyed, holds: insideThreat, carries: riding },
+  regiment: { fields: muster, push: spread, crowds, mayFire: firing, takes: oneHit, scores: lastLeft, uncounted: fallen, succumbs: toFringe, weighs: share },
   laser: { fires: stepLaserTower },
   bomb: { ends: againstHull, ignores: ownFire, dies: goesUp, spares: runDown, merits: worthPulse },
   radar: { aids: served },

@@ -9,8 +9,9 @@ import type { World } from './world';
 /**
  * The trapdoor team (SPEC §7.4, `EnemyDef.trapdoor`): a team in a lidded hole. Here: its lid, which
  * says when it may fire (`stepLid`) and when nothing but the treads touches it (`lidDown`, what
- * `sealed` asks, sim/entities.ts): the kind's row in sim/unitKinds.ts. That it stays unseen until the
- * hole is found is `hiddenNow` (sim/concealment.ts).
+ * `sealed` asks, sim/entities.ts); that it stays unseen until the hole is found (`unfound`, what
+ * `concealed` asks, sim/concealment.ts); and that nobody keeps clear of it (`underSand`, what
+ * `separation` asks, sim/ai/nav.ts): the kind's row in sim/unitKinds.ts.
  */
 
 /**
@@ -22,6 +23,23 @@ import type { World } from './world';
 export function lidDown(e: Enemy): boolean {
   const lid = e.ai.lid ?? 'shut';
   return lid === 'shut' || lid === 'lifting';
+}
+
+/**
+ * A trapdoor team is hidden by its lid until the hole is found (SPEC §7.4); then it stays marked.
+ * Whether it is hidden now, in place of the common rule of cover and smoke (from `concealed`,
+ * sim/concealment.ts: the kind's row in sim/unitKinds.ts).
+ */
+export function unfound(_w: World, e: Enemy): boolean {
+  return !e.ai.marked;
+}
+
+/**
+ * A trapdoor hole is under the sand: other units move over it. Whether the units round it need not
+ * keep clear of it (from `separation`, sim/ai/nav.ts: the kind's row in sim/unitKinds.ts).
+ */
+export function underSand(_e: Enemy): boolean {
+  return true;
 }
 
 /**

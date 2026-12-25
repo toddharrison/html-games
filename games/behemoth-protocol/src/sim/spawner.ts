@@ -5,8 +5,8 @@ import type { Rng } from './rng';
 import { frameRight } from './frame';
 import { bayEntry } from './monolith';
 import type { World } from './world';
-import { insideThreat } from './apc';
 import type { Enemy } from './entities';
+import { firstHook, kindsOf } from './unitKinds';
 
 /**
  * Where units enter the field, shared by the defenders, the alert clock's waves (`encounter.ts`),
@@ -52,12 +52,13 @@ function drawable(mix: Partial<Record<EnemyId, number>>): EnemyId[] {
 }
 
 /**
- * A unit's own threat: its kind's, but for a rifleman of an infantry regiment (SPEC §7.12), whose
- * kind's is the whole regiment's price: his is his share of it. What the alert clock counts, and how
- * dangerous the autopilot reads him (a player sees one rifleman, not the regiment's price).
+ * A unit's own threat: its kind's, but where its kind says another (`weighs`, sim/unitKinds.ts): a
+ * rifleman of an infantry regiment (SPEC §7.12), whose kind's is the whole regiment's price: his is
+ * his share of it. What the alert clock counts, and how dangerous the autopilot reads him (a player
+ * sees one rifleman, not the regiment's price).
  */
 export function unitThreat(e: Enemy): number {
-  return e.def.regiment ? e.def.threat / e.def.regiment.size : e.def.threat;
+  return firstHook(kindsOf(e.def), 'weighs')?.(e) ?? e.def.threat;
 }
 
 /**
@@ -66,9 +67,15 @@ export function unitThreat(e: Enemy): number {
  * A jump trooper is half its pair's price (SPEC §7.7), so a lone survivor counts half; a rifleman his
  * share of his regiment's (`unitThreat`). An APC counts the teams still inside it too (SPEC §7.10;
  * its riders are units of their own). The tank the brake brings (SPEC §7.14, `Enemy.chaser`) is outside the budget.
+ * What is a kind's is asked of the unit's kinds (sim/unitKinds.ts): whether it counts at all
+ * (`threatens`), what it counts in place of its own threat (`counts`), and what is added for what
+ * it holds (`holds`), added to the unit's figure before that goes on the sum.
  */
 export function liveThreat(w: World): number {
-  return w.enemies.reduce((sum, e) => sum + (e.alive && !e.train && !e.chaser && e.ai.sap?.phase !== 'spent' ? (e.def.jump ? e.def.threat / 2 : unitThreat(e)) + insideThreat(e) : 0), 0);
+  return w.enemies.reduce((sum, e) => {
+    const kinds = kindsOf(e.def);
+    return sum + (e.alive && !e.train && !e.chaser && kinds.every((k) => k.threatens?.(e) ?? true) ? (firstHook(kinds, 'counts')?.(e) ?? unitThreat(e)) + (firstHook(kinds, 'holds')?.(e) ?? 0) : 0);
+  }, 0);
 }
 
 /**

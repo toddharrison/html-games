@@ -32,10 +32,11 @@ export function goesUp(w: World, e: Enemy): void {
 }
 
 /**
- * A bomb truck that reaches the hull goes up against it (a moving hull runs it down first, in
- * collision.ts; this catches one driving into a stopped or slower hull, which it stops against
- * at its own radius, so a little slack). From `stepEnemies`, after the truck has moved: returns
- * whether it went up, which ends its step.
+ * A bomb truck that reaches the hull goes up against it, whatever the hull's speed: the hull
+ * does not run it down (the user, Dec 24, 2026: "a bomb truck should explode, not get run down
+ * by the behemoth"). Every truck on its run ends here, before the treads reach it (it stops
+ * against the hull at its own radius, so a little slack). From `stepEnemies`, after the truck
+ * has moved: returns whether it went up, which ends its step.
  */
 export function againstHull(w: World, e: Enemy): boolean {
   if (distanceToBox(hullBox(w.behemoth), e.x, e.y) <= e.def.radius + 1) {
@@ -46,7 +47,9 @@ export function againstHull(w: World, e: Enemy): boolean {
 }
 
 /**
- * Running down a bomb truck sets its bomb off under the nose: the bomb does the damage. Whether
+ * The treads only reach a bomb truck that is standing still, stunned or frozen (one on its run
+ * goes up against the hull first, `againstHull`), and then its bomb goes off under the nose all
+ * the same: the bomb does the damage. Whether
  * a truck under the hull or its trailer is destroyed with no obstacle paid for (from `crushUnder`,
  * sim/collision.ts: the kind's row in sim/unitKinds.ts).
  */

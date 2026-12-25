@@ -74,8 +74,6 @@ Step 6 is what is left, the one that can change what a battle does. He called fo
 
 After: the same four, no line differing but the bench's timing line; then the gates. And the deploy's test run on the x64 runner, watched after it is pushed: nothing here can stand in for it. **6a and all four sections of 6b are committed and not pushed, so that second check is still owed for all five.**
 
-**Found by 6a and left:** a bomb truck on the move is never run down by the treads, though a comment and its features entry say a moving hull runs it down first (`docs/TODO.md` "Known bugs and gaps").
-
 ---
 
 ## Small things found (not steps; fix when next in the file)

@@ -1,7 +1,7 @@
 import type { EnemyDef, Served } from '../content/enemies';
 import type { Velocity } from './ai/nav';
 import { apcDestroyed, riding, stepApc, withoutRiders } from './apc';
-import { againstHull, goesUp } from './bomb';
+import { againstHull, goesUp, ownFire } from './bomb';
 import { commandEnds, pacing } from './command';
 import type { Enemy } from './entities';
 import type { KillCause } from './events';
@@ -9,9 +9,10 @@ import { fieldPair, mayFire, moveJump, settleJump } from './jumpTroops';
 import { stepLaserTower } from './laser';
 import { maskOn, stepMask } from './mask';
 import { served } from './radar';
-import { crowds, fallen, firing, muster, spread } from './regiment';
-import { sapperCourse, stepSapper } from './sappers';
-import { stepLid } from './trapdoor';
+import { crowds, fallen, firing, muster, oneHit, spread } from './regiment';
+import { boarding, sapperCourse, stepSapper } from './sappers';
+import { shieldStop } from './shield';
+import { lidDown, stepLid } from './trapdoor';
 import type { World } from './world';
 
 /**
@@ -19,14 +20,17 @@ import type { World } from './world';
  * definition (`EnemyDef.sappers`, `.jump`, …, content/enemies.ts) and a file here in `sim/` that
  * holds the rules. This table names every kind and what each answers when shared code asks
  * (`UNIT_KINDS`: a row a kind, a hook a question). Shared code asks through it and tests no kind's
- * block itself; so far the file that holds the spawn, the destroy, and the enemy step does, all of it
+ * block itself; so far: the file that holds the spawn, the destroy, and the enemy step, all of it
  * (`spawnEnemy` with `makeEnemy`, `destroyEnemy`, `stepEnemies` with `moveEnemy` and `fireRound`,
- * sim/enemies.ts).
+ * sim/enemies.ts); the landing of a hit (`damageEnemy`, sim/projectiles.ts); whether a unit is out of
+ * reach (`sealed`, sim/entities.ts); and the hull's rounds, laser, and slugs where a shield's plate
+ * may stop them (sim/projectiles.ts, sim/rail.ts).
  *
  * **Two sorts of hook.** The first is a question about a unit of the kind's own (`OwnHooks`): it is
  * asked of the kinds on that unit's definition (`kindsOf`, `firstHook`). The second is what a kind
  * gives the units round it, whatever their kinds (`RoundHooks`: a jeep's pace, a radar's aid, a ride on
- * an APC's deck): it is asked of the table about any unit (`anyKind`).
+ * an APC's deck), or sets in the way of the hull's fire (a shield's plate): it is asked of the table
+ * about any unit or any shot (`anyKind`).
  *
  * **A new kind is a file and a row.** Its rules go in a file of its own, each one shared code calls an
  * exported `function` there; its row goes in `UNIT_KINDS`, placed by the order below. A new optional
@@ -51,8 +55,9 @@ import type { World } from './world';
  *      ends the asking, and the common move is not made.
  *    - Else the common move: `course` in place of its behavior's (the first kind with one); then
  *      the keeping clear added to it, `clearOf` saying of whom; then each kind's `push` added after
- *      that, an addition of its own; then on each axis, x before y, `crowds` asked last, after the
- *      terrain and the hull.
+ *      that, an addition of its own; then, by a hull at a stop in the last stand only, `boards` (each
+ *      kind in the rows' order, the first that says so answering); then on each axis, x before y,
+ *      `crowds` asked last, after the terrain and the hull.
  *    - `ends`: the first kind that says so ends the unit's step there.
  *    - `mayFire`: **the first kind on the unit with this hook decides, and the ones after it are not
  *      asked**, since asking steps them (a lid, a mask, an APC's run).
@@ -70,6 +75,18 @@ import type { World } from './world';
  * the rows' order; then the common rules (the wreck's fire, the salvage, the objective, the train);
  * then `leaves`, each kind in the rows' order (an APC before a jeep).
  *
+ * As a hit lands on a unit (`damageEnemy`, sim/projectiles.ts): `ignores` first, each kind in the
+ * rows' order (the first that says so ends the hit there, and nothing after is asked); then whether
+ * the unit is sealed; then `takes`, of the first kind with one, in place of the common figure, whose
+ * factors are then not worked out (a direct hit's `facingHit` is raised in working them out). Whether
+ * a unit is sealed (`sealed`, sim/entities.ts, asked there and by everything that aims or reaches):
+ * its own tests first (in a tunnel, on the hull, in the air), then `seals`, each kind in the rows'
+ * order until one says so.
+ *
+ * The hull's fire asks `stops` of the table: a round in flight every time it moves (several times a
+ * step for a fast one; never a lobbed shell), a laser and a slug once as each fires, before anything
+ * else along its line.
+ *
  * **One order serves every question: the rows', top to bottom.** No unit carries two blocks today,
  * so it shows only where two meet on a made-up unit; it is the chains the step had, written once
  * (trapdoor, masked, jump, APC, regiment for who may fire; jump before sappers for who moves itself).
@@ -77,10 +94,11 @@ import type { World } from './world';
  * two rows have the same one today.
  *
  * **The import ring.** This file and the kinds' files import each other round through
- * sim/enemies.ts, and that works because nothing runs as they load. So the table is built only
- * from `function` declarations (they exist before any file of the ring has run; a `const` arrow
- * would not), no file of the ring exports a constant built from another's export, and the table is
- * read only inside a call.
+ * sim/enemies.ts, and since `sealed` asks the table sim/entities.ts is in the ring too (it imports
+ * `kindsOf` from here, its one import that is not a type). That works because nothing runs as they
+ * load. So the table is built only from `function` declarations (they exist before any file of the
+ * ring has run; a `const` arrow would not), no file of the ring exports a constant built from
+ * another's export, and the table is read only inside a call.
  */
 
 /** The optional fields of a unit's definition. */
@@ -136,6 +154,11 @@ export interface OwnHooks {
   clearOf?: (w: World, e: Enemy) => World;
   /** In the common move: a push added to its course, after the keeping clear. */
   push?: (w: World, e: Enemy) => Velocity;
+  /**
+   * In the common move, by a hull at a stop in the last stand: whether it is making for the hull's
+   * side to board it, so walks up to the side (any other unit is kept off the whole footprint).
+   */
+  boards?: (w: World, e: Enemy) => boolean;
   /** In the common move: whether its step to (x, y) is refused (it would crowd its own). */
   crowds?: (w: World, e: Enemy, x: number, y: number) => boolean;
   /** After it has moved: whether its step ends there. */
@@ -144,6 +167,18 @@ export interface OwnHooks {
   mayFire?: (w: World, e: Enemy, dt: number) => boolean;
   /** It aims and fires by its own rules, in place of the common aim and fire; its reload counts down at `pace`. */
   fires?: (w: World, e: Enemy, dt: number, pace: number) => void;
+  /**
+   * Whether it has sealed itself off now, out of reach of everything but the treads (`sealed`,
+   * sim/entities.ts). It is handed no world: `sealed` has none.
+   */
+  seals?: (e: Enemy) => boolean;
+  /** As a hit lands on it, asked first: whether a hit from this cause does it nothing. */
+  ignores?: (w: World, e: Enemy, cause: KillCause) => boolean;
+  /**
+   * As a hit lands on it: what a hit of `amount` deals it, in place of the common figure (the
+   * amount by its class's, its armor's, and its cover's factors).
+   */
+  takes?: (w: World, e: Enemy, amount: number) => number;
   /**
    * As it dies: whether its death is no kill, so that it is counted nowhere, pays nothing, and
    * nothing more follows it. Asked before anything is counted, and once a death: asking may count it.
@@ -170,6 +205,11 @@ export interface RoundHooks {
   carries?: (w: World, e: Enemy) => boolean;
   /** What it does for this unit's fire as a round leaves its gun; null for nothing. */
   aids?: (w: World, e: Enemy) => Served | null;
+  /**
+   * Where a flat shot of the hull's from (x0, y0) to (x1, y1) is stopped by what this kind sets in its
+   * way, as a share of the way (0–1); null if nothing of its is.
+   */
+  stops?: (w: World, x0: number, y0: number, x1: number, y1: number) => number | null;
 }
 
 /** A kind's row: its hooks, of both sorts. */
@@ -178,26 +218,38 @@ export interface KindHooks extends OwnHooks, RoundHooks {}
 /**
  * Every kind's row, **in the order a unit's kinds are asked** (see the head of this file: the rows
  * are not in the alphabet's order, and must not be put in it). A kind shared code asks nothing of
- * has a row with no hook yet.
+ * would have a row with no hook (every kind has one now).
  */
 export const UNIT_KINDS: Record<UnitKind, KindHooks> = {
-  trapdoor: { mayFire: stepLid },
+  trapdoor: { mayFire: stepLid, seals: lidDown },
   masked: { starts: maskOn, mayFire: stepMask },
   jump: { fields: fieldPair, hullGone: settleJump, moves: moveJump, mayFire },
-  sappers: { moves: stepSapper, course: sapperCourse },
+  sappers: { moves: stepSapper, course: sapperCourse, boards: boarding },
   apc: { clearOf: withoutRiders, mayFire: stepApc, leaves: apcDestroyed, carries: riding },
-  regiment: { fields: muster, push: spread, crowds, mayFire: firing, uncounted: fallen },
+  regiment: { fields: muster, push: spread, crowds, mayFire: firing, takes: oneHit, uncounted: fallen },
   laser: { fires: stepLaserTower },
-  bomb: { ends: againstHull, dies: goesUp },
+  bomb: { ends: againstHull, ignores: ownFire, dies: goesUp },
   radar: { aids: served },
   command: { leaves: commandEnds, paces: pacing },
-  shield: {},
+  shield: { stops: shieldStop },
 };
 
-/** The rows of the kinds a unit's definition carries, in the order they are asked; none for most units. */
+/** What `kindsOf` has answered, by definition (read only inside `kindsOf`; built from no other file's export). */
+const rowsOf = new WeakMap<EnemyDef, KindHooks[]>();
+
+/**
+ * The rows of the kinds a unit's definition carries, in the order they are asked; none for most
+ * units. The answer is kept by the definition (it is asked several times a step of every unit, by
+ * `sealed`), so the caller must not change the list, and a block put on a definition after it was
+ * first asked about is not seen: a made-up unit is a new definition.
+ */
 export function kindsOf(def: EnemyDef): KindHooks[] {
-  const rows: KindHooks[] = [];
-  for (const kind in UNIT_KINDS) if (def[kind as UnitKind]) rows.push(UNIT_KINDS[kind as UnitKind]);
+  let rows = rowsOf.get(def);
+  if (!rows) {
+    rows = [];
+    for (const kind in UNIT_KINDS) if (def[kind as UnitKind]) rows.push(UNIT_KINDS[kind as UnitKind]);
+    rowsOf.set(def, rows);
+  }
   return rows;
 }
 

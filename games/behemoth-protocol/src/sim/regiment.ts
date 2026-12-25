@@ -11,7 +11,7 @@ import type { World } from './world';
  * Each is an ordinary unit, linked to the rest by the `Regiment` they share (`AiMemory.regiment`).
  * Here: buying one (`muster`), the pack they arrive in, the line they fan out to, the spacing it keeps
  * once they have, and which rifleman's death is the regiment's (the last). Where each one goes is his behavior's
- * (`sim/ai/skirmishLine.ts`); that any hit kills one is `damageEnemy`'s.
+ * (`sim/ai/skirmishLine.ts`); that any hit kills one is `oneHit`.
  */
 
 /**
@@ -201,6 +201,15 @@ export function spread(w: World, e: Enemy): { vx: number; vy: number } {
   const m = Math.hypot(vx, vy);
   const scale = (e.def.maxSpeed * r.push) / Math.max(1, m);
   return { vx: vx * scale, vy: vy * scale };
+}
+
+/**
+ * A rifleman of an infantry regiment has no durability (SPEC §7.12): any hit at all kills him, whatever
+ * its class or his cover. What a hit of `amount` deals him (from `damageEnemy`, in place of the common
+ * figure: the kind's row in sim/unitKinds.ts).
+ */
+export function oneHit(_w: World, e: Enemy, amount: number): number {
+  return amount > 0 ? e.hp : 0;
 }
 
 /**

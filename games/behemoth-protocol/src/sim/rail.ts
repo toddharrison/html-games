@@ -5,8 +5,8 @@ import { sealed, type Enemy } from './entities';
 import { igniteAt, ignitesOf } from './fire';
 import { damageEnemy } from './projectiles';
 import { mineAt, triggerMine } from './trailer';
-import { shieldStop } from './shield';
 import { trialShot } from './trials';
+import { anyKind } from './unitKinds';
 import type { World } from './world';
 
 /**
@@ -32,8 +32,8 @@ export function shootRail(w: World, weapon: WeaponDef, x: number, y: number, ang
   const dy = Math.sin(a);
   markFlash(w);
 
-  // A shield car's plate stops even this (`sim/shield.ts`).
-  const plate = shieldStop(w, x, y, x + dx * spec.range, y + dy * spec.range);
+  // A shield car's plate stops even this (`sim/shield.ts`, asked of the kinds' table: `stops`, sim/unitKinds.ts).
+  const plate = anyKind('stops')?.(w, x, y, x + dx * spec.range, y + dy * spec.range) ?? null;
   const range = plate === null ? spec.range : plate * spec.range;
   if (plate !== null) w.events.push({ type: 'shieldBlock', x: x + dx * range, y: y + dy * range });
   // Every unit the line passes through, nearest first, with where the slug meets it.

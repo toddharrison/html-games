@@ -37,7 +37,8 @@ export function shieldPlate(e: Enemy): { x0: number; y0: number; x1: number; y1:
 /**
  * Where a shot from (x0, y0) to (x1, y1) is stopped by a shield's plate, as a share of the way
  * (0–1), or null if no plate is in its way. A shot starting right at a plate (within a hair) is
- * already through it.
+ * already through it. What the hull's rounds, laser, and slugs ask of the kinds' table (`stops`, the
+ * kind's row in sim/unitKinds.ts).
  */
 export function shieldStop(w: World, x0: number, y0: number, x1: number, y1: number): number | null {
   let best: number | null = null;

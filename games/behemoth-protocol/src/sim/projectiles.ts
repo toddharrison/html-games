@@ -9,12 +9,12 @@ import { frameRight } from './frame';
 import { closestInBox, pointInBox, rotateToward } from './math';
 import { fireBurst, igniteAt, igniteBlast, ignitesOf } from './fire';
 import { spawnPool } from './pools';
-import { shieldStop } from './shield';
 import { legged } from './strider';
 import { shieldShare, shootCharge } from './sappers';
 import { hitTrailer, hullBlast, mineAt, trailerMineAt, triggerMine } from './trailer';
 import { trialKill } from './trials';
 import { hitDeck } from './apc';
+import { anyKind, firstHook, kindsOf } from './unitKinds';
 import type { World } from './world';
 
 /**
@@ -71,8 +71,8 @@ export function fireBeam(w: World, weapon: WeaponDef, x: number, y: number, angl
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
 
-  // A shield car's plate stops it short.
-  const plate = shieldStop(w, x, y, x + dx * spec.range, y + dy * spec.range);
+  // A shield car's plate stops it short (asked of the kinds' table: `stops`, sim/unitKinds.ts).
+  const plate = anyKind('stops')?.(w, x, y, x + dx * spec.range, y + dy * spec.range) ?? null;
   // The nearest unit the line passes through.
   let reach = plate === null ? spec.range : plate * spec.range;
   let target: Enemy | null = null;
@@ -210,8 +210,8 @@ function stepPlayerRound(w: World, p: Projectile, dt: number): void {
     if (spent(p) || outOfField(w, p)) detonate(w, p);
     return;
   }
-  // A shield car's plate in its way (`sim/shield.ts`): it stops there. Lobbed shells went over.
-  const stop = shieldStop(w, p.x - p.vx * dt, p.y - p.vy * dt, p.x, p.y);
+  // A shield car's plate in its way (`sim/shield.ts`, asked of the kinds' table: `stops`): it stops there. Lobbed shells went over.
+  const stop = anyKind('stops')?.(w, p.x - p.vx * dt, p.y - p.vy * dt, p.x, p.y) ?? null;
   if (stop !== null) {
     p.x -= p.vx * dt * (1 - stop);
     p.y -= p.vy * dt * (1 - stop);
@@ -482,12 +482,15 @@ export function facingMultiplier(w: World, e: Enemy, spec: RoundSpec, from: HitF
 }
 
 export function damageEnemy(w: World, e: Enemy, spec: RoundSpec, amount: number, from: HitFrom, cause: KillCause = 'shot', by?: Reach): void {
-  // Enemy fire never sets off a bomb truck (SPEC §7.4, user's call), a laser tower's beam included: only the Behemoth can. A
+  // What the unit's kinds say of a hit is asked through their table (sim/unitKinds.ts), in this order.
+  const kinds = kindsOf(e.def);
+  // A cause its kind says does it nothing (`ignores`: enemy fire never sets off a bomb truck). A
   // trapdoor team's shut lid keeps everything out, and so does being aboard the hull or in the air,
   // but for what `by` reaches past that with (a hunter drone's round, point defense: `reachedBy`).
-  if (((cause === 'friendly' || cause === 'laser') && e.def.bomb) || (sealed(e) && !(by && reachedBy(e, by)))) return;
-  // A rifleman of an infantry regiment has no durability (SPEC §7.12): any hit at all kills him, whatever its class or his cover.
-  const dealt = e.def.regiment ? (amount > 0 ? e.hp : 0) : amount * damageMultiplier(spec, e.def.targetClass) * facingMultiplier(w, e, spec, from) * (1 - coverProtection(w, e));
+  if (kinds.some((k) => k.ignores?.(w, e, cause)) || (sealed(e) && !(by && reachedBy(e, by)))) return;
+  // What its kind says a hit deals it (`takes`: any hit at all kills a rifleman), in place of the common figure.
+  const takes = firstHook(kinds, 'takes');
+  const dealt = takes ? takes(w, e, amount) : amount * damageMultiplier(spec, e.def.targetClass) * facingMultiplier(w, e, spec, from) * (1 - coverProtection(w, e));
   w.probe?.(e, spec, Math.min(Math.max(0, e.hp), dealt));
   e.hp -= dealt;
   e.exposed = Math.max(e.exposed, CONCEALMENT.afterHit);

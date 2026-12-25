@@ -1,15 +1,25 @@
 import { hullBox } from './behemoth';
 import { destroyEnemy } from './enemies';
 import type { Enemy } from './entities';
+import type { KillCause } from './events';
 import { distanceToBox } from './math';
 import type { World } from './world';
 
 /**
  * The bomb truck (SPEC §7.4, `EnemyDef.bomb`): a truck that drives at the hull and goes up against
- * it. Here: what the enemy step asks of it, and the blast it leaves however it dies (the kind's row
- * in sim/unitKinds.ts). Its run is its behavior's (`charge`, sim/ai/charge.ts), and what the bomb
- * does to a hull it touches is `stepHazards`' (sim/hazards.ts).
+ * it. Here: what the enemy step asks of it, whose fire can set it off, and the blast it leaves
+ * however it dies (the kind's row in sim/unitKinds.ts). Its run is its behavior's (`charge`,
+ * sim/ai/charge.ts), and what the bomb does to a hull it touches is `stepHazards`' (sim/hazards.ts).
  */
+
+/**
+ * Enemy fire never sets off a bomb truck (SPEC §7.4, user's call), a laser tower's beam included: only
+ * the Behemoth can. Whether a hit from this cause does a truck nothing (from `damageEnemy`, asked
+ * first of a hit: the kind's row in sim/unitKinds.ts).
+ */
+export function ownFire(_w: World, _e: Enemy, cause: KillCause): boolean {
+  return cause === 'friendly' || cause === 'laser';
+}
 
 /**
  * A bomb goes up however its carrier dies (SPEC §7.4 bomb truck); `stepHazards` sets it off. From

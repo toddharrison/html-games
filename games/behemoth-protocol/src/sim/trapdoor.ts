@@ -8,10 +8,21 @@ import type { World } from './world';
 
 /**
  * The trapdoor team (SPEC §7.4, `EnemyDef.trapdoor`): a team in a lidded hole. Here: its lid, which
- * says when it may fire (`stepLid`, the kind's row in sim/unitKinds.ts). That nothing but the treads
- * touches it under a shut lid is `sealed` (sim/entities.ts), and that it stays unseen until the
+ * says when it may fire (`stepLid`) and when nothing but the treads touches it (`lidDown`, what
+ * `sealed` asks, sim/entities.ts): the kind's row in sim/unitKinds.ts. That it stays unseen until the
  * hole is found is `hiddenNow` (sim/concealment.ts).
  */
+
+/**
+ * A trapdoor team with its lid down, or still lifting (SPEC §7.4): nothing touches it but the
+ * treads. Rounds pass over it, blasts and splash do nothing, and the autos and missile locks pass
+ * it by. It's exposed from the moment the team pops up to aim until the lid is down again. Whether
+ * its lid seals it off now (from `sealed`, sim/entities.ts: the kind's row in sim/unitKinds.ts).
+ */
+export function lidDown(e: Enemy): boolean {
+  const lid = e.ai.lid ?? 'shut';
+  return lid === 'shut' || lid === 'lifting';
+}
 
 /**
  * A trapdoor team's lid (SPEC §7.4): shut until the hull comes level within range and in sight,

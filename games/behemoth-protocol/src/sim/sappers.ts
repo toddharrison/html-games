@@ -91,6 +91,15 @@ function stateOf(e: Enemy): SapperState {
   return (e.ai.sap ??= { phase: 'wait', charge: true, t: 0, hx: 0, hy: 0, target: null });
 }
 
+/**
+ * Whether a team is making for the hull's side to climb it. By a hull at a stop in the last stand
+ * (from `stoppedHull`, sim/enemies.ts, in the common move: the kind's row in sim/unitKinds.ts) such a
+ * team walks up to the side, where any other unit is kept off the whole footprint.
+ */
+export function boarding(_w: World, e: Enemy): boolean {
+  return e.ai.sap?.phase === 'board';
+}
+
 /** Whether the hull can be boarded now: Immobilized, or moving forward slower than the boarding speed. */
 export function boardable(w: World, e: Enemy): boolean {
   const b = w.behemoth;

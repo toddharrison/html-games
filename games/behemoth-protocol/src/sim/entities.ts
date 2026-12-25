@@ -3,6 +3,9 @@ import type { EnemyDef, EnemyId, EnemyTurretDef } from '../content/enemies';
 import type { PoolSpec, ProjectileKind, RoundSpec, ShellSpec, WeaponDef } from '../content/weapons';
 import type { NavState } from './ai/nav';
 import type { Owner } from './events';
+// The one import here that is not a type. This file is in the battle's import ring by it: `kindsOf` is a
+// `function` declaration, and it is called only inside `sealed` (see the head of sim/unitKinds.ts).
+import { kindsOf } from './unitKinds';
 
 /** Plain-data entities. Systems in other modules operate on them. */
 
@@ -533,16 +536,15 @@ export function allocId(w: { nextId: number }): number {
 }
 
 /**
- * A trapdoor team with its lid down, or still lifting (SPEC §7.4): nothing touches it but the
- * treads. Rounds pass over it, blasts and splash do nothing, and the autos and missile locks pass
- * it by. It's exposed from the moment the team pops up to aim until the lid is down again.
+ * Out of reach: nothing touches it but the treads. Rounds pass over it, blasts and splash do
+ * nothing, and the autos and missile locks pass it by. A unit its kind has sealed off is (a trapdoor
+ * team under its lid, SPEC §7.4: asked through the kinds' table, `seals`, sim/unitKinds.ts).
  */
 export function sealed(e: Enemy): boolean {
   // A train's vehicle in a tunnel is as far out of reach, and so is a sapper team on the hull,
   // climbing or aboard (SPEC §7.5), and a unit in the air (SPEC §7.7).
   if (e.ai.under || onHull(e) || aloft(e)) return true;
-  const lid = e.ai.lid ?? 'shut';
-  return !!e.def.trapdoor && (lid === 'shut' || lid === 'lifting');
+  return kindsOf(e.def).some((k) => k.seals?.(e));
 }
 
 /** The two things that reach past `sealed`: a hunter drone's round, and the hull's point defense. */

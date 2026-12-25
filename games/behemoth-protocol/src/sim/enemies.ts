@@ -311,7 +311,7 @@ function stoppedHull(w: World, e: Enemy): { rects: Rect[]; side: Box | null } {
   if (!w.lastStand || b.vx >= 0.5) return { rects: [], side: null };
   const t = b.destroyed ? null : hitched(b);
   const trailer = t ? [boxBounds(trailerBox(t))] : [];
-  return e.ai.sap?.phase === 'board' ? { rects: trailer, side: hullBox(b) } : { rects: [footprint(b), ...trailer], side: null };
+  return kindsOf(e.def).some((k) => k.boards?.(w, e)) ? { rects: trailer, side: hullBox(b) } : { rects: [footprint(b), ...trailer], side: null };
 }
 
 /** Moving to (x, y) would put the unit against the hull (or its trailer) when it isn't already. */

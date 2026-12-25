@@ -63,7 +63,7 @@ describe('trapdoor team', () => {
     steps(w, 1);
     expect(e.hidden).toBe(true);
     const log: SimEvent[] = [];
-    while (!e.ai.marked && log.length < 1e5) steps(w, 1, log);
+    while (!e.ai.trapdoor?.marked && log.length < 1e5) steps(w, 1, log);
     steps(w, 1);
     expect(e.hidden).toBe(false);
     // Shut again later, it's still on the map.
@@ -83,13 +83,13 @@ describe('trapdoor team', () => {
         if (ev.type === 'lidOpen' && lifted === null) lifted = b.x - e.x;
         if (ev.type === 'fire' && ev.owner === 'enemy' && ev.weapon === 'trapdoorRocket') fired = true;
       }
-      if (fired && e.ai.lid === 'shut') shutAgain = true;
+      if (fired && e.ai.trapdoor?.lid === 'shut') shutAgain = true;
     }
     expect(lifted).not.toBeNull();
     expect(lifted!).toBeGreaterThanOrEqual(-TRAPDOOR.lead - 1);
     expect(fired).toBe(true);
     expect(shutAgain).toBe(true);
-    expect(e.ai.lidT!).toBeLessThanOrEqual(DEF.trapdoor!.shut[1]);
+    expect(e.ai.trapdoor!.lidT!).toBeLessThanOrEqual(DEF.trapdoor!.shut[1]);
   });
 
   it('gets a second lift as the hull draws away, with the range for it', () => {
@@ -104,8 +104,8 @@ describe('trapdoor team', () => {
     const b = w.behemoth;
     w.behemoth.autoEnabled.fill(true);
     const e = hole(w, 60, 30);
-    e.ai.marked = true;
-    e.ai.lidT = 99;
+    (e.ai.trapdoor ??= {}).marked = true;
+    (e.ai.trapdoor ??= {}).lidT = 99;
     expect(sealed(e)).toBe(true);
     damageEnemy(w, e, SHELL, 100, 'splash');
     blast(w, e.x, e.y, 60, 500, 'hazard');
@@ -120,9 +120,9 @@ describe('trapdoor team', () => {
   it('can be hurt once the team pops up, not while the lid is still lifting', () => {
     const w = world();
     const e = hole(w, 60, 30);
-    e.ai.lid = 'lifting';
+    (e.ai.trapdoor ??= {}).lid = 'lifting';
     expect(sealed(e)).toBe(true);
-    e.ai.lid = 'open';
+    (e.ai.trapdoor ??= {}).lid = 'open';
     damageEnemy(w, e, SHELL, 100, 'splash');
     expect(e.alive).toBe(false);
   });
@@ -131,9 +131,9 @@ describe('trapdoor team', () => {
     // A round from far off: seen, ducked, and it flies over the shut lid.
     const far = world();
     const e = hole(far, 140, 60);
-    e.ai.marked = true;
-    e.ai.lid = 'open';
-    e.ai.lidT = 2;
+    (e.ai.trapdoor ??= {}).marked = true;
+    (e.ai.trapdoor ??= {}).lid = 'open';
+    (e.ai.trapdoor ??= {}).lidT = 2;
     e.windup = 0.3;
     const speed = roundSpec(WEAPONS.autocannon).speed;
     const from = { x: e.x - speed * 0.5, y: e.y };
@@ -146,8 +146,8 @@ describe('trapdoor team', () => {
     // From point-blank range (arriving sooner than they can react) it hits.
     const near = world();
     const f = hole(near, 140, 60);
-    f.ai.lid = 'open';
-    f.ai.lidT = 2;
+    (f.ai.trapdoor ??= {}).lid = 'open';
+    (f.ai.trapdoor ??= {}).lidT = 2;
     f.cooldown = 99;
     spawnProjectile(near, 'player', WEAPONS.autocannon, f.x - speed * (TRAPDOOR.duck.react / 3), f.y, 0, { spreadMul: 0 });
     steps(near, 30);
@@ -157,7 +157,7 @@ describe('trapdoor team', () => {
   it('the treads crush it, lid or no lid', () => {
     const w = world();
     const e = hole(w, 70, 0);
-    e.ai.lidT = 99;
+    (e.ai.trapdoor ??= {}).lidT = 99;
     let cause: string | null = null;
     for (const ev of steps(w, 60 * 4)) if (ev.type === 'enemyDestroyed' && ev.enemy === 'trapdoorTeam') cause = ev.cause;
     expect(cause).toBe('crushed');

@@ -2,7 +2,11 @@ import type { BehaviorDef } from '../content/behaviors';
 import type { EnemyDef, EnemyId, EnemyTurretDef } from '../content/enemies';
 import type { PoolSpec, ProjectileKind, RoundSpec, ShellSpec, WeaponDef } from '../content/weapons';
 import type { NavState } from './ai/nav';
+import type { BombState } from './bomb';
 import type { Owner } from './events';
+import type { MaskState } from './mask';
+import type { RadarState } from './radar';
+import type { TrapdoorState } from './trapdoor';
 // The one import here that is not a type. This file is in the battle's import ring by it: `kindsOf` is a
 // `function` declaration, and it is called only inside `sealed` (see the head of sim/unitKinds.ts).
 import { kindsOf } from './unitKinds';
@@ -103,7 +107,11 @@ export interface TileFire {
   smokes?: boolean;
 }
 
-/** Behavior state. Each behavior uses the fields it needs (content/behaviors.ts). */
+/**
+ * A unit's memory. First what any unit may have: behavior state, each behavior using the fields it
+ * needs (content/behaviors.ts), and what the common rules keep. Then, at the end, a unit kind's own
+ * memory, one block a kind (the kinds: sim/unitKinds.ts).
+ */
 export interface AiMemory {
   /** Bearing from the Behemoth to the unit's target point (radians). */
   orbitAngle: number;
@@ -165,46 +173,48 @@ export interface AiMemory {
   raidHp?: number;
   raidAhead?: number;
   raidOut?: number;
-  /** Trapdoor team: the lid's state, seconds left in it, and whether the hole has been seen (it stays marked). */
-  lid?: 'shut' | 'lifting' | 'open' | 'lingering';
-  lidT?: number;
-  marked?: boolean;
-  /** Bomb truck: its run has started (it's been in the frame), so the view strobes it (SPEC §7.4). A train's vehicle: abandoned, its scuttling charge set. */
+  /** Bomb truck: its run has started (it's been in the frame), so the view strobes it (SPEC §7.4). A train's vehicle: abandoned, its scuttling charge set. Loose, since the two share it (the truck's last stretch is its own: `bomb.close`). */
   charging?: boolean;
   /** A train's vehicle in a crossover's tunnel (`Terrain.underground`): out of sight and out of reach, its guns quiet. */
   under?: boolean;
-  /** Bomb truck: within `BOMB.close` of the hull, the last stretch (its strobe quickens). */
-  close?: boolean;
   /** Troops on a train car's roof (`TrainCarDef.riders`): the train carries them, so they don't walk (`sim/trainCars.ts`). */
   riding?: boolean;
   /** Riding: the share of what's shot at it that its car's parapet keeps off (`TrainCarDef.riders.cover`). */
   parapet?: number;
-  /** A masked unit (`EnemyDef.masked`, `sim/mask.ts`): its cover is still on; and, once it's off, seconds until its guns can lay. */
-  masked?: boolean;
-  maskT?: number;
   /** It's been on screen (and its kind counted in `World.sighted`, its callout made if it has one). */
   sighted?: boolean;
-  /** A sapper team's state (`EnemyDef.sappers`, `sim/sappers.ts`); missing until its first step. */
-  sap?: SapperState;
-  /** A jump trooper's state (`EnemyDef.jump`, `sim/jumpTroops.ts`); set when it is fielded. */
-  jump?: JumpState;
-  /** An APC (`EnemyDef.apc`, `sim/apc.ts`): what it still carries, and where it is in its run. */
-  apc?: ApcState;
-  /** Riding an APC's deck (`sim/apc.ts`): the APC's `Enemy.id`. It carries the unit, which neither moves nor fires of its own. */
+  /** Riding an APC's deck (`sim/apc.ts`): the APC's `Enemy.id`. It carries the unit, which neither moves nor fires of its own. Loose, since the APC sets it on its rider, a unit of another kind or of none. */
   carrier?: number;
-  /** A rifleman of an infantry regiment (`EnemyDef.regiment`, `sim/regiment.ts`): the regiment he is one of, shared by all of it. */
-  regiment?: Regiment;
-  /** A rifleman (`SkirmishLineDef`): on a rush (or scattering) to `anchor`, not firing; else holding there and firing. */
+  /** A rifleman (`SkirmishLineDef`): on a rush (or scattering) to `anchor`, not firing; else holding there and firing. Loose, with `fan`: each rifleman's own, where the regiment's block is one object all its riflemen share. */
   rushing?: boolean;
   /** A rifleman fanning out from his regiment's pack (`fanOut`, sim/regiment.ts): his place in its line, and when the fan-out ends (`World.time`). */
   fan?: { x: number; y: number; until: number };
-  /** A mobile radar (`EnemyDef.radar`, `sim/radar.ts`): it holds a track on the hull this step. */
-  track?: boolean;
-  /** A spotter (`SpotterDef`): running from the hull; and where it stands, off the point it keeps to: the gun it serves (`of`, its id), or its place by the hull (`of` 0). */
+  /** A spotter or a commander (`SpotterDef`, `CommanderDef`): running from the hull. Loose, since a mobile radar's behavior and a command jeep's share it. */
   fleeing?: boolean;
-  spot?: { dx: number; dy: number; of: number };
   /** A getaway (`GetawayDef`, the mobile command post): it has pulled out and is running (`stepObjective` sets it). */
   running?: boolean;
+
+  // A unit kind's own memory, one block a kind, in the order of the kinds' table (sim/unitKinds.ts; the laser
+  // tower, the command jeep, and the shield car keep none here). A block is on units of its kind only, and
+  // is not there until its kind's own code first writes to it: read it with `?.`, and make it where it is
+  // first written (`(e.ai.radar ??= {}).track = …`), never by a seeded draw. A new kind's memory is a
+  // block here, its type beside its rules in the kind's own file.
+  /** A trapdoor team (`EnemyDef.trapdoor`, `sim/trapdoor.ts`): its lid, and whether its hole has been seen; missing until its first step. */
+  trapdoor?: TrapdoorState;
+  /** A masked unit (`EnemyDef.masked`, `sim/mask.ts`): its cover, and the moment after it comes off; set as the unit is made. */
+  mask?: MaskState;
+  /** A jump trooper's state (`EnemyDef.jump`, `sim/jumpTroops.ts`); set when it is fielded. */
+  jump?: JumpState;
+  /** A sapper team's state (`EnemyDef.sappers`, `sim/sappers.ts`); missing until its first step. */
+  sap?: SapperState;
+  /** An APC (`EnemyDef.apc`, `sim/apc.ts`): what it still carries, and where it is in its run. */
+  apc?: ApcState;
+  /** A rifleman of an infantry regiment (`EnemyDef.regiment`, `sim/regiment.ts`): the regiment he is one of, shared by all of it. */
+  regiment?: Regiment;
+  /** A bomb truck (`EnemyDef.bomb`, `sim/bomb.ts`): the last stretch of its run; missing until its first step. */
+  bomb?: BombState;
+  /** A mobile radar (`EnemyDef.radar`, `sim/radar.ts`): its track, and where it stands; missing until it is put down beside a gun, or its first step. */
+  radar?: RadarState;
 }
 
 /**

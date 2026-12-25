@@ -35,8 +35,9 @@ export function spotter(e: Enemy, d: SpotterDef, w: World, dt: number): Goal {
     base = { x: b.x + d.ahead, y };
   }
   const of = gun?.id ?? 0;
-  if (ai.spot?.of !== of) {
-    ai.spot = { ...(gun ? parkSpots(w, gun, d.park)[0]! : { dx: 0, dy: 0 }), of };
+  const mem = (ai.radar ??= {});
+  if (mem.spot?.of !== of) {
+    mem.spot = { ...(gun ? parkSpots(w, gun, d.park)[0]! : { dx: 0, dy: 0 }), of };
     ai.retargetIn = 0;
   }
   ai.retargetIn -= dt;
@@ -44,14 +45,14 @@ export function spotter(e: Enemy, d: SpotterDef, w: World, dt: number): Goal {
     ai.retargetIn = d.recheck;
     const at = (s: { dx: number; dy: number }) => ({ x: base.x + s.dx, y: base.y + s.dy });
     const good = (s: { dx: number; dy: number }) => radarGround(w, e.def, at(s).x, at(s).y) && lineToHull(w, at(s).x, at(s).y);
-    if (!good(ai.spot)) {
+    if (!good(mem.spot)) {
       const spots = gun ? parkSpots(w, gun, d.park) : [0, 1, -1, 2, -2, 3, -3].map((k) => ({ dx: k * d.park, dy: 0 }));
       const s = spots.find(good);
-      if (s) ai.spot = { ...s, of };
+      if (s) mem.spot = { ...s, of };
     }
   }
-  const x = base.x + ai.spot.dx;
-  const y = clamp(base.y + ai.spot.dy, r, h - r);
+  const x = base.x + mem.spot.dx;
+  const y = clamp(base.y + mem.spot.dy, r, h - r);
   if (!gun) return { x, y, mode: 'pace' };
   return gun.def.maxSpeed > 0 ? { x, y, mode: 'pace', vel: { vx: gun.vx, vy: gun.vy } } : { x, y, mode: 'arrive' };
 }

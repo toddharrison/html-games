@@ -18,7 +18,7 @@ export function charge(e: Enemy, c: ChargeDef, w: World, _dt: number): Goal {
     w.events.push({ type: 'charge', id: e.id, x: e.x, y: e.y });
   }
   const dist = Math.hypot(b.x - e.x, b.y - e.y);
-  e.ai.close = dist < BOMB.close;
+  (e.ai.bomb ??= {}).close = dist < BOMB.close;
   const lead = Math.min(c.maxLead, dist / e.def.maxSpeed);
   // Smart: wide of the main gun's line while it's still out there.
   const p = chargeOffset(e, w, b.x + b.vx * lead, b.y + b.vy * lead);

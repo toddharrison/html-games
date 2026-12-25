@@ -102,7 +102,7 @@ function shoot(kind: EnemyId, c: Case, seconds = 40) {
     if (gun.cooldown > 0 && gun.windup <= 0 && gun.salvoLeft <= 0) gun.cooldown = 0;
     b.vx = b.vy = 0;
     stepWorld(w, { ...IDLE_COMMAND, aimX: b.x + 200, aimY: b.y });
-    if (radar.ai.track) tracked++;
+    if (radar.ai.radar?.track) tracked++;
     if (gun.windup > 0) aiming++;
     for (const ev of w.events) {
       if (ev.type === 'barrage') warnings.push(`zone ${ev.radius} ${ev.flight} after ${aiming}`);
@@ -164,7 +164,7 @@ describe('a track', () => {
     const b = w.behemoth;
     const r = pin(spawnEnemy(w, 'mobileRadar', b.x + 150, b.y - 120));
     const ev = run(w, 2);
-    expect(r.ai.track).toBe(true);
+    expect(r.ai.radar?.track).toBe(true);
     expect(ev.filter((e) => e.type === 'radarTrack')).toEqual([{ type: 'radarTrack', id: r.id, x: r.x, y: r.y, first: true }]);
     expect(radarTracks(w)).toEqual([{ id: r.id, x: r.x, y: r.y, tx: b.x, ty: b.y }]);
     // A second radar's track isn't the battle's first.
@@ -174,14 +174,14 @@ describe('a track', () => {
     // Walled off, it loses it; stunned, it holds none; off screen, none.
     wallIn(w, r.x, r.y);
     run(w, 1);
-    expect(r.ai.track).toBe(false);
+    expect(r.ai.radar?.track).toBe(false);
     r2.stunned = 5;
     run(w, 1);
-    expect(r2.ai.track).toBe(false);
+    expect(r2.ai.radar?.track).toBe(false);
     expect(radarTracks(w)).toEqual([]);
     const far = pin(spawnEnemy(w, 'mobileRadar', frameRight(w.frame) + 40, b.y));
     run(w, 2);
-    expect(far.ai.track).toBe(false);
+    expect(far.ai.radar?.track).toBe(false);
   });
 
   it('a gun outside its reach is not served; inside, it is; two radars give what one does', () => {
@@ -316,7 +316,7 @@ describe('how it moves', () => {
     run(w, 4 * 60);
     expect(Math.hypot(r.x - battery.x, r.y - battery.y)).toBeLessThanOrEqual(SPOT.park + 6);
     expect(Math.abs(r.y - b.y)).toBeGreaterThan(Math.abs(battery.y - b.y));
-    expect(r.ai.track).toBe(true);
+    expect(r.ai.radar?.track).toBe(true);
     expect(served(w, battery)).toBe(RADAR.serves.artillery);
   });
 
@@ -326,7 +326,7 @@ describe('how it moves', () => {
     const battery = pin(spawnEnemy(w, 'artillery', b.x + 200, b.y - 110));
     const r = placeRadar(w, battery)!;
     run(w, 60);
-    expect(r.ai.track).toBe(true);
+    expect(r.ai.radar?.track).toBe(true);
     // A house just beside it, on its line to the hull (woods don't stop a line: units fire through them).
     const ts = w.terrain.tileSize;
     const d = Math.hypot(b.x - r.x, b.y - r.y);
@@ -335,9 +335,9 @@ describe('how it moves', () => {
       if (t) Object.assign(t, { mat: 'building', state: 'intact', hp: 1e6 });
     }
     run(w, 1);
-    expect(r.ai.track).toBe(false);
+    expect(r.ai.radar?.track).toBe(false);
     run(w, 6 * 60);
-    expect(r.ai.track).toBe(true);
+    expect(r.ai.radar?.track).toBe(true);
     expect(Math.hypot(r.x - battery.x, r.y - battery.y)).toBeLessThanOrEqual(SPOT.park + 10);
   }, 10_000);
 
@@ -351,7 +351,7 @@ describe('how it moves', () => {
     run(w, 8 * 60);
     expect(Math.abs(Math.abs(r.y - b.y) - SPOT.off)).toBeLessThan(15);
     expect(Math.abs(r.x - (b.x + SPOT.ahead))).toBeLessThan(25);
-    expect(r.ai.track).toBe(true);
+    expect(r.ai.radar?.track).toBe(true);
   }, 10_000);
 
   it('runs when the hull closes, away and ahead, until it is well clear', () => {
@@ -376,7 +376,7 @@ describe('how it moves', () => {
         const line = devRadar(w, beside);
         expect(line, `${hull} ${beside}`).toMatch(/tracking$/);
         const r = w.enemies.find((e) => e.def.id === 'mobileRadar')!;
-        expect(r.ai.track).toBe(true);
+        expect(r.ai.radar?.track).toBe(true);
         expect(w.events.some((e) => e.type === 'radarTrack' && e.first)).toBe(true);
         const gun = w.enemies.find((e) => e.def.id === (beside === 'battery' ? 'artillery' : 'missileLauncher'));
         if (beside === 'none') expect(gun).toBeUndefined();
@@ -388,7 +388,7 @@ describe('how it moves', () => {
         const at = [r.x, r.y];
         run(w, 30);
         expect([r.x, r.y]).toEqual(at);
-        expect(r.ai.track).toBe(true);
+        expect(r.ai.radar?.track).toBe(true);
       }
     }
   }, 20_000);

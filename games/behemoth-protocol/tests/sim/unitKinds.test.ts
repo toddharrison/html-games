@@ -312,8 +312,8 @@ describe('a unit bought and a unit made ask through the table', () => {
     expect([a.ai.jump!.partner, b.ai.jump!.partner]).toEqual([b.id, a.id]);
     expect(Math.abs(b.y - a.y)).toBe(ENEMIES[UNIT.jump].jump!.gap);
     w.enemies = [];
-    expect(put(w, UNIT.masked).ai.masked).toBe(true);
-    expect(put(w, 'lightTank').ai.masked).toBeUndefined();
+    expect(put(w, UNIT.masked).ai.mask?.masked).toBe(true);
+    expect(put(w, 'lightTank').ai.mask?.masked).toBeUndefined();
   });
 
   it('`fields` is handed a maker of one unit of its kind at a spot, and the buyer is handed what it returns', () => {
@@ -546,14 +546,14 @@ describe('a unit hit asks through the table', () => {
     const team = put(w, UNIT.trapdoor);
     expect(sealed(team)).toBe(true);
     for (const [lid, shut] of [['shut', true], ['lifting', true], ['open', false], ['lingering', false]] as const) {
-      team.ai.lid = lid;
+      (team.ai.trapdoor ??= {}).lid = lid;
       expect(sealed(team), lid).toBe(shut);
       const hp = team.hp;
       damageEnemy(w, team, SHELL, 0.5, 'splash');
       expect(team.hp < hp, lid).toBe(!shut);
     }
     const tank = spawnEnemy(w, 'lightTank', w.behemoth.x + 100, w.behemoth.y - 60);
-    tank.ai.lid = 'shut';
+    (tank.ai.trapdoor ??= {}).lid = 'shut';
     expect(sealed(tank)).toBe(false);
   });
 
@@ -1170,7 +1170,7 @@ describe("a unit's threat, a unit hidden, and a unit kept clear of ask through t
     team.exposed = 1;
     team.windup = 1;
     expect(concealed(w, team)).toBe(true);
-    team.ai.marked = true;
+    (team.ai.trapdoor ??= {}).marked = true;
     expect(concealed(w, team)).toBe(false);
     team.exposed = 0;
     team.windup = 0;

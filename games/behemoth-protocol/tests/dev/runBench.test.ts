@@ -249,7 +249,7 @@ describe('the benches\u2019 patch, mode, doctrine, and tally', () => {
     };
     const a = spawnEnemy(w, 'mobileRadar', b.x + 120, b.y - 100);
     const c = spawnEnemy(w, 'mobileRadar', b.x + 140, b.y + 100);
-    a.ai.track = true;
+    (a.ai.radar ??= {}).track = true;
     step();
     // One to a shell 4 s in, the other rammed a second later.
     w.time += 4;

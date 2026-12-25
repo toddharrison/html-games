@@ -15,6 +15,17 @@ import type { World } from './world';
  * sim/ai/radar.ts). Here: the track, what it does for a gun, and putting one down beside a gun.
  */
 
+/**
+ * A mobile radar's memory (`AiMemory.radar`): it holds a track on the hull this step (`track`); and
+ * where it stands, off the point it keeps to (`spot`): the gun it serves (`of`, its id), or its place
+ * by the hull (`of` 0). Made by whichever writes first: `placeRadar` as it is put down beside a gun,
+ * `stepRadars`, or its behavior (`spotter`, sim/ai/radar.ts). A unit with no block holds no track.
+ */
+export interface RadarState {
+  track?: boolean;
+  spot?: { dx: number; dy: number; of: number };
+}
+
 /** Whether the hull is in a clear line from (x, y), as direct fire needs one: rock, buildings, and walls break it (woods don't stop a round, so they don't); a hull up on legs is seen over low cover. */
 export function lineToHull(w: World, x: number, y: number): boolean {
   const b = w.behemoth;
@@ -32,16 +43,16 @@ function holds(w: World, e: Enemy): boolean {
   return enemyCanSee(w, e) && lineToHull(w, e.x, e.y);
 }
 
-/** Each radar's track this step (`AiMemory.track`), and a `radarTrack` event as one gains it. Stepped with the enemy frozen too: the dish still looks. */
+/** Each radar's track this step (`AiMemory.radar.track`), and a `radarTrack` event as one gains it. Stepped with the enemy frozen too: the dish still looks. */
 export function stepRadars(w: World): void {
   for (const e of w.enemies) {
     if (!e.def.radar) continue;
     const track = holds(w, e);
-    if (track && !e.ai.track) {
+    if (track && !e.ai.radar?.track) {
       w.events.push({ type: 'radarTrack', id: e.id, x: e.x, y: e.y, ...(w.radarTracked ? {} : { first: true as const }) });
       w.radarTracked = true;
     }
-    e.ai.track = track;
+    (e.ai.radar ??= {}).track = track;
   }
 }
 
@@ -54,7 +65,7 @@ export function served(w: World, e: Enemy): Served | null {
   for (const r of w.enemies) {
     const radar = r.def.radar;
     const s = radar?.serves[e.def.id];
-    if (s && r.alive && r.ai.track && Math.hypot(r.x - e.x, r.y - e.y) <= radar!.reach) return s;
+    if (s && r.alive && r.ai.radar?.track && Math.hypot(r.x - e.x, r.y - e.y) <= radar!.reach) return s;
   }
   return null;
 }
@@ -62,7 +73,7 @@ export function served(w: World, e: Enemy): Served | null {
 /** For the art: each radar holding a track, the dish (the unit's middle), and the point on the hull its trace runs to (the hull's middle). */
 export function radarTracks(w: World): { id: number; x: number; y: number; tx: number; ty: number }[] {
   const b = w.behemoth;
-  return w.enemies.filter((e) => e.alive && e.ai.track).map((e) => ({ id: e.id, x: e.x, y: e.y, tx: b.x, ty: b.y }));
+  return w.enemies.filter((e) => e.alive && e.ai.radar?.track).map((e) => ({ id: e.id, x: e.x, y: e.y, tx: b.x, ty: b.y }));
 }
 
 /** Whether a unit at (x, y) is on ground a radar drives on, inside the field, out of the water. */
@@ -92,7 +103,7 @@ export function placeRadar(w: World, gun: Enemy): Enemy | null {
   if (!s) return null;
   const e = spawnEnemy(w, def.id, gun.x + s.dx, gun.y + s.dy);
   e.vx = 0;
-  e.ai.spot = { ...s, of: gun.id };
+  (e.ai.radar ??= {}).spot = { ...s, of: gun.id };
   return e;
 }
 

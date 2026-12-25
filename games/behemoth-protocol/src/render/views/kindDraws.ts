@@ -57,7 +57,7 @@ export interface KindDraws {
   squad?(body: Phaser.GameObjects.Image, e: Enemy, left: number, clock: number, x: number, y: number, facing: number): void;
   /** Its turret turned again by a rule of its own, after the common turn: handed the angle the view keeps for it (sim radians) and giving it back. */
   turns?(turret: Phaser.GameObjects.Image, angle: number, e: Enemy, w: World, at: Pose, dt: number): number;
-  /** Whether it strobes white while on its run (`AiMemory.charging`, faster with `close`). */
+  /** Whether it strobes white while on its run (`AiMemory.charging`, faster with `bomb.close`). */
   strobes?(e: Enemy): boolean;
   /** Its body drawn as its cover or as itself; whether the cover is on (then every part but the body is out of sight). */
   covers?(e: Enemy, body: Phaser.GameObjects.Image): boolean;
@@ -151,7 +151,7 @@ function bombStrobes(_e: Enemy): boolean {
 function radarDish(turret: Phaser.GameObjects.Image, dish: number, e: Enemy, w: World, at: Pose, dt: number): number {
   // A radar's dish (SPEC §7.8): on the hull while it tracks, sweeping round otherwise; still while it's stunned.
   const b = w.behemoth;
-  dish = dishTurn(dish, e.ai.track ? Math.atan2(b.y - at.y, b.x - at.x) : null, e.stunned ? 0 : dt);
+  dish = dishTurn(dish, e.ai.radar?.track ? Math.atan2(b.y - at.y, b.x - at.x) : null, e.stunned ? 0 : dt);
   turret.setRotation(viewAngle(dish));
   return dish;
 }

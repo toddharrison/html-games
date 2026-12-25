@@ -15,13 +15,24 @@ import type { World } from './world';
  */
 
 /**
+ * A trapdoor team's memory (`AiMemory.trapdoor`): the lid's state, seconds left in it, and whether the
+ * hole has been seen (it stays marked). Made by the team's first step (`stepLid`): until then, and on
+ * any other unit, there is no block, which reads as a lid shut and a hole not found.
+ */
+export interface TrapdoorState {
+  lid?: 'shut' | 'lifting' | 'open' | 'lingering';
+  lidT?: number;
+  marked?: boolean;
+}
+
+/**
  * A trapdoor team with its lid down, or still lifting (SPEC §7.4): nothing touches it but the
  * treads. Rounds pass over it, blasts and splash do nothing, and the autos and missile locks pass
  * it by. It's exposed from the moment the team pops up to aim until the lid is down again. Whether
  * its lid seals it off now (from `sealed`, sim/entities.ts: the kind's row in sim/unitKinds.ts).
  */
 export function lidDown(e: Enemy): boolean {
-  const lid = e.ai.lid ?? 'shut';
+  const lid = e.ai.trapdoor?.lid ?? 'shut';
   return lid === 'shut' || lid === 'lifting';
 }
 
@@ -31,7 +42,7 @@ export function lidDown(e: Enemy): boolean {
  * sim/concealment.ts: the kind's row in sim/unitKinds.ts).
  */
 export function unfound(_w: World, e: Enemy): boolean {
-  return !e.ai.marked;
+  return !e.ai.trapdoor?.marked;
 }
 
 /**
@@ -51,41 +62,41 @@ export function underSand(_e: Enemy): boolean {
 export function stepLid(w: World, e: Enemy, dt: number): boolean {
   const td = e.def.trapdoor!;
   const b = w.behemoth;
-  const ai = e.ai;
+  const mem = (e.ai.trapdoor ??= {});
   const d = Math.hypot(b.x - e.x, b.y - e.y);
-  if (!ai.marked && d - e.def.radius <= revealRadius(b) * CONCEALMENT.mineSweep) ai.marked = true;
-  ai.lidT = (ai.lidT ?? 0) - dt;
-  switch (ai.lid ?? 'shut') {
+  if (!mem.marked && d - e.def.radius <= revealRadius(b) * CONCEALMENT.mineSweep) mem.marked = true;
+  mem.lidT = (mem.lidT ?? 0) - dt;
+  switch (mem.lid ?? 'shut') {
     case 'shut': {
-      if (ai.lidT > 0 || w.extractedAt !== null) return false;
+      if (mem.lidT > 0 || w.extractedAt !== null) return false;
       const level = b.x >= e.x - TRAPDOOR.lead;
       if (!inFrame(w.frame, e) || !level || d > e.def.fireRange || !enemyCanSee(w, e) || w.terrain.lineBlocked(e.x, e.y, b.x, b.y, legged(b))) return false;
-      ai.lid = 'lifting';
-      ai.lidT = td.lift;
-      ai.marked = true;
+      mem.lid = 'lifting';
+      mem.lidT = td.lift;
+      mem.marked = true;
       e.turret = Math.atan2(b.y - e.y, b.x - e.x);
       w.events.push({ type: 'lidOpen', id: e.id, x: e.x, y: e.y });
       return false;
     }
     case 'lifting':
-      if (ai.lidT > 0) return false;
-      ai.lid = 'open';
-      ai.lidT = td.maxOpen;
+      if (mem.lidT > 0) return false;
+      mem.lid = 'open';
+      mem.lidT = td.maxOpen;
       e.cooldown = 0;
       return true;
     case 'open':
       if (incoming(w, e)) return duck(w, e);
       // Fired (the shot set the reload going) or waited long enough: hold a moment, then down.
-      if ((e.cooldown > 0 && e.windup <= 0 && e.salvoLeft <= 0) || ai.lidT <= 0) {
-        ai.lid = 'lingering';
-        ai.lidT = td.linger;
+      if ((e.cooldown > 0 && e.windup <= 0 && e.salvoLeft <= 0) || mem.lidT <= 0) {
+        mem.lid = 'lingering';
+        mem.lidT = td.linger;
       }
       return true;
     case 'lingering':
       if (incoming(w, e)) return duck(w, e);
-      if (ai.lidT > 0) return true;
-      ai.lid = 'shut';
-      ai.lidT = w.rng.range(td.shut[0], td.shut[1]);
+      if (mem.lidT > 0) return true;
+      mem.lid = 'shut';
+      mem.lidT = w.rng.range(td.shut[0], td.shut[1]);
       e.windup = 0;
       e.salvoLeft = 0;
       return false;
@@ -114,8 +125,8 @@ function incoming(w: World, e: Enemy): boolean {
 /** Down with the lid: sealed again at once, the shot it was lining up dropped, and a full wait before the next lift. */
 function duck(w: World, e: Enemy): false {
   const td = e.def.trapdoor!;
-  e.ai.lid = 'shut';
-  e.ai.lidT = w.rng.range(td.shut[0], td.shut[1]);
+  e.ai.trapdoor!.lid = 'shut';
+  e.ai.trapdoor!.lidT = w.rng.range(td.shut[0], td.shut[1]);
   e.windup = 0;
   e.salvoLeft = 0;
   w.events.push({ type: 'lidDuck', id: e.id, x: e.x, y: e.y });

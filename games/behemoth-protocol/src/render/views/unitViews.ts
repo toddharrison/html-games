@@ -149,7 +149,7 @@ class EnemyView {
     }
     if (lid) {
       // A trapdoor: the lid while it's down, the open pit (turned to its target) while it's up.
-      const shut = (e.ai.lid ?? 'shut') === 'shut';
+      const shut = (e.ai.trapdoor?.lid ?? 'shut') === 'shut';
       this.body.setTexture(shut ? lid.shut : lid.open).setPosition(x, y).setRotation(shut ? 0 : viewAngle(at.turret));
     } else if (this.turret) {
       this.body.setPosition(x, y).setRotation(viewAngle(at.heading));
@@ -208,7 +208,7 @@ class EnemyView {
     // A bomb truck on its run strobes white like a Behemoth on its reactor fuse (SPEC §7.4), faster
     // in the last stretch (its kind's `strobes`).
     // A train's vehicle abandoned behind a wreck strobes the same way while its scuttling charge counts down (SPEC §7.3).
-    const strobe = (kinds.some((k) => k.strobes?.(e)) || !!e.train) && !!e.ai.charging && Math.floor(this.clock * (e.ai.close ? 20 : 8)) % 2 === 0;
+    const strobe = (kinds.some((k) => k.strobes?.(e)) || !!e.train) && !!e.ai.charging && Math.floor(this.clock * (e.ai.bomb?.close ? 20 : 8)) % 2 === 0;
     // Concealed units melt into the trees, and pop out quickly when spotted; by night, and out of a squall, they come and go with their share.
     const fade = e.hidden ? -dt / COVER_FADE.out : dt / COVER_FADE.in;
     this.visibility = eased ? shown : Phaser.Math.Clamp(this.visibility + fade, 0, 1);

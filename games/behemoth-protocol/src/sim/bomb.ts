@@ -14,6 +14,15 @@ import type { World } from './world';
  */
 
 /**
+ * A bomb truck's memory (`AiMemory.bomb`): within `BOMB.close` of the hull, the last stretch of its
+ * run (its strobe quickens). Made and set by its behavior each step (`charge`, sim/ai/charge.ts).
+ * That its run has started is `AiMemory.charging`, loose: a train's abandoned vehicle shares it.
+ */
+export interface BombState {
+  close?: boolean;
+}
+
+/**
  * Enemy fire never sets off a bomb truck (SPEC §7.4, user's call), a laser tower's beam included: only
  * the Behemoth can. Whether a hit from this cause does a truck nothing (from `damageEnemy`, asked
  * first of a hit: the kind's row in sim/unitKinds.ts).

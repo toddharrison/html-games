@@ -186,9 +186,9 @@ describe("each kind's drawing", () => {
     const w = field();
     const e = put(w, 'trainAmbushCar', 300);
     const body = image(sceneOf(), 0, 0, 'train_ambush');
-    expect(e.ai.masked).toBe(true);
+    expect(e.ai.mask?.masked).toBe(true);
     expect(KIND_DRAWS.masked.covers!(e, asImage(body))).toBe(true);
-    delete e.ai.masked;
+    delete e.ai.mask?.masked;
     expect(KIND_DRAWS.masked.covers!(e, asImage(body))).toBe(false);
     expect(body.calls.slice(1)).toEqual([`setTexture(${ENEMY_ART.trainAmbushCar.masked})`, `setTexture(${ENEMY_ART.trainAmbushCar.body})`]);
   });
@@ -198,12 +198,12 @@ describe("each kind's drawing", () => {
     const e = put(w, 'mobileRadar');
     const turret = image(sceneOf(), 0, 0, 'radar_dish');
     const at = { ...still, x: e.x, y: e.y };
-    e.ai.track = true;
+    (e.ai.radar ??= {}).track = true;
     const toHull = Math.atan2(w.behemoth.y - e.y, w.behemoth.x - e.x);
     const tracked = KIND_DRAWS.radar.turns!(asImage(turret), toHull + 0.01, e, w, at, 1);
     expect(tracked).toBeCloseTo(toHull, 12);
     expect(turret.rotation).toBe(viewAngle(tracked));
-    e.ai.track = false;
+    (e.ai.radar ??= {}).track = false;
     expect(KIND_DRAWS.radar.turns!(asImage(turret), 0, e, w, at, 0.1)).not.toBe(0);
     e.stunned = 1;
     expect(KIND_DRAWS.radar.turns!(asImage(turret), 0.5, e, w, at, 0.1)).toBe(0.5);

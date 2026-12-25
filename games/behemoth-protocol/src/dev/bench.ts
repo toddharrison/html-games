@@ -520,7 +520,7 @@ export function tallyStep(w: World, t: BenchTally): void {
   }
   jw.rockets = w.projectiles.filter((p) => p.alive && p.weapon.id === 'jumpRocket');
   jw.rounds = w.projectiles.filter((p) => p.alive && p.owner === 'enemy' && (p.kind === 'missile' || (p.weapon.projectile.kind === 'shell' && !!p.weapon.projectile.lobbed)));
-  for (const e of w.enemies) if (e.def.radar && e.alive && e.ai.track) t.radarTrack += SIM_DT;
+  for (const e of w.enemies) if (e.def.radar && e.alive && e.ai.radar?.track) t.radarTrack += SIM_DT;
   jw.lanes = w.lanes.map((l) => ({ ...l }));
   t.posts += Math.max(0, jw.posts - w.encounter.posts.length);
   jw.posts = w.encounter.posts.length;

@@ -443,7 +443,7 @@ export function devRadar(w: World, beside: 'battery' | 'launcher' | 'none'): str
   if (!e) return 'No ground in view of the hull for a radar';
   stepRadars(w);
   const what = gunId ? `Radar beside a ${ENEMIES[gunId].name.toLowerCase()}` : 'Radar alone';
-  return `${what}, ${e.ai.track ? 'tracking' : 'no track yet'}`;
+  return `${what}, ${e.ai.radar?.track ? 'tracking' : 'no track yet'}`;
 }
 
 /** Where `devRadar` puts things: this far ahead of the hull's middle (the first that fits), and the gun this far off its line (a field battery's shortest range is 90). */

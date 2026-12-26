@@ -49,7 +49,8 @@ export const RUN_SAVE_KEY = `${SLUG}/${RUN_KEY}`;
  * hunter bay's `magazines` (Dec 7, 2026; missing = a full store), and the hull's deck bays
  * (`BehemothSnapshot.deck`, Dec 2026; missing = every deck bay empty); field trials (`RunState.arsenal`
  * and `loan`, the depot's `trial`, Dec 16, 2026; missing = every weapon for sale, nothing on trial);
- * the depot's actions bought (`DepotState.bought`, Dec 22, 2026; missing = none bought there).
+ * the depot's actions bought (`DepotState.bought`, Dec 22, 2026; missing = none bought there); a
+ * river battle on the map (`BattleIntel.river`, Dec 25, 2026; missing = no river, and only `true` is allowed).
  * A survivor's fit (`save/survivors.ts`) is brought forward by these same migrations, as a run that
  * holds nothing but its `behemoth` (`readBehemoth`): a new one must cope with such a run.
  */
@@ -481,7 +482,8 @@ function isIntel(b: unknown): boolean {
     fields(b['fog']) &&
     fields(b['deep']) &&
     (b['condition'] === null || (typeof b['condition'] === 'string' && b['condition'] in CONDITIONS)) &&
-    (b['shift'] === undefined || isNum(b['shift']))
+    (b['shift'] === undefined || isNum(b['shift'])) &&
+    (b['river'] === undefined || b['river'] === true)
   );
 }
 

@@ -226,7 +226,7 @@ describe('a run and its battles made from the frozen setup, as the scenes make t
   /** The battle a practice link opens, built the way BootScene and the battle scene build it, then fought for `seconds` with the hull idle. */
   function fought(setup: PageSetup, seconds: number): World {
     const { values: v, loadout, recipe, monolith, apc } = setup;
-    let run = practiceRun(v.seed ?? 1, loadout, { directive: v.directive, difficulty: v.difficulty, sectors: v.sectors });
+    let run = practiceRun(v.seed ?? 1, loadout, { directive: v.directive, difficulty: v.difficulty, sectors: v.sectors, rivers: v.maprivers });
     applyWear(run.behemoth, v.wear);
     run = enterMapNode(run, reachable(run.map, null)[0]!);
     const w = createWorld(battleWorldOptions(run, 324, 21, { recipe, mix: v.mix, threat: v.threat, doctrine: v.doctrine, battleLength: v.exit ?? undefined, alertPace: v.pace, mode: v.mode, strength: v.strength, train: v.train, monolith, post: v.post, cityGun: v.citygun, river: v.river, condition: v.condition }));
@@ -274,6 +274,34 @@ describe('a run and its battles made from the frozen setup, as the scenes make t
       for (const side of ['', '=left', '=right']) expect(river(`seed=3&mode=${mode}&river${side}`), `${mode} river${side}`).toBeNull();
     }
   }, 30_000);
+});
+
+describe("a map rivers link (?maprivers), as BootScene makes the run", () => {
+  const runOf = (link: string) => {
+    const { values: v, loadout } = pageSetup(q(link));
+    return practiceRun(v.seed ?? 1, loadout, { directive: v.directive, difficulty: v.difficulty, sectors: v.sectors, rivers: v.maprivers });
+  };
+  const riverNodes = (run: ReturnType<typeof runOf>) =>
+    run.map.sectors.flatMap((sector, s) => sector.nodes.filter((n) => n.battle?.river).map((n) => ({ sector: s, node: n.id })));
+
+  it('all: a river on every Assault that may have one, fought on the river; none: no river; absent: as drawn', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const all = runOf(`seed=${seed}&map=1&maprivers=all&sectors=5`);
+      const drawn = runOf(`seed=${seed}&map=1&sectors=5`);
+      expect(riverNodes(all).length, `seed ${seed}`).toBeGreaterThan(riverNodes(drawn).length);
+      expect(riverNodes(runOf(`seed=${seed}&map=1&maprivers=none&sectors=5`)), `seed ${seed}`).toEqual([]);
+      expect(drawn.map).toEqual(runOf(`seed=${seed}&map=1&maprivers=kazoo&sectors=5`).map);
+      // The battle at a river node is on the river; the practice ?river is not needed for it.
+      const at = riverNodes(all)[0]!;
+      const opts = battleWorldOptions({ ...all, at, path: [at], next: 'battle', battle: 1 }, 324, 21);
+      expect(createWorld(opts).terrain.waterway(), `seed ${seed}`).not.toBeNull();
+    }
+  }, 30_000);
+
+  it('straight into the opening battle, which never has one', () => {
+    const run = enterMapNode(runOf('seed=3&maprivers=all'), { sector: 0, node: 0 });
+    expect('river' in battleWorldOptions(run, 324, 21)).toBe(false);
+  });
 });
 
 describe('the setup handed down (scenes/page.ts)', () => {

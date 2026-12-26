@@ -11,7 +11,7 @@ Zero treads freeze the frame, stop the defenders and the alert clock (the M1 spa
 
 ## Last stand from all sides
 `M1` · `initial` · `playtest: approved` · SPEC §5.1, §15 "Last stand"
-The camera eases back to center the hull (`centerFrame` in sim/frame.ts, `centerRate`): the one backward scroll. `entryPoint(w, def, side)` places wave units by `LAST_STAND.sides` weights; flank units start `flankDistance` beyond the field edge, `moveEnemy`'s clamp lets them move only inward until they're on the field, and the fire gate also needs the center on the field. Threat arrows show on the left/right edges. Autos-only bot: 59–74 s (waves 5–7).
+The camera eases back to center the hull (`centerFrame` in sim/frame.ts, `centerRate`): the one backward scroll. `entryPoint(w, def, side)` places wave units by `LAST_STAND.sides` weights (on a river battle a unit that cannot cross the channel comes across the land side's edge from either side, FEATURES §3 "Land units keep to the land side"); flank units start `flankDistance` beyond the field edge, `moveEnemy`'s clamp lets them move only inward until they're on the field, and the fire gate also needs the center on the field. Threat arrows show on the left/right edges. Autos-only bot: 59–74 s (waves 5–7).
 
 ---
 

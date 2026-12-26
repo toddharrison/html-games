@@ -4,6 +4,7 @@ import { LAST_STAND, SPAWNER } from '../content/tuning';
 import type { Rng } from './rng';
 import { frameRight } from './frame';
 import { riverSpot } from './boat';
+import { ashore, bankAt, keptAshore, landNear, landRows } from './banks';
 import { bayEntry } from './monolith';
 import type { World } from './world';
 import type { Enemy } from './entities';
@@ -97,12 +98,25 @@ export function coverSpot(w: World, from: number, to: number): { x: number; y: n
   return { x: (c + 0.5) * ts, y: (r + 0.5) * ts };
 }
 
-/** A random spot across the field at `x` that this unit can move on, or null after a few tries. */
+/**
+ * A random spot across the field at `x` that this unit can move on, or null after a few tries. On a river
+ * battle a unit that cannot cross the channel (`keptAshore`, sim/banks.ts) is put on the land on the side
+ * the lane runs on there, dry, never across the river or on its water.
+ */
 export function openSpot(w: World, def: EnemyDef, x: number): { x: number; y: number } | null {
+  const t = w.terrain;
   const margin = 12;
+  if (keptAshore(t, def)) {
+    const [lo, hi] = landRows(t, x);
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const y = w.rng.range(Math.max(margin, lo * t.tileSize), Math.min(t.height - margin, (hi + 1) * t.tileSize));
+      if (ashore(t, def, x, y)) return { x, y };
+    }
+    return null;
+  }
   for (let attempt = 0; attempt < 8; attempt++) {
-    const y = w.rng.range(margin, w.terrain.height - margin);
-    if (w.terrain.speedAt(x, y, def.mobility) > 0) return { x, y };
+    const y = w.rng.range(margin, t.height - margin);
+    if (t.speedAt(x, y, def.mobility) > 0) return { x, y };
   }
   return null;
 }
@@ -110,16 +124,19 @@ export function openSpot(w: World, def: EnemyDef, x: number): { x: number; y: nu
 /**
  * Where a fixed unit (a field battery) is found dug in at `x`: open, dry ground within
  * `SPAWNER.edgeBand` of either side of the field, off the Behemoth's line. Null after a few tries.
+ * On a river battle, within the band of the field's edge on the land side (`keptAshore`): the river's
+ * side of the field is the far bank's guns' (`placeFarBank`, sim/banks.ts).
  */
 export function edgeSpot(w: World, def: EnemyDef, x: number): { x: number; y: number } | null {
   const t = w.terrain;
   const margin = def.radius + 4;
   const band = Math.max(margin + 1, t.height * SPAWNER.edgeBand);
+  const ashoreOnly = keptAshore(t, def);
   for (let attempt = 0; attempt < 12; attempt++) {
     const inset = w.rng.range(margin, band);
-    const y = w.rng.chance(0.5) ? inset : t.height - inset;
+    const y = (ashoreOnly ? t.waterwaySideAt(x) > 0 : w.rng.chance(0.5)) ? inset : t.height - inset;
     const tile = t.tileAt(x, y);
-    if (t.speedAt(x, y, def.mobility) > 0 && !(tile && isWet(tile.mat)) && !t.blocksShotAt(x, y)) return { x, y };
+    if (t.speedAt(x, y, def.mobility) > 0 && !(tile && isWet(tile.mat)) && !t.blocksShotAt(x, y) && (!ashoreOnly || ashore(t, def, x, y))) return { x, y };
   }
   return null;
 }
@@ -128,9 +145,12 @@ export function edgeSpot(w: World, def: EnemyDef, x: number): { x: number; y: nu
  * Where a hedge gun (SPEC §7.4) is found dug in: an intact hedgerow tile between `from` and `to`
  * (world x), ahead of the frame and at least `SPAWNER.hedgeOffset` across from the Behemoth's line,
  * so it fires into the flank as the hull goes by. With no hedge in that stretch, a wood the same way
- * (concealing ground that doesn't stop shots, so never a building); null if there's neither.
+ * (concealing ground that doesn't stop shots, so never a building); null if there's neither. On a
+ * river battle, given the unit (`def`: it cannot cross the channel, `keptAshore`), only those on the land side count; with
+ * none there but some across the river, it digs in on the land nearest the one drawn (`landNear`), so
+ * the river costs it no place it would have had.
  */
-export function hedgeSpot(w: World, from: number, to: number): { x: number; y: number } | null {
+export function hedgeSpot(w: World, from: number, to: number, def?: EnemyDef): { x: number; y: number } | null {
   const t = w.terrain;
   const ts = t.tileSize;
   const c0 = Math.floor(Math.max(from, frameRight(w.frame) + SPAWNER.coverBand[0]) / ts);
@@ -147,10 +167,14 @@ export function hedgeSpot(w: World, from: number, to: number): { x: number; y: n
       else if (m.conceals.intact && !m.blocksShots.intact) woods.push({ c, r });
     }
   }
-  const tiles = hedges.length > 0 ? hedges : woods;
+  const ashoreOnly = def !== undefined && keptAshore(t, def);
+  const land = ({ c, r }: { c: number; r: number }) => !ashoreOnly || ashore(t, def, (c + 0.5) * ts, (r + 0.5) * ts);
+  const near = [hedges.filter(land), woods.filter(land)].find((list) => list.length > 0) ?? [];
+  const tiles = near.length > 0 ? near : hedges.length > 0 ? hedges : woods;
   if (tiles.length === 0) return null;
   const { c, r } = w.rng.pick(tiles);
-  return { x: (c + 0.5) * ts, y: (r + 0.5) * ts };
+  const at = { x: (c + 0.5) * ts, y: (r + 0.5) * ts };
+  return land({ c, r }) ? at : landNear(t, def!, at.x, at.y);
 }
 
 /**
@@ -169,6 +193,8 @@ export function burrowSpot(w: World, x: number, near?: { x: number; y: number })
     const tile = t.tileAt(at.x, at.y);
     if (!tile || tile.state !== 'intact' || (tile.mat !== 'ground' && tile.mat !== 'dune')) continue;
     if (Math.abs(at.y - by) < offset[0] || at.x <= frameRight(w.frame)) continue;
+    // On a river battle a hole is dug on the land side only (a trapdoor team never moves, so cannot cross).
+    if (t.waterway() && bankAt(t, at.x, at.y) !== 'land') continue;
     return at;
   }
   return null;
@@ -194,14 +220,17 @@ export function entryPoint(w: World, def: EnemyDef, side: WaveSide): { x: number
     if (m?.alive && x - def.radius <= m.x) return bayEntry(w, def) ?? entryPoint(w, def, w.rng.chance(0.5) ? 'left' : 'right');
     return openSpot(w, def, x);
   }
-  // Across a field edge: level with somewhere on screen, onto open ground at the edge.
+  // Across a field edge: level with somewhere on screen, onto open ground at the edge. On a river battle
+  // a unit that cannot cross the channel comes across the land side's edge there, whichever side it was sent from.
   const t = w.terrain;
   const margin = def.radius + 8;
-  const edgeY = side === 'left' ? t.tileSize / 2 : t.height - t.tileSize / 2;
+  const ashoreOnly = keptAshore(t, def);
   for (let attempt = 0; attempt < 8; attempt++) {
     const x = w.rng.range(w.frame.left + margin, frameRight(w.frame) - margin);
-    if (t.speedAt(x, edgeY, def.mobility) > 0) {
-      return { x, y: side === 'left' ? -LAST_STAND.flankDistance : t.height + LAST_STAND.flankDistance };
+    const from = ashoreOnly ? (t.waterwaySideAt(x) > 0 ? 'left' : 'right') : side;
+    const edgeY = from === 'left' ? t.tileSize / 2 : t.height - t.tileSize / 2;
+    if (t.speedAt(x, edgeY, def.mobility) > 0 && (!ashoreOnly || ashore(t, def, x, edgeY))) {
+      return { x, y: from === 'left' ? -LAST_STAND.flankDistance : t.height + LAST_STAND.flankDistance };
     }
   }
   return null;

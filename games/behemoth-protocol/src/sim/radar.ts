@@ -2,6 +2,7 @@ import { isWet } from '../content/terrain';
 import { ENEMIES, type EnemyDef, type Served } from '../content/enemies';
 import { enemyCanSee } from './conditions';
 import { spawnEnemy } from './enemies';
+import { ashore, keptAshore } from './banks';
 import type { Enemy } from './entities';
 import { inFrame } from './frame';
 import { Rng, hashSeed } from './rng';
@@ -93,12 +94,17 @@ export function parkSpots(w: World, gun: { x: number; y: number }, park: number)
   return [0, 1, -1, 2, -2, 3, -3, 4].map((k) => ({ dx: Math.cos(away + (k * Math.PI) / 4) * park, dy: Math.sin(away + (k * Math.PI) / 4) * park }));
 }
 
-/** A radar put down beside a gun it serves (a post's, a wave's, the dev lever's): where it would park, a line to the hull if it can. Null with no ground round the gun. */
+/**
+ * A radar put down beside a gun it serves (a post's, a wave's, the dev lever's): where it would park, a
+ * line to the hull if it can. Null with no ground round the gun. On a river battle it cannot cross the
+ * channel, so only a spot on the land side counts (`ashore`, sim/banks.ts).
+ */
 export function placeRadar(w: World, gun: Enemy): Enemy | null {
   const def = ENEMIES.mobileRadar;
   const b = def.behavior;
   const park = b.kind === 'spotter' ? b.park : 0;
-  const spots = parkSpots(w, gun, park).filter((s) => radarGround(w, def, gun.x + s.dx, gun.y + s.dy));
+  const ashoreOnly = keptAshore(w.terrain, def);
+  const spots = parkSpots(w, gun, park).filter((s) => radarGround(w, def, gun.x + s.dx, gun.y + s.dy) && (!ashoreOnly || ashore(w.terrain, def, gun.x + s.dx, gun.y + s.dy)));
   const s = spots.find((o) => lineToHull(w, gun.x + o.dx, gun.y + o.dy)) ?? spots[0];
   if (!s) return null;
   const e = spawnEnemy(w, def.id, gun.x + s.dx, gun.y + s.dy);

@@ -2,6 +2,7 @@ import { ENEMIES, type EnemyId } from '../content/enemies';
 import { CHASER } from '../content/tuning';
 import { mobile, speedLimits, type PlayerCommand } from './behemoth';
 import { spawnEnemy } from './enemies';
+import { ashore, keptAshore } from './banks';
 import type { Enemy } from './entities';
 import { hashSeed, Rng } from './rng';
 import type { World } from './world';
@@ -102,7 +103,8 @@ function arrive(w: World, c: ChaserState): void {
 
 /**
  * Where it drives on: `CHASER.enterBelow` below the frame's foot, on ground it can drive, as near
- * the hull's line as there is some, a tile at a time out to either side (the first side drawn).
+ * the hull's line as there is some, a tile at a time out to either side (the first side drawn). On a
+ * river battle it cannot cross the channel, so only the land side counts (`ashore`, sim/banks.ts).
  */
 function entry(w: World, kind: EnemyId): { x: number; y: number } | null {
   const t = w.terrain;
@@ -111,11 +113,12 @@ function entry(w: World, kind: EnemyId): { x: number; y: number } | null {
   const lo = def.radius + 4;
   const hi = t.height - def.radius - 4;
   const side = w.chaser.rng.sign();
+  const ashoreOnly = keptAshore(t, def);
   for (let k = 0; k * t.tileSize <= t.height; k++) {
     for (const s of k === 0 ? [1] : [side, -side]) {
       const y = w.behemoth.y + s * k * t.tileSize;
       if (y < lo || y > hi) continue;
-      if (t.speedAt(x, y, def.mobility) > 0) return { x, y };
+      if (t.speedAt(x, y, def.mobility) > 0 && (!ashoreOnly || ashore(t, def, x, y))) return { x, y };
     }
   }
   return null;

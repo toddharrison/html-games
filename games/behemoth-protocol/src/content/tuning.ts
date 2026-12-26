@@ -652,6 +652,29 @@ export const BOATS = {
 };
 
 /**
+ * A river battle's guns on the far bank (SPEC §W4, section 4 of §W7; `sim/banks.ts`). Every number provisional.
+ * - `unit`: the gun, the roster's field battery (it lobs its shells 330, and the lane is 176 to 232 across
+ *   the water from the far bank).
+ * - `share`: how many the defenders dig in: the battle's threat × this, what is left over of a whole one
+ *   made up to one by the seed's own draw. So at the opening threat of 7 it is one, and two in about one
+ *   battle in eight; at 21, three or four. Each is due at a mark spread evenly along the field and is
+ *   bought by the first post at or past its mark, out of that post's share of the threat (it buys that
+ *   much less of everything else). `?farbank=N` sets the number in place of this.
+ * - `search`: a post's gun digs in opposite it, on the first tile column from its line on within this
+ *   many that has a place: the far bank's dry open ground, the row nearest the river.
+ * - `clear`: never within this many columns of a crossover's middle (its run across the field and the
+ *   fords at its bends, where the far bank meets the land the lane comes to).
+ * - `apart`: never nearer than this to another field battery.
+ */
+export const FAR_BANK = {
+  unit: 'artillery' as EnemyId,
+  share: 0.16,
+  search: 40,
+  clear: 12,
+  apart: 160,
+};
+
+/**
  * Gun trucks on guard (SPEC §7.6; the user, Dec 15, 2026: "a gun truck should also be placed in
  * defence of field batteries from time to time, and for the breach wall"). Every number provisional.
  * - `battery`: the odds a field battery a defenders' post buys has a truck posted with it, paid from
@@ -2110,6 +2133,12 @@ export const SECTOR_MAP = {
    */
   eventChance: 0.63,
   eventFog: 0.5,
+  /**
+   * The river on the map (SPEC §W2; provisional, §W8 Q1): the chance a battle node that may have
+   * one (an Assault that is not the run's opening battle or a sector's objective) is a river
+   * battle, and the most a sector has. A chance of 0 takes rivers off the map.
+   */
+  river: { chance: 0.25, perSector: 2 },
 };
 
 /**

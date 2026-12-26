@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { clearRun, loadRun, parseRun, RUN_SAVE_KEY, saveRun, serializeRun, type StorageLike } from '../../src/save/runSave';
 import { enterMapNode, newRun, restoreBehemoth } from '../../src/sim/run';
-import { generateMap } from '../../src/sim/sectorMap';
+import { generateMap, setRivers } from '../../src/sim/sectorMap';
 import { CHASSIS } from '../../src/content/chassis';
 import { DEPOT } from '../../src/content/tuning';
 import { applyAction, openDepot, quote } from '../../src/sim/depot';
@@ -42,6 +42,23 @@ describe('run save', () => {
     const atDepot = parseRun(JSON.stringify({ version: 8, run: { ...old, next: 'depot', depot: { actions: 2, stock: [], addons: [], modules: [], grades: [] } } }))!;
     expect(atDepot.next).toBe('depot');
     expect(atDepot.depot).toMatchObject({ actions: 2, total: 3 });
+  });
+
+  it('a run saved before river battles were on the map loads with none; one with them round-trips; a river not true is refused', () => {
+    const rivers = (run: { map: { sectors: { nodes: { battle: { river?: true } | null }[] }[] } }) => run.map.sectors.flatMap((s) => s.nodes).filter((n) => n.battle?.river).length;
+    const run = newRun(21);
+    setRivers(run.map, 'all');
+    expect(rivers(run)).toBeGreaterThan(0);
+    expect(parseRun(serializeRun(run))).toEqual(run);
+    // The same save as written before this build: no `river` key on any node, at the same version.
+    const old = parseRun(serializeRun(run).replaceAll('"river":true,', '').replaceAll(',"river":true', ''))!;
+    expect(old).not.toBeNull();
+    expect(rivers(old)).toBe(0);
+    for (const bad of [false, 'yes', 1, null]) {
+      const file = JSON.parse(serializeRun(run));
+      file.run.map.sectors.flatMap((s: { nodes: unknown[] }) => s.nodes).find((n: { battle: { river?: unknown } | null }) => n.battle?.river).battle.river = bad;
+      expect(parseRun(JSON.stringify(file))).toBeNull();
+    }
   });
 
   it('migrates a version 9 save: the callsign its seed draws', () => {

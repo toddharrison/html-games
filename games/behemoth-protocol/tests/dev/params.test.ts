@@ -443,7 +443,7 @@ describe("?dev and ?terrain: the page's own, rows with no control (cleanup step 
   it('neither makes a practice run, and the practice params are the ones they were', () => {
     expect(PRACTICE_KEYS).not.toContain('dev');
     expect(PRACTICE_KEYS).not.toContain('terrain');
-    expect(PRACTICE_KEYS).toEqual(['objective', 'map', 'depot', 'event', 'summary', 'endless', 'survivor', 'seed', 'difficulty', 'sectors', 'directive', 'salvage', 'mode', 'strength', 'threat', 'guard', 'post', 'pace', 'biome', 'citygun', 'river', 'approach', 'condition', 'sun', 'fire', 'squall', 'lamps', 'doctrine', 'mix', 'sappers', 'jumptroops', 'radar', 'laser', 'apc', 'apcload', 'regiment', 'jeep', 'chaser', 'spawn', 'chassis', 'addons', 'trailer', 'deck', 'weapons', 'trial', 'trialcount', 'shells', 'bindings', 'grades', 'mods', 'wear', 'immobilize', 'cookoff', 'perf']);
+    expect(PRACTICE_KEYS).toEqual(['objective', 'map', 'depot', 'event', 'summary', 'endless', 'survivor', 'seed', 'difficulty', 'sectors', 'directive', 'maprivers', 'salvage', 'mode', 'strength', 'threat', 'guard', 'post', 'pace', 'biome', 'citygun', 'river', 'approach', 'condition', 'sun', 'fire', 'squall', 'lamps', 'doctrine', 'mix', 'farbank', 'sappers', 'jumptroops', 'radar', 'laser', 'apc', 'apcload', 'regiment', 'jeep', 'chaser', 'spawn', 'chassis', 'addons', 'trailer', 'deck', 'weapons', 'trial', 'trialcount', 'shells', 'bindings', 'grades', 'mods', 'wear', 'immobilize', 'cookoff', 'perf']);
   });
 
   it('the builder draws no control for them, and they are the only rows it skips', () => {

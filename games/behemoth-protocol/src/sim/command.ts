@@ -3,6 +3,7 @@ import type { Enemy } from './entities';
 import { inFrame } from './frame';
 import { Rng, hashSeed } from './rng';
 import { spawnEnemy } from './enemies';
+import { ashore, keptAshore, landNear } from './banks';
 import type { World } from './world';
 
 /**
@@ -70,7 +71,9 @@ export function commanded(w: World, e: Enemy): boolean {
  * A jeep put down behind `units` (a post's, a wave's unit; at least one): `back` beyond their middle
  * on the line from the hull, or across that line a step at a time either way, on ground it drives on
  * (a ford too); else at their middle the same way; else where the first of them stands. So a post or
- * a wave that pays for one always fields it.
+ * a wave that pays for one always fields it. On a river battle it cannot cross the channel, so every
+ * place it is put is on the land side (`ashore`, sim/banks.ts), and in place of where the first of them
+ * stands (a post of boats alone: on the water) it is on the land nearest their middle (`landNear`).
  */
 export function placeJeep(w: World, units: readonly { x: number; y: number }[]): Enemy {
   const def = ENEMIES.commandJeep;
@@ -83,14 +86,16 @@ export function placeJeep(w: World, units: readonly { x: number; y: number }[]):
   const dist = Math.hypot(cx - b.x, cy - b.y) || 1;
   const ux = (cx - b.x) / dist;
   const uy = (cy - b.y) / dist;
+  const ashoreOnly = keptAshore(t, def);
   for (const along of [back, 0]) {
     for (const k of [0, 1, -1, 2, -2]) {
       const x = cx + ux * along - uy * k * back * 0.5;
       const y = cy + uy * along + ux * k * back * 0.5;
-      if (y >= def.radius && y <= t.height - def.radius && t.speedAt(x, y, def.mobility) > 0) return spawnEnemy(w, def.id, x, y);
+      if (y >= def.radius && y <= t.height - def.radius && t.speedAt(x, y, def.mobility) > 0 && (!ashoreOnly || ashore(t, def, x, y))) return spawnEnemy(w, def.id, x, y);
     }
   }
-  return spawnEnemy(w, def.id, units[0]!.x, units[0]!.y);
+  const at = (ashoreOnly && landNear(t, def, cx, cy)) || units[0]!;
+  return spawnEnemy(w, def.id, at.x, at.y);
 }
 
 /**

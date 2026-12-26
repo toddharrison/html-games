@@ -11,6 +11,7 @@ import { allowedBindings, bayIndex, createBehemoth, deckIndex, defaultBindingFor
 import { channelsOf, fits, lendWeapon, slotsOf } from './depot';
 import { advanceTrial } from './trials';
 import { newRun, snapshotBehemoth, type BehemothSnapshot, type RunState } from './run';
+import { setRivers } from './sectorMap';
 
 /**
  * A practice run's Behemoth, from the practice URL params (`config.ts`) as plain strings. The
@@ -67,14 +68,18 @@ function finish(b: BehemothSnapshot, l: PracticeLoadout): BehemothSnapshot {
   return b;
 }
 
-/** A new practice run with this Behemoth. */
+/**
+ * A new practice run with this Behemoth. `rivers` (`?maprivers`): its map with a river battle on every
+ * node that may have one, or on none; missing, as the map draws them.
+ */
 export function practiceRun(
   seed: number,
   l: PracticeLoadout,
-  opts: { directive?: DirectiveId; difficulty?: DifficultyId; sectors?: number } = {},
+  opts: { directive?: DirectiveId; difficulty?: DifficultyId; sectors?: number; rivers?: 'all' | 'none' } = {},
 ): RunState {
   const r = resolve(l);
   const run = newRun(seed, r.chassis, r.addons, r.guns, r.bays, r.upgrades, opts.directive, opts.difficulty ?? DEFAULT_DIFFICULTY, opts.sectors, r.deck);
+  if (opts.rivers) setRivers(run.map, opts.rivers);
   finish(run.behemoth, l);
   return run;
 }

@@ -48,6 +48,11 @@ export interface BattleIntel {
   condition: ConditionId | null;
   /** Threat an event has added (+) or taken away (−) since the map was drawn; absent for none. */
   shift?: number;
+  /**
+   * A river battle (SPEC §W2): fought beside a river down the whole field, with boats among the
+   * defenders. Present, and true, only on a node with one; absent on every other. Never fogged.
+   */
+  river?: true;
 }
 
 /** An event node (SPEC §8.3): which event, its outcomes' seed, and whether its kind is fogged from afar. */
@@ -105,7 +110,48 @@ export function generateMap(seed: number, directive: DirectiveId | null = null, 
   const map = { sectors: built };
   placeEvents(map, seed);
   if (directive) setObjectiveModes(map, directive, finalMode);
+  placeRivers(map, seed);
   return map;
+}
+
+/**
+ * Whether a node may be a river battle (SPEC §W2): a battle in its final state, an Assault, not the
+ * run's opening battle, not a sector's objective.
+ */
+function mayHaveRiver(sector: Sector, s: number, n: MapNode): boolean {
+  return n.battle?.mode === 'assault' && !(s === 0 && n.layer === 0) && n.layer !== sector.layers - 1;
+}
+
+/**
+ * Some battles become river battles (`SECTOR_MAP.river`), drawn last, on a stream of each sector's own,
+ * so every other draw of the map is what it was and a shorter run's map stays the start of a longer
+ * one's. Where a sector draws more than it may have, the ones kept are spread along it, the lowest
+ * and the highest first (with two: the first and the last a route up the sector can come to), so a
+ * sector's rivers are never bunched at one end.
+ */
+function placeRivers(map: SectorMap, seed: number): void {
+  const { chance, perSector } = SECTOR_MAP.river;
+  map.sectors.forEach((sector, s) => {
+    const rng = new Rng(hashSeed(seed, 0x41e5, s));
+    // Nodes are in layer order, so the drawn list runs up the sector.
+    const drawn = sector.nodes.filter((n) => mayHaveRiver(sector, s, n) && rng.chance(chance));
+    const keep = drawn.length <= perSector ? drawn : Array.from({ length: perSector }, (_, i) => drawn[Math.round((i * (drawn.length - 1)) / Math.max(1, perSector - 1))]!);
+    for (const n of keep) n.battle!.river = true;
+  });
+}
+
+/**
+ * Practice (`?maprivers`): a river battle on every node that may have one, with no limit a sector
+ * (`all`), or on none (`none`).
+ */
+export function setRivers(map: SectorMap, rivers: 'all' | 'none'): void {
+  map.sectors.forEach((sector, s) => {
+    for (const n of sector.nodes) {
+      if (!n.battle) continue;
+      if (rivers === 'all' && mayHaveRiver(sector, s, n)) n.battle.river = true;
+      else delete n.battle.river;
+    }
+  });
 }
 
 /**

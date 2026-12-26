@@ -19,6 +19,7 @@ import { createCondition, stepCondition, type ConditionState } from './condition
 import type { ConditionId } from '../content/conditions';
 import { stepDrones } from './drones';
 import { groundMix, leash, waveMix } from './boat';
+import { farBankMost } from './banks';
 import { createEncounter, homeMix, REGIMENT_SALT, stepEncounter, type EncounterState } from './encounter';
 import { createEndless, endlessLineX, stepSupplyLine, type EndlessOptions, type EndlessState } from './endless';
 import { stepReactor } from './detonation';
@@ -105,6 +106,11 @@ export interface WorldOptions {
    * the high). An Assault only: a battle of any other mode, and an endless world, has none.
    */
   river?: RiverSide;
+  /**
+   * Practice (`?farbank`): how many field batteries a river battle's posts dig in on the far bank (SPEC
+   * §W4, `placeFarBank`), in place of what its threat buys (`farBankMost`). No effect on a battle with no river.
+   */
+  farBank?: number;
 }
 
 /** A river battle's river as asked for: on, its side the seed's, or starting down the left or the right of the screen. */
@@ -270,14 +276,17 @@ export function createWorld(opts: WorldOptions): World {
   let recipe = opts.recipe ?? DEFAULT_RECIPE;
   // An Intercept's rail line runs the whole battle (SPEC §4.4).
   if (mode.train) recipe = { ...recipe, line: railLine(exitX) };
-  // A river battle (practice only, for now): an Assault's whole length runs beside a river (SPEC §W3).
+  // A river battle (practice, or a run's map node marked as one): an Assault's whole length runs beside a river (SPEC §W3).
   if (opts.river && mode.id === 'assault' && !endless) recipe = { ...recipe, river: battleRiver(opts.river, exitX) };
   if (spec?.mode === 'breach') {
     recipe = { ...recipe, fortress: planFortress(opts.seed, terrainSeed, opts.fieldRows, recipe, START_X, exitX, spec.strength, spec.command ?? false) };
   }
   const terrain = new Terrain(terrainSeed, opts.fieldRows, recipe);
   // A river battle's defenders have boats (SPEC §W4); no other battle has one, whatever its mix says.
-  const mix = groundMix(opts.mix ?? homeMix(DOCTRINES.combined.mix, (opts.recipe ?? DEFAULT_RECIPE).biome), terrain.waterway() !== null);
+  const river = terrain.waterway() !== null;
+  const mix = groundMix(opts.mix ?? homeMix(DOCTRINES.combined.mix, (opts.recipe ?? DEFAULT_RECIPE).biome), river);
+  // And its defenders dig guns in on the far bank (SPEC §W4): as many as its threat buys, or as practice says.
+  const farBank = river ? (opts.farBank ?? farBankMost(opts.seed, threat)) : 0;
   // Beside a rail line it starts in the lane, on the line's wide side; beside a river, in the lane on the land side.
   const behemoth = restoreBehemoth(opts.behemoth ?? newRun(opts.seed).behemoth, startX, terrain.hasLine || recipe.river ? terrain.laneY(START_X) : terrain.height / 2);
   const frame = createFrame({ ...CAMERA, width: opts.frameWidth }, frameFocus(behemoth), behemoth.chassis.speed.cruise);
@@ -323,7 +332,7 @@ export function createWorld(opts: WorldOptions): World {
     mix: mode.train ? mode.train.waves : waveMix(mix),
     encounter: createEncounter(
       opts.seed,
-      { threat, mix, postScale: (opts.postScale ?? 1) * mode.posts, waveScale: opts.waveScale ?? 1, alertPace: opts.alertPace ?? 1 },
+      { threat, mix, postScale: (opts.postScale ?? 1) * mode.posts, waveScale: opts.waveScale ?? 1, alertPace: opts.alertPace ?? 1, ...(farBank > 0 ? { farBank } : {}) },
       startX,
       // An endless world's posts are laid a stretch at a time (`createEndless`): none here.
       endless ? startX : exitX,

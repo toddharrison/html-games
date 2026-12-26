@@ -61,7 +61,7 @@ The buildings under the light · The city under the light · Street lamps · Lit
 Rail line (an armored train's track, station, and bridges) · Terrain hazards · Swept mines pulse a warning ring · The rail line and hazards under the light
 
 ## [3. Terrain: the river down the field](features/03-river.md)
-The river battle's ground (a river the whole length of the field) · The desert's and the arctic's river, drawn · Boats: units that move on water · The patrol boat · The patrol boat, drawn · The gunboat · A fallen span blocks the channel while it is near the view · The gunboat, drawn
+The river battle's ground (a river the whole length of the field) · The desert's and the arctic's river, drawn · Boats: units that move on water · The patrol boat · The patrol boat, drawn · The gunboat · A fallen span blocks the channel while it is near the view · The gunboat, drawn · Land units keep to the land side · Guns on the far bank
 
 ## [4. Collisions](features/04-collisions.md)
 Crush and plow · Trees and hedges cost nothing; rubble is easier on the treads · Trailer crush · The trailer meets rock, trains, bridges, and ice · Deflect off rock · Meeting the armored train · Ground box · Turned hit box
@@ -136,7 +136,7 @@ The Monolith's batteries and bays · The Monolith's entrance and its heavy rocke
 The Monolith on screen: the prow, the lead, the banners · The Monolith under the light
 
 ## [9. Run loop and saves: the sector map, events, callsigns](features/09-sector-map.md)
-Sector map · Events · Events reworked: after battles only, nothing useless, upgrades past the limit, pay for driving on · Sector map art · Callsigns
+Sector map · Events · Events reworked: after battles only, nothing useless, upgrades past the limit, pay for driving on · Sector map art · Callsigns · River battles on the map
 
 ## [10. Depot](features/10-depot.md)
 Depot · Trading actions in · Buying an action · Scrolling For sale list · Fitted weapons greyed out · Resale · Partial repair · Component upgrades (grades and mods) · A weapon of every size, and generations by sector · Outboard tread upgrades and the Auto link · Ram plow in the depot profile · The depot's profile: the exploded view · Depot actions by area, and Rearm all · The panel fits the smallest screen · Playtest bots at the map, the depot, and events

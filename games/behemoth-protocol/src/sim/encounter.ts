@@ -2,7 +2,7 @@ import { APPROACHES, type ApproachId } from '../content/approaches';
 import { BIOMES, type BiomeId } from '../content/biomes';
 import { DOCTRINES, type DoctrineId } from '../content/doctrines';
 import { ENEMIES, type EnemyId, type WaveSide } from '../content/enemies';
-import { ENCOUNTER, GUARD, SPAWNER } from '../content/tuning';
+import { ENCOUNTER, FAR_BANK, GUARD, SPAWNER } from '../content/tuning';
 import { frameRight } from './frame';
 import { Rng, hashSeed } from './rng';
 import { burrowSpot, cheapest, coverSpot, drawUnit, edgeSpot, entryPoint, hedgeSpot, liveThreat, openSpot } from './spawner';
@@ -13,6 +13,7 @@ import { postTower, towerDue } from './laser';
 import { apcPrice, drawLoad, fieldApc, fitLoad, waveApc, type ApcLoad } from './apc';
 import { commandable, commandsKind, JEEP_SALT, placeJeep, waveJeep } from './command';
 import { postedMost, riverSpot, waveMix } from './boat';
+import { placeFarBank } from './banks';
 import type { World } from './world';
 
 /**
@@ -45,6 +46,8 @@ export interface DefenderPost {
   apc?: ApcLoad;
   /** A command jeep (SPEC §7.13) comes with it, behind its units, paid from `units` (`jeepPost`). */
   jeep?: true;
+  /** On a river battle, this many field batteries dug in on the far bank opposite it (SPEC §W4, `placeFarBank`), paid from its share before its units are drawn. */
+  farBank?: number;
 }
 
 export interface AlertClock {
@@ -76,6 +79,8 @@ export interface Forces {
   waveScale: number;
   /** How fast the alert clock runs (×, default 1). */
   alertPace?: number;
+  /** A river battle's guns on the far bank (SPEC §W4, `FAR_BANK`): how many its posts buy. Missing on any other battle. */
+  farBank?: number;
 }
 
 export interface EncounterState {
@@ -140,9 +145,21 @@ export function planDefenders(seed: number, forces: Forces, startX: number, exit
   const beside = waveMix(mix);
   const posted = (Object.keys(mix) as EnemyId[]).filter((id) => !(id in beside)).map((id) => ({ id, left: postedMost(seed, id, threat) }));
   const without = (ids: readonly EnemyId[]) => (ids.length > 0 ? Object.fromEntries(Object.entries(mix).filter(([id]) => !ids.includes(id as EnemyId))) : mix);
+  // A river battle's far-bank guns (SPEC §W4): each is due at a mark spread evenly from the first post's
+  // earliest line to the last post's (so every mark has a post at or past it), and is bought by the first
+  // post at or past it, out of that post's share before it draws. A battle with none draws as before.
+  const banked = forces.farBank ?? 0;
+  const lo = startX + d.first[0];
+  const hi = Math.max(lo, exitX - d.clearOfExit - spacing[1]);
+  let marked = 0;
   const posts: DefenderPost[] = [];
   for (let x = startX + rng.range(d.first[0], d.first[1]), k = 0; x < exitX - d.clearOfExit; x += rng.range(spacing[0], spacing[1]), k++) {
-    const share = threat * postScale * rng.range(d.share[0], d.share[1]);
+    let farBank = 0;
+    while (marked < banked && lo + ((hi - lo) * (marked + 0.5)) / banked <= x) {
+      farBank++;
+      marked++;
+    }
+    const share = threat * postScale * rng.range(d.share[0], d.share[1]) - farBank * ENEMIES[FAR_BANK.unit].threat;
     let budget = share;
     const units: EnemyId[] = [];
     while (budget >= floor) {
@@ -163,7 +180,7 @@ export function planDefenders(seed: number, forces: Forces, startX: number, exit
     const guards = guardPost(guardRng, units, left);
     const radar = radarPost(radarRng, mix.mobileRadar ?? 0, units, left, guards);
     for (const b of posted) if (units.includes(b.id)) b.left--;
-    if (units.length > 0 || laser || apc) posts.push({ x, units, ...(guards > 0 ? { guards } : {}), ...(radar ? { radar } : {}), ...(laser ? { laser } : {}), ...(apc ? { apc } : {}), ...(jeep ? { jeep } : {}) });
+    if (units.length > 0 || laser || apc || farBank > 0) posts.push({ x, units, ...(guards > 0 ? { guards } : {}), ...(radar ? { radar } : {}), ...(laser ? { laser } : {}), ...(apc ? { apc } : {}), ...(jeep ? { jeep } : {}), ...(farBank > 0 ? { farBank } : {}) });
   }
   return posts;
 }
@@ -334,7 +351,7 @@ function stepDefenders(w: World): void {
       const def = ENEMIES[id];
       const from = reach - SPAWNER.spawnDistance;
       const to = post.x + ENCOUNTER.defenders.coverDepth;
-      let at = def.spawn === 'cover' ? coverSpot(w, from, to) : def.spawn === 'hedge' ? hedgeSpot(w, from, to) : null;
+      let at = def.spawn === 'cover' ? coverSpot(w, from, to) : def.spawn === 'hedge' ? hedgeSpot(w, from, to, def) : null;
       // A hedge gun with no hedge or wood to dig into isn't fielded.
       if (!at && def.spawn === 'hedge') continue;
       if (def.spawn === 'burrow') {
@@ -369,6 +386,8 @@ function stepDefenders(w: World): void {
       for (let step = 0; !at && step < 4; step++) at = openSpot(w, ENEMIES.apc, reach + step * 2 * w.terrain.tileSize);
       if (at) fieldApc(w, post.apc, at.x, at.y);
     }
+    // Its far-bank guns dig in across the river opposite it (SPEC §W4), with no guard, radar, or jeep.
+    for (let i = 0; i < (post.farBank ?? 0); i++) placeFarBank(w, reach);
   }
 }
 
@@ -420,7 +439,7 @@ export function arrival(w: World, id: EnemyId): { x: number; y: number } | null 
   if (def.spawn === 'edge') return edgeSpot(w, def, frameRight(w.frame) + SPAWNER.spawnDistance);
   if (def.spawn === 'hedge') {
     const ahead = frameRight(w.frame);
-    return hedgeSpot(w, ahead, ahead + SPAWNER.coverBand[1]);
+    return hedgeSpot(w, ahead, ahead + SPAWNER.coverBand[1], def);
   }
   if (def.spawn === 'burrow') return burrowSpot(w, frameRight(w.frame) + SPAWNER.coverBand[0]);
   if (def.spawn === 'cover') {

@@ -6,7 +6,7 @@ import { ENEMIES, type EnemyId } from '../content/enemies';
 import type { BattleModeId } from '../content/modes';
 import type { TrainCarId } from '../content/trainCars';
 import type { MonolithSetup } from './monolith';
-import { battleAlertPace, battleCondition, battleEnemy, battleLength, battleObjective, battleRecipe, battleSeed, salvageScale, type RunState } from './run';
+import { battleAlertPace, battleCondition, battleEnemy, battleLength, battleObjective, battleRecipe, battleSeed, currentBattle, salvageScale, type RunState } from './run';
 import { battleTrial } from './trials';
 import type { Strength } from './sectorMap';
 import type { RiverSide, WorldOptions } from './world';
@@ -38,7 +38,7 @@ export interface BattleOverrides {
   discovered?: readonly EnemyId[];
   /** A city battle's railway gun for certain (where it can stand) or none (`WorldOptions.cityGun`); missing, the battle's own draw. */
   cityGun?: 'on' | 'off';
-  /** The battle fought beside a river down the field (`WorldOptions.river`): an Assault only; missing, none. */
+  /** The battle fought beside a river down the field (`WorldOptions.river`): an Assault only; missing, the node's (`BattleIntel.river`: on, its side the seed's) or none. */
   river?: RiverSide;
 }
 
@@ -49,6 +49,8 @@ export interface BattleOverrides {
  */
 export function battleWorldOptions(run: RunState, frameWidth: number, fieldRows: number, over: BattleOverrides = {}): WorldOptions {
   const recipe = battleRecipe(run, over.recipe);
+  // A river battle on the map is fought as the practice one is, the river's side from the battle's own seed (SPEC §W2).
+  const river = over.river ?? (currentBattle(run).river ? 'on' : undefined);
   const enemy = battleEnemy(run, recipe, over.doctrine);
   // A run's opening battle is fought without the units kept out of it (`EnemyDef.notFirst`: sappers,
   // SPEC §7.5), so it stays the plain fight it was. A practice mix (`over.mix`) fields what it says.
@@ -69,7 +71,7 @@ export function battleWorldOptions(run: RunState, frameWidth: number, fieldRows:
     sighted: run.sighted,
     ...(over.discovered ? { discovered: over.discovered } : {}),
     ...(over.cityGun ? { cityGun: over.cityGun } : {}),
-    ...(over.river ? { river: over.river } : {}),
+    ...(river ? { river } : {}),
     salvageScale: salvageScale(run),
     trial: battleTrial(run),
   };

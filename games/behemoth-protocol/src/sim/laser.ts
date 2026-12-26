@@ -6,6 +6,7 @@ import { applyHit, hitArc, hitched, hullBox } from './behemoth';
 import { enemyCanSee } from './conditions';
 import { damageDrone } from './drones';
 import { spawnEnemy } from './enemies';
+import { bankAt, keptAshore } from './banks';
 import type { Enemy, LaserLane } from './entities';
 import { fireKey, igniteTile } from './fire';
 import { angleDiff, clamp, orientedBox, rotateToward, toBox, type Box } from './math';
@@ -273,8 +274,8 @@ export function towerDue(w: World, x: number): boolean {
 }
 
 /**
- * A post's tower (SPEC §7.11), put down at x: on open, dry ground somewhere across the field there,
- * or a tile or two on, rolled on a stream of the post's own so the rest of the post is placed as it
+ * A post's tower (SPEC §7.11), put down at x: on open, dry ground somewhere across the field there
+ * (on a river battle, on the land side), or a tile or two on, rolled on a stream of the post's own so the rest of the post is placed as it
  * would be anyway. It stands well beyond the ground laid out so far, so it reads the ground there as
  * it will be laid out (`generateChunk`, pure) without laying it out: the terrain the world keeps
  * stays what it would be. Null if there's nowhere.
@@ -293,10 +294,12 @@ export function postTower(w: World, x: number): Enemy | null {
   };
   const rng = new Rng(hashSeed(w.seed, 0x1a5f, Math.round(x)));
   const margin = def.radius + 8;
+  // On a river battle it never moves, so cannot cross the channel: it stands on the land side (sim/banks.ts).
+  const ashoreOnly = keptAshore(t, def);
   for (let k = 0; k < 16; k++) {
     const at = { x: x + Math.floor(k / 4) * ts, y: rng.range(margin, t.height - margin) };
     const tile = ground(at.x, at.y);
-    if (tile && MATERIALS[tile.mat].speed.tracked[tile.state] > 0 && !isWet(tile.mat) && !stopsShots(tile)) return spawnEnemy(w, def.id, at.x, at.y);
+    if (tile && MATERIALS[tile.mat].speed.tracked[tile.state] > 0 && !isWet(tile.mat) && !stopsShots(tile) && (!ashoreOnly || bankAt(t, at.x, at.y) === 'land')) return spawnEnemy(w, def.id, at.x, at.y);
   }
   return null;
 }

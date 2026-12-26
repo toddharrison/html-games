@@ -2,10 +2,8 @@ import { TRAIN_LAYOUT } from '../content/trainCars';
 import { MODES, type BattleModeId } from '../content/modes';
 import Phaser from 'phaser';
 import { RESOLUTION } from '../config';
-import { APPROACHES } from '../content/approaches';
 import { BIOMES } from '../content/biomes';
 import { ARMOR_ARCS } from '../content/chassis';
-import { DOCTRINES } from '../content/doctrines';
 import { ENEMIES } from '../content/enemies';
 import { DEPOT, DIRECTIVE } from '../content/tuning';
 import { WEAPONS } from '../content/weapons';
@@ -13,7 +11,8 @@ import { CALLSIGNS } from '../content/callsigns';
 import { DIFFICULTIES } from '../content/difficulties';
 import { DIRECTIVES } from '../content/directives';
 import { integrityColor } from '../render/hud/cutaway';
-import { makeMapBackground, MAP_ICON, mapIconSheet, type MapIcon } from '../render/oldPictures/mapArt';
+import { conditionBadge, makeMapBackground, MAP_ICON, mapIconSheet, modeBadge, riverMark, type FillRect, type MapIcon } from '../render/oldPictures/mapArt';
+import { defendersLine, groundLine, INTEL_MARGIN, INTEL_W } from '../render/text/mapIntel';
 import { firstFit, charsIn } from '../render/text/textLayout';
 import { below, updateText, uiRow, uiText, type TextStyle } from '../render/text/uiText';
 import { hex, PAL } from '../render/palette';
@@ -306,34 +305,14 @@ export class MapScene extends Phaser.Scene {
     this.add.image(x, y, mapIconSheet(biome), this.iconFor(n, hidden)).setAlpha(alpha);
     if (n.kind !== 'battle') return;
     const g = this.add.graphics().setAlpha(alpha);
+    const fill: FillRect = (fx, fy, w, h, color) => g.fillStyle(hex(color), 1).fillRect(fx, fy, w, h);
     const by = y - MAP_ICON / 2 + 3;
 
-    // The condition (SPEC §4.6) under the icon's left shoulder: a moon and a star for night, a
-    // raincloud for a storm, with a bolt for a thunderstorm (shapes, not letters, so they never read
-    // as a mode's initial).
+    // The condition (SPEC §4.6) under the icon's left shoulder.
     const cond = n.battle!.condition;
-    if (cond) {
-      const cx = x - MAP_ICON / 2 + 3;
-      const cy = y + MAP_ICON / 2 - 4;
-      g.fillStyle(hex(PAL.outline), 1).fillRect(cx - 4, cy - 4, 9, 9);
-      g.fillStyle(hex(cond === 'night' ? '#1c2440' : '#3a4654'), 1).fillRect(cx - 3, cy - 3, 7, 7);
-      const px = (color: string, cells: readonly (readonly [number, number, number?])[]) => {
-        g.fillStyle(hex(color), 1);
-        for (const [dx, dy, w = 1] of cells) g.fillRect(cx + dx, cy + dy, w, 1);
-      };
-      if (cond === 'night') {
-        px('#e8e2b0', [[-2, -1, 2], [-3, 0, 4], [-3, 1, 4], [-2, 2, 2]]);
-        px('#fff6d0', [[2, -2], [3, -1]]);
-      } else if (cond === 'thunderstorm') {
-        // The raincloud with a bolt out of it.
-        px('#e4e9ee', [[-1, -3, 3], [-3, -2, 7], [-3, -1, 7]]);
-        px('#f2d64b', [[0, 0, 2], [-1, 1, 2], [0, 2, 2], [0, 3]]);
-        px('#8fb4d8', [[-3, 1], [3, 1], [-2, 3], [2, 3]]);
-      } else {
-        px('#e4e9ee', [[-1, -3, 3], [-3, -2, 7], [-3, -1, 7]]);
-        px('#8fb4d8', [[-2, 1], [0, 1], [2, 1], [-1, 3], [1, 3]]);
-      }
-    }
+    if (cond) conditionBadge(fill, x, y, cond);
+    // A river battle's mark at the icon's foot (SPEC §W2). Never fogged.
+    if (n.battle!.river) riverMark(fill, x, y);
 
     // The defenders' marker on the icon's shoulder: red, or amber for strong defenses; an objective
     // gets a bigger one. Strength only shows when it isn't fogged.
@@ -349,10 +328,8 @@ export class MapScene extends Phaser.Scene {
     // A Pursuit shows as its Directive's own until the Monolith is identified (`shownMode`).
     const mode = shownMode(n.battle!.mode, this.run.directive);
     if (mode !== 'assault') {
-      const mx = x - MAP_ICON / 2 + 3;
-      g.fillStyle(hex(PAL.outline), 1).fillRect(mx - 4, by - 4, 9, 9);
-      g.fillStyle(hex(PAL.hudBg), 1).fillRect(mx - 3, by - 3, 7, 7);
-      this.text(mx - 1, by - 2, MODES[mode].name[0]!, PAL.amber).setAlpha(alpha);
+      const letter = modeBadge(fill, x, y);
+      this.text(letter.x, letter.y, MODES[mode].name[0]!, PAL.amber).setAlpha(alpha);
     }
   }
 
@@ -562,8 +539,9 @@ export class MapScene extends Phaser.Scene {
       field('Directive', `${mode.name}: ${directiveAsk(this.run.directive, this.run.behemoth.chassis, undefined, shown, mobile).toLowerCase()}`, PAL.amber);
       t(final ? 'Decides the Directive' : `Taken: +${DIRECTIVE.sectorReward} depot action`, final ? PAL.glowHot : PAL.glow, 4);
     } else field('Mode', `${mode.name}: ${mode.goal.toLowerCase()}`, shown === 'assault' ? PAL.hudText : PAL.amber);
-    field('Ground', fog('approach') ? '?' : intel.approach ? APPROACHES[intel.approach].name : `${BIOMES[this.run.map.sectors[this.sector]!.biome].name} mix`);
-    field('Defenders', fog('doctrine') ? '?' : `${DOCTRINES[intel.doctrine].name}: ${DOCTRINES[intel.doctrine].intel.toLowerCase()}`);
+    // A river battle says so on both lines whatever the fog hides (SPEC §W2).
+    field('Ground', groundLine(intel, this.run.map.sectors[this.sector]!.biome, fog('approach')));
+    field('Defenders', defendersLine(intel, fog('doctrine')));
     const strength = intel.strength === 'objective' ? 'Objective: heavy' : intel.strength === 'strong' ? 'Strong' : 'Normal';
     field('Strength', fog('strength') ? '?' : strength, intel.strength === 'normal' ? PAL.hudText : PAL.amber);
     // An event moved the defenders (SPEC §8.3); shown with the strength.
@@ -620,9 +598,6 @@ const INK_TEXT = '#1d1a16';
 /** The left panel's width (from x = 12, short of the map sheet's frame), and the panels' line spacing. */
 const PANEL_W = 120;
 const LINE = 9;
-/** The intel panel's width at the right edge, and the gap its text keeps from the screen edge. */
-const INTEL_W = 160;
-const INTEL_MARGIN = 4;
 
 
 function dashed(g: Phaser.GameObjects.Graphics, x1: number, y1: number, x2: number, y2: number, width: number, color: number, alpha: number): void {

@@ -72,7 +72,7 @@ export class BootScene extends Phaser.Scene {
       let run: RunState = practiceRun(
         seed,
         loadout,
-        { directive: v.directive, difficulty: v.difficulty, sectors: v.sectors },
+        { directive: v.directive, difficulty: v.difficulty, sectors: v.sectors, rivers: v.maprivers },
       );
       const salvage = v.salvage;
       if (salvage !== undefined) run = { ...run, salvage };

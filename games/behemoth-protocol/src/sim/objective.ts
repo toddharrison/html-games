@@ -4,6 +4,7 @@ import { isWet } from '../content/terrain';
 import { DIRECTIVE, GUARD, OBJECTIVE, PURSUIT, SPAWNER, TERRAIN_GEN } from '../content/tuning';
 import type { BehemothState } from './behemoth';
 import { spawnEnemy } from './enemies';
+import { ashore, keptAshore, landNear } from './banks';
 import type { Enemy } from './entities';
 import { frameRight, inFrame } from './frame';
 import { enemyCanSee } from './conditions';
@@ -281,13 +282,17 @@ function guard(w: World, hauler: Enemy): void {
 /**
  * A gun truck on guard (SPEC §7.6) at a field battery or a Breach wall's gun (`post`): set down just
  * beyond it from the hull, standing still with its gun on the hull, the guard role given
- * (`GUARD.role`, sim/ai/guard.ts). Null with no open, dry ground there.
+ * (`GUARD.role`, sim/ai/guard.ts). Null with no open, dry ground there. On a river battle it cannot
+ * cross the channel: a spot that is not on the land side gives way to the land nearest the gun
+ * (`landNear`, sim/banks.ts).
  */
 export function postGuard(w: World, post: { x: number; y: number }): Enemy | null {
   const b = w.behemoth;
   const d = Math.hypot(post.x - b.x, post.y - b.y) || 1;
   const behind = GUARD.role.behind;
-  const at = laneSpot(w, GUARD.unit, post.x + ((post.x - b.x) / d) * behind, post.y + ((post.y - b.y) / d) * behind);
+  const def = ENEMIES[GUARD.unit];
+  let at = laneSpot(w, GUARD.unit, post.x + ((post.x - b.x) / d) * behind, post.y + ((post.y - b.y) / d) * behind);
+  if (at && keptAshore(w.terrain, def) && !ashore(w.terrain, def, at.x, at.y)) at = landNear(w.terrain, def, post.x, post.y);
   if (!at) return null;
   const e = spawnEnemy(w, GUARD.unit, at.x, at.y);
   e.role = GUARD.role;

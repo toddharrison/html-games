@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { ApproachId } from '../../content/approaches';
 import { BIOME_IDS, type BiomeId } from '../../content/biomes';
+import type { ConditionId } from '../../content/conditions';
 import { Rng, hashSeed } from '../../sim/rng';
 import { canvasTexture, Painter } from '../painter';
 import { PAL } from '../palette';
@@ -463,6 +464,73 @@ function outline(ctx: CanvasRenderingContext2D, ox: number, size: number, color:
   }
   ctx.fillStyle = color;
   for (let i = 0; i < edge.length; i += 2) ctx.fillRect(ox + edge[i]!, edge[i + 1]!, 1, 1);
+}
+
+// ── A battle node's badges (drawn over its icon by the map screen) ─────────────────────────────
+
+/** Fills a rectangle in a colour: what a node's badges are drawn with, by the map screen's graphics or into a picture in Node. */
+export type FillRect = (x: number, y: number, w: number, h: number, color: string) => void;
+
+/**
+ * The battle's condition (SPEC §4.6) under the icon's left shoulder, for the icon centred on (x, y): a
+ * moon and a star for night, a raincloud for a storm, with a bolt for a thunderstorm (shapes, not
+ * letters, so they never read as a mode's initial).
+ */
+export function conditionBadge(fill: FillRect, x: number, y: number, cond: ConditionId): void {
+  const cx = x - MAP_ICON / 2 + 3;
+  const cy = y + MAP_ICON / 2 - 4;
+  fill(cx - 4, cy - 4, 9, 9, PAL.outline);
+  fill(cx - 3, cy - 3, 7, 7, cond === 'night' ? '#1c2440' : '#3a4654');
+  const px = (color: string, cells: readonly (readonly [number, number, number?])[]) => {
+    for (const [dx, dy, w = 1] of cells) fill(cx + dx, cy + dy, w, 1, color);
+  };
+  if (cond === 'night') {
+    px('#e8e2b0', [[-2, -1, 2], [-3, 0, 4], [-3, 1, 4], [-2, 2, 2]]);
+    px('#fff6d0', [[2, -2], [3, -1]]);
+  } else if (cond === 'thunderstorm') {
+    // The raincloud with a bolt out of it.
+    px('#e4e9ee', [[-1, -3, 3], [-3, -2, 7], [-3, -1, 7]]);
+    px('#f2d64b', [[0, 0, 2], [-1, 1, 2], [0, 2, 2], [0, 3]]);
+    px('#8fb4d8', [[-3, 1], [3, 1], [-2, 3], [2, 3]]);
+  } else {
+    px('#e4e9ee', [[-1, -3, 3], [-3, -2, 7], [-3, -1, 7]]);
+    px('#8fb4d8', [[-2, 1], [0, 1], [2, 1], [-1, 3], [1, 3]]);
+  }
+}
+
+/**
+ * The box a Breach's, Chase's, or Intercept's initial sits in on the icon's left shoulder (SPEC §4.4),
+ * for the icon centred on (x, y). Returns where the letter is written (its top-left corner).
+ */
+export function modeBadge(fill: FillRect, x: number, y: number): { x: number; y: number } {
+  const mx = x - MAP_ICON / 2 + 3;
+  const my = y - MAP_ICON / 2 + 3;
+  fill(mx - 4, my - 4, 9, 9, PAL.outline);
+  fill(mx - 3, my - 3, 7, 7, PAL.hudBg);
+  return { x: mx - 1, y: my - 2 };
+}
+
+/** The river mark's pixels (SPEC §W2): `c` a crest, `b` water, `d` deep water; the ink outline goes round them. */
+const RIVER_MARK = ['.cc....cc..', 'cbbc..cbbcc', 'bbbbbbbbbbb', 'dbbbddbbbdd'];
+const RIVER_INK: Record<string, string> = { c: '#d8f0ff', b: '#3f86bf', d: '#2a5d8c' };
+
+/**
+ * A river battle's mark (SPEC §W2) at the foot of the icon centred on (x, y), right of the condition's
+ * badge: a short run of blue water with light crests, in the map art's one-pixel ink outline. No
+ * letter, so it never reads as a mode's initial.
+ */
+export function riverMark(fill: FillRect, x: number, y: number): void {
+  // The outlined mark's top-left corner; it ends on the row the condition's badge ends on.
+  const ox = x - 4;
+  const oy = y + MAP_ICON / 2 + 1 - (RIVER_MARK.length + 2);
+  const at = (cx: number, cy: number) => RIVER_MARK[cy]?.[cx] ?? '.';
+  for (let cy = -1; cy <= RIVER_MARK.length; cy++) {
+    for (let cx = -1; cx <= RIVER_MARK[0]!.length; cx++) {
+      const c = at(cx, cy);
+      if (c !== '.') fill(ox + 1 + cx, oy + 1 + cy, 1, 1, RIVER_INK[c]!);
+      else if ([at(cx - 1, cy), at(cx + 1, cy), at(cx, cy - 1), at(cx, cy + 1)].some((n) => n !== '.')) fill(ox + 1 + cx, oy + 1 + cy, 1, 1, INK);
+    }
+  }
 }
 
 // ── The background ──────────────────────────────────────────────────────────────────────────────

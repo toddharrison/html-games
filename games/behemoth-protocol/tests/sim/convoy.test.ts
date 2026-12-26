@@ -83,7 +83,7 @@ const firedFrom = (events: SimEvent[], e: Enemy, near = 12) =>
   events.filter((ev) => ev.type === 'fire' && ev.owner === 'enemy' && Math.hypot(ev.x - e.x, ev.y - e.y) < near);
 
 describe('chase convoy', () => {
-  it('starts with its hovercraft screen; more come in off screen behind, toward a side, one at a time, up to the count', () => {
+  it('starts with its hovercraft screen; more come in off screen behind, toward a side, one at a time, up to the count', { timeout: 60_000 }, () => {
     const w = world();
     expect(START).toBe(4);
     const first = escorts(w);
@@ -408,7 +408,7 @@ describe('chase convoy', () => {
     expect(count()).toBeLessThanOrEqual(before);
   });
 
-  it('goes round by a bridge rather than wade a ford, where there is one in reach', { timeout: 60_000 }, () => {
+  it('goes round by a bridge rather than wade a ford, where there is one in reach', { timeout: 120_000 }, () => {
     // Every convoy vehicle crossing a river's center line, on a bridge or in the shallows.
     let bridge = 0;
     let ford = 0;

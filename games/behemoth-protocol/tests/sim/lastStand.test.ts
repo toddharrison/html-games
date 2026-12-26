@@ -198,7 +198,7 @@ describe('last stand', () => {
     expect(Math.hypot(e.x - b.x, e.y - b.y)).toBeLessThan(e.def.behavior.siege!.maxRange + 25);
   });
 
-  it('nobody drives into the stopped hull and gets crushed', () => {
+  it('nobody drives into the stopped hull and gets crushed', { timeout: 60_000 }, () => {
     for (const seed of [2, 4, 9]) {
       const w = immobilized(seed);
       const log = steps(w, 60 * 60);

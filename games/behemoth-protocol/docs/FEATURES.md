@@ -46,7 +46,7 @@ Terrain preview · Weapon lab · Text audit · The picture desk · Headless scre
 Behemoth movement · Eased steering · Mass and tread capacity · Overload eases to a floor · Camera-follow frame · Vertical scrolling
 
 ## [3. Terrain: chunks, rock, rivers, biomes, features, ground looks](features/03-terrain.md)
-Terrain chunks · Rock outcrops and ridges · Rock can't box a hull in · Rivers (terrain type 6) · Biome × approach recipes · Common terrain features · Biome terrain · Ground looks (seasons) · Run-over woods leave wreckage · Woods, hedges, crops, and lawns under the light · The ground under the light · Roads, walls, bridges, and cars under the light
+Terrain chunks · Rock outcrops and ridges · Rock can't box a hull in · Rivers (terrain type 6) · Biome × approach recipes · Common terrain features · Biome terrain · Ground looks (seasons) · Run-over woods leave wreckage · Woods, hedges, crops, and lawns under the light · The ground under the light · Roads, walls, bridges, and cars under the light · Rock at different heights
 
 ## [3. Terrain: settlements, roads, craters, the way forward, civilian traffic](features/03-settlements-and-roads.md)
 Settlements, roads, cars, and footbridges · Round craters, bridge edges, and painted dunes and drifts · The way forward: a wider lane, wider gaps, a ford on the lane, crossings that lead to it · Civilian traffic

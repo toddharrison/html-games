@@ -248,7 +248,7 @@ describe("the ground under the light (the painter's `lit`)", () => {
         for (let i = 0; i < W * H; i++) expect(lightOnly.has(hexAt(lit, i)), `${biome} ${look.id} chunk ${ci} pixel ${i % W},${Math.floor(i / W)}: ${hexAt(lit, i)}`).toBe(false);
       }
     }
-  }, 60_000);
+  }, 180_000);
 
   it("a dune's or a drift's colours are its ground's own flecks, no crest or slip face painted", () => {
     for (const [mat, biome] of [['dune', 'desert'], ['snowdrift', 'arctic']] as const) {

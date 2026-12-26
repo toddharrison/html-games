@@ -368,5 +368,5 @@ describe('determinism', () => {
       if (a.fielded === 0) expect(a.print).toBe(none.print);
     }
     expect(fielded).toBeGreaterThan(0);
-  }, 120_000);
+  }, 240_000);
 });

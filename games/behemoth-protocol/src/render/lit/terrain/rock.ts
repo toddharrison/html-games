@@ -1,9 +1,10 @@
 import { BIOME_IDS, type BiomeId } from '../../../content/biomes';
-import { Rng } from '../../../sim/rng';
-import { LOOKS, lookPalette, type Pal } from '../../looks';
+import { hashSeed, Rng } from '../../../sim/rng';
+import { LOOKS, lookPalette, type Look, type Pal } from '../../looks';
 import { CLUMP, TILE } from '../../views/tileFrames';
 import type { LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
+import { levelTop } from '../../views/rockHeights';
 import { paint, rgbaOf, type LitPicture } from '../picture';
 
 /**
@@ -17,20 +18,47 @@ import { paint, rgbaOf, type LitPicture } from '../picture';
  */
 
 /**
- * A sheet no old picture stands behind: every boulder an outcrop is laid from, `OUTCROP` of them
- * for each biome and look, framed `rockFrame('<biome>_<look>', n)`. The old sheet has two rock
- * frames, and two pictures over many tiles show as a repeat; the light pilot gives each rock tile
- * one of its look's by where it stands (render/light/pilot.ts `vary`).
+ * A sheet no old picture stands behind: every boulder an outcrop is laid from at the middle height
+ * (`MIDDLE`, the boulders as they were first drawn), `OUTCROP` of them for each biome and look,
+ * framed `rockFrame('<biome>_<look>', n)`, made with the page. The old sheet has two rock frames,
+ * and two pictures over many tiles show as a repeat; each rock tile is given one of its look's by
+ * where it stands, at its own height (`rockChoice`).
  */
 export const LIT_ROCKS = 'lit_rocks';
 
-/** How many boulders a look has for an outcrop: four places of a 2×2 block of tiles (the pilot's), two pictures to each. */
+/** How many boulders a look has for an outcrop at each height: four places of a 2×2 block of tiles, two pictures to each. */
 export const OUTCROP = 8;
 
 /** A boulder's frame on `LIT_ROCKS`: `sheet` is the biome and look as the terrain sheets name them (`temperate_spring`). */
 export const rockFrame = (sheet: string, n: number): string => `${sheet}.${n}`;
 
 const R = HEIGHTS.rock;
+
+/** The height the boulders were first drawn at, made with the page on `LIT_ROCKS`: `HEIGHTS.rock.levels`' one at rise 1. */
+export const MIDDLE = R.levels.findIndex((l) => l.rise === 1);
+
+/**
+ * A biome and look's sheet of its boulders at every other height, made when a battle first needs
+ * them (`rocksFor`; the light pilot puts them on a texture of this key), framed `<level>.<n>`.
+ */
+export const rockSheet = (sheet: string): string => `${LIT_ROCKS}_${sheet}`;
+
+/**
+ * The boulder a rock tile shows, by where it stands and the height it is drawn at (`level`, from
+ * render/views/rockHeights.ts): its texture and frame, and whether it is turned over top to bottom
+ * (a boulder leans no way, so either way up is right). `sheet` is the biome and look (`temperate_spring`);
+ * `x`, `y` the tile's place across and up the screen. The boulders are handed out by the four places
+ * of a 2×2 block of tiles, two to each place: no tile has the same boulder as any of its eight
+ * neighbours at its height, and which of its place's two, and which way up, is a hash of the tile,
+ * so an outcrop of many tiles shows no repeat and no grid.
+ */
+export function rockChoice(sheet: string, x: number, y: number, level: number): { key: string; frame: string; flipY: boolean } {
+  const per = OUTCROP / 4;
+  const h = hashSeed(x, y, 0x70c);
+  const n = (((x & 1) << 1) | (y & 1)) * per + (h % per);
+  const flipY = ((h >>> 8) & 1) === 1;
+  return level === MIDDLE ? { key: LIT_ROCKS, frame: rockFrame(sheet, n), flipY } : { key: rockSheet(sheet), frame: `${level}.${n}`, flipY };
+}
 const C = CLUMP / 2;
 /** A face is never smaller than this many pixels (seams and cracks not counted), with at least `INSIDE` of them clear of its edge: no shards. */
 export const SMALLEST_FACE = 10;
@@ -75,12 +103,14 @@ const DEEP = 3;
 const SEAM = 4;
 const FLECK = 5;
 
-/** A boulder's build, the same in every look: its heights, what each pixel is, and where snow lies in the arctic and moss elsewhere. */
+/** A boulder's build, the same in every look: its heights, what each pixel is, and where snow lies in the arctic and moss elsewhere; which face each pixel is on, and where a seam is cut into it. */
 interface Shape {
   z: Float32Array;
   code: Uint8Array;
   cap: Uint8Array;
   moss: Uint8Array;
+  face: Int16Array;
+  cut: Uint8Array;
 }
 
 /**
@@ -219,14 +249,67 @@ function shards(face: Int16Array, open: (i: number) => boolean): number[] {
  */
 const SEEDS = [695, 730, 770, 1329, 1783, 1947, 3817, 5643];
 
-/** Boulder `n`'s build: its seed's first fit design. */
-function shapeOf(n: number): Shape {
-  const rng = new Rng(SEEDS[n]!);
-  for (let tries = 0; tries < 5000; tries++) {
-    const shape = build(rng, design(rng));
-    if (shape) return shape;
+const shapes = new Map<string, Shape>();
+
+/** Boulder `n`'s build at a height (`HEIGHTS.rock.levels`): its seed's first fit design, raised to the level (`atLevel`). Made once. */
+function shapeOf(n: number, level = MIDDLE): Shape {
+  const id = `${level}.${n}`;
+  let shape = shapes.get(id);
+  if (shape) return shape;
+  if (level !== MIDDLE) shape = atLevel(shapeOf(n), level);
+  else {
+    const rng = new Rng(SEEDS[n]!);
+    for (let tries = 0; tries < 5000 && !shape; tries++) shape = build(rng, design(rng)) ?? undefined;
+    if (!shape) throw new Error(`rock ${n}: no boulder without a shard`);
   }
-  throw new Error(`rock ${n}: no boulder without a shard`);
+  shapes.set(id, shape);
+  return shape;
+}
+
+/**
+ * A boulder raised (or lowered) to a height: every face of the middle one's build rises from the
+ * ground `rise` times as steeply, above a foot that stands `foot` off the ground, so the outline,
+ * the blocks, the seams, the flecks, the snow and the moss are where they were and a tall rock is a
+ * crag with steep sides and a step at its foot. The seams and the swirl are cut as deep as ever.
+ * Then its beds: wherever a side crosses one of `HEIGHTS.rock.ledges`, a ledge is cut along it as a
+ * seam is, so a taller rock shows more of them, and they lie level from tile to tile; a ledge that
+ * would leave a piece of a face too small to read is not cut there.
+ */
+function atLevel(middle: Shape, level: number): Shape {
+  const { foot, rise } = R.levels[level]!;
+  const { face } = middle;
+  const W = CLUMP;
+  const code = middle.code.slice();
+  const cut = middle.cut.slice();
+  // Each pixel's height before any cut: the bed a ledge follows.
+  const whole = new Float32Array(W * W);
+  const z = new Float32Array(W * W);
+  for (let i = 0; i < W * W; i++) {
+    if (code[i] === NONE) continue;
+    whole[i] = foot + rise * (middle.z[i]! + (cut[i] ? R.seam : 0) - R.foot);
+    z[i] = whole[i]! - (cut[i] ? R.seam : 0);
+  }
+  const rock = (j: number) => j >= 0 && face[j]! >= 0;
+  const sides = new Set([...face].filter((f) => f >= OUTLINE));
+  for (const bed of R.ledges) {
+    for (const f of sides) {
+      // The side's pixels just over the bed, beside one of the side just under it.
+      const line = [...Array(W * W).keys()].filter((i) => face[i] === f && code[i] !== SEAM && whole[i]! >= bed && around(i).some((j) => j >= 0 && face[j] === f && whole[j]! < bed));
+      if (!line.length) continue;
+      const was = line.map((i) => code[i]!);
+      for (const i of line) code[i] = SEAM;
+      if (shards(face, (i) => code[i] !== SEAM).length) {
+        line.forEach((i, k) => (code[i] = was[k]!));
+        continue;
+      }
+      for (const i of line) {
+        if (!around(i).every(rock)) continue;
+        cut[i] = 1;
+        z[i] = whole[i]! - R.seam;
+      }
+    }
+  }
+  return { ...middle, z, code, cut };
 }
 
 /** A boulder from its design: null if it is unfit (`shapeOf`). */
@@ -287,10 +370,13 @@ function build(rng: Rng, made: Build): Shape | null {
   const moss = new Uint8Array(W * W);
   for (let i = 0; i < W * W; i++) if (rock(i)) code[i] = PALE + (block[i]! % 3);
 
+  const deep = new Uint8Array(W * W);
   const cut = (i: number) => {
     code[i] = SEAM;
     // At the foot the seam is only colour: a cut there would be a notch in the outline.
-    if (around(i).every(rock)) z[i] = z[i]! - R.seam;
+    if (!around(i).every(rock)) return;
+    z[i] = z[i]! - R.seam;
+    deep[i] = 1;
   };
   // Seams where block meets block.
   for (let y = 0; y < W; y++) {
@@ -321,7 +407,7 @@ function build(rng: Rng, made: Build): Shape | null {
     if (top && (!rim || rng.chance(0.5))) cap[i] = 1;
   }
   for (let k = 0; k < 10; k++) cap[rng.pick(stone)] = 1;
-  return { z, code, cap, moss };
+  return { z, code, cap, moss, face, cut: deep };
 }
 
 /** `a` blended toward `b` by `t`, as `#rrggbb`. */
@@ -337,9 +423,18 @@ function mix(a: string, b: string, t: number): string {
 /** The stone's tones in a look: a pale block, the stone's own, a deep block, the seams, the flecks. */
 const tonesOf = (pal: Pal): string[] => ['', mix(pal.stone, pal.stoneHi, 0.7), pal.stone, mix(pal.stone, pal.stoneDark, 0.55), pal.stoneDark, pal.stoneHi];
 
-/** A boulder coloured for a look: snow on its tops in the arctic, moss in its crevices elsewhere (the old art's `grassLight` and `grassDark`). */
-function boulder(shape: Shape, pal: Pal, biome: BiomeId): LitPicture {
-  const tones = tonesOf(pal);
+/** How far a boulder's blocks are blended for each height it stands above the middle one, toward the stone's light tone (`stoneHi`), or below it, toward its dark one: the same stone, lighter the higher it stands. */
+export const TONE_STEP = 0.2;
+
+/** A look's tones for a boulder at a height: its blocks lighter above the middle height and darker below (`TONE_STEP`); its seams and flecks as ever. */
+function tonesAt(pal: Pal, level: number): string[] {
+  const t = TONE_STEP * (level - MIDDLE);
+  return tonesOf(pal).map((c, k) => (k >= PALE && k <= DEEP && t ? mix(c, t > 0 ? pal.stoneHi : pal.stoneDark, Math.abs(t)) : c));
+}
+
+/** A boulder coloured for a look at a height (`tonesAt`): snow on its tops in the arctic, moss in its crevices elsewhere (the old art's `grassLight` and `grassDark`). */
+function boulder(shape: Shape, pal: Pal, biome: BiomeId, level = MIDDLE): LitPicture {
+  const tones = tonesAt(pal, level);
   const arctic = biome === 'arctic';
   return paint(CLUMP, CLUMP, (p) => {
     for (let i = 0; i < CLUMP * CLUMP; i++) {
@@ -387,6 +482,144 @@ function base(pal: Pal, seed: number): LitPicture {
     p.speckle(rng, 0, 0, TILE, TILE, 20, pal.stoneDark);
     p.speckle(rng, 0, 0, TILE, TILE, 6, pal.dirtDark);
   });
+}
+
+const looks = new Map<string, ReadonlyMap<string, LitPicture>>();
+const stepLooks = new Map<string, ReadonlyMap<string, LitPicture>>();
+
+/** A biome and look's sheet of its steps' bands (`stepsFor`; the light pilot puts them on a texture of this key). */
+export const stepSheet = (sheet: string): string => `lit_steps_${sheet}`;
+
+/** A step's band: how wide its picture is across the side, and how many ways each is drawn (one picked by a hash of the tile and side). */
+const STEP_W = 5;
+const STEP_WAYS = 3;
+
+/**
+ * One step's band, as it lies along the left side of the lower tile (a taller tile to its left on
+ * the screen), `STEP_W` across and a tile long: the taller tile's face standing at the side, in its
+ * stone at its height (`tonesAt`), falling to a cleft at its foot in the seam's colour, a seam below
+ * the lower height's foot (`HEIGHTS.rock.step`). A drop of three heights or more has a wider face
+ * and a cleft two pixels wide; the face's width and the band's ends are ragged (`way` seeds them),
+ * so a band never runs the tile's whole side or lies straight as a ruler.
+ */
+function stepBand(pal: Pal, lower: number, upper: number, way: number): LitPicture {
+  const S = R.step;
+  const deep = upper - lower >= 3;
+  const top = R.levels[upper]!;
+  const stand = top.foot + S.stand * (levelTop(upper) - top.foot);
+  const cleft = Math.max(0.2, R.levels[lower]!.foot - R.seam);
+  const tones = tonesAt(pal, upper);
+  const rng = new Rng(hashSeed(lower, upper, way, 0x57e9));
+  // Clear of the side's corners, so two bands never meet in a tile's outline.
+  const [start, end] = [rng.int(2, 5), TILE - rng.int(2, 5)];
+  let face = deep ? 3 : 2;
+  return paint(STEP_W, TILE, (p) => {
+    for (let y = start; y < end; y++) {
+      // The face's width wanders by a pixel along the side, and narrows at the band's ends.
+      if (rng.chance(0.35)) face = Math.max(deep ? 2 : 1, Math.min(deep ? 3 : 2, face + (rng.chance(0.5) ? 1 : -1)));
+      const w = y === start || y === end - 1 ? Math.max(1, face - 1) : face;
+      for (let x = 0; x < w; x++) p.px(x, y, rng.chance(0.25) ? tones[PALE]! : tones[MID]!, stand - S.fall * x);
+      for (let x = w; x < w + (deep ? 2 : 1); x++) p.px(x, y, pal.stoneDark, cleft);
+    }
+  });
+}
+
+/** A band turned to lie along a top side (a taller tile above it on the screen): the same pixels, across for down. */
+function across(pic: LitPicture): LitPicture {
+  return paint(pic.h, pic.w, (p) => {
+    for (let y = 0; y < pic.h; y++) {
+      for (let x = 0; x < pic.w; x++) {
+        const i = y * pic.w + x;
+        if (pic.rgba[i * 4 + 3]) p.px(y, x, `#${[0, 1, 2].map((c) => pic.rgba[i * 4 + c]!.toString(16).padStart(2, '0')).join('')}`, pic.height[i]!);
+      }
+    }
+  });
+}
+
+/**
+ * A biome and look's steps' bands (`stepSheet`), framed `<s|t><lower><upper>.<way>`: `s` along a
+ * left side, `t` along a top one (turned over for the right and bottom sides), for every pair of
+ * heights `HEIGHTS.rock.step.least` or more apart. Made the first time a battle in that look needs
+ * them, with the look's other boulders, and kept.
+ */
+export function stepsFor(biome: BiomeId, look: Look): ReadonlyMap<string, LitPicture> {
+  const id = `${biome}_${look.id}`;
+  let frames = stepLooks.get(id);
+  if (frames) return frames;
+  const pal = lookPalette(biome, look);
+  const made = new Map<string, LitPicture>();
+  for (let lower = 0; lower < R.levels.length; lower++) {
+    for (let upper = lower + R.step.least; upper < R.levels.length; upper++) {
+      for (let way = 0; way < STEP_WAYS; way++) {
+        const band = stepBand(pal, lower, upper, way);
+        made.set(`s${lower}${upper}.${way}`, band);
+        made.set(`t${lower}${upper}.${way}`, across(band));
+      }
+    }
+  }
+  stepLooks.set(id, (frames = made));
+  return frames;
+}
+
+/** One band of a step as it is laid: its texture and frame, where it lies from its tile's top left corner on the screen, and how it is turned. */
+export interface StepBand {
+  key: string;
+  frame: string;
+  x: number;
+  y: number;
+  flipX: boolean;
+  flipY: boolean;
+}
+
+/**
+ * The steps a rock tile lies at the foot of: one band for each side where the rock tile beside it
+ * stands `HEIGHTS.rock.step.least` heights or more over it, along that side. `level` is the tile's
+ * height; `beside(dc, dr)` the height of the rock tile beside it on the field (col + dc, row + dr),
+ * or −1 where none stands (open ground, or rock crumbled or flattened). `sheet` is the biome and
+ * look (`temperate_spring`). On the screen a tile's row runs across and its column up: the tile
+ * at row − 1 is to its left, at col + 1 above it. Which of a band's ways is a hash of the tile and
+ * the side.
+ */
+export function rockSteps(sheet: string, col: number, row: number, level: number, beside: (dc: number, dr: number) => number): StepBand[] {
+  const bands: StepBand[] = [];
+  for (const [dc, dr, side] of [
+    [0, -1, 0],
+    [0, 1, 1],
+    [1, 0, 2],
+    [-1, 0, 3],
+  ] as const) {
+    const upper = beside(dc, dr);
+    if (upper - level < R.step.least) continue;
+    const way = hashSeed(col, row, side, 0x57ea) % STEP_WAYS;
+    const along = side < 2;
+    bands.push({
+      key: stepSheet(sheet),
+      frame: `${along ? 's' : 't'}${level}${upper}.${way}`,
+      x: side === 1 ? TILE - STEP_W : 0,
+      y: side === 3 ? TILE - STEP_W : 0,
+      flipX: side === 1,
+      flipY: side === 3,
+    });
+  }
+  return bands;
+}
+
+/**
+ * A biome and look's boulders at every height but the middle one (`rockSheet`), framed
+ * `<level>.<n>`: made the first time a battle in that look needs them (the light pilot, as it lays
+ * the look's terrain sheets), and kept.
+ */
+export function rocksFor(biome: BiomeId, look: Look): ReadonlyMap<string, LitPicture> {
+  const id = `${biome}_${look.id}`;
+  let frames = looks.get(id);
+  if (frames) return frames;
+  const pal = lookPalette(biome, look);
+  const made = new Map<string, LitPicture>();
+  R.levels.forEach((_, level) => {
+    if (level !== MIDDLE) for (let n = 0; n < OUTCROP; n++) made.set(`${level}.${n}`, boulder(shapeOf(n, level), pal, biome, level));
+  });
+  looks.set(id, (frames = made));
+  return frames;
 }
 
 export const FAMILY: LitFamily = {

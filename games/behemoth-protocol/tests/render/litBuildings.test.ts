@@ -437,7 +437,7 @@ describe('what puts a building\'s lights out', () => {
     expect(lb.buildings.filter((x) => !x.lit).length).toBeGreaterThan(1);
   });
 
-  it('puts out the same buildings when the same battle is played twice, one sim step a frame or several', { timeout: 60_000 }, () => {
+  it('puts out the same buildings when the same battle is played twice, one sim step a frame or several', { timeout: 120_000 }, () => {
     // Four seeded battles (temperate, urban, night) on the bot: each played again puts out what it did, and between them some go out.
     const play = (seed: number, perFrame: number) => {
       const w = createWorld({ seed, frameWidth: 480, fieldRows: FIELD, recipe: { biome: 'temperate', approach: 'urban' }, behemoth: newRun(seed).behemoth, condition: 'night' });

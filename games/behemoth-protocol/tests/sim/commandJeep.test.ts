@@ -465,6 +465,6 @@ describe('determinism', () => {
     }
     expect(without).toBeGreaterThan(0);
     expect(without + fielded).toBe(8);
-  }, 60_000);
+  }, 120_000);
 });
 

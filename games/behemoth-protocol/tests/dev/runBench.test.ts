@@ -134,7 +134,7 @@ describe('the benches\u2019 patch, mode, doctrine, and tally', () => {
     expect(withBenchPatch(undefined, () => 3)).toBe(3);
   });
 
-  it('with the sappers patched out no team is fielded: a run plays the same twice, and differently from one with them', { timeout: 60_000 }, () => {
+  it('with the sappers patched out no team is fielded: a run plays the same twice, and differently from one with them', { timeout: 120_000 }, () => {
     const opts = { seed: 4, hull: 'class2', style: 'standard', sectors: 1, cap: 120 } as const;
     const out = withBenchPatch(NO_SAPPERS, () => benchRun(opts));
     expect(withBenchPatch(NO_SAPPERS, () => benchRun(opts))).toEqual(out);

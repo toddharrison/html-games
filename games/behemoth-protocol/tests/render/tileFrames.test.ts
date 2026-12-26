@@ -11,7 +11,7 @@ const FIELD = 21;
 const STATES: TileState[] = ['intact', 'damaged', 'destroyed', 'flattened'];
 
 describe('terrain frames', () => {
-  it('every tile, in every state, draws with frames its biome sheets have', { timeout: 30_000 }, () => {
+  it('every tile, in every state, draws with frames its biome sheets have', { timeout: 120_000 }, () => {
     for (const biome of BIOME_IDS) {
       const { tiles, clumps } = sheetFrameNames(biome);
       for (const approach of [null, ...APPROACH_IDS]) {

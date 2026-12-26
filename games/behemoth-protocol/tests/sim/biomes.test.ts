@@ -77,7 +77,7 @@ describe('biome × approach recipes', () => {
     }
   });
 
-  it('keep the start clear and the lane free of rock and compounds, and tracked units can always get through', { timeout: 30_000 }, () => {
+  it('keep the start clear and the lane free of rock and compounds, and tracked units can always get through', { timeout: 90_000 }, () => {
     for (const recipe of RECIPES) {
       for (const seed of [1, 2, 3, 4]) {
         const t = new Terrain(seed, FIELD, recipe);

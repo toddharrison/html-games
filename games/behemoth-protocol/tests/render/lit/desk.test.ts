@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DeskEntry, DeskFamily } from '@html-games/light/desk';
 import { LIGHT } from '../../../src/content/tuning';
 import { sunOf } from '../../../src/render/light/lights';
-import { BASE_FRAME, type LitFamily, type LitPicture } from '../../../src/render/lit';
+import { BASE_FRAME, OUTCROP, rockSheet, type LitFamily, type LitPicture } from '../../../src/render/lit';
+import { HEIGHTS } from '../../../src/render/lit/heights';
 import { deskFamilies, pictureDesk } from '../../../src/render/lit/desk';
 import { FAMILIES } from '../../../src/render/lit/families';
 import { oldArt, oldPicture, oldSheets } from '../../../src/render/lit/old';
@@ -78,6 +79,20 @@ describe('the picture desk’s content', { timeout: 30_000 }, () => {
     // The head is open over the pad, and stands on the legs where it meets them.
     expect(open).toBeGreaterThan(0);
     expect(solid).toBeGreaterThan(0);
+  });
+
+  it('leads the rock with its masses composed at their heights, then the look’s boulders at every height but the middle one, each with an old boulder', () => {
+    const rock = desk.families.filter((d) => d.name.startsWith(FAMILIES.find((f) => f.id === 'rock')!.title));
+    const first = entriesOf(rock[0]!);
+    expect(first[0]?.name).toBe('rock at its heights (composed)');
+    const masses = first[0]!;
+    expect(masses.old).toBeDefined();
+    // Laid as a battle lays them: rock as tall as the tallest height stands, and some as low as the lowest.
+    const tops = Array.from(masses.picture.height).filter((z) => z > 1);
+    expect(Math.max(...tops)).toBeGreaterThan(HEIGHTS.rock.levels.at(-1)!.foot + 4);
+    const others = rock.flatMap(entriesOf).filter((e) => e.name.startsWith(`${rockSheet('temperate_spring')}#`));
+    expect(others.length).toBe((HEIGHTS.rock.levels.length - 1) * OUTCROP);
+    for (const e of others) expect(e.old, e.name).toBeDefined();
   });
 
   it('gives a terrain family its frames for a biome and look that has them, and an empty list for one that has none', () => {

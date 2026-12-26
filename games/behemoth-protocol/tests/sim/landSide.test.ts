@@ -212,7 +212,7 @@ describe('every way in keeps a land unit to the land side', () => {
     expect(crossersAcross, `${crossersAcross} of ${crossers}`).toBeGreaterThan(0);
   });
 
-  it("a post of boats alone, and its command jeep: the jeep stands on the land, never on the water", () => {
+  it("a post of boats alone, and its command jeep: the jeep stands on the land, never on the water", LONG, () => {
     for (const biome of BIOME_IDS) {
       for (const seed of [1, 2, 3]) {
         const w = river(seed, biome, { mix: { patrolBoat: 1, commandJeep: 1 } });

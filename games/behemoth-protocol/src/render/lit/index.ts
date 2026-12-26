@@ -23,7 +23,7 @@ import type { LitPicture } from './picture';
 
 export { BASE_FRAME, type Entry, type LitFamily } from './family';
 export type { LitPicture } from './picture';
-export { LIT_ROCKS, OUTCROP, rockFrame } from './terrain/rock';
+export { LIT_ROCKS, MIDDLE, OUTCROP, rockChoice, rockFrame, rocksFor, rockSheet, stepSheet, stepsFor } from './terrain/rock';
 export { LIT_POSTS } from './terrain/posts';
 
 /** Every lit picture under a boot key: by texture key, then by frame name (`BASE_FRAME` for a texture that is one picture). */

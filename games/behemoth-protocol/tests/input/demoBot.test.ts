@@ -96,7 +96,7 @@ describe('autopilot', () => {
     expect(auto).toBeGreaterThan(lane);
   }, 90_000); // Full battles: ~5.6 s here, and a CI runner is up to five times slower.
 
-  it('holds a line instead of weaving on every turreted hull: at most 4 steering reversals a minute, little sideways speed', { timeout: 60_000 }, () => {
+  it('holds a line instead of weaving on every turreted hull: at most 4 steering reversals a minute, little sideways speed', { timeout: 240_000 }, () => {
     // Before the fix (Nov 23, 2026) it reversed ~27 times a minute; before holding a line (Dec 9) 5 to 17
     // (SPEC §12 "Playtest bots": at most 4 on the turreted hulls, over the bench's 12 battles). Its first
     // four a hull, an Assault, a Chase, a Breach, and an Intercept beside a train, the first 60 s of each

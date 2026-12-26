@@ -10,8 +10,8 @@ import { sightRadius } from '../../sim/conditions';
 import type { World } from '../../sim/world';
 import { viewX, viewY } from '../../viewTransform';
 import { hashSeed } from '../../sim/rng';
-import { LIT_POSTS, LIT_ROCKS, litOverlays, litSheet, makeLitSet, OUTCROP, rockFrame, type LitPicture, type LitSheet } from '../lit';
-import { lightOnce, setOnce, sheetOnce } from '../lit/once';
+import { LIT_POSTS, LIT_ROCKS, litOverlays, litSheet, makeLitSet, MIDDLE, rockChoice, rocksFor, rockSheet, stepSheet, stepsFor, type LitPicture, type LitSheet } from '../lit';
+import { lightOnce, pictureOnce, setOnce, sheetOnce } from '../lit/once';
 import { HEIGHTS } from '../lit/heights';
 import { LOOKS, type Look } from '../looks';
 import { TILE } from '../views/tileFrames';
@@ -122,6 +122,8 @@ export class LightPilot {
   private readonly once = setOnce(this.set, litOverlays());
   /** A biome and look's two terrain sheets lit once, made when a battle at off first needs them. */
   private readonly onceSheets = new Map<string, LitSheet>();
+  /** A biome and look's boulders at their other heights (`rocksFor`) and its steps' bands (`stepsFor`) lit once, by the key of their texture, made when a battle at off first needs them. */
+  private readonly onceLooks = new Map<string, ReadonlyMap<string, LitPicture>>();
   /** Which pictures a texture holds now: the lit ones, for the light to work over (true), or lit once (false). */
   private readonly holds = new WeakMap<Phaser.Textures.Texture, boolean>();
   /** Whether a layer was asked for and the browser has no WebGL2 to make one with. */
@@ -169,7 +171,8 @@ export class LightPilot {
    * Puts the lit pictures in place of the old ones, under the old keys and frames, for every
    * texture that has been made: the boot's, and the two terrain sheets of each biome and look,
    * which are made with the first battle that needs them (and whose lit frames are made then, all
-   * at once: `litSheet`). With the light worked (full, low) they are the lit pictures; at off, the
+   * at once: `litSheet`, with the look's boulders at their other heights on a sheet of their own,
+   * `rockSheet`, and its steps' bands on another, `stepSheet`). With the light worked (full, low) they are the lit pictures; at off, the
    * same lit once (a biome and look's sheets lit once when a battle at off first needs them). Said
    * again when the quality changes (the dev console's lever), it puts the other set in where a
    * texture holds the wrong one; else it does nothing to a texture already done. The copies of the
@@ -190,9 +193,22 @@ export class LightPilot {
           const key = `${part}_${biome}_${look.id}`;
           if (textures.exists(key) && this.holds.get(textures.get(key)) !== worked) this.put(textures, key, litSheet(biome, look)[part], (worked ? litSheet(biome, look) : this.sheetOnce(biome, look))[part], worked, false);
         }
+        if (!textures.exists(`clumps_${biome}_${look.id}`)) continue;
+        for (const [key, frames] of [
+          [rockSheet(`${biome}_${look.id}`), rocksFor(biome, look)],
+          [stepSheet(`${biome}_${look.id}`), stepsFor(biome, look)],
+        ] as const)
+          this.own(textures, key, frames, worked ? frames : this.lookOnce(key, frames), worked);
       }
     }
-    for (const key of OWN_SHEETS) this.own(textures, key, worked);
+    for (const key of OWN_SHEETS) this.own(textures, key, this.set.get(key)!, worked ? this.set.get(key)! : this.once.get(key)!, worked);
+  }
+
+  /** A look's own sheet (its boulders at their other heights, its steps' bands) lit once, made the first time it is asked for, and kept. */
+  private lookOnce(key: string, frames: ReadonlyMap<string, LitPicture>): ReadonlyMap<string, LitPicture> {
+    let once = this.onceLooks.get(key);
+    if (!once) this.onceLooks.set(key, (once = new Map([...frames].map(([name, pic]) => [name, pictureOnce(pic)]))));
+    return once;
   }
 
   /** A biome and look's two terrain sheets lit once, made the first time they are asked for, and kept. */
@@ -235,13 +251,11 @@ export class LightPilot {
   }
 
   /**
-   * A family's own sheet, which no old art makes (`OWN_SHEETS`: the outcrop's boulders, every
-   * biome's and look's; the lamp posts), made once (one frame a picture, in rows), holding the lit
-   * ones (`worked`) or the same lit once.
+   * A sheet of the lit pictures' own, which no old art makes (`OWN_SHEETS`: the outcrop's boulders,
+   * every biome's and look's; the lamp posts; and a look's boulders at their other heights), made
+   * once (one frame a picture, in rows), holding the lit ones (`worked`) or the same lit once (`shown`).
    */
-  private own(textures: Phaser.Textures.TextureManager, key: string, worked: boolean): void {
-    const frames = this.set.get(key);
-    if (!frames) return;
+  private own(textures: Phaser.Textures.TextureManager, key: string, frames: ReadonlyMap<string, LitPicture>, shown: ReadonlyMap<string, LitPicture>, worked: boolean): void {
     if (!textures.exists(key)) {
       const pics = [...frames];
       const [w, h] = [Math.max(...pics.map(([, pic]) => pic.w)), Math.max(...pics.map(([, pic]) => pic.h))];
@@ -249,29 +263,28 @@ export class LightPilot {
       const tex = textures.createCanvas(key, across * w, Math.ceil(pics.length / across) * h)!;
       pics.forEach(([name, pic], k) => tex.add(name, 0, (k % across) * w, Math.floor(k / across) * h, pic.w, pic.h));
     }
-    this.put(textures, key, frames, worked ? frames : this.once.get(key)!, worked, false);
+    this.put(textures, key, frames, shown, worked, false);
   }
 
   /**
    * A rock tile's picture, as the terrain made it (one of the old sheet's two frames, where that
-   * frame is a lit one), given one of its look's boulders by where it stands, and turned over or
-   * not: a boulder leans no way, so either way up is right. The boulders are handed out by the four
-   * places of a 2×2 block of tiles, two to each place: no tile has the same boulder as any of its
-   * eight neighbours, and which of its place's two, and which way up, is a hash of the tile, so an
-   * outcrop of many tiles shows no repeat and no grid. Once for each: it is then no longer the old
-   * frame.
+   * frame is a lit one), given one of its look's boulders by where it stands, at the height it is
+   * drawn at (`level`, render/views/rockHeights.ts), and turned over or not (`rockChoice`). The
+   * terrain view says it as it makes the tile's overlay, at every quality; a frame's build says it
+   * of everything it orders, and finds nothing to do for a boulder already given its picture (it is
+   * then no longer the old frame). Where the terrain's sheet holds the old pictures (the terrain
+   * preview, which never swaps them), nothing is done.
    */
-  vary(o: Thing): void {
+  vary(o: Thing, level = MIDDLE): void {
     // A sheet's numbered frames are named by numbers: only a terrain overlay sheet's names are read.
     const frame = o.frame;
     const key = frame?.texture.key;
     if (!key?.startsWith('clumps_') || !frame!.name.startsWith('boulder') || !this.standing.has(frame!) || !o.setTexture || !o.setFlipY) return;
     // The tile's place on the grid: the terrain's jitter and its overlay's corner are well within half a tile.
     const [tx, ty] = [Math.round(o.x / TILE), Math.round(o.y / TILE)];
-    const per = OUTCROP / 4;
-    const h = hashSeed(tx, ty, 0x70c);
-    o.setTexture(LIT_ROCKS, rockFrame(key.slice('clumps_'.length), (((tx & 1) << 1) | (ty & 1)) * per + (h % per)));
-    o.setFlipY(((h >>> 8) & 1) === 1);
+    const chosen = rockChoice(key.slice('clumps_'.length), tx, ty, level);
+    o.setTexture(chosen.key, chosen.frame);
+    o.setFlipY(chosen.flipY);
   }
 
   /** The heights standing in a frame of a texture, as levels of `LIGHT.top` (made again if that has been changed); undefined for an old picture. */
@@ -576,7 +589,7 @@ export class FieldBuild {
     for (const o of list) if (typeof o.depth === 'number') this.ordered(o);
   }
 
-  /** One thing drawn at its depth with the light on (render/light/order.ts), and a boulder given its own picture (`vary`): its depth. */
+  /** One thing drawn at its depth with the light on (render/light/order.ts), and a boulder still on the old frame given its own picture (`vary`; the terrain view has given every rock tile's as it made it): its depth. */
   private ordered(o: Thing): number {
     const depth = litDepth({ type: o.type, depth: o.depth!, glows: o.blendMode === Phaser.BlendModes.ADD });
     if (depth !== o.depth) o.setDepth?.(depth);

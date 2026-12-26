@@ -4,6 +4,8 @@ import { hashSeed } from '../../sim/rng';
 import { MATERIALS } from '../../content/terrain';
 import { TERRAIN_GEN } from '../../content/tuning';
 import { GroundPainter, groundKey } from './ground';
+import { RockHeights } from './rockHeights';
+import { rockSteps, stepSheet } from '../lit/terrain/rock';
 import { lightPilot, lightQuality } from '../light/lightSwitch';
 import { lookFor, lookPalette, type Look, type Pal } from '../looks';
 import { lookSheets } from '../oldPictures/tileArt';
@@ -11,6 +13,8 @@ import { CLUMP, TILE, tileFrame, tileOverlay } from './tileFrames';
 
 /** A bend's overlay lies on the ground: over the tiles, under everything that stands on them. */
 const BEND_DEPTH = 0.2;
+/** A step's band lies over the boulders (0.5): the taller one's foot, where it comes over the lower tile, is the band's face. */
+const STEP_DEPTH = 0.55;
 
 const CHUNK = TERRAIN_GEN.chunkCols;
 /** Ground columns painted per frame for the chunk coming up next (all of a chunk in view at once). */
@@ -29,6 +33,9 @@ interface Column {
   /** Tree clumps over forest tiles, created on demand. */
   overlays: (Phaser.GameObjects.Image | null)[];
   overlayFrames: (string | null)[];
+  /** The bands of the steps a rock tile lies at the foot of (`rockSteps`), and what they are, to notice them change. */
+  steps: Phaser.GameObjects.Image[][];
+  stepKeys: string[];
 }
 
 /**
@@ -46,7 +53,10 @@ const isFloor = (t: Tile): boolean => MATERIALS[t.mat].obstacle[t.state] === 'no
  *
  * Under the dynamic light (SPEC §11.5) it tells the pilot that its pictures never move, so their
  * heights are worked once (`LightPilot.still`), and has the ground painted with its heights, which
- * it hands over with each chunk's picture (`LightPilot.ground`).
+ * it hands over with each chunk's picture (`LightPilot.ground`). At every quality it has the pilot
+ * give each rock tile its look's own boulder at the height the tile is drawn at
+ * (render/views/rockHeights.ts, `LightPilot.vary`), and lays the bands of the steps between rock
+ * tiles two heights or more apart (`rockSteps`).
  */
 export class TerrainView {
   private readonly columns = new Map<number, Column>();
@@ -58,6 +68,8 @@ export class TerrainView {
   private readonly stale = new Set<number>();
   /** The pilot for this page (its lit pictures at every quality, and the light where it is worked); null only without one. */
   private readonly light = lightPilot();
+  /** How tall each tile of rock is drawn (a look only: render/views/rockHeights.ts). */
+  private readonly rocks: RockHeights;
 
   /** The battle's look: its season or the like (SPEC §4.6 "Looks"). */
   readonly look: Look;
@@ -79,6 +91,7 @@ export class TerrainView {
     // Each biome and look has its own sheets (SPEC §4.6: the biome sets the tile palette).
     this.look = lookFor(terrain.recipe.biome, terrain.seed, wanted);
     this.pal = lookPalette(terrain.recipe.biome, this.look);
+    this.rocks = new RockHeights(terrain.seed, terrain.rows, terrain.recipe);
     ({ tiles: this.tiles, clumps: this.clumps } = lookSheets(scene, terrain.recipe.biome, this.look));
     // Drop every chunk's ground with the scene (a retry or the next battle starts a new view).
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -120,20 +133,26 @@ export class TerrainView {
       if (col < c0 || col > c1) {
         column.imgs.forEach((i) => i.destroy());
         column.overlays.forEach((i) => i?.destroy());
+        column.steps.forEach((bands) => bands.forEach((i) => i.destroy()));
         this.columns.delete(col);
       }
     }
 
+    // Columns whose steps may have changed: come into view, or beside a tile whose overlay changed.
+    const stepsDue = new Set<number>();
     for (let col = c0; col <= c1; col++) {
       let column = this.columns.get(col);
       if (!column) {
-        column = { imgs: [], frames: [], keys: [], overlays: [], overlayFrames: [] };
+        column = { imgs: [], frames: [], keys: [], overlays: [], overlayFrames: [], steps: [], stepKeys: [] };
+        for (let c = col - 1; c <= col + 1; c++) stepsDue.add(c);
         for (let row = 0; row < this.terrain.rows; row++) {
           // Sim tile (col, row) covers view x [row, row+1] and view y [-(col+1), -col] tiles.
           column.imgs.push(this.scene.add.image(row * TILE, -(col + 1) * TILE, this.tiles, 'clear').setOrigin(0, 0).setDepth(0).setVisible(false));
           column.frames.push('clear');
           column.overlays.push(null);
           column.overlayFrames.push(null);
+          column.steps.push([]);
+          column.stepKeys.push('');
         }
         this.columns.set(col, column);
       }
@@ -169,10 +188,43 @@ export class TerrainView {
           column.overlayFrames[row] = overlay;
           column.overlays[row]?.destroy();
           const made = overlay ? this.makeOverlay(col, row, overlay) : null;
+          // A boulder is given its look's own picture at the height its tile is drawn at, at every quality.
+          if (made && overlay!.startsWith('boulder')) this.light?.vary(made, this.rocks.levelAt(col, row));
           column.overlays[row] = made;
           if (t && made) this.light?.still(made, isFloor(t));
+          for (let c = col - 1; c <= col + 1; c++) stepsDue.add(c);
         }
       }
+    }
+    for (const col of stepsDue) this.steps(col);
+  }
+
+  /** Whether a tile is rock standing whole (its boulder drawn), and so has a height a step is drawn by. */
+  private standing(col: number, row: number): boolean {
+    const t = this.terrain.tile(col, row);
+    return t?.mat === 'rock' && !!tileOverlay(t)?.startsWith('boulder');
+  }
+
+  /**
+   * The bands of the steps each rock tile of a column lies at the foot of (`rockSteps`): made, and
+   * let go, as the rock round them stands or falls; at every quality, where the pilot has made the
+   * look's bands (not in the terrain preview).
+   */
+  private steps(col: number): void {
+    const column = this.columns.get(col);
+    const sheet = `${this.terrain.recipe.biome}_${this.look.id}`;
+    if (!column || !this.light || !this.scene.textures.exists(stepSheet(sheet))) return;
+    for (let row = 0; row < this.terrain.rows; row++) {
+      const bands = this.standing(col, row) ? rockSteps(sheet, col, row, this.rocks.levelAt(col, row), (dc, dr) => (this.standing(col + dc, row + dr) ? this.rocks.levelAt(col + dc, row + dr) : -1)) : [];
+      const key = bands.map((b) => `${b.frame}${b.flipX}${b.flipY}`).join();
+      if (column.stepKeys[row] === key) continue;
+      column.stepKeys[row] = key;
+      column.steps[row]!.forEach((i) => i.destroy());
+      column.steps[row] = bands.map((b) => {
+        const img = this.scene.add.image(row * TILE + b.x, -(col + 1) * TILE + b.y, b.key, b.frame).setOrigin(0, 0).setFlip(b.flipX, b.flipY).setDepth(STEP_DEPTH);
+        this.light!.still(img, false);
+        return img;
+      });
     }
   }
 

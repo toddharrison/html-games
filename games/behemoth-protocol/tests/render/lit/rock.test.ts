@@ -2,15 +2,18 @@ import Phaser from 'phaser';
 import { describe, expect, it, vi } from 'vitest';
 import { BIOME_IDS } from '../../../src/content/biomes';
 import { hashSeed } from '../../../src/sim/rng';
+import { lightQuality, startLight } from '../../../src/render/light/lightSwitch';
 import { LightPilot } from '../../../src/render/light/pilot';
-import { LIT_ROCKS, litSheet, makeLitSet, makeLitSheet, OUTCROP, rockFrame, type LitPicture } from '../../../src/render/lit';
+import { LIT_ROCKS, litSheet, makeLitSet, makeLitSheet, MIDDLE, OUTCROP, rockChoice, rockFrame, rocksFor, rockSheet, type LitPicture } from '../../../src/render/lit';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { hashOf } from '../../../src/render/lit/old';
-import { FAMILY, SMALLEST_FACE } from '../../../src/render/lit/terrain/rock';
+import { FAMILY, SMALLEST_FACE, TONE_STEP } from '../../../src/render/lit/terrain/rock';
 import { LOOKS, lookPalette, type Look } from '../../../src/render/looks';
+import { GroundPainter } from '../../../src/render/views/ground';
+import { levelTop } from '../../../src/render/views/rockHeights';
 import { CLUMP, TILE } from '../../../src/render/views/tileFrames';
 
-/** Rock as lit pictures (render/lit/terrain/rock.ts): the boulders an outcrop is laid from, their rubble and gravel, and how the light pilot hands the boulders out. */
+/** Rock as lit pictures (render/lit/terrain/rock.ts): the boulders an outcrop is laid from at every height, their rubble and gravel, and how the light pilot hands the boulders out. */
 
 // The old art's measurements live beside its Phaser code; nothing here draws.
 vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
@@ -18,13 +21,26 @@ vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, Ble
 const R = HEIGHTS.rock;
 const LOOKED = BIOME_IDS.flatMap((biome) => LOOKS[biome].map((look) => ({ biome, look, sheet: `${biome}_${look.id}` })));
 const rocks = makeLitSet().get(LIT_ROCKS)!;
-/** A look's boulders, in order. */
-const boulders = (sheet: string) => Array.from({ length: OUTCROP }, (_, n) => rocks.get(rockFrame(sheet, n))!);
+const LEVELS = R.levels.map((_, level) => level);
+/** A look's boulders at a height (the middle one's on `LIT_ROCKS`, the others made for a battle in the look), in order. */
+function boulders(sheet: string, level = MIDDLE): LitPicture[] {
+  const { biome, look } = LOOKED.find((l) => l.sheet === sheet)!;
+  return Array.from({ length: OUTCROP }, (_, n) => (level === MIDDLE ? rocks.get(rockFrame(sheet, n)) : rocksFor(biome, look).get(`${level}.${n}`))!);
+}
 const hex = (pic: LitPicture, i: number) => `#${[0, 1, 2].map((c) => pic.rgba[i * 4 + c]!.toString(16).padStart(2, '0')).join('')}`;
 const opaque = (pic: LitPicture, i: number) => pic.rgba[i * 4 + 3]! > 0;
-/** Each look's boulders, and the colours of its seams, its snow, and its moss. */
-const EVERY = LOOKED.map(({ biome, look, sheet }) => ({ biome, look, sheet, pal: lookPalette(biome, look), pics: boulders(sheet) }));
+/** Each look's boulders at each height, and the colours of its seams, its snow, and its moss. */
+const EVERY = LOOKED.flatMap(({ biome, look, sheet }) => LEVELS.map((level) => ({ biome, look, sheet: `${sheet} at ${level}`, level, pal: lookPalette(biome, look), pics: boulders(sheet, level) })));
 const bytes = (p: LitPicture) => hashOf(`${p.w}x${p.h}`, p.rgba, p.height, p.under);
+const rgb = (c: string) => [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16));
+/** The stone's own tone at a height: blended toward its light tone above the middle height, its dark one below. */
+const stoneAt = (pal: ReturnType<typeof lookPalette>, level: number) => {
+  const t = TONE_STEP * (level - MIDDLE);
+  const [p, q] = [rgb(pal.stone), rgb(t > 0 ? pal.stoneHi : pal.stoneDark)];
+  return `#${p.map((v, c) => Math.round(v + (q[c]! - v) * Math.abs(t)).toString(16).padStart(2, '0')).join('')}`;
+};
+/** How light a colour is (0 to 255). */
+const lightness = (c: string) => rgb(c).reduce((a, v, k) => a + v * [0.299, 0.587, 0.114][k]!, 0);
 
 /**
  * A boulder's flat faces, read from its heights alone: a plane is taken from every pixel whose
@@ -63,7 +79,7 @@ function facesOf(pic: LitPicture, seam: string): { sizes: number[]; left: number
 describe('rock as lit pictures', { timeout: 60_000 }, () => {
   it('has nothing left pending, and in every biome and look its boulders, the rubble, and the gravel, the old two rock frames being its first two boulders', () => {
     expect(FAMILY.pending).toEqual([]);
-    for (const { look, biome, sheet, pics } of EVERY) {
+    for (const { look, biome, sheet, pics } of EVERY.filter(({ level }) => level === MIDDLE)) {
       const lit = litSheet(biome, look);
       expect(pics.every(Boolean), sheet).toBe(true);
       expect(bytes(lit.clumps.get('boulder0')!), sheet).toBe(bytes(pics[0]!));
@@ -71,10 +87,12 @@ describe('rock as lit pictures', { timeout: 60_000 }, () => {
       for (const name of ['rock_base', 'rock_rubble']) expect(lit.tiles.get(name), `${sheet} ${name}`).toBeDefined();
     }
     expect(rocks.size).toBe(LOOKED.length * OUTCROP);
+    // Every other height, a look's own, made for a battle in it.
+    for (const { biome, look, sheet } of LOOKED) expect([...rocksFor(biome, look).keys()], sheet).toEqual(LEVELS.filter((l) => l !== MIDDLE).flatMap((l) => Array.from({ length: OUTCROP }, (_, n) => `${l}.${n}`)));
   });
 
   it(`builds each boulder of a few big flat faces and no small one (a face is small under ${SMALLEST_FACE} pixels, seams not counted)`, () => {
-    // The build is the same in every look; each biome's first look is enough.
+    // The build is the same in every look; each biome's first look is enough, at every height.
     for (const { sheet, pal, pics } of EVERY.filter(({ biome, look }) => look === LOOKS[biome][0])) {
       for (const [n, pic] of pics.entries()) {
         const { sizes, left } = facesOf(pic, pal.stoneDark);
@@ -87,8 +105,10 @@ describe('rock as lit pictures', { timeout: 60_000 }, () => {
     }
   });
 
-  it('changes height evenly along a face, meets the next face with no step, and stands low, solid, and off the picture’s edge', () => {
-    for (const [n, pic] of boulders('temperate_spring').entries()) {
+  it('changes height evenly along a face, meets the next face with no step, and stands at its height, solid, and off the picture’s edge', () => {
+    for (const level of LEVELS) {
+    const { foot, rise } = R.levels[level]!;
+    for (const [n, pic] of boulders('temperate_spring', level).entries()) {
       const z = (x: number, y: number) => pic.height[y * CLUMP + x]!;
       let [low, high] = [Infinity, 0];
       for (let y = 0; y < CLUMP; y++) {
@@ -103,12 +123,13 @@ describe('rock as lit pictures', { timeout: 60_000 }, () => {
             [1, 0],
             [0, 1],
           ] as const)
-            if (opaque(pic, i + dx + dy * CLUMP)) expect(Math.abs(z(x + dx, y + dy) - z(x, y)), `boulder ${n} at ${x},${y}`).toBeLessThanOrEqual(R.slope[1] + R.seam + 1e-4);
+            if (opaque(pic, i + dx + dy * CLUMP)) expect(Math.abs(z(x + dx, y + dy) - z(x, y)), `${level} boulder ${n} at ${x},${y}`).toBeLessThanOrEqual(rise * R.slope[1] + R.seam + 1e-4);
         }
       }
-      // Low and massive: its foot over the ground (a seam cut into it at the least), nowhere five pixels up.
-      expect(low, `boulder ${n}`).toBeGreaterThanOrEqual(R.foot - R.seam - 1e-4);
-      expect(high, `boulder ${n}`).toBeLessThan(5);
+      // Massive at its height: its foot over the ground (a seam cut into it at the least), nowhere over its level's top; the middle one nowhere five pixels up.
+      expect(low, `${level} boulder ${n}`).toBeGreaterThanOrEqual(foot - R.seam - 1e-4);
+      expect(high, `${level} boulder ${n}`).toBeLessThanOrEqual(levelTop(level) + 1e-4);
+      if (level === MIDDLE) expect(high, `boulder ${n}`).toBeLessThan(5);
       expect(pic.under, `boulder ${n}`).toBeUndefined();
       // It covers most of its tile and reaches past the tile's square on every side.
       const t0 = (CLUMP - TILE) / 2;
@@ -124,10 +145,67 @@ describe('rock as lit pictures', { timeout: 60_000 }, () => {
         `boulder ${n}`,
       ).toEqual([true, true, true, true]);
     }
+    }
+  });
+
+  it('keeps the lowest boulder a hard-edged rock: its whole outline stands up off the ground, and the scree is heaped round its tile', () => {
+    for (const { sheet, pics } of EVERY.filter(({ level }) => level === 0)) {
+      for (const [n, pic] of pics.entries()) {
+        for (let i = 0; i < CLUMP * CLUMP; i++) {
+          if (!opaque(pic, i)) continue;
+          // Solid colour to its edge, not faded.
+          expect(pic.rgba[i * 4 + 3], `${sheet} ${n}`).toBe(255);
+          const [x, y] = [i % CLUMP, Math.floor(i / CLUMP)];
+          const edge = [i + 1, i - 1, i + CLUMP, i - CLUMP].some((j) => !opaque(pic, j)) || x === 0 || y === 0;
+          if (edge) expect(pic.height[i], `${sheet} ${n} at ${x},${y}`).toBeGreaterThanOrEqual(R.levels[0]!.foot - 1e-4);
+        }
+      }
+    }
+    // The ground painter heaps scree round every rock tile, whatever height it is drawn at (it reads none): open ground, and a tile of rock in it.
+    const look = LOOKS.temperate[0]!;
+    const src = { seed: 3, rows: 21, tile: (col: number, row: number) => (row < 0 || row >= 21 ? undefined : { mat: col === 8 && row === 10 ? ('rock' as const) : ('ground' as const), state: 'intact' as const, hp: 1, variant: 0 }) };
+    const p = new GroundPainter(src, look, lookPalette('temperate', look), 0, 16, TILE, { lit: true });
+    for (let c = 0; c < 16; c++) p.paintColumn(c);
+    // Screen pixels: x across the field (sim rows), y down the screen (column 15 at the top).
+    const z = (x: number, y: number) => p.heights![y * p.width + x]!;
+    const [x0, y0] = [10 * TILE, (16 - 1 - 8) * TILE];
+    const foot = [z(x0 - 1, y0 + 8), z(x0 + TILE, y0 + 8), z(x0 + 8, y0 - 1), z(x0 + 8, y0 + TILE)];
+    const open = z(2 * TILE, 2 * TILE);
+    for (const h of foot) expect(h - open).toBeGreaterThan(HEIGHTS.fringeRise.scree / 2);
+  });
+
+  it('shows a taller boulder its height in its colours too: more ledges along its sides', () => {
+    for (const { biome, look, sheet } of LOOKED) {
+      const pal = lookPalette(biome, look);
+      const seams = (level: number) => boulders(sheet, level).reduce((a, pic) => a + [...Array(CLUMP * CLUMP).keys()].filter((i) => opaque(pic, i) && hex(pic, i) === pal.stoneDark).length, 0);
+      const counts = LEVELS.map(seams);
+      // No ledge up to the middle height (its beds lie higher); then more at each height up.
+      expect(new Set(counts.slice(0, MIDDLE + 1)).size, sheet).toBe(1);
+      for (let l = MIDDLE + 1; l < counts.length; l++) expect(counts[l]!, `${sheet} at ${l}`).toBeGreaterThan(counts[l - 1]!);
+    }
+  });
+
+  it('draws the same stone lighter the higher it stands: its blocks lighter at each height up, the lowest and the tallest well apart', () => {
+    for (const { biome, look, sheet } of LOOKED) {
+      const pal = lookPalette(biome, look);
+      // The blocks' mean lightness at each height: snow, moss, seams, and flecks left out.
+      const mean = LEVELS.map((level) => {
+        let [sum, n] = [0, 0];
+        for (const pic of boulders(sheet, level)) {
+          for (let i = 0; i < CLUMP * CLUMP; i++) {
+            if (!opaque(pic, i) || [pal.stoneDark, pal.stoneHi, pal.grassLight, pal.grassDark].includes(hex(pic, i))) continue;
+            [sum, n] = [sum + lightness(hex(pic, i)), n + 1];
+          }
+        }
+        return sum / n;
+      });
+      for (let l = 1; l < mean.length; l++) expect(mean[l]!, `${sheet} at ${l}`).toBeGreaterThan(mean[l - 1]!);
+      expect(mean.at(-1)! - mean[0]!, sheet).toBeGreaterThan(25);
+    }
   });
 
   it('keeps its pattern in its colours, whatever the light: three or more blocks in the stone’s tones, its seams, and pale flecks', () => {
-    for (const { sheet, pal, pics } of EVERY) {
+    for (const { sheet, pal, pics, level } of EVERY) {
       for (const [n, pic] of pics.entries()) {
         const count = new Map<string, number>();
         let all = 0;
@@ -137,10 +215,10 @@ describe('rock as lit pictures', { timeout: 60_000 }, () => {
           count.set(hex(pic, i), (count.get(hex(pic, i)) ?? 0) + 1);
         }
         const share = (c: string) => (count.get(c) ?? 0) / all;
-        // The blocks: the stone's own tone and the others it is mixed to (no snow, moss, seam, or fleck), three of them, each a fair share.
+        // The blocks: the stone's own tone at its height and the others it is mixed to (no snow, moss, seam, or fleck), three of them, each a fair share.
         const blocks = [...count.keys()].filter((c) => ![pal.stoneDark, pal.stoneHi, pal.grassLight, pal.grassDark].includes(c) && share(c) > 0.08);
         expect(blocks.length, `${sheet} ${n}`).toBe(3);
-        expect(blocks, `${sheet} ${n}`).toContain(pal.stone);
+        expect(blocks, `${sheet} ${n}`).toContain(stoneAt(pal, level));
         expect(share(pal.stoneDark), `${sheet} ${n}: seams`).toBeGreaterThan(0.08);
         expect(count.get(pal.stoneHi) ?? 0, `${sheet} ${n}: flecks`).toBeGreaterThanOrEqual(3);
       }
@@ -182,10 +260,14 @@ describe('rock as lit pictures', { timeout: 60_000 }, () => {
     }
   });
 
-  it('is the same bytes made twice', () => {
+  it('is the same bytes made twice', async () => {
     const again = makeLitSet().get(LIT_ROCKS)!;
     expect([...again.keys()]).toEqual([...rocks.keys()]);
     for (const [frame, pic] of rocks) expect(bytes(again.get(frame)!), frame).toBe(bytes(pic));
+    // A look's other heights, made afresh by a fresh copy of the family.
+    vi.resetModules();
+    const fresh = (await import('../../../src/render/lit/terrain/rock')).rocksFor;
+    for (const { biome, look, sheet } of LOOKED.slice(0, 4)) for (const [frame, pic] of rocksFor(biome, look)) expect(bytes(fresh(biome, look).get(frame)!), `${sheet} ${frame}`).toBe(bytes(pic));
     for (const { biome, look } of LOOKED.slice(0, 4)) {
       const [first, second] = [litSheet(biome, look), makeLitSheet(biome, look as Look)];
       for (const part of ['tiles', 'clumps'] as const)
@@ -282,10 +364,35 @@ describe('rock as lit pictures', { timeout: 60_000 }, () => {
     const own = made.get(LIT_ROCKS)!;
     expect(own.frames.size).toBe(LOOKED.length * OUTCROP);
     for (const [name] of own.frames) expect(bytes(stands(own, name)!.pic), name).toBe(bytes(rocks.get(name)!));
+    // The other heights: a sheet for each look whose terrain sheets a battle has made, and none for the rest.
+    for (const [sheet, biome, look] of [
+      ['temperate_summer', 'temperate', LOOKS.temperate.find((l) => l.id === 'summer')!],
+      ['desert_paleSand', 'desert', LOOKS.desert[0]!],
+    ] as const) {
+      const theirs = made.get(rockSheet(sheet))!;
+      expect(theirs.frames.size, sheet).toBe((R.levels.length - 1) * OUTCROP);
+      for (const [name] of theirs.frames) expect(bytes(stands(theirs, name)!.pic), `${sheet} ${name}`).toBe(bytes(rocksFor(biome, look).get(name)!));
+    }
+    expect(made.has(rockSheet('arctic_thaw'))).toBe(false);
     vi.unstubAllGlobals();
   });
 
-  it('the pilot lays an outcrop from every one of its look’s boulders, no tile the same as any of its eight neighbours, and leaves what is no rock alone', () => {
+  /** A wide outcrop, its columns up the field and rows across it, the old two frames as the terrain hands them out, each given its picture at `level` of it: what each tile was set to, and which ways up. */
+  function outcrop(pilot: LightPilot, tex: Texture, level: (col: number, row: number) => number) {
+    const laid = new Map<string, [string, string]>();
+    const turned = new Set<boolean>();
+    for (let col = -3; col < 9; col++) {
+      for (let row = 0; row < 12; row++) {
+        const o = tile(tex, (col + row) % 2 ? 'boulder0' : 'boulder1', col, row);
+        pilot.vary(o, level(col, row));
+        laid.set(`${col},${row}`, o.set!);
+        turned.add(o.flipY);
+      }
+    }
+    return { laid, turned };
+  }
+
+  it('the pilot lays an outcrop at each height from every one of its look’s boulders there, no tile the same as any of its eight neighbours, and leaves what is no rock alone', () => {
     const { sheet, textures, pilot } = scene();
     const summer = sheet('clumps_temperate_summer', [
       ['boulder0', 22, 22],
@@ -302,42 +409,77 @@ describe('rock as lit pictures', { timeout: 60_000 }, () => {
       [summer, 'temperate_summer'],
       [arctic, 'arctic_thaw'],
     ] as const) {
-      // A wide outcrop, its columns up the field and rows across it, the old two frames as the terrain hands them out.
-      const laid = new Map<string, string>();
-      const turned = new Set<boolean>();
-      for (let col = -3; col < 9; col++) {
-        for (let row = 0; row < 12; row++) {
-          const o = tile(tex, (col + row) % 2 ? 'boulder0' : 'boulder1', col, row);
-          pilot.vary(o);
-          expect(o.set?.[0], `${look} ${col},${row}`).toBe(LIT_ROCKS);
-          expect(o.set![1].startsWith(`${look}.`), `${look} ${col},${row}`).toBe(true);
-          laid.set(`${col},${row}`, o.set![1]);
-          turned.add(o.flipY);
+      for (const level of LEVELS) {
+        const { laid, turned } = outcrop(pilot, tex, () => level);
+        const key = level === MIDDLE ? LIT_ROCKS : rockSheet(look);
+        for (const [at, [k, frame]] of laid) {
+          expect(k, `${look} at ${level}: ${at}`).toBe(key);
+          expect(frame.startsWith(level === MIDDLE ? `${look}.` : `${level}.`), `${look} at ${level}: ${at}`).toBe(true);
+          expect(textures.get(k).has(frame), `${look} at ${level}: ${at}`).toBe(true);
         }
-      }
-      expect(new Set(laid.values()).size, look).toBe(OUTCROP);
-      for (const [at, frame] of laid) {
-        const [col, row] = at.split(',').map(Number) as [number, number];
-        for (const [dc, dr] of [
-          [1, 0],
-          [0, 1],
-          [1, 1],
-          [1, -1],
-        ]) {
-          const next = laid.get(`${col + dc!},${row + dr!}`);
-          if (next) expect(next, `${look}: ${at} and its neighbour ${col + dc!},${row + dr!}`).not.toBe(frame);
+        expect(new Set([...laid.values()].map(([, f]) => f)).size, `${look} at ${level}`).toBe(OUTCROP);
+        for (const [at, [, frame]] of laid) {
+          const [col, row] = at.split(',').map(Number) as [number, number];
+          for (const [dc, dr] of [
+            [1, 0],
+            [0, 1],
+            [1, 1],
+            [1, -1],
+          ]) {
+            const next = laid.get(`${col + dc!},${row + dr!}`)?.[1];
+            if (next) expect(next, `${look} at ${level}: ${at} and its neighbour ${col + dc!},${row + dr!}`).not.toBe(frame);
+          }
         }
+        // Its boulders lie both ways up.
+        expect([...turned].sort(), `${look} at ${level}`).toEqual([false, true]);
       }
-      // Its boulders lie both ways up.
-      expect([...turned].sort(), look).toEqual([false, true]);
     }
-    // A wood, a numbered frame, and a rock already varied are left as they are.
+    // The middle height is the boulders as they were handed out before there were heights, and the one a frame's build gives a boulder it finds still on the old frame.
+    const before = tile(summer, 'boulder0', 4, 7);
+    pilot.vary(before);
+    const h = hashSeed(7, -5, 0x70c);
+    expect(before.set).toEqual([LIT_ROCKS, rockFrame('temperate_summer', (((7 & 1) << 1) | (-5 & 1)) * 2 + (h % 2))]);
+    // A wood, a numbered frame, and a rock already given its picture are left as they are.
     const varied = tile(summer, 'boulder0', 0, 0);
-    pilot.vary(varied);
-    const again = Object.assign(varied, { frame: { name: varied.set![1], texture: { key: LIT_ROCKS } } as unknown as Phaser.Textures.Frame, set: null });
+    pilot.vary(varied, 4);
+    const again = Object.assign(varied, { frame: { name: varied.set![1], texture: { key: rockSheet('temperate_summer') } } as unknown as Phaser.Textures.Frame, set: null });
     for (const o of [tile(summer, 'clump0', 0, 0), tile(tread, 2, 0, 0), again]) {
-      pilot.vary(o);
+      pilot.vary(o, 4);
       expect(o.set).toBeNull();
+    }
+    // Where the terrain's sheet holds the old pictures (the terrain preview, which never swaps them), a rock keeps its old frame.
+    const old = sheet('clumps_temperate_spring', [['boulder0', 22, 22]]);
+    const preview = tile(old, 'boulder0', 0, 0);
+    pilot.vary(preview, 4);
+    expect(preview.set).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it('gives a tile the same boulder at off as with the light worked', async () => {
+    const level = (col: number, row: number) => (col * 3 + row * 5) % R.levels.length;
+    // No page's pilot asked for the light: off, and the sheets hold the pictures lit once.
+    const off = scene();
+    const offSummer = off.sheet('clumps_temperate_summer', [
+      ['boulder0', 22, 22],
+      ['boulder1', 22, 22],
+    ]);
+    off.pilot.swap(off.textures);
+    const atOff = outcrop(off.pilot, offSummer, level).laid;
+    // The page's pilot, at full.
+    const full = scene();
+    const fullSummer = full.sheet('clumps_temperate_summer', [
+      ['boulder0', 22, 22],
+      ['boulder1', 22, 22],
+    ]);
+    await startLight('full', async () => ({ makeLight: () => full.pilot }));
+    expect(lightQuality()).toBe('full');
+    full.pilot.swap(full.textures);
+    expect([...outcrop(full.pilot, fullSummer, level).laid]).toEqual([...atOff]);
+    // The same choice as the family makes it, by the tile's place across and up the screen.
+    for (const [at, chosen] of atOff) {
+      const [col, row] = at.split(',').map(Number) as [number, number];
+      const c = rockChoice('temperate_summer', row, -col - 1, level(col, row));
+      expect(chosen, at).toEqual([c.key, c.frame]);
     }
     vi.unstubAllGlobals();
   });

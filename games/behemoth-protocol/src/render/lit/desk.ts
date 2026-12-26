@@ -2,13 +2,14 @@ import type { DeskContent, DeskEntry, DeskFamily, DeskLamp, OldPicture } from '@
 import type { BiomeId } from '../../content/biomes';
 import { CHASSIS } from '../../content/chassis';
 import { LIGHT } from '../../content/tuning';
+import { hashSeed } from '../../sim/rng';
 import { sunOf } from '../light/lights';
 import { lookPalette, type Look } from '../looks';
 import { BH, ENEMY_ART, LASER_TOWER, TURRET_BARREL } from '../oldPictures/placeholder';
-import { sheetFrameNames } from '../views/tileFrames';
+import { CLUMP, sheetFrameNames, TILE } from '../views/tileFrames';
 import { FAMILIES } from './families';
 import { BASE_FRAME, matches, type LitFamily } from './family';
-import { litPicture } from './index';
+import { litPicture, litSheet, rockChoice, rocksFor, rockSheet } from './index';
 import { oldArt, oldPicture, oldSheets } from './old';
 import { rgbaOf, type LitPicture } from './picture';
 
@@ -86,7 +87,7 @@ function pendingOf(family: LitFamily, biome: BiomeId): number {
  */
 export function deskFamilies(families: readonly LitFamily[], biome: BiomeId, look: Look): DeskFamily[] {
   return families.flatMap((family): DeskFamily[] => {
-    const entries = [...(COMPOSED[family.id]?.() ?? []), ...entriesOf(family, biome, look)];
+    const entries = [...(COMPOSED[family.id]?.(biome, look) ?? []), ...entriesOf(family, biome, look)];
     if (!entries.length) {
       const where = family.sheets ? ` in ${biome} ${look.id}` : '';
       return [{ name: `${family.title}: nothing lit${where} yet (${pendingOf(family, biome)} pending)`, pictures: [] }];
@@ -103,12 +104,13 @@ export function deskFamilies(families: readonly LitFamily[], biome: BiomeId, loo
 
 // ── Composed: things whose pictures only read together ─────────────────────────────────────────
 
-/** A picture laid at (x, y), its top-left corner, in a frame shared by its fellows (any sign); turned over top to bottom if `flipY`. */
+/** A picture laid at (x, y), its top-left corner, in a frame shared by its fellows (any sign); turned over top to bottom if `flipY`, left to right if `flipX`. */
 interface Part<P> {
   readonly pic: P;
   readonly x: number;
   readonly y: number;
   readonly flipY?: boolean;
+  readonly flipX?: boolean;
   readonly alpha?: number;
 }
 
@@ -124,7 +126,7 @@ function lay<P extends OldPicture>(parts: readonly Part<P>[], { x0, y0, w }: Ret
   for (const p of parts) {
     for (let j = 0; j < p.pic.h; j++) {
       for (let i = 0; i < p.pic.w; i++) {
-        const src = (p.flipY ? p.pic.h - 1 - j : j) * p.pic.w + i;
+        const src = (p.flipY ? p.pic.h - 1 - j : j) * p.pic.w + (p.flipX ? p.pic.w - 1 - i : i);
         if (p.pic.rgba[src * 4 + 3] !== 0) each(p.pic, src, (Math.round(p.y) - y0 + j) * w + Math.round(p.x) - x0 + i, p.alpha ?? 1);
       }
     }
@@ -224,10 +226,74 @@ function laserTower(): DeskEntry[] {
 }
 
 /**
- * By family id, the composed entries that lead it. Wanted and not made yet: a hull with all its
- * stock mounts, the enemy's other turreted kinds on their bodies, a building of several tiles.
+ * Rock at its heights (render/views/rockHeights.ts), a stretch of a field laid by hand with the
+ * heights the rule gives such masses, each digit a tile's level (`HEIGHTS.rock.levels`, 0 the
+ * lowest): each mass at a stature of its own and broken up and down round it from tile to tile,
+ * a middling one (mostly 3.4 to 6.2), a tall one (mostly 6.2 to 11), and a low one (2.3 to 4.6);
+ * a small outcrop; and a wall along the field's edge on the left, tall and broken. Laid as the terrain view lays them: the gravel
+ * tile, and over it the boulder its place and height are given (`rockChoice`), jittered and turned
+ * as a battle does; old, the old sheet's two boulders. Then the look's boulders at every height but
+ * the middle one, which are made for a battle in the look and listed nowhere else (the middle ones
+ * are `lit_rocks`').
  */
-const COMPOSED: Readonly<Record<string, () => DeskEntry[]>> = { behemoth: stockHull, enemies: laserTower };
+const MASSES = [
+  '53.....132..',
+  '45....3142..',
+  '535...2413..',
+  '34.....21...',
+  '54..........',
+  '43....534...',
+  '55...35345..',
+  '34...45535..',
+  '53....345...',
+  '45..........',
+  '35..021...2.',
+  '54..102.....',
+];
+
+function rockMasses(biome: BiomeId, look: Look): DeskEntry[] {
+  const sheet = `${biome}_${look.id}`;
+  const lit = litSheet(biome, look);
+  const others = rocksFor(biome, look);
+  const old = oldSheets(biome, look);
+  const [base, oldBase] = [lit.tiles.get('rock_base'), oldPicture(old.tiles, 'rock_base')];
+  if (!base || !oldBase) return [];
+  const litParts: Part<LitPicture>[] = [];
+  const oldParts: Part<OldPicture>[] = [];
+  MASSES.forEach((line, y) =>
+    [...line].forEach((c, x) => {
+      if (c === '.') return;
+      litParts.push({ pic: base, x: x * TILE, y: y * TILE });
+      oldParts.push({ pic: oldBase, x: x * TILE, y: y * TILE });
+    }),
+  );
+  MASSES.forEach((line, y) =>
+    [...line].forEach((c, x) => {
+      if (c === '.') return;
+      // As the terrain view's overlay: its tile (col, row) is (−y − 1, x), jittered and flipped by a hash of it.
+      const h = hashSeed(-y - 1, x, 0xc1);
+      const [px, py] = [Math.round((x + 0.5) * TILE) - CLUMP / 2 + (h & 3) - 2, Math.round((y + 0.5) * TILE) - CLUMP / 2 + ((h >> 2) & 3) - 2];
+      const chosen = rockChoice(sheet, x, y, Number(c));
+      const pic = chosen.key === rockSheet(sheet) ? others.get(chosen.frame) : litPicture(chosen.key, chosen.frame);
+      const oldBoulder = oldPicture(old.clumps, (x + y) & 1 ? 'boulder1' : 'boulder0');
+      const flipX = ((h >> 4) & 1) === 1;
+      if (pic) litParts.push({ pic, x: px, y: py, flipX, flipY: chosen.flipY });
+      if (oldBoulder) oldParts.push({ pic: oldBoulder, x: px, y: py, flipX });
+    }),
+  );
+  const boulders = [...others].map(([frame, picture]): DeskEntry => {
+    const o = oldPicture(old.clumps, Number(frame.split('.')[1]) & 1 ? 'boulder1' : 'boulder0');
+    return { name: `${rockSheet(sheet)}#${frame}`, picture, ...(o ? { old: o } : {}) };
+  });
+  return [{ name: 'rock at its heights (composed)', picture: composeLit(litParts), old: composeOld(oldParts) }, ...boulders];
+}
+
+/**
+ * By family id, the entries that lead it: things composed, and pictures made for a battle that no
+ * family lists. Wanted and not made yet: a hull with all its stock mounts, the enemy's other
+ * turreted kinds on their bodies, a building of several tiles.
+ */
+const COMPOSED: Readonly<Record<string, (biome: BiomeId, look: Look) => DeskEntry[]>> = { behemoth: stockHull, enemies: laserTower, rock: rockMasses };
 
 // ── The desk ─────────────────────────────────────────────────────────────────────────────────────
 

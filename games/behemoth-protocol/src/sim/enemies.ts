@@ -114,8 +114,9 @@ export function destroyEnemy(w: World, e: Enemy, cause: KillCause): void {
   w.events.push(credited ? { type: 'enemyDestroyed', id: e.id, enemy: e.def.id, x: e.x, y: e.y, cause } : { type: 'enemyBurned', id: e.id, enemy: e.def.id, x: e.x, y: e.y, cause: 'laser' });
   // What its death sets off, before the wreck burns (a bomb goes up however its carrier dies: `goesUp`, sim/bomb.ts).
   for (const k of kinds) k.dies?.(w, e, cause);
-  // A vehicle brews up where it died and its wreck burns (SPEC §6 "Fire"); one crushed flat or lost to the ground doesn't.
-  if (e.def.mobility !== 'foot' && cause !== 'crushed' && cause !== 'hazard') burnWreck(w, e.x, e.y);
+  // A vehicle brews up where it died and its wreck burns (SPEC §6 "Fire"); one crushed flat or lost to the ground doesn't,
+  // nor one its kind says went down where it was (a boat in deep water: `goesDown`, sim/boat.ts).
+  if (e.def.mobility !== 'foot' && cause !== 'crushed' && cause !== 'hazard' && !kinds.some((k) => k.sinks?.(w, e))) burnWreck(w, e.x, e.y);
   if (credited) paySalvage(w, e.x, e.y, Math.round(e.def.salvage * (e.train ? trainSalvageShare(w, e, cause) : 1)), 'unit');
   if (e.objective) objectiveTaken(w, e);
   // A train's vehicle wrecks where it is and parts the chain (SPEC §7.3).
@@ -223,7 +224,9 @@ function moveEnemy(w: World, e: Enemy, dt: number, kinds: readonly KindHooks[]):
   // Terrain slows small units (forest, rubble). Never fully zero, so a unit pushed into a
   // bad tile can still get out.
   // A storm's squalls knock hovercraft about (SPEC §4.6).
-  const cap = e.def.maxSpeed * Math.max(ENEMY.minTerrainSpeed, t.speedAt(e.x, e.y, mob)) * (mob === 'hover' ? hoverScale(w) : 1) * (dodge ? dodge.boost : 1);
+  // A boat's top speed is a share of the hull's own (`boatSpeed`, sim/boat.ts).
+  const top = firstHook(kinds, 'topSpeed')?.(w, e) ?? e.def.maxSpeed;
+  const cap = top * Math.max(ENEMY.minTerrainSpeed, t.speedAt(e.x, e.y, mob)) * (mob === 'hover' ? hoverScale(w) : 1) * (dodge ? dodge.boost : 1);
   let dvx = want.vx - e.vx;
   let dvy = want.vy - e.vy;
   const dm = Math.hypot(dvx, dvy);
@@ -338,7 +341,9 @@ function aimAndFire(w: World, e: Enemy, dt: number, pace: number): void {
     }
     return;
   }
-  aimGun(w, e, e, { turretDegPerSec: d.turretDegPerSec, fireRange: d.fireRange, minRange: d.minRange, aimTime: d.aimTime, pivot: CENTER, target: d.target ?? 'behemoth' }, dt, pace);
+  // What the main gun goes for is its definition's, unless its kind says (a boat astern: `boatTarget`, sim/boat.ts).
+  const target = firstHook(kindsOf(d), 'aims')?.(e) ?? d.target ?? 'behemoth';
+  aimGun(w, e, e, { turretDegPerSec: d.turretDegPerSec, fireRange: d.fireRange, minRange: d.minRange, aimTime: d.aimTime, pivot: CENTER, target }, dt, pace);
   for (const g of e.guns) aimGun(w, e, g, g.def, dt, pace);
 }
 

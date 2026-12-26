@@ -12,6 +12,7 @@ import { placeRadar, waveRadar } from './radar';
 import { postTower, towerDue } from './laser';
 import { apcPrice, drawLoad, fieldApc, fitLoad, waveApc, type ApcLoad } from './apc';
 import { commandable, commandsKind, JEEP_SALT, placeJeep, waveJeep } from './command';
+import { riverSpot } from './boat';
 import type { World } from './world';
 
 /**
@@ -334,6 +335,11 @@ function stepDefenders(w: World): void {
         if (!at) continue;
         burrow ??= at;
       }
+      // A boat waits on the river at the post's line (SPEC §W4); with no water for it there, it isn't fielded.
+      if (def.spawn === 'water') {
+        at = riverSpot(w, def, reach);
+        if (!at) continue;
+      }
       // Open ground at the post's line, or a little beyond (a river or rock across the line); a
       // battery near a side of the field.
       const spot = def.spawn === 'edge' ? edgeSpot : openSpot;
@@ -416,6 +422,7 @@ export function arrival(w: World, id: EnemyId): { x: number; y: number } | null 
     if (spot) return spot;
   }
   const weights = ENCOUNTER.alert.sides;
-  const sides = (Object.keys(weights) as WaveSide[]).filter((s) => def.spawn !== 'ahead' || s !== 'behind');
+  // A boat comes down the river from ahead or up it from astern, never across a bank (SPEC §W4).
+  const sides = (Object.keys(weights) as WaveSide[]).filter((s) => (def.spawn !== 'ahead' || s !== 'behind') && (def.spawn !== 'water' || s === 'ahead' || s === 'behind'));
   return entryPoint(w, def, w.rng.weighted(sides, (s) => weights[s])!);
 }

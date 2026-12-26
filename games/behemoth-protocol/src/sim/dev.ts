@@ -7,6 +7,7 @@ import { baySites, hullBox, hullToWorld, mapArcs, mountPosition, mountWorldAngle
 import { warn } from './chaser';
 import { createCondition } from './conditions';
 import { launchDrones } from './drones';
+import { waterNear } from './boat';
 import { arrival } from './encounter';
 import { planStretch } from './endless';
 import { destroyEnemy, spawnEnemy } from './enemies';
@@ -42,7 +43,7 @@ export type DevSide = 'auto' | 'near' | WaveSide;
 /** Sim seconds from switching to a storm until its first squall starts building. */
 const STORM_SOON = 2;
 
-/** Spawns a unit; null if there was no ground to put it on. */
+/** Spawns a unit; null if there was no ground to put it on (for a boat: no water it floats on in view). */
 export function devSpawn(w: World, id: EnemyId, side: DevSide): Enemy | null {
   const def = ENEMIES[id];
   let at: { x: number; y: number } | null = null;
@@ -56,10 +57,11 @@ export function devSpawn(w: World, id: EnemyId, side: DevSide): Enemy | null {
   return at ? spawnEnemy(w, id, at.x, at.y) : null;
 }
 
-/** Open ground on screen, well ahead of the hull. */
+/** Open ground on screen, well ahead of the hull; for a boat, the water it floats on nearest there, in view and not under the hull. */
 function nearSpot(w: World, def: EnemyDef): { x: number; y: number } | null {
   const b = w.behemoth;
   const ahead = frameRight(w.frame) - b.x;
+  if (def.spawn === 'water') return waterNear(w, def, b.x + ahead * 0.6, b.y, w.frame.config.width);
   for (const k of [0.6, 0.5, 0.7, 0.4, 0.8, 0.3, 0.9]) {
     const at = openSpot(w, def, b.x + ahead * k);
     if (at) return at;

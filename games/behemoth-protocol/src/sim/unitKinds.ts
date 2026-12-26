@@ -1,10 +1,12 @@
-import type { EnemyDef, Served } from '../content/enemies';
+import type { EnemyDef, GunTarget, Served } from '../content/enemies';
 import type { Velocity } from './ai/nav';
 import { apcDestroyed, insideThreat, riding, stepApc, withoutRiders } from './apc';
+import { boatSpeed, boatTarget, goesDown, underDeck } from './boat';
 import { againstHull, goesUp, ownFire, runDown, worthPulse } from './bomb';
 import { commandEnds, pacing } from './command';
 import type { Enemy } from './entities';
 import type { KillCause } from './events';
+import type { Box } from './math';
 import { fieldPair, halfPair, mayFire, moveJump, settleJump } from './jumpTroops';
 import { stepLaserTower } from './laser';
 import { maskOn, stepMask } from './mask';
@@ -59,14 +61,16 @@ import type { World } from './world';
  *      ends the asking, and the common move is not made.
  *    - Else the common move: `course` in place of its behavior's (the first kind with one); then
  *      the keeping clear added to it, `clearOf` saying of whom; then each kind's `push` added after
- *      that, an addition of its own; then, by a hull at a stop in the last stand only, `boards` (each
- *      kind in the rows' order, the first that says so answering); then on each axis, x before y,
- *      `crowds` asked last, after the terrain and the hull.
+ *      that, an addition of its own; then `topSpeed` in place of its definition's (the first kind
+ *      with one); then, by a hull at a stop in the last stand only, `boards` (each kind in the rows'
+ *      order, the first that says so answering); then on each axis, x before y, `crowds` asked
+ *      last, after the terrain and the hull.
  *    - `ends`: the first kind that says so ends the unit's step there.
  *    - `mayFire`: **the first kind on the unit with this hook decides, and the ones after it are not
  *      asked**, since asking steps them (a lid, a mask, an APC's run).
  *    - Only a unit found free to fire is asked its reload's pace (of what `paces` gave back); then
- *      `fires` (the first kind with one) in place of the common aim and fire.
+ *      `fires` (the first kind with one) in place of the common aim and fire. The common aim asks
+ *      `aims` (the first kind with one) what the main gun goes for, in place of its definition's.
  *    - As each round leaves a gun, `aids` is asked of the table about the unit firing.
  *
  * As a unit is bought (`spawnEnemy`): `fields`, of the first kind with one, in place of the one unit
@@ -76,8 +80,10 @@ import type { World } from './world';
  *
  * As a unit dies (`destroyEnemy`): `uncounted` first, before anything is counted (the first kind that
  * says so ends it there); then the kill is counted and its event raised; then `dies`, each kind in
- * the rows' order; then the common rules (the wreck's fire, the salvage, the objective, the train);
- * then `leaves`, each kind in the rows' order (an APC before a jeep).
+ * the rows' order; then the common rules (the wreck's fire, unless a kind says it `sinks`, each kind
+ * in the rows' order until one says so, asked only of a vehicle not crushed or lost to the ground;
+ * the salvage, the objective, the train); then `leaves`, each kind in the rows' order (an APC before
+ * a jeep).
  *
  * As a hit lands on a unit (`damageEnemy`, sim/projectiles.ts): `ignores` first, each kind in the
  * rows' order (the first that says so ends the hit there, and nothing after is asked); then whether
@@ -96,10 +102,10 @@ import type { World } from './world';
  * else along its line.
  *
  * Three more places ask a unit's own kinds, each kind in the rows' order until one says so. Under the
- * hull's box or its trailer's (`crushUnder`, sim/collision.ts): `spares`, of a unit the box is over,
- * after the units out of the treads' reach are passed over, the walker's feet have had theirs, and
- * the ones too big to crush are rammed; so never under a walker but of a unit too heavy to step
- * over. In the reactor's detonation (`detonate`, sim/detonation.ts): `succumbs`, of every living
+ * hull's box or its trailer's (`crushUnder`, sim/collision.ts): `passes`, of a unit the box is over,
+ * asked first (one that says so is passed over, as a unit on the hull or in the air is); then
+ * `spares`, after the walker's feet have had theirs and the ones too big to crush are rammed; so
+ * never under a walker but of a unit too heavy to step over. In the reactor's detonation (`detonate`, sim/detonation.ts): `succumbs`, of every living
  * unit not inside the full reach, in the live list's order, before its distance is tried against
  * the fringe (so of units far beyond it too). As an EMP on Auto weighs a pulse (`pulseWorth`,
  * sim/emp.ts, every step its emitter is ready and has the power): `merits`, of each unit a pulse can
@@ -189,6 +195,8 @@ export interface OwnHooks {
   clearOf?: (w: World, e: Enemy) => World;
   /** In the common move: a push added to its course, after the keeping clear. */
   push?: (w: World, e: Enemy) => Velocity;
+  /** In the common move: its top speed now, in place of its definition's `maxSpeed` (the ground still slows it). */
+  topSpeed?: (w: World, e: Enemy) => number;
   /**
    * In the common move, by a hull at a stop in the last stand: whether it is making for the hull's
    * side to board it, so walks up to the side (any other unit is kept off the whole footprint).
@@ -202,6 +210,8 @@ export interface OwnHooks {
   mayFire?: (w: World, e: Enemy, dt: number) => boolean;
   /** It aims and fires by its own rules, in place of the common aim and fire; its reload counts down at `pace`. */
   fires?: (w: World, e: Enemy, dt: number, pace: number) => void;
+  /** In the common aim: what its main gun goes for now, in place of its definition's `target`. It is handed no world: it must change nothing. */
+  aims?: (e: Enemy) => GunTarget;
   /**
    * Whether it has sealed itself off now, out of reach of everything but the treads (`sealed`,
    * sim/entities.ts). It is handed no world: `sealed` has none.
@@ -226,8 +236,12 @@ export interface OwnHooks {
   uncounted?: (w: World, e: Enemy, cause: KillCause) => boolean;
   /** A kill: what its death sets off, once the kill is counted and its event raised, before its wreck burns and its salvage is paid. */
   dies?: (w: World, e: Enemy, cause: KillCause) => void;
+  /** A kill of a vehicle, not crushed or lost to the ground: whether it goes down where it died, so that no wreck of it burns there. */
+  sinks?: (w: World, e: Enemy) => boolean;
   /** A kill: what it leaves behind, after everything common to a kill (the wreck's fire, the salvage, the objective, the train). */
   leaves?: (w: World, e: Enemy, cause: KillCause) => void;
+  /** Under the hull's box or its trailer's (`box`): whether the box passes over it untouched (`crushUnder`, sim/collision.ts). */
+  passes?: (w: World, e: Enemy, box: Box) => boolean;
   /**
    * Under the hull's box or its trailer's, small enough to crush: whether running it down costs
    * nothing, so that it is destroyed with no obstacle paid for (`crushUnder`, sim/collision.ts).
@@ -302,6 +316,7 @@ export const UNIT_KINDS: Record<UnitKind, KindHooks> = {
   radar: { aids: served },
   command: { leaves: commandEnds, paces: pacing },
   shield: { stops: shieldStop },
+  boat: { topSpeed: boatSpeed, aims: boatTarget, sinks: goesDown, passes: underDeck },
 };
 
 /** What `kindsOf` has answered, by definition (read only inside `kindsOf`; built from no other file's export). */

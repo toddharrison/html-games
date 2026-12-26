@@ -559,7 +559,7 @@ export class DevConsole {
             this.act((_, w) => {
               let n = 0;
               for (let i = 0; i < Number(count.value); i++) if (devSpawn(w, unit.value as EnemyId, side.value as DevSide)) n++;
-              result.textContent = n > 0 ? `spawned ${n}` : 'no ground for it';
+              result.textContent = n > 0 ? `spawned ${n}` : ENEMIES[unit.value as EnemyId].spawn === 'water' ? 'no water in view for it' : 'no ground for it';
             }),
             'near = on screen ahead; auto = the way the alert clock sends it; or from one side, off screen',
           ),

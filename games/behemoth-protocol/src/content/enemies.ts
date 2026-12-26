@@ -1,4 +1,4 @@
-import { ambusher, carrier, charge, commander, convoy, fixed, getaway, holdAhead, raider, skirmisher, skirmishLine, spotter, stalker, type BehaviorDef } from './behaviors';
+import { ambusher, carrier, charge, commander, convoy, fixed, getaway, holdAhead, patrol, raider, skirmisher, skirmishLine, spotter, stalker, type BehaviorDef } from './behaviors';
 import type { BiomeId } from './biomes';
 import type { ObstacleClass } from './obstacles';
 import type { UnitMobility } from './terrain';
@@ -30,6 +30,7 @@ export type EnemyId =
   | 'mobileRadar'
   | 'commandJeep'
   | 'hovercraft'
+  | 'patrolBoat'
   | 'commandPost'
   | 'mobilePost'
   | 'artillery'
@@ -98,10 +99,12 @@ const CONVOY_ECM: NonNullable<EnemyDef['ecm']> = { range: 90, scatter: [20, 50] 
  * dug in ahead near a side of the field ('edge': fixed units, which can't drive in from anywhere),
  * or dug into a hedgerow ahead, off the Behemoth's line ('hedge', SPEC §7.4 hedge gun; a wood if
  * there's no hedge), or dug into open sand beside the Behemoth's line ('burrow', SPEC §7.4
- * trapdoor team; a post's holes close together). 'objective' units are placed by their battle mode
- * (`sim/objective.ts`) and never drawn into a mix.
+ * trapdoor team; a post's holes close together), or on a river battle's river ('water', SPEC §W4
+ * boats: waiting on it at a post's line, or coming down it from ahead of the frame or up it from
+ * astern, never across a bank; a battle with no such river fields none, whatever its mix says).
+ * 'objective' units are placed by their battle mode (`sim/objective.ts`) and never drawn into a mix.
  */
-export type SpawnPlacement = 'edges' | 'ahead' | 'cover' | 'edge' | 'hedge' | 'burrow' | 'objective';
+export type SpawnPlacement = 'edges' | 'ahead' | 'cover' | 'edge' | 'hedge' | 'burrow' | 'water' | 'objective';
 
 /**
  * What a unit's extra turret shoots at (SPEC §7 siege tank: each turret tracks its own target).
@@ -283,11 +286,26 @@ export interface EnemyDef {
   apc?: ApcDef;
   /** A command jeep (SPEC §7.13, `sim/command.ts`): the armed units within its radius reload faster. */
   command?: CommandDef;
+  /** A boat (SPEC §W4, `sim/boat.ts`): it moves on water only, by its draft, and keeps the hull's pace. */
+  boat?: BoatDef;
   /**
    * The kind whose theme the music plays for it (SPEC §11.4; `HeatGauge`): the twin siege tank and
    * the barrage tank are heard as the siege tank, its stinger, march, and fall. Missing = its own.
    */
   theme?: EnemyId;
+}
+
+/**
+ * A boat (SPEC §W4, `sim/boat.ts`). Its `draft` says what water it floats on: 'shallow' anywhere there
+ * is water (the channel, the shallows along a bank, a ford, a shoal), 'deep' in the deep channel
+ * only, so a ford or a shoal stops it. Its `EnemyDef.mobility` says the same to the terrain
+ * ('shallowDraft', 'deepDraft': the two must agree). Its top speed is `pace` × the hull's own rated
+ * top speed (`ChassisDef.speed.top`, undamaged), so it keeps up with whichever hull it meets, and
+ * never more than its `EnemyDef.maxSpeed`. Sunk in deep water it leaves no wreck (`goesDown`).
+ */
+export interface BoatDef {
+  draft: 'shallow' | 'deep';
+  pace: number;
 }
 
 /**
@@ -1551,6 +1569,48 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     threat: 1.25,
     salvage: 6,
     callout: { text: 'Hovercraft\nFast raiders: they hit your rear', per: 'first' },
+  },
+  patrolBoat: {
+    // The first boat (SPEC §W4; the river's section 2, Dec 25, 2026): the hovercraft's cousin on the
+    // water. It keeps pace abeam of the hull on its river side, firing into that flank, and drops
+    // astern in turn to work the rear quarter (`patrol`). About a hovercraft's strength, a little
+    // tougher, and it does not dodge: the river is narrow, and a turret should be able to hit it.
+    // Every number provisional (the bench prices it in the river's section 5).
+    id: 'patrolBoat',
+    name: 'Patrol boat',
+    hp: 28,
+    targetClass: 'light',
+    facing: VEHICLE_FACING,
+    reverseSpeed: 0,
+    radius: 7,
+    obstacle: 'light',
+    mobility: 'shallowDraft',
+    canHide: false,
+    // The most it ever does: its speed is a share of the hull's own top speed (`boat.pace`), which
+    // this is above beside every hull there is (the Skimmer's 86 gives it 107.5).
+    maxSpeed: 110,
+    accel: 100,
+    turretDegPerSec: 200,
+    // A twin gun in short bursts: the gun truck's, which reaches the lane from mid-river (about 130).
+    weapon: 'truckGun',
+    fireRange: 190,
+    aimTime: 0.45,
+    behavior: patrol({
+      rearInset: 0.06,
+      abeam: { ahead: 12, spell: [7, 11] },
+      astern: { behind: 34, spell: [4, 6] },
+      reach: 0.85,
+      arrive: 16,
+      adrift: 0.25,
+      far: 64,
+      spacing: 30,
+    }),
+    spawn: 'water',
+    threat: 1.25,
+    salvage: 6,
+    callout: { text: 'Patrol boats\nThey pace your flank from the river', per: 'first' },
+    // Faster than any hull flat out, so a surge only draws ahead of it for a while.
+    boat: { draft: 'shallow', pace: 1.25 },
   },
   trainEngine: {
     // An armored train's engine (SPEC §4.4 Intercept, §7.3): it pulls its section, and it's the

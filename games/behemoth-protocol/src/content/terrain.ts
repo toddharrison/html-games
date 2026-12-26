@@ -54,10 +54,27 @@ export type MobilityId = 'tracked' | 'foot';
 /**
  * How an enemy unit moves: a ground mobility, or a hovercraft's, which glides over water and ice
  * as if it were open ground and otherwise goes where tracked vehicles go, or skis (SPEC §7.4 ski
- * troops): full speed over snow, drifts, and ice, and a slog on foot over anything else
- * (`Terrain.speedAt`).
+ * troops): full speed over snow, drifts, and ice, and a slog on foot over anything else, or a
+ * walker's, or a boat's (`Terrain.speedAt`).
  */
-export type UnitMobility = MobilityId | 'hover' | 'ski' | 'walker';
+export type UnitMobility = MobilityId | 'hover' | 'ski' | 'walker' | BoatMobility;
+
+/**
+ * How a boat moves (SPEC §W4): on water only, by its draft. A shallow draft goes anywhere there is
+ * water: the channel, the shallows along a bank, a ford, a shoal. A deep draft keeps to deep water,
+ * so a ford or a shoal (shallow all the way across) stops it. Neither leaves the water: land, ice,
+ * and everything else is shut to both (`floats`, `Terrain.speedAt`).
+ */
+export type BoatMobility = 'shallowDraft' | 'deepDraft';
+
+/**
+ * Whether a boat of this draft floats on a tile: on water its draft allows, or under a bridge's deck
+ * built over such water (`under`, `Tile.under`: a standing bridge does not stop a boat). Ice is not water.
+ */
+export function floats(mobility: BoatMobility, mat: MaterialId, under?: MaterialId): boolean {
+  const water = under ?? mat;
+  return water === 'water' || (mobility === 'shallowDraft' && water === 'shallows');
+}
 
 /**
  * A walker's pace on a tile (SPEC §7.4 spider walker): it strides over rock, wrecks, craters,

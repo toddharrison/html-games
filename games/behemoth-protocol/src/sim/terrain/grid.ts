@@ -1,4 +1,4 @@
-import { hoverable, isLine, MATERIALS, skiable, walkerSpeed, type MaterialId, type TileState, type UnitMobility } from '../../content/terrain';
+import { floats, hoverable, isLine, MATERIALS, skiable, walkerSpeed, type MaterialId, type TileState, type UnitMobility } from '../../content/terrain';
 import type { EnemyId } from '../../content/enemies';
 import type { ObstacleClass } from '../../content/obstacles';
 import { BEARING, SKI, TERRAIN_GEN, WALKER } from '../../content/tuning';
@@ -15,7 +15,7 @@ import { CHUNK, DEFAULT_RECIPE, resolve, type Resolved, type TerrainRecipe } fro
 import { riverCenter, type River } from './rivers';
 import { boulevardRows } from './settlements';
 import { stopsShots, type Tile } from './tile';
-import { waterwayPlan, waterwaySideAt, type WaterwayPlan } from './waterway';
+import { waterwayKinds, waterwayPlan, waterwaySideAt, type WaterwayPlan } from './waterway';
 
 /** The live grid (`Terrain`): chunks generated ahead and dropped behind, queries, damage, and what it hands the world. */
 
@@ -314,6 +314,15 @@ export class Terrain {
     return this.rc.river ? waterwayPlan(this.seed, this.rows, this.rc) : null;
   }
 
+  /**
+   * What a river battle's river is in each row of a tile column, as generated (0: no river; else its
+   * bank strip, channel, or a ford, `WATER` in terrain/waterway.ts); null on any other battle. For
+   * telling the river's own water from a lake's beside it.
+   */
+  waterwayColumn(col: number): Uint8Array | null {
+    return this.rc.river ? waterwayKinds(this.seed, col, this.rows, this.rc) : null;
+  }
+
   /** Which side of the field a river battle's river is on at world x (-1 the low rows, 1 the high): the other is the hull's. */
   waterwaySideAt(x: number): 1 | -1 {
     return waterwaySideAt(this.seed, x / TS, this.rc);
@@ -377,6 +386,8 @@ export class Terrain {
   /** Movement speed multiplier at a point for a mobility type (0 = impassable). */
   speedAt(x: number, y: number, mobility: UnitMobility): number {
     const t = this.tileAt(x, y);
+    // A boat is on water or nowhere (SPEC §W4): off the field, and where no ground is laid, there is none.
+    if (mobility === 'shallowDraft' || mobility === 'deepDraft') return t && floats(mobility, t.mat, t.under) ? 1 : 0;
     if (!t) return 1;
     if (mobility === 'hover') return hoverable(t.mat) ? 1 : MATERIALS[t.mat].speed.tracked[t.state];
     if (mobility === 'ski') return skiable(t.mat) ? 1 : MATERIALS[t.mat].speed.foot[t.state] * SKI.offSnow;

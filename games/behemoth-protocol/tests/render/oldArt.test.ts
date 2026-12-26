@@ -25,7 +25,7 @@ vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, Ble
 /** A texture's size, its pixels, and its frames with their rectangles. */
 const pin = (tex: OldTexture) => hashOf(`${tex.w}x${tex.h}`, tex.rgba, [...tex.frames].map(([name, f]) => `${name}:${f.x},${f.y},${f.w},${f.h}`).join(' '));
 
-/** Every texture the boot makes (`generatePlaceholderArt` and each hull's own): 412 of them, 586 pictures counting a sheet's frames. */
+/** Every texture the boot makes (`generatePlaceholderArt` and each hull's own): 418 of them, 592 pictures counting a sheet's frames. */
 const BOOT: Record<string, string> = {
   mapicons_temperate: '39bbba7e',
   mapicons_arctic: '234cefa5',
@@ -310,6 +310,13 @@ const BOOT: Record<string, string> = {
   walker_wreck: 'fe537a91',
   walker_turret: 'bd81ff69',
   hover_turret: '16324f89',
+  // The patrol boat (SPEC §W4), added by the river's section 2.
+  boat_body: 'df9564f5',
+  boat_way: 'f89a208d',
+  boat_wreck: '38f8965d',
+  boat_wake_a: 'c427c1e3',
+  boat_wake_b: '3c06876a',
+  boat_turret: 'fe176f10',
   mono_body: '185a5ccb',
   mono_tread: 'c763b8f3',
   mono_bay: '54b867b6',
@@ -517,8 +524,8 @@ describe('the old art, pinned', { timeout: 60_000 }, () => {
   it('every texture the boot makes is what it was', () => {
     const art = oldArt();
     expect(Object.fromEntries([...art].map(([key, tex]) => [key, pin(tex)]))).toEqual(BOOT);
-    expect(art.size).toBe(412);
-    expect([...art.values()].reduce((n, tex) => n + Math.max(1, tex.frames.size), 0)).toBe(586);
+    expect(art.size).toBe(418);
+    expect([...art.values()].reduce((n, tex) => n + Math.max(1, tex.frames.size), 0)).toBe(592);
   });
 
   it('both terrain sheets of every biome and look are what they were', () => {

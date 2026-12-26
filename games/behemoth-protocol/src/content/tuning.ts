@@ -613,6 +613,20 @@ export const ENCOUNTER = {
 };
 
 /**
+ * A river battle's boats (SPEC §W4, `sim/boat.ts`). Every number provisional (the bench prices them in
+ * the river's section 5).
+ * - `mix`: what a river battle adds to its defenders' mix: each boat at this share of the summed
+ *   weights of the units the mix already draws, so about that share of what its posts and waves
+ *   buy, whatever the doctrine. A mix that names the boat itself (`?mix=`) keeps its own weight for it.
+ * - `afloat`: the most boats on the water at once. A post's or a wave's boat beyond it is not
+ *   fielded (a boat keeps pace with the hull, so it is never left behind as a land unit is).
+ */
+export const BOATS = {
+  mix: { patrolBoat: 0.2 } as Partial<Record<EnemyId, number>>,
+  afloat: 3,
+};
+
+/**
  * Gun trucks on guard (SPEC §7.6; the user, Dec 15, 2026: "a gun truck should also be placed in
  * defence of field batteries from time to time, and for the breach wall"). Every number provisional.
  * - `battery`: the odds a field battery a defenders' post buys has a truck posted with it, paid from

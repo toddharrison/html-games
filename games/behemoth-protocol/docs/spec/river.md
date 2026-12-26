@@ -1,6 +1,6 @@
 # The river: a waterway down the length of the field (§W, a draft)
 
-Part of the design spec; the index is [SPEC.md](../SPEC.md). **Status: a draft, written Dec 25, 2026. Section 1 of W7 (the river's ground, no boats) is built and waits on his look; it is reached only by `?river`. Nothing else is built.** It stays apart from the chapters, as the armored train's did, until the user signs it off. Lines marked *(user)* are his words or his calls. Everything else is a proposal of mine, and every number is provisional. The wider water this leads to (an estuary, the coast, the navy's boss) and the ideas held back are in [../coast.md](../coast.md), to be sorted out once rivers are in.
+Part of the design spec; the index is [SPEC.md](../SPEC.md). **Status: a draft, written Dec 25, 2026. Sections 1 and 2 of W7 are built and wait on his look: the river's ground, and boats that move with the patrol boat on them. Both are reached only by `?river`. Nothing else is built.** It stays apart from the chapters, as the armored train's did, until the user signs it off. Lines marked *(user)* are his words or his calls. Everything else is a proposal of mine, and every number is provisional. The wider water this leads to (an estuary, the coast, the navy's boss) and the ideas held back are in [../coast.md](../coast.md), to be sorted out once rivers are in.
 
 Units: 1 tile = 16 world units. The field is 21 tiles wide at the default resolution; the stock hull is 2.5 wide. Sim +x is forward, y is across the field.
 
@@ -65,6 +65,17 @@ Two boats in the first build. Each is a unit kind with a row in the kinds' table
 - **Price.** Boats come out of the battle's threat like any defender. A boat the hull can ignore has to cost what its fire is worth, or a river battle is easier for whoever ignores the boats. To be set by the bench (W7, section 5).
 - **Hovercraft** ride the river as they already ride deep water. Their numbers on a river battle are left as any battle's at first and looked at after play.
 - **From the water's side of the field** come boats, hovercraft, and troops. Tracked units that would have arrived from that edge arrive from the land side or from ahead. Guns dug in on the far bank are in section 4.
+- **As built (section 2; each call mine or the builders', his to overturn; every number provisional):**
+  - **A boat** moves on water only and is never made anywhere else. A shallow draft floats on the channel, the bank strip, a ford, a shoal, and under a bridge's deck; a deep draft keeps to deep water, so a ford or a shoal stops it. Ice is not water: in the arctic a boat keeps to the open channel and the open shallows of the fords and shoals. Both drafts are built and tested; no unit has the deep one yet.
+  - **The patrol boat:** 28 hit points (a hovercraft has 22, and dodges), the gun truck's twin gun from up to 190, threat 1.25 and salvage 6 (the hovercraft's). Its speed is 1.25 times the hull's rated top speed (80 beside a Class II, 107.5 beside a Skimmer, 56 beside a Dreadnought), so a surge draws ahead of it only for a while.
+  - **Its places:** abeam, mid-water and a little ahead of the hull's middle, for 7 to 11 s, firing at the hull; then astern, 34 behind the tail, for 4 to 6 s, firing at a drone that is out, the trailer, or the rear armor; then abeam again. It goes through both crossovers with the hull, under the bridge. A second boat holds 30 further along, a third 60.
+  - **It does not dodge, and it does not move off for a hull that wades in.** A Class II steered into the river ran it down within a second of reaching the water in 15 of 15 (Q10).
+  - **Run down by each hull's own rule for a light unit.** A Skimmer destroys it and takes a medium obstacle's knock, as it does a hovercraft, so W5's "no boat goes under it" is not what is built (Q11). A Strider crushes it only under a foot. A hull up on a bridge crushes no boat under or beside the deck.
+  - **Sunk or wrecked:** destroyed with deep water under it, it goes down and leaves nothing. In the shallows it leaves a wreck. Salvage is paid at the kill either way, as it is for every unit; a wreck is only a picture and blocks nothing.
+  - **How many:** on a river battle the patrol boat joins the defenders' mix at a fifth of the other units' summed weight (about a sixth of what posts and waves buy), the same for every doctrine, with at most 3 afloat at once. It arrives on the river only: waiting at a post's line, or coming down the river from ahead or up it from astern. A battle with no river never has one, and `?mix=patrolBoat:1` is dropped there; `?spawn=` and the dev lever put one on any water in view.
+  - **On the autopilot** (15 river Assaults at the opening threat): 3.7 boats a battle, mostly one alive at a time, each living 3.7 s (a light tank lived 4.0); all 15 extracted, treads left 79% against 81% with no boats. Nothing was tuned (Q9).
+  - **Its picture** is a placeholder in the old pictures' way, with a bow wave and a wake under way, drawn faint under a deck, and seen to sink. It has no lit picture (section 6).
+  - Left for their sections: a fallen span is plain water to a boat (3); the Dreadnought brings the light bridge down at the first crossover on every seed tried, and then is in the river with the boats (W3, Q5); the autopilot does not know the boats (5).
 
 ## W5. How every hull works
 
@@ -89,7 +100,7 @@ Two boats in the first build. Each is a unit kind with a row in the kinds' table
 He approves each before it starts, and looks at each before the next.
 
 1. **The river's ground.** The recipe option, the course, the banks and the far bank, the crossovers with their bridge and ford, the shoals, the lane; the `river` param and the terrain preview. No boats. *His look:* the terrain preview, and an Assault driven down it. **Built Dec 25** (FEATURES §3 "The river battle's ground", "The desert's and the arctic's river, drawn"); what was decided in the building is under W3 "As built", and its questions are W8's 4 to 8.
-2. **Boats that move, and the patrol boat.** The boat's movement and draft, its way along the river, the patrol boat with a placeholder picture, crushed in the shallows, salvage paid when sunk, the dev spawn. *His look:* a practice battle with patrol boats.
+2. **Boats that move, and the patrol boat.** The boat's movement and draft, its way along the river, the patrol boat with a placeholder picture, crushed in the shallows, salvage paid when sunk, the dev spawn. *His look:* a practice battle with patrol boats. **Built Dec 25** (FEATURES §3 "Boats: units that move on water", "The patrol boat", "The patrol boat, drawn"); what was decided in the building is under W4 "As built", and its questions are W8's 9 to 13.
 3. **The gunboat, and what bridges and fords do to boats.** The gunboat holding its reach; the fallen span that blocks the channel.
 4. **The node and the spawner.** A river on the map (odds, intel, the icon's mark); land arrivals kept to the land side; guns on the far bank.
 5. **Bots and bench.** The autopilot on every hull, the boats priced, the numbers reported. No retuning unasked.
@@ -111,3 +122,8 @@ Open, each for its own section:
 6. **The arctic's ice banks** (from section 1): the hull slides on the bank strip where other biomes hold it to cruise. Keep, or shallows drawn as ice?
 7. **The crossovers at the same two places every battle** (from section 1), as the train's are. Fixed, or moved about by the seed?
 8. **The look of the desert's green and the arctic's river** (from section 1): right, or what should change?
+9. **How many patrol boats** (from section 2). About a sixth of what a river battle buys, at most 3 afloat. On the autopilot that was 3.7 a battle and mostly one at a time, each sunk in about 4 s as any light unit is at the opening threat. Enough, or should they come in pairs or make up more of the mix?
+10. **Wading in is close to a sure kill** (from section 2). The boat holds mid-water abeam and does not move off, so a hull that wades into the channel has it under the treads within a second. As the shelf intends, or should it sheer off toward the far bank and make the player work for it?
+11. **The Skimmer runs a boat down** (from section 2), at a medium obstacle's knock, as it does a hovercraft. W5 said it can't crush. Leave it as the hull's own rule, or should skirts pass over a boat?
+12. **The patrol boat's strength** (from section 2): 28 hit points, the gun truck's gun at about 4 damage a second from up to 190, a quarter faster than the hull's top speed. Right for the first boat?
+13. **The placeholder picture** (from section 2): a slim red hull with a wheelhouse, a gun, and a wake, faint under a bridge, flat under the light until its lit picture in section 6. Does it read as a boat in play?

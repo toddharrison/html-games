@@ -2,6 +2,7 @@ import type { BehaviorDef } from '../content/behaviors';
 import type { EnemyDef, EnemyId, EnemyTurretDef } from '../content/enemies';
 import type { PoolSpec, ProjectileKind, RoundSpec, ShellSpec, WeaponDef } from '../content/weapons';
 import type { NavState } from './ai/nav';
+import type { BoatState } from './boat';
 import type { BombState } from './bomb';
 import type { Owner } from './events';
 import type { MaskState } from './mask';
@@ -195,7 +196,7 @@ export interface AiMemory {
   running?: boolean;
 
   // A unit kind's own memory, one block a kind, in the order of the kinds' table (sim/unitKinds.ts; the laser
-  // tower, the command jeep, and the shield car keep none here). A block is on units of its kind only, and
+  // tower, the command jeep, and the shield car keep none here; a boat's is made by its behavior, sim/ai/patrol.ts). A block is on units of its kind only, and
   // is not there until its kind's own code first writes to it: read it with `?.`, and make it where it is
   // first written (`(e.ai.radar ??= {}).track = …`), never by a seeded draw. A new kind's memory is a
   // block here, its type beside its rules in the kind's own file.
@@ -215,6 +216,8 @@ export interface AiMemory {
   bomb?: BombState;
   /** A mobile radar (`EnemyDef.radar`, `sim/radar.ts`): its track, and where it stands; missing until it is put down beside a gun, or its first step. */
   radar?: RadarState;
+  /** A boat (`EnemyDef.boat`, `sim/boat.ts`): the place it holds beside the hull, and how long for; missing until its first step. */
+  boat?: BoatState;
 }
 
 /**

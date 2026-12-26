@@ -31,6 +31,9 @@ const EMP_FX = { sweep: 420, linger: 800, forks: 10, groundDepth: 2.2 };
  */
 const BFR_FX = { sweep: 520, feed: 3200, columnLife: 6500 };
 
+/** A boat going down (`sink`): how long it takes, how small it is when gone, the bubbles over it, and its depth (a wreck's). */
+const SINK = { ms: 1400, scale: 0.7, bubbles: 3, depth: 2 };
+
 /**
  * The Monolith's self-destruct (`monolithBlast`; SPEC §4.4): far bigger than anything else in the
  * game, the reactor's detonation included (its flash 250 ms, its shake 900 ms at 14 px).
@@ -248,6 +251,18 @@ export class Effects implements StatusEmitter {
   splash(x: number, y: number, radius: number): void {
     [x, y] = [viewX(x, y), viewY(x)];
     this.spray.explode(Math.round(10 * Math.max(1, radius / 18)), x, y);
+  }
+
+  /**
+   * A boat going down in deep water (SPEC §W4): its burnt hull (`key`, turned to `heading`, sim
+   * radians) lies where it died, among the wrecks, and settles under, shrinking and fading into the
+   * water over `SINK.ms`, as bubbles break over it; then it is gone, and nothing is left.
+   */
+  sink(key: string, x: number, y: number, heading: number): void {
+    [x, y] = [viewX(x, y), viewY(x)];
+    const hull = this.scene.add.image(x, y, key).setRotation(viewAngle(heading)).setDepth(SINK.depth);
+    this.scene.tweens.add({ targets: hull, scale: SINK.scale, alpha: 0, duration: SINK.ms, ease: 'quad.in', onComplete: () => hull.destroy() });
+    for (let i = 1; i <= SINK.bubbles; i++) this.scene.time.delayedCall((i * SINK.ms) / (SINK.bubbles + 1), () => this.spray.explode(2, x, y));
   }
 
   /** The treads churning through a river. */

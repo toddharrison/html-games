@@ -3,6 +3,7 @@ import { isWet, MATERIALS } from '../content/terrain';
 import { LAST_STAND, SPAWNER } from '../content/tuning';
 import type { Rng } from './rng';
 import { frameRight } from './frame';
+import { riverSpot } from './boat';
 import { bayEntry } from './monolith';
 import type { World } from './world';
 import type { Enemy } from './entities';
@@ -178,8 +179,13 @@ export function mobileMix(mix: Partial<Record<EnemyId, number>>): Partial<Record
   return Object.fromEntries(Object.entries(mix).filter(([id]) => ENEMIES[id as EnemyId].maxSpeed > 0));
 }
 
-/** Where a unit coming in from `side` starts, off screen. Null if it found no open ground to enter on. */
+/**
+ * Where a unit coming in from `side` starts, off screen. Null if it found no open ground to enter on.
+ * A boat comes by water (SPEC §W4): down a river battle's river from beyond the frame ahead, or up it
+ * from astern, and never across a bank (`riverSpot`, sim/boat.ts).
+ */
 export function entryPoint(w: World, def: EnemyDef, side: WaveSide): { x: number; y: number } | null {
+  if (def.spawn === 'water') return side === 'ahead' ? riverSpot(w, def, frameRight(w.frame) + SPAWNER.spawnDistance) : side === 'behind' ? riverSpot(w, def, w.frame.left - SPAWNER.spawnDistance) : null;
   if (side === 'ahead') return openSpot(w, def, frameRight(w.frame) + SPAWNER.spawnDistance);
   if (side === 'behind') {
     const x = w.frame.left - SPAWNER.spawnDistance;

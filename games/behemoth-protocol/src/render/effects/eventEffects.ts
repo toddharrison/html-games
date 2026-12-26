@@ -180,9 +180,26 @@ type Drawn = Exclude<SimEvent['type'], keyof typeof DRAWS_NOTHING>;
 /** A type's handler: its own event (the member of `SimEvent` with that `type`), and the context. */
 type Handler<K extends SimEvent['type']> = (ev: Extract<SimEvent, { type: K }>, c: EffectContext) => void;
 
-/** A unit going up: a train's vehicle in a fireball, troops falling, any other leaving its wreck in a scorch (or a splash). */
+/**
+ * Whether a boat that dies here is in deep water (SPEC §W4): open water, or a bridge's deck standing
+ * over it (the tile under its middle). Anything else it floats on (the shallows) keeps its wreck.
+ */
+function deepAt(w: World, x: number, y: number): boolean {
+  const t = w.terrain.tileAt(x, y);
+  return t?.mat === 'water' || t?.under === 'water';
+}
+
+/** A unit going up: a train's vehicle in a fireball, troops falling, a boat in deep water going down, any other leaving its wreck in a scorch (or a splash). */
 const unitDown = (ev: Extract<SimEvent, { type: 'enemyDestroyed' | 'enemyBurned' }>, c: EffectContext): void => {
   const wreck = ENEMY_ART[ev.enemy].wreck;
+  if (ENEMY_ART[ev.enemy].afloat && wreck && deepAt(c.world, ev.x, ev.y)) {
+    // A boat in deep water: a splash, and its burnt hull settles out of sight; nothing is left on the water.
+    c.fx.splash(ev.x, ev.y, 24);
+    c.fx.sink(wreck, ev.x, ev.y, c.units.enemyHeading(ev.id));
+    c.fx.bigExplosion(ev.x, ev.y);
+    shake(c, 120, ev.cause === 'crushed' ? 1.5 : 2.5);
+    return;
+  }
   if (ENEMY_ART[ev.enemy].hulk) {
     // A train's vehicle: the fireball; its wreck lies where it left the rails (`TrainView`).
     c.fx.bigExplosion(ev.x, ev.y);
@@ -194,7 +211,8 @@ const unitDown = (ev: Extract<SimEvent, { type: 'enemyDestroyed' | 'enemyBurned'
     troopDown(c, ENEMY_ART[ev.enemy].fallen, ev.id, ev.x, ev.y);
     return;
   }
-  if (c.wet(ev.x, ev.y)) c.fx.splash(ev.x, ev.y, 24);
+  // A boat is on water wherever it dies (under a bridge's deck too): a splash, never a scorch.
+  if (c.wet(ev.x, ev.y) || ENEMY_ART[ev.enemy].afloat) c.fx.splash(ev.x, ev.y, 24);
   else c.units.addDecal('scorch', ev.x, ev.y, Math.random() * Math.PI * 2, 1.5);
   c.units.addDecal(wreck, ev.x, ev.y, c.units.enemyHeading(ev.id), 2);
   c.fx.bigExplosion(ev.x, ev.y);

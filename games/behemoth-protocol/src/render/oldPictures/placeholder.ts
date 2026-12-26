@@ -100,6 +100,7 @@ export function generatePlaceholderArt(scene: Phaser.Scene): void {
   makeJumpTroops(scene);
   makeSkiTroops(scene);
   makeObjectiveUnits(scene);
+  makePatrolBoat(scene);
   makeMonolith(scene);
   makeFx(scene);
 }
@@ -2906,6 +2907,96 @@ function makeObjectiveUnits(scene: Phaser.Scene): void {
   });
 }
 
+/**
+ * The patrol boat (SPEC §W4): a slender hull 15 long and 7 across in a frame the hovercraft's size,
+ * its middle the frame's middle. `wake`: the foam behind its stern while under way, its own picture
+ * (`stride` world units a frame), drawn with its right edge at the stern.
+ */
+export const BOAT = { body: { w: 15, h: 11 }, turret: { w: 8, h: 5 }, pivotX: 2, wake: { w: 8, h: 11, frames: ['boat_wake_a', 'boat_wake_b'], stride: 5 } };
+
+function makePatrolBoat(scene: Phaser.Scene): void {
+  const { w, h } = BOAT.body;
+  const mid = (h - 1) / 2;
+  /** The hull's rows at each column from the stern (0) to the bow (14): a rounded transom, a long straight run, a pointed bow. */
+  const beam = (x: number): [number, number] | null => {
+    const half = x === 0 ? 2 : x <= 10 ? 3 : x <= 12 ? 2 : x === 13 ? 1 : x === 14 ? 0 : -1;
+    return half < 0 ? null : [mid - half, mid + half];
+  };
+  const inHull = (x: number, y: number) => {
+    const b = beam(x);
+    return !!b && y >= b[0] && y <= b[1];
+  };
+  // `way`: under way, with a bow wave either side of the stem. `dead`: the wreck, burnt, its stern awash (only a broken gunwale shows there).
+  const hull = (p: Painter, way: boolean, dead: boolean) => {
+    const awash = (x: number) => dead && x <= 3;
+    for (let x = 0; x < w; x++) {
+      const b = beam(x);
+      if (!b) continue;
+      for (let y = b[0]; y <= b[1]; y++) {
+        const edge = !inHull(x - 1, y) || !inHull(x + 1, y) || !inHull(x, y - 1) || !inHull(x, y + 1);
+        if (awash(x)) {
+          if (edge && (x + y) % 2 === 0) p.px(x, y, PAL.outline);
+          continue;
+        }
+        const c = edge ? PAL.outline : y === b[0] + 1 ? (dead ? PAL.ashLight : PAL.enemyHi) : y === b[1] - 1 ? (dead ? PAL.hole : PAL.enemyDark) : dead ? PAL.ash : PAL.enemy;
+        p.px(x, y, c);
+      }
+    }
+    // The bow's flare, lighter.
+    p.rect(12, mid - 1, 1, 3, dead ? PAL.ashLight : PAL.enemyHi);
+    if (dead) {
+      // The wheelhouse gone; a hole in the foredeck, embers.
+      p.rect(4, mid - 1, 2, 3, PAL.hole);
+      p.px(10, mid - 1, PAL.hole);
+      p.px(5, mid, PAL.ember);
+      p.px(9, mid + 1, PAL.ember);
+      return;
+    }
+    // The wheelhouse aft of the gun: a dark roof, its windscreen facing the bow.
+    p.rect(1, mid - 2, 5, 5, PAL.outline);
+    p.rect(2, mid - 1, 2, 3, PAL.enemyDark);
+    p.rect(4, mid - 1, 1, 3, PAL.glassHi);
+    if (way) {
+      // The bow wave: two lines of foam running back from the stem.
+      for (const [x, d] of [[13, 2], [12, 3], [10, 4], [8, 5]] as const) {
+        p.px(x, mid - d, PAL.foam);
+        p.px(x, mid + d, PAL.foam);
+      }
+    }
+  };
+  canvasTexture(scene, 'boat_body', w, h, (p) => hull(p, false, false));
+  canvasTexture(scene, 'boat_way', w, h, (p) => hull(p, true, false));
+  canvasTexture(scene, 'boat_wreck', w, h, (p) => hull(p, false, true));
+  // The wake: the screws' wash churning straight back from the transom, and the two arms of foam
+  // spreading from its quarters, broken, the breaks a step further back in the second frame.
+  const { w: ww, h: wh } = BOAT.wake;
+  BOAT.wake.frames.forEach((key, f) => {
+    canvasTexture(scene, key, ww, wh, (p) => {
+      const c = (wh - 1) / 2;
+      for (let d = 0; d < ww; d++) {
+        const x = ww - 1 - d;
+        const spread = 2 + Math.floor(d * 0.45);
+        if ((d + f) % 3 !== 2) {
+          p.px(x, c - spread, PAL.foam);
+          p.px(x, c + spread, PAL.foam);
+        }
+        if (d < 2) {
+          p.rect(x, c - 1, 1, 3, PAL.foam);
+          p.px(x, c, PAL.steelGlint);
+        } else if (d < ww - 1 && (d + f) % 2 === 0) p.px(x, c, PAL.foam);
+      }
+    });
+  });
+  // Its gun: a small ring mount on the deck amidships, one barrel along +x over the foredeck.
+  canvasTexture(scene, 'boat_turret', BOAT.turret.w, BOAT.turret.h, (p) => {
+    const c = BOAT.turret.h / 2;
+    p.rect(BOAT.pivotX + 1, Math.floor(c), BOAT.turret.w - BOAT.pivotX - 1, 1, PAL.outline);
+    p.px(BOAT.turret.w - 1, Math.floor(c), PAL.steelMid);
+    p.disc(BOAT.pivotX, c, 2.2, PAL.outline);
+    p.disc(BOAT.pivotX, c, 1.5, PAL.enemy, PAL.enemyHi, PAL.enemyDark);
+  });
+}
+
 /** Texture keys and turret pivots per enemy unit, for the unit views. */
 export interface EnemyArt {
   body: string;
@@ -2942,6 +3033,13 @@ export interface EnemyArt {
   fallen?: string;
   /** A lamp that blinks (SPEC §7.13 the command jeep's mast): the body with it lit, shown `on` of every `period` s (dark while stunned). */
   blink?: { lit: string; period: number; on: number };
+  /**
+   * Afloat (SPEC §W4 boats): while under way, its body `way` (a bow wave) and a wake behind it, its
+   * frames stepped through one per `stride` world units, drawn from `stern` px behind its middle
+   * (render/views/unitViews.ts); dimmed under a bridge's deck; destroyed in deep water it goes down
+   * and leaves no wreck (render/effects/eventEffects.ts `unitDown`).
+   */
+  afloat?: { way: string; wake: readonly string[]; stride: number; stern: number };
 }
 
 export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
@@ -3056,6 +3154,12 @@ export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
   trainMineCar: { body: 'train_mines', turret: null, wreck: null, hulk: 'train_mines_hulk' },
   trainAmmoCar: { body: 'train_ammo', turret: null, wreck: null, hulk: 'train_ammo_hulk' },
   hedgeGun: { body: 'hedgegun_body', turret: { key: 'hedgegun_turret', pivotX: HEDGE_GUN.pivotX, w: HEDGE_GUN.turret.w }, wreck: 'hedgegun_wreck' },
+  patrolBoat: {
+    body: 'boat_body',
+    turret: { key: 'boat_turret', pivotX: BOAT.pivotX, w: BOAT.turret.w },
+    wreck: 'boat_wreck',
+    afloat: { way: 'boat_way', wake: BOAT.wake.frames, stride: BOAT.wake.stride, stern: BOAT.body.w / 2 },
+  },
 };
 
 // ---------------------------------------------------------------------------------------------

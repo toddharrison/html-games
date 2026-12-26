@@ -18,6 +18,7 @@ import { stepConcealment } from './concealment';
 import { createCondition, stepCondition, type ConditionState } from './conditions';
 import type { ConditionId } from '../content/conditions';
 import { stepDrones } from './drones';
+import { groundMix } from './boat';
 import { createEncounter, homeMix, REGIMENT_SALT, stepEncounter, type EncounterState } from './encounter';
 import { createEndless, endlessLineX, stepSupplyLine, type EndlessOptions, type EndlessState } from './endless';
 import { stepReactor } from './detonation';
@@ -259,7 +260,6 @@ export function battleRiver(side: RiverSide = 'on', exitX: number = START_X + RU
 
 export function createWorld(opts: WorldOptions): World {
   const threat = opts.threat ?? ENCOUNTER.baseThreat;
-  const mix = opts.mix ?? homeMix(DOCTRINES.combined.mix, (opts.recipe ?? DEFAULT_RECIPE).biome);
   const spec = opts.objective ?? null;
   const mode = MODES[spec?.mode ?? 'assault'];
   const endless = opts.endless ?? null;
@@ -276,6 +276,8 @@ export function createWorld(opts: WorldOptions): World {
     recipe = { ...recipe, fortress: planFortress(opts.seed, terrainSeed, opts.fieldRows, recipe, START_X, exitX, spec.strength, spec.command ?? false) };
   }
   const terrain = new Terrain(terrainSeed, opts.fieldRows, recipe);
+  // A river battle's defenders have boats (SPEC §W4); no other battle has one, whatever its mix says.
+  const mix = groundMix(opts.mix ?? homeMix(DOCTRINES.combined.mix, (opts.recipe ?? DEFAULT_RECIPE).biome), terrain.waterway() !== null);
   // Beside a rail line it starts in the lane, on the line's wide side; beside a river, in the lane on the land side.
   const behemoth = restoreBehemoth(opts.behemoth ?? newRun(opts.seed).behemoth, startX, terrain.hasLine || recipe.river ? terrain.laneY(START_X) : terrain.height / 2);
   const frame = createFrame({ ...CAMERA, width: opts.frameWidth }, frameFocus(behemoth), behemoth.chassis.speed.cruise);

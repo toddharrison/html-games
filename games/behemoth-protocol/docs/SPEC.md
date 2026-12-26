@@ -42,7 +42,7 @@ The spec is split into files by topic in [spec/](spec/), so a session reads only
 | 16 | [spec/16-questions.md](spec/16-questions.md) | Open questions, numbered (next: Q94) |
 | 17 | [spec/17-ideas.md](spec/17-ideas.md) | Ideas to discuss, not planned |
 
-### The river (§W, a draft apart from the chapters; section 1, its ground, built)
+### The river (§W, a draft apart from the chapters; sections 1 and 2 built: its ground, and the patrol boat)
 [spec/river.md](spec/river.md): a waterway down the length of the field with crossovers and boats, its build plan in small sections (W7), and its questions (W8). The estuary, the coast, and the navy's boss are held in [coast.md](coast.md).
 
 ### The armored train (§T, a draft apart from the chapters until the user signs it off)

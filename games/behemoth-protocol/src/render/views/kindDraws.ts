@@ -74,6 +74,7 @@ export const DRAWN_AS_ANY = {
   laser: "its column and long shadow are its art's (`EnemyArt.tall`); its lane is render/views/laserLanes.ts",
   command: "its mast lamp is its art's (`EnemyArt.blink`); its rank is render/views/commandView.ts",
   shield: 'its arm and plate are its turret, turned as any turret',
+  boat: "its bow wave, its wake, its dimming under a bridge's deck, and its going down in deep water are its art's (`EnemyArt.afloat`), drawn for any unit whose art has one",
 } as const satisfies Partial<Record<UnitKind, string>>;
 
 /** A kind with a row here: every kind not in `DRAWN_AS_ANY`. */

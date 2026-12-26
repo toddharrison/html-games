@@ -668,5 +668,8 @@ export const FAMILY: LitFamily = {
   title: 'The enemy’s vehicles',
   pictures: vehiclePictures,
   pending: [],
-  exempt: {},
+  exempt: {
+    'boat_*':
+      'the patrol boat (SPEC §W4: its hull at rest and under way, its wreck, its gun, its wake): drawn in its old picture, lit as flat, until its lit picture is made (the river’s section 6)',
+  },
 };

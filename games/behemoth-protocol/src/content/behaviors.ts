@@ -373,7 +373,35 @@ export interface GetawayDef extends Common {
   sight: number;
 }
 
-export type BehaviorDef = SkirmisherDef | HoldAheadDef | AmbusherDef | SkirmishLineDef | FixedDef | ConvoyDef | ChargeDef | StalkerDef | ScreenDef | RaiderDef | GuardDef | SpotterDef | CommanderDef | CarrierDef | GetawayDef;
+/**
+ * A boat on the hull's flank (SPEC §W4, the patrol boat; `sim/ai/patrol.ts`). It holds a place on the
+ * water beside the hull and takes two in turn, each kept in view:
+ * - abeam: `abeam.ahead` of the hull's middle, in the middle of the water it floats on there, or
+ *   along that water's edge nearest the hull once the hull is more than `reach` × its gun's range
+ *   from the middle. It stays `abeam.spell` s (a range), and its gun is laid on the hull.
+ * - astern: `astern.behind` behind the tail (the trailer's, when one is in tow), on the water nearest
+ *   the hull's line there, for `astern.spell` s; its gun goes for what is behind the hull then (a
+ *   drone that is out, the trailer, the rear armor).
+ * A spell counts down while it is within 2 × `arrive` of its place, and at `adrift` × that pace while
+ * it is not (so a boat that can't get there still takes its turn). The places are the river's own, by
+ * the hull's place along it: it does not move off for a hull that wades in. More than `far` from its
+ * place it drives for it flat out along the water; nearer, it keeps the hull's pace and closes in. A
+ * second boat wanting the same place holds `spacing` further along (ahead of the first abeam, behind
+ * it astern), a third as much again. On water that is no river battle's river (a pond the dev lever
+ * put it on) it stays where it is.
+ */
+export interface PatrolDef extends Common {
+  kind: 'patrol';
+  abeam: { ahead: number; spell: readonly [number, number] };
+  astern: { behind: number; spell: readonly [number, number] };
+  reach: number;
+  arrive: number;
+  adrift: number;
+  far: number;
+  spacing: number;
+}
+
+export type BehaviorDef = SkirmisherDef | HoldAheadDef | AmbusherDef | SkirmishLineDef | FixedDef | ConvoyDef | ChargeDef | StalkerDef | ScreenDef | RaiderDef | GuardDef | SpotterDef | CommanderDef | CarrierDef | GetawayDef | PatrolDef;
 export type BehaviorKind = BehaviorDef['kind'];
 
 /** A behavior's settings: the unit's own numbers, with the preset's defaults for anything it leaves out. */
@@ -465,6 +493,11 @@ export function commander(o: Omit<CommanderDef, 'kind' | 'rearInset' | 'siege'>)
 /** No last-stand ring: against a stopped hull it unloads and fights as against a moving one (its points are the hull's). */
 export function carrier(o: Omit<CarrierDef, 'kind' | 'rearInset' | 'siege'>): CarrierDef {
   return { kind: 'carrier', rearInset: 0.2, siege: null, ...o };
+}
+
+/** No last-stand ring: a ring on land is no use to a boat, and its places beside a stopped hull are the same two. */
+export function patrol(o: Omit<PatrolDef, 'kind' | 'siege'>): PatrolDef {
+  return { kind: 'patrol', siege: null, ...o };
 }
 
 export function stalker(o: Opts<StalkerDef, 'hold' | 'siege' | 'rearInset'>): StalkerDef {

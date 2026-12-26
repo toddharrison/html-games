@@ -51,6 +51,8 @@ describe('dev console: spawning', () => {
   it('places every kind somewhere (fixed and objective units too)', () => {
     const w = world();
     for (const id of Object.keys(ENEMIES) as EnemyId[]) {
+      // A boat needs water in view, which this field has none of (its own cases: tests/sim/boats.test.ts).
+      if (ENEMIES[id].spawn === 'water') continue;
       // Burrowing and hedge units need their ground; "near" falls back to open ground.
       expect(devSpawn(w, id, 'near'), id).not.toBeNull();
       expect(devSpawn(w, id, 'auto'), id).not.toBeNull();

@@ -5,7 +5,7 @@ import { DETONATION } from '../../src/content/tuning';
 import { WEAPONS, type PulseSpec } from '../../src/content/weapons';
 import { separation } from '../../src/sim/ai/nav';
 import { fieldApc } from '../../src/sim/apc';
-import { detonationRadius } from '../../src/sim/behemoth';
+import { detonationRadius, hullBox } from '../../src/sim/behemoth';
 import { resolveBehemothCollisions } from '../../src/sim/collision';
 import { concealed, stepConcealment } from '../../src/sim/concealment';
 import { detonate } from '../../src/sim/detonation';
@@ -35,7 +35,7 @@ import { createWorld, type World } from '../../src/sim/world';
  */
 
 /** The rows, in the order they are asked. */
-const ORDER: UnitKind[] = ['trapdoor', 'masked', 'jump', 'sappers', 'apc', 'regiment', 'laser', 'bomb', 'radar', 'command', 'shield'];
+const ORDER: UnitKind[] = ['trapdoor', 'masked', 'jump', 'sappers', 'apc', 'regiment', 'laser', 'bomb', 'radar', 'command', 'shield', 'boat'];
 
 /** Each row's hooks, and the function of the kind's own file each one is. */
 const HOOKS: Record<UnitKind, Partial<Record<keyof KindHooks, string>>> = {
@@ -50,6 +50,7 @@ const HOOKS: Record<UnitKind, Partial<Record<keyof KindHooks, string>>> = {
   radar: { aids: 'radar.served' },
   command: { leaves: 'command.commandEnds', paces: 'command.pacing' },
   shield: { stops: 'shield.shieldStop' },
+  boat: { topSpeed: 'boat.boatSpeed', aims: 'boat.boatTarget', sinks: 'boat.goesDown', passes: 'boat.underDeck' },
 };
 
 /** The hooks asked of the whole table about any unit (the second sort): `listen` leaves them as they are, and `listenRound` wraps them. */
@@ -153,7 +154,7 @@ describe('the table and the not-a-kind list', () => {
     for (const [field, words] of Object.entries(NOT_A_KIND)) expect(words.trim().length, field).toBeGreaterThan(5);
   });
 
-  it('the eleven kinds are its rows, in the order they are asked', () => {
+  it('the twelve kinds are its rows, in the order they are asked', () => {
     expect(Object.keys(UNIT_KINDS)).toEqual(ORDER);
   });
 
@@ -170,12 +171,26 @@ describe('the table and the not-a-kind list', () => {
 });
 
 describe('the enemy step asks through the table', () => {
-  it('in the written order: moving itself, the common move (course, keeping clear, push, crowding on each axis), ending, firing', () => {
+  it('in the written order: moving itself, the common move (course, keeping clear, push, its top speed, crowding on each axis), ending, firing', () => {
     const w = field();
     unitOf(w, ORDER);
     const log = listen(through);
     stepEnemies(w, SIM_DT);
-    expect(log).toEqual(['jump.moves', 'sappers.moves', 'sappers.course', 'apc.clearOf', 'regiment.push', 'regiment.crowds', 'regiment.crowds', 'bomb.ends', 'trapdoor.mayFire', 'laser.fires']);
+    expect(log).toEqual(['jump.moves', 'sappers.moves', 'sappers.course', 'apc.clearOf', 'regiment.push', 'boat.topSpeed', 'regiment.crowds', 'regiment.crowds', 'bomb.ends', 'trapdoor.mayFire', 'laser.fires']);
+  });
+
+  it('a unit that fires by the common aim is asked what its gun goes for, once it may fire; one whose kind fires for it is not asked', () => {
+    const w = field();
+    unitOf(w, ORDER.filter((k) => k !== 'laser'));
+    const log = listen(through);
+    stepEnemies(w, SIM_DT);
+    expect(log.slice(-3)).toEqual(['bomb.ends', 'trapdoor.mayFire', 'boat.aims']);
+    for (const k of ORDER) Object.assign(UNIT_KINDS[k], real[k]);
+    const w2 = field();
+    unitOf(w2, ORDER);
+    const log2 = listen(through);
+    stepEnemies(w2, SIM_DT);
+    expect(log2).not.toContain('boat.aims');
   });
 
   it('the first kind that says it moved ends the asking, and the common move is not made', () => {
@@ -223,6 +238,7 @@ describe('the enemy step asks through the table', () => {
       radar: [],
       command: [],
       shield: [],
+      boat: ['boat.aims', 'boat.topSpeed'],
     };
     for (const k of ORDER) {
       const w = field();
@@ -254,7 +270,7 @@ describe('the enemy step asks through the table', () => {
     log.length = 0;
     w.behemoth.vx = 0;
     stepEnemies(w, SIM_DT);
-    expect(log).toEqual(['jump.moves', 'sappers.moves', 'sappers.course', 'apc.clearOf', 'regiment.push', 'sappers.boards', 'regiment.crowds', 'regiment.crowds', 'bomb.ends', 'trapdoor.mayFire', 'laser.fires']);
+    expect(log).toEqual(['jump.moves', 'sappers.moves', 'sappers.course', 'apc.clearOf', 'regiment.push', 'boat.topSpeed', 'sappers.boards', 'regiment.crowds', 'regiment.crowds', 'bomb.ends', 'trapdoor.mayFire', 'laser.fires']);
   });
 
   it("the kind's own answer: a sapper team running for the hull's side is boarding, and one waiting is not", () => {
@@ -288,7 +304,7 @@ describe('the enemy step asks through the table', () => {
 
 describe('a unit bought and a unit made ask through the table', () => {
   it('buying one asks its kind what that puts on the field, and each unit made what it starts with', () => {
-    const asked: Record<UnitKind, string[]> = { trapdoor: [], masked: ['masked.starts'], jump: ['jump.fields'], sappers: [], apc: [], regiment: ['regiment.fields'], laser: [], bomb: [], radar: [], command: [], shield: [] };
+    const asked: Record<UnitKind, string[]> = { trapdoor: [], masked: ['masked.starts'], jump: ['jump.fields'], sappers: [], apc: [], regiment: ['regiment.fields'], laser: [], bomb: [], radar: [], command: [], shield: [], boat: [] };
     for (const k of ORDER) {
       const w = field();
       const log = listen();
@@ -372,13 +388,13 @@ describe('a unit destroyed asks through the table', () => {
     return { log, when };
   }
 
-  it('in the written order: whether it is no kill, before anything is counted; what its death sets off, before the salvage; what it leaves, last', () => {
+  it('in the written order: whether it is no kill, before anything is counted; what its death sets off, before the salvage; whether it sinks, before a wreck would burn; what it leaves, last', () => {
     const w = field();
     const e = unitOf(w, ORDER);
     w.events.length = 0;
     const { log, when } = dying(w);
     destroyEnemy(w, e, 'shot');
-    expect(log).toEqual(['regiment.uncounted', 'bomb.dies', 'apc.leaves', 'command.leaves']);
+    expect(log).toEqual(['regiment.uncounted', 'bomb.dies', 'boat.sinks', 'apc.leaves', 'command.leaves']);
     expect(when['regiment.uncounted']).toEqual({ kills: 0, events: [] });
     expect(when['bomb.dies']).toEqual({ kills: 1, events: ['enemyDestroyed'] });
     const all = w.events.map((ev) => ev.type);
@@ -615,6 +631,24 @@ describe('a unit run down, the reactor\'s fringe, a pulse on Auto, and a trial\'
     }
   });
 
+  it('a unit under the hull is asked first whether the box passes over it: one that says so is untouched and asked nothing more', () => {
+    for (const over of [true, false]) {
+      const w = field();
+      const e = under(w);
+      const boxes: unknown[] = [];
+      const log = listen((hook, kind, args) => {
+        if (hook !== 'passes') return through(hook, kind, args);
+        boxes.push(args[2]);
+        return over;
+      });
+      resolveBehemothCollisions(w, SIM_DT, 0);
+      expect(log.filter((h) => h.endsWith('.passes') || h.endsWith('.spares')), String(over)).toEqual(over ? ['boat.passes'] : ['boat.passes', 'bomb.spares']);
+      // It is told which box is over it: the hull's.
+      expect(boxes).toEqual([hullBox(w.behemoth)]);
+      expect([e.alive, paid(w)], String(over)).toEqual([over, over ? 0 : 1]);
+    }
+  });
+
   it('a unit too big to crush is rammed and not asked, and a unit of no kind is asked nothing and paid for', () => {
     const w = field();
     const big = under(w);
@@ -761,7 +795,7 @@ describe('a unit run down, the reactor\'s fringe, a pulse on Auto, and a trial\'
         return counts;
       });
       damageEnemy(w, e, LASER, 5, 'top');
-      expect(log, String(counts)).toEqual(['bomb.ignores', 'trapdoor.seals', 'regiment.takes', 'regiment.scores', 'regiment.uncounted', 'bomb.dies', 'apc.leaves', 'command.leaves']);
+      expect(log, String(counts)).toEqual(['bomb.ignores', 'trapdoor.seals', 'regiment.takes', 'regiment.scores', 'regiment.uncounted', 'bomb.dies', 'boat.sinks', 'apc.leaves', 'command.leaves']);
       expect(asked).toEqual([[e, true, 0, 0]]);
       expect([e.alive, w.trial!.have], String(counts)).toEqual([false, counts ? 1 : 0]);
     }
@@ -1259,6 +1293,7 @@ describe('the import ring', () => {
     radar: () => import('../../src/sim/radar'),
     command: () => import('../../src/sim/command'),
     shield: () => import('../../src/sim/shield'),
+    boat: () => import('../../src/sim/boat'),
     entities: () => import('../../src/sim/entities'),
     emp: () => import('../../src/sim/emp'),
     collision: () => import('../../src/sim/collision'),

@@ -20,6 +20,12 @@ import { viewAngle, viewX, viewY } from '../../viewTransform';
 const RIDER_DEPTH = 3.2;
 /** How dark a tall emplacement's shadow lies on the ground (`EnemyArt.tall`). */
 const TALL_SHADOW_ALPHA = 0.5;
+/** A boat (`EnemyArt.afloat`) is under way, with its bow wave and wake, at this speed or more (world units a second). */
+const UNDER_WAY = 4;
+/** How much of a boat shows under a bridge's deck: it is dimmed there, so it reads as under the span and not on the road. */
+const UNDER_DECK = 0.45;
+/** A boat's wake lies on the water just under the boat. */
+const WAKE_DEPTH = 2.95;
 
 /**
  * How a tall emplacement is stood up the screen (`EnemyArt.tall`). With the lit pictures in (every
@@ -61,6 +67,8 @@ class EnemyView {
   /** A tall emplacement (`EnemyArt.tall`): the pylon its turret stands on, and its long shadow. */
   private readonly column: Phaser.GameObjects.Image | null;
   private readonly tallShadow: Phaser.GameObjects.Image | null;
+  /** A boat's wake (`EnemyArt.afloat`), behind its stern, shown while it is under way. */
+  private readonly wake: Phaser.GameObjects.Image | null;
   /** Its point-defense mount (`EnemyArt.pd`), turned to where the gun last laid. */
   private readonly pd: Phaser.GameObjects.Image | null;
   /** The tip of its point-defense gun as last drawn (sim coordinates), where its laser's line starts. */
@@ -75,7 +83,7 @@ class EnemyView {
   private flash = 0;
   /** Seconds this view has run, for a charging bomb truck's strobe. */
   private clock = 0;
-  /** World units walked, for a walker's leg frames. */
+  /** World units walked, for a walker's leg frames and a boat's wake. */
   private walked = 0;
   /** 0 = hidden, 1 = fully visible: for a unit cover hid it fades between the two by its own times, for one on the fade (by night, what a squall hid) it is the unit's share (render/reveal.ts). */
   private visibility: number;
@@ -92,6 +100,7 @@ class EnemyView {
     this.column = tall ? scene.add.image(0, 0, tall.column).setOrigin(0.5, 1).setDepth(3.05) : null;
     this.tallShadow = tall ? scene.add.image(0, 0, tall.shadow).setDepth(2.95).setAlpha(TALL_SHADOW_ALPHA) : null;
     if (tall && this.tallShadow) this.tallShadow.setOrigin(tall.foot / this.tallShadow.width, tall.foot / this.tallShadow.height);
+    this.wake = art.afloat ? scene.add.image(0, 0, art.afloat.wake[0]!).setOrigin(1, 0.5).setDepth(WAKE_DEPTH).setVisible(false) : null;
     this.glint = scene.add.image(0, 0, 'glint').setDepth(6.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.pd = art.pd && e.def.pointDefense ? scene.add.image(0, 0, art.pd.key ?? 'pd_mount').setOrigin((PD_MOUNT.pivotX + 0.5) / PD_MOUNT.w, 0.5).setDepth(3.12) : null;
     // Under the light, a point-defense mount stands on whatever carries it, and a unit that never moves is worked once and kept (render/light/pilot.ts).
@@ -126,6 +135,20 @@ class EnemyView {
     if (gait) {
       this.walked += Math.hypot(e.vx, e.vy) * dt;
       this.body.setTexture(gait.frames[Math.floor(this.walked / gait.stride) % gait.frames.length]!);
+    }
+    // A boat under way has a bow wave and a wake behind its stern, its foam churning as it goes; at rest, neither.
+    // Under a bridge's deck (a tile with something under it) it is dimmed.
+    const afloat = ENEMY_ART[e.def.id].afloat;
+    const speed = afloat ? Math.hypot(e.vx, e.vy) : 0;
+    const underWay = speed >= UNDER_WAY;
+    const shade = afloat && w.terrain.tileAt(e.x, e.y)?.under !== undefined ? UNDER_DECK : 1;
+    if (afloat) {
+      this.walked += speed * dt;
+      this.body.setTexture(underWay ? afloat.way : ENEMY_ART[e.def.id].body);
+      const [sx, sy] = [at.x - Math.cos(at.heading) * afloat.stern, at.y - Math.sin(at.heading) * afloat.stern];
+      this.wake!.setTexture(afloat.wake[Math.floor(this.walked / afloat.stride) % afloat.wake.length]!)
+        .setPosition(viewX(sx, sy), viewY(sx))
+        .setRotation(viewAngle(at.heading));
     }
     const lid = ENEMY_ART[e.def.id].lid;
     // A masked unit is drawn as what it pretends to be, its guns out of sight, until its cover comes off (its kind's `covers`).
@@ -215,8 +238,9 @@ class EnemyView {
     for (const img of [this.body, ...(this.turret ? [this.turret] : []), ...(this.column ? [this.column] : []), ...(this.pd ? [this.pd] : []), ...this.extra.map((v) => v.img)]) {
       if (this.flash > 0 || strobe) img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
       else img.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
-      img.setAlpha(this.visibility).setVisible(this.visibility > 0 && !buried && !(covered && img !== this.body));
+      img.setAlpha(this.visibility * shade).setVisible(this.visibility > 0 && !buried && !(covered && img !== this.body));
     }
+    this.wake?.setAlpha(this.visibility * shade).setVisible(underWay && this.visibility > 0 && !buried);
     this.shadow?.setAlpha(JUMP_LOOK.shadow.alpha * this.visibility).setVisible(this.visibility > 0 && !buried && lightQuality() === 'off');
     this.tallShadow?.setAlpha(TALL_SHADOW_ALPHA * this.visibility).setVisible(this.visibility > 0);
     if (e.ai.under) {
@@ -233,6 +257,7 @@ class EnemyView {
     this.tallShadow?.destroy();
     this.turret?.destroy();
     this.pd?.destroy();
+    this.wake?.destroy();
     this.glint.destroy();
     for (const v of this.extra) {
       v.img.destroy();

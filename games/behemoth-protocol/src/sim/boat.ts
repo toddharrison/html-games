@@ -14,11 +14,12 @@ import type { World } from './world';
  * a boat floats on is its mobility's, asked of the terrain like any unit's ground
  * (`Terrain.speedAt`, `floats` in content/terrain.ts), so the common move and navigation keep it on
  * the water with no rule of their own. Here: the river's water at a column and the nearest water to
- * a point, a deep draft's stretch of it, a road bridge fallen into it (which side of one a point of
- * the river is on, and whether one lies between two), where a boat is put on the water (a post's,
+ * a point, a deep draft's stretch of it, a road bridge fallen into it (whether its wreck blocks a
+ * boat now, which side of one a point of the river is on, and whether one lies between two), where a boat is put on the water (a post's,
  * a wave's, the dev lever's), what a river battle adds to its defenders' mix, and what the kind
  * answers shared code (its row in sim/unitKinds.ts): its top speed beside this hull, what its gun
- * goes for, whether it holds its fire, whether the hull passes over it, and whether it sinks. Where it holds on the water is
+ * goes for, whether it holds its fire, where a wreck stops it, whether the hull passes over it,
+ * whether it sinks, and how far behind it is kept. Where it holds on the water is
  * its behavior (`patrol`, sim/ai/patrol.ts; `holdStretch`, sim/ai/holdStretch.ts). No random draws
  * but the row a shallow draft is put on, on the battle's own stream.
  */
@@ -126,56 +127,88 @@ export function crossoversPast(t: Terrain, x: number, y: number): number {
   return past;
 }
 
-/** Whether a crossover's road bridge lies in the river (it falls whole, so one tile of it says). */
-function spanDown(t: Terrain, k: WaterwayCrossover): boolean {
-  return blocksChannel(t.tile(k.col, (k.bridge.rows[0] + k.bridge.rows[1] - 1) >> 1)?.sunk);
+/**
+ * Whether the wreck of a road bridge lies in a tile and blocks boats now (SPEC §W4; the user's
+ * ruling of Dec 25, 2026: a fallen span blocks while it is on the screen and for a short while
+ * after). It blocks from wherever it lies ahead, through the view, until the tile is more than
+ * `BOATS.wreck.open` behind the view's trailing edge; from then it is open water to every boat. No
+ * memory: the view never goes back but in the last stand, when a wreck it comes back over blocks again.
+ */
+export function wreckShut(w: World, col: number, row: number): boolean {
+  return (col + 1) * w.terrain.tileSize > w.frame.left - BOATS.wreck.open && blocksChannel(w.terrain.tile(col, row)?.sunk);
 }
 
 /**
- * The crossover whose fallen road bridge lies in the river between two points of it, the nearest to
- * the first (its place in the river's plan); -1 if the water between them is open.
+ * Whether a boat may not move to a point (the kind's `crowds`, asked by `moveEnemy` on each axis):
+ * its leading edge would come onto a wreck that blocks now (`wreckShut`). One whose middle is on such
+ * a wreck already (it was going through as the view came back over it in the last stand) moves
+ * freely, so it is never shut in.
  */
-export function wreckBetween(t: Terrain, ax: number, ay: number, bx: number, by: number): number {
+export function wreckAhead(w: World, e: Enemy, x: number, y: number): boolean {
+  const ts = w.terrain.tileSize;
+  if (wreckShut(w, Math.floor(e.x / ts), Math.floor(e.y / ts))) return false;
+  const r = e.def.radius;
+  return wreckShut(w, Math.floor((x + Math.sign(x - e.x) * r) / ts), Math.floor((y + Math.sign(y - e.y) * r) / ts));
+}
+
+/**
+ * Whether a boat goes down with a road bridge's span that has just fallen on it (from
+ * `sim/hazards.ts`, for a unit on a tile that gave way): it was under the deck.
+ */
+export function underSpan(t: Terrain, e: Enemy): boolean {
+  return e.def.boat !== undefined && blocksChannel(t.tileAt(e.x, e.y)?.sunk);
+}
+
+/**
+ * How much further behind the view than other units a boat is kept before it is dropped from the
+ * battle (from `stepWorld`): one that outruns the hull (`BoatDef.pace` over 1, the patrol boat) is
+ * kept `BOATS.leash` further, so one held at a fallen span until its wreck opens can come round
+ * through the crossover and catch the hull up. A boat slower than the hull (the gunboat, which is
+ * left behind) and every other unit, none.
+ */
+export function leash(e: Enemy): number {
+  return (e.def.boat?.pace ?? 0) > 1 ? BOATS.leash : 0;
+}
+
+/** Whether a crossover's road bridge lies in the river and any of its wreck blocks boats now. */
+function spanShut(w: World, k: WaterwayCrossover): boolean {
+  const row = (k.bridge.rows[0] + k.bridge.rows[1] - 1) >> 1;
+  const reach = TERRAIN_GEN.waterway.crossover.run;
+  for (let col = k.col - reach; col <= k.col + reach; col++) if (wreckShut(w, col, row)) return true;
+  return false;
+}
+
+/**
+ * The crossover whose fallen road bridge lies in the river between two points of it and blocks
+ * boats now (`spanShut`), the nearest to the first (its place in the river's plan); -1 if the water
+ * between them is open.
+ */
+export function wreckBetween(w: World, ax: number, ay: number, bx: number, by: number): number {
+  const t = w.terrain;
   const plan = t.waterway();
   if (!plan) return -1;
   const a = crossoversPast(t, ax, ay);
   const b = crossoversPast(t, bx, by);
-  for (let i = a; i < b; i++) if (spanDown(t, plan.crossovers[i]!)) return i;
-  for (let i = a - 1; i >= b; i--) if (spanDown(t, plan.crossovers[i]!)) return i;
+  for (let i = a; i < b; i++) if (spanShut(w, plan.crossovers[i]!)) return i;
+  for (let i = a - 1; i >= b; i--) if (spanShut(w, plan.crossovers[i]!)) return i;
   return -1;
-}
-
-/**
- * Whether a point of the river is cut off from the hull for good: a road bridge lies in the river
- * between them, at a crossover the hull is already past and the point is not. The hull never goes
- * back, and nothing clears a wreck, so a boat there can never reach it again.
- */
-export function cutOff(w: World, x: number, y: number): boolean {
-  const t = w.terrain;
-  const plan = t.waterway();
-  if (!plan) return false;
-  const past = crossoversPast(t, x, y);
-  return plan.crossovers.some((k, i) => i >= past && w.behemoth.x > (k.col + 0.5) * t.tileSize && spanDown(t, k));
 }
 
 /**
  * Where a boat is put on a river battle's river at world x (a post's line, or beyond the frame ahead
  * or astern). A shallow draft: a row of the water it floats on there, drawn on the battle's stream,
- * at that column or the first of the next few with any. Null with `BOATS.afloat` such boats on the
- * water already that can still reach the hull, or where a fallen span would cut it off from the hull
- * for good. A deep draft: `stretchSpot`. Null with no such river.
+ * at that column or the first of the next few with any; null with `BOATS.afloat` such boats on the
+ * water already. A deep draft: `stretchSpot`. Null with no such river.
  */
 export function riverSpot(w: World, def: EnemyDef, x: number): { x: number; y: number } | null {
   const t = w.terrain;
   if (!t.waterway()) return null;
   if (def.boat?.draft === 'deep') return stretchSpot(w, def, x);
-  if (w.enemies.filter((e) => e.alive && e.def.boat?.draft === 'shallow' && !cutOff(w, e.x, e.y)).length >= BOATS.afloat) return null;
+  if (w.enemies.filter((e) => e.alive && e.def.boat?.draft === 'shallow').length >= BOATS.afloat) return null;
   const col = Math.floor(x / t.tileSize);
   for (let step = 0; step < 4; step++) {
     const run = riverRun(t, def, col + 2 * step);
-    if (!run) continue;
-    const at = { x: (col + 2 * step + 0.5) * t.tileSize, y: (w.rng.int(run[0], run[1]) + 0.5) * t.tileSize };
-    return cutOff(w, at.x, at.y) ? null : at;
+    if (run) return { x: (col + 2 * step + 0.5) * t.tileSize, y: (w.rng.int(run[0], run[1]) + 0.5) * t.tileSize };
   }
   return null;
 }

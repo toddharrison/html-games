@@ -50,7 +50,7 @@ const HOOKS: Record<UnitKind, Partial<Record<keyof KindHooks, string>>> = {
   radar: { aids: 'radar.served' },
   command: { leaves: 'command.commandEnds', paces: 'command.pacing' },
   shield: { stops: 'shield.shieldStop' },
-  boat: { topSpeed: 'boat.boatSpeed', aims: 'boat.boatTarget', mayFire: 'boat.bearsOn', sinks: 'boat.goesDown', passes: 'boat.underDeck' },
+  boat: { topSpeed: 'boat.boatSpeed', crowds: 'boat.wreckAhead', aims: 'boat.boatTarget', mayFire: 'boat.bearsOn', sinks: 'boat.goesDown', passes: 'boat.underDeck' },
 };
 
 /** The hooks asked of the whole table about any unit (the second sort): `listen` leaves them as they are, and `listenRound` wraps them. */
@@ -176,7 +176,7 @@ describe('the enemy step asks through the table', () => {
     unitOf(w, ORDER);
     const log = listen(through);
     stepEnemies(w, SIM_DT);
-    expect(log).toEqual(['jump.moves', 'sappers.moves', 'sappers.course', 'apc.clearOf', 'regiment.push', 'boat.topSpeed', 'regiment.crowds', 'regiment.crowds', 'bomb.ends', 'trapdoor.mayFire', 'laser.fires']);
+    expect(log).toEqual(['jump.moves', 'sappers.moves', 'sappers.course', 'apc.clearOf', 'regiment.push', 'boat.topSpeed', 'regiment.crowds', 'boat.crowds', 'regiment.crowds', 'boat.crowds', 'bomb.ends', 'trapdoor.mayFire', 'laser.fires']);
   });
 
   it('a unit that fires by the common aim is asked what its gun goes for, once it may fire; one whose kind fires for it is not asked', () => {
@@ -208,7 +208,7 @@ describe('the enemy step asks through the table', () => {
     unitOf(w, ORDER);
     const log = listen((hook, kind, args) => (hook === 'ends' ? true : through(hook, kind, args)));
     stepEnemies(w, SIM_DT);
-    expect(log.slice(-2)).toEqual(['regiment.crowds', 'bomb.ends']);
+    expect(log.slice(-2)).toEqual(['boat.crowds', 'bomb.ends']);
   });
 
   it('whether it may fire: the first of its kinds with a say decides, and the ones after it are not asked', () => {
@@ -270,7 +270,7 @@ describe('the enemy step asks through the table', () => {
     log.length = 0;
     w.behemoth.vx = 0;
     stepEnemies(w, SIM_DT);
-    expect(log).toEqual(['jump.moves', 'sappers.moves', 'sappers.course', 'apc.clearOf', 'regiment.push', 'boat.topSpeed', 'sappers.boards', 'regiment.crowds', 'regiment.crowds', 'bomb.ends', 'trapdoor.mayFire', 'laser.fires']);
+    expect(log).toEqual(['jump.moves', 'sappers.moves', 'sappers.course', 'apc.clearOf', 'regiment.push', 'boat.topSpeed', 'sappers.boards', 'regiment.crowds', 'boat.crowds', 'regiment.crowds', 'boat.crowds', 'bomb.ends', 'trapdoor.mayFire', 'laser.fires']);
   });
 
   it("the kind's own answer: a sapper team running for the hull's side is boarding, and one waiting is not", () => {

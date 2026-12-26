@@ -68,9 +68,10 @@ export type UnitMobility = MobilityId | 'hover' | 'ski' | 'walker' | BoatMobilit
 export type BoatMobility = 'shallowDraft' | 'deepDraft';
 
 /**
- * Whether what fell into a tile's water blocks the channel to every boat (SPEC §W4; `sunk`,
- * `Tile.sunk`): the wreck of a road bridge does, a girder bridge's or a light one's, for as long as
- * it lies there. A fallen footbridge (a walkway) and a fallen rail bridge leave the water open.
+ * Whether what fell into a tile's water is a wreck that can block the channel to boats (SPEC §W4;
+ * `sunk`, `Tile.sunk`): a road bridge's, a girder bridge's or a light one's. It blocks only while it
+ * is near the view (`wreckShut`, sim/boat.ts), so the terrain does not ask it. A fallen footbridge
+ * (a walkway) and a fallen rail bridge never block.
  */
 export function blocksChannel(sunk: MaterialId | undefined): boolean {
   return sunk === 'bridge' || sunk === 'lightBridge';
@@ -78,11 +79,10 @@ export function blocksChannel(sunk: MaterialId | undefined): boolean {
 
 /**
  * Whether a boat of this draft floats on a tile: on water its draft allows, or under a bridge's deck
- * built over such water (`under`, `Tile.under`: a standing bridge does not stop a boat), and never
- * where a road bridge has fallen into it (`sunk`, `blocksChannel`). Ice is not water.
+ * built over such water (`under`, `Tile.under`: a standing bridge does not stop a boat). A fallen
+ * span is the water it fell into; what its wreck does to a boat is the boat kind's (`wreckShut`). Ice is not water.
  */
-export function floats(mobility: BoatMobility, mat: MaterialId, under?: MaterialId, sunk?: MaterialId): boolean {
-  if (blocksChannel(sunk)) return false;
+export function floats(mobility: BoatMobility, mat: MaterialId, under?: MaterialId): boolean {
   const water = under ?? mat;
   return water === 'water' || (mobility === 'shallowDraft' && water === 'shallows');
 }

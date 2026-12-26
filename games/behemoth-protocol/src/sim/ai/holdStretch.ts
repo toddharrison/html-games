@@ -36,8 +36,8 @@ export function holdStretch(e: Enemy, d: HoldStretchDef, w: World, _dt: number):
   const run = riverRun(t, e.def, Math.floor(x / ts));
   if (!run) return null;
   const y = ((run[0] + run[1] + 1) / 2) * ts;
-  // A span fallen into its stretch between it and its place: it keeps to its own side of the wreckage.
-  if (wreckBetween(t, e.x, e.y, x, y) >= 0) return null;
+  // A span fallen into its stretch between it and its place: it keeps to its own side of the wreckage while it blocks.
+  if (wreckBetween(w, e.x, e.y, x, y) >= 0) return null;
   // Beside a hull under way its place moves with the hull; at the end of its stretch it is a place to stop at.
   return { x, y, mode: beside < end ? 'pace' : 'arrive' };
 }

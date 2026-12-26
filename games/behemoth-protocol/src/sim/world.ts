@@ -1,7 +1,7 @@
 import { DOCTRINES } from '../content/doctrines';
 import { MODES } from '../content/modes';
 import type { EnemyId } from '../content/enemies';
-import { CAMERA, ENCOUNTER, PURSUIT, RUN, SPAWNER, TERRAIN_GEN, TRAIN } from '../content/tuning';
+import { BOATS, CAMERA, ENCOUNTER, PURSUIT, RUN, SPAWNER, TERRAIN_GEN, TRAIN } from '../content/tuning';
 import {
   hitched,
   mobile,
@@ -18,7 +18,7 @@ import { stepConcealment } from './concealment';
 import { createCondition, stepCondition, type ConditionState } from './conditions';
 import type { ConditionId } from '../content/conditions';
 import { stepDrones } from './drones';
-import { groundMix, waveMix } from './boat';
+import { groundMix, leash, waveMix } from './boat';
 import { createEncounter, homeMix, REGIMENT_SALT, stepEncounter, type EncounterState } from './encounter';
 import { createEndless, endlessLineX, stepSupplyLine, type EndlessOptions, type EndlessState } from './endless';
 import { stepReactor } from './detonation';
@@ -376,7 +376,8 @@ function openOnMonolith(w: World, m: MonolithState): void {
 function ensureTerrain(w: World): void {
   const ts = TERRAIN_GEN.tileSize;
   w.terrain.ensure(w.frame.left - 2 * ts, frameRight(w.frame) + TERRAIN_GEN.chunkCols * ts);
-  w.terrain.prune(w.frame.left - 4 * ts - DESPAWN_BEHIND);
+  // A river battle keeps its ground as far back as a boat is kept (`leash`, sim/boat.ts).
+  w.terrain.prune(w.frame.left - 4 * ts - DESPAWN_BEHIND - (w.terrain.waterway() ? BOATS.leash : 0));
 }
 
 /**
@@ -468,7 +469,7 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   stepChaser(w, cmd, dt);
 
   const despawnX = w.frame.left - DESPAWN_BEHIND;
-  const gone = (e: Enemy) => !e.alive || (!e.train && e.x <= despawnX);
+  const gone = (e: Enemy) => !e.alive || (!e.train && e.x <= despawnX - leash(e));
   endVolleys(w, gone);
   // A tower the frame leaves behind with its lane laid still fires it (SPEC §7.11); one destroyed or stunned doesn't.
   for (const l of w.lanes) {

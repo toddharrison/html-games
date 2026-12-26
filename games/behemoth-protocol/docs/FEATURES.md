@@ -61,7 +61,7 @@ The buildings under the light · The city under the light · Street lamps · Lit
 Rail line (an armored train's track, station, and bridges) · Terrain hazards · Swept mines pulse a warning ring · The rail line and hazards under the light
 
 ## [3. Terrain: the river down the field](features/03-river.md)
-The river battle's ground (a river the whole length of the field) · The desert's and the arctic's river, drawn · Boats: units that move on water · The patrol boat · The patrol boat, drawn · The gunboat · A fallen span blocks the channel · The gunboat, drawn
+The river battle's ground (a river the whole length of the field) · The desert's and the arctic's river, drawn · Boats: units that move on water · The patrol boat · The patrol boat, drawn · The gunboat · A fallen span blocks the channel while it is near the view · The gunboat, drawn
 
 ## [4. Collisions](features/04-collisions.md)
 Crush and plow · Trees and hedges cost nothing; rubble is easier on the treads · Trailer crush · The trailer meets rock, trains, bridges, and ice · Deflect off rock · Meeting the armored train · Ground box · Turned hit box

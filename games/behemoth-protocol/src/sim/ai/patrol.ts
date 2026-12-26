@@ -12,7 +12,8 @@ import { inFrame, tailX } from './steer';
  * water, then astern of it, in turn. Its place is the river's own at the hull's place along it, so
  * it follows the river round its bends and across the field at a crossover, and does not give way
  * to a hull that wades in. Getting there over the water is `navigate`'s. A road bridge fallen into
- * the river between it and its place stops it: it holds short of the wreckage (`shortOf`). Its state
+ * the river between it and its place stops it while the wreck blocks (`wreckBetween`): it holds
+ * short of the wreckage (`shortOf`) until the wreck opens, then goes on. Its state
  * is the boat kind's memory (`AiMemory.boat`, sim/boat.ts). One draw a turn (the next spell's length).
  */
 export function patrol(e: Enemy, d: PatrolDef, w: World, dt: number): Goal | null {
@@ -28,7 +29,10 @@ export function patrol(e: Enemy, d: PatrolDef, w: World, dt: number): Goal | nul
     s.t = w.rng.range(...d[s.station].spell);
   }
   // A fallen span in the way: it goes to its place short of the wreckage and stops there, its gun still on what it was.
-  const wreck = wreckBetween(w.terrain, e.x, e.y, at.x, at.y);
+  // In the way to its place abeam counts in an astern spell too, so a held boat does not leave its place for one astern on its own side and come back.
+  let wreck = wreckBetween(w, e.x, e.y, at.x, at.y);
+  const beside = wreck < 0 && s.station === 'astern' ? place(e, d, w, 'abeam') : null;
+  if (beside) wreck = wreckBetween(w, e.x, e.y, beside.x, beside.y);
   if (wreck >= 0) return { ...shortOf(e, d, w, wreck), mode: 'arrive' };
   return { x: at.x, y: at.y, mode: dist > d.far ? 'speed' : 'pace' };
 }
@@ -37,8 +41,8 @@ export function patrol(e: Enemy, d: PatrolDef, w: World, dt: number): Goal | nul
  * Where a boat holds short of the road bridge fallen at a crossover (SPEC §W4): on its own side of
  * the wreckage, `BOATS.wreck.clear` rows off it, in the middle of the river's water across that
  * row; the boats held on that side lined up along it `spacing` apart, in the order they were made.
- * A place that does not move, whatever the hull does: the water nearest the hull it can still reach
- * once the hull has gone on. With no water for it in that row, where it is.
+ * A place that does not move, whatever the hull does, until the wreck opens. With no water for it
+ * in that row, where it is.
  */
 function shortOf(e: Enemy, d: PatrolDef, w: World, crossover: number): { x: number; y: number } {
   const t = w.terrain;

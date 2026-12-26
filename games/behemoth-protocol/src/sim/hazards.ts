@@ -1,6 +1,7 @@
 import { MATERIALS } from '../content/terrain';
 import { BEARING, BOMB, FIRE, MASS, TERRAIN_BLAST } from '../content/tuning';
 import { applyHit, damageComponent, damageTreads, groundFootprint, hitArc, hitched, hullBox, loadMass, trailerBox, wearPlow } from './behemoth';
+import { underSpan } from './boat';
 import { skimming } from './collision';
 import { destroyEnemy } from './enemies';
 import { aloft, onHull } from './entities';
@@ -37,12 +38,12 @@ export function stepHazards(w: World, dt: number): void {
   for (const bl of due) terrainBlast(w, bl);
 
   // Ground that gave way (a bridge into the river, thin ice into icy water) takes whatever stood on it
-  // and can't stay there: tracked vehicles drown, troops wade out.
+  // and can't stay there: tracked vehicles drown, troops wade out, a boat under a road bridge's deck goes down with it.
   const ts = t.tileSize;
   for (const [c, r] of t.takeBroken()) {
     for (const e of w.enemies) {
       if (!e.alive || onHull(e) || aloft(e) || Math.floor(e.x / ts) !== c || Math.floor(e.y / ts) !== r) continue;
-      if (t.speedAt(e.x, e.y, e.def.mobility) === 0) destroyEnemy(w, e, 'hazard');
+      if (t.speedAt(e.x, e.y, e.def.mobility) === 0 || underSpan(t, e)) destroyEnemy(w, e, 'hazard');
     }
   }
 }

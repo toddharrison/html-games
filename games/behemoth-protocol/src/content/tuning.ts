@@ -623,25 +623,32 @@ export const ENCOUNTER = {
  *   battle's threat × this figure, what is left over of a whole one made up to one by the seed's own
  *   draw. So at the opening threat of 7 it is one, and two in about one battle in four; at 14, two
  *   or three. Never two at one post.
- * - `afloat`: the most shallow-draft boats on the water at once that can still reach the hull. A
- *   post's or a wave's boat beyond it is not fielded (such a boat keeps pace with the hull, so it is
- *   never left behind as a land unit is). A boat a fallen span has cut off from the hull for good is
- *   not counted. A deep draft is not counted either: it belongs to its stretch, and its limit is one
- *   to a stretch.
+ * - `afloat`: the most shallow-draft boats on the water at once. A post's or a wave's boat beyond
+ *   it is not fielded (such a boat keeps pace with the hull, so it is never left behind as a land
+ *   unit is). A deep draft is not counted: it belongs to its stretch, and its limit is one to a stretch.
  * - `stretch`: a deep-draft boat and its stretch of deep water (the river between two bars it
  *   cannot pass: a ford, a shoal). It keeps `margin` columns inside each end of it, where the
  *   channel is at least two tiles wide. A post's is put in the first stretch from the post's line
  *   on that the hull has not reached and that holds no other, if its place there is within `ahead`
  *   columns of the line; else it is not fielded.
- * - `wreck`: a road bridge fallen into the river. A boat it bars from its place holds `clear` rows
- *   off the wreckage, on its own side.
+ * - `wreck`: a road bridge fallen into the river (the user's ruling, Dec 25, 2026: it blocks boats
+ *   while it is on the screen and for a short while after). Its wreckage blocks every boat from
+ *   wherever it lies ahead until it is more than `open` behind the view's trailing edge, then none.
+ *   A boat it bars from its place holds `clear` rows off the wreckage, on its own side.
+ * - `leash`: how much further behind the view than other units a boat that outruns the hull (the
+ *   patrol boat) is kept before it is dropped, and a river battle keeps its ground. A boat held at
+ *   a wreck is near the wreck when it opens, and its way on round the crossover goes across the
+ *   field while the view goes on: beside a Skimmer flat out one fell 372 behind the view's
+ *   trailing edge before it was back in range (over 10 grounds; beside a Class II or a Dreadnought
+ *   at cruise 170), and units are dropped at 200.
  */
 export const BOATS = {
   mix: { patrolBoat: 0.2, gunboat: 0.25 } as Partial<Record<EnemyId, number>>,
   posted: { gunboat: 0.18 } as Partial<Record<EnemyId, number>>,
   afloat: 3,
   stretch: { margin: 2, ahead: 48 },
-  wreck: { clear: 2 },
+  wreck: { clear: 2, open: 64 },
+  leash: 300,
 };
 
 /**

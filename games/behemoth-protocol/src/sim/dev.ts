@@ -271,7 +271,7 @@ const SPAN_AHEAD = 1200;
 
 /**
  * Brings a road bridge down as if it had been shot out (SPEC §W4: its wreckage blocks the channel to
- * every boat): the nearest standing road bridge, girder or light, ahead of the hull's middle or
+ * every boat while it is near the view, `wreckShut`): the nearest standing road bridge, girder or light, ahead of the hull's middle or
  * behind it, on the ground that is laid (ahead, `SPAN_AHEAD` is laid for it; behind, what the battle
  * still keeps). It falls through the terrain's own `damage`, so the whole span goes, its wreckage
  * lies in the river, and what stands on it or floats under it is lost as in play. A span the hull is
@@ -298,7 +298,7 @@ export function devDropSpan(w: World, where: 'ahead' | 'behind'): string {
   t.damage(best.col, best.row, Infinity, w.events);
   const fell = w.events.slice(at).find((ev) => ev.type === 'bridgeCollapse');
   const far = Math.round(Math.abs((fell?.x ?? (best.col + 0.5) * ts) - b.x));
-  return `Dropped the ${kind} ${far} ${where}: its wreckage blocks the river to boats`;
+  return `Dropped the ${kind} ${far} ${where}: it blocks boats until well behind the view`;
 }
 
 /** How far from the hull's middle a dev missile salvo starts, and how far apart its missiles are. */

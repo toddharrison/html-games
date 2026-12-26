@@ -1,7 +1,7 @@
 import type { EnemyDef, GunTarget, Served } from '../content/enemies';
 import type { Velocity } from './ai/nav';
 import { apcDestroyed, insideThreat, riding, stepApc, withoutRiders } from './apc';
-import { bearsOn, boatSpeed, boatTarget, goesDown, underDeck } from './boat';
+import { bearsOn, boatSpeed, boatTarget, goesDown, underDeck, wreckAhead } from './boat';
 import { againstHull, goesUp, ownFire, runDown, worthPulse } from './bomb';
 import { commandEnds, pacing } from './command';
 import type { Enemy } from './entities';
@@ -316,7 +316,7 @@ export const UNIT_KINDS: Record<UnitKind, KindHooks> = {
   radar: { aids: served },
   command: { leaves: commandEnds, paces: pacing },
   shield: { stops: shieldStop },
-  boat: { topSpeed: boatSpeed, aims: boatTarget, mayFire: bearsOn, sinks: goesDown, passes: underDeck },
+  boat: { topSpeed: boatSpeed, crowds: wreckAhead, aims: boatTarget, mayFire: bearsOn, sinks: goesDown, passes: underDeck },
 };
 
 /** What `kindsOf` has answered, by definition (read only inside `kindsOf`; built from no other file's export). */

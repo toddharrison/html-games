@@ -386,9 +386,8 @@ export class Terrain {
   /** Movement speed multiplier at a point for a mobility type (0 = impassable). */
   speedAt(x: number, y: number, mobility: UnitMobility): number {
     const t = this.tileAt(x, y);
-    // A boat is on water or nowhere (SPEC §W4): off the field, and where no ground is laid, there is none;
-    // nor where a road bridge lies in the river. Asked for a boat only: a fallen span is what it was to everything else.
-    if (mobility === 'shallowDraft' || mobility === 'deepDraft') return t && floats(mobility, t.mat, t.under, t.sunk) ? 1 : 0;
+    // A boat is on water or nowhere (SPEC §W4): off the field, and where no ground is laid, there is none.
+    if (mobility === 'shallowDraft' || mobility === 'deepDraft') return t && floats(mobility, t.mat, t.under) ? 1 : 0;
     if (!t) return 1;
     if (mobility === 'hover') return hoverable(t.mat) ? 1 : MATERIALS[t.mat].speed.tracked[t.state];
     if (mobility === 'ski') return skiable(t.mat) ? 1 : MATERIALS[t.mat].speed.foot[t.state] * SKI.offSnow;

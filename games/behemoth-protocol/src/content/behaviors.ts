@@ -411,7 +411,7 @@ export interface PatrolDef extends Common {
  * hull that wades in: while the hull's middle is on the river's water, or on a deck over it, it holds
  * where it is. Round a hull stopped for its last stand it closes to the point of its stretch
  * nearest that place, up the river too. A fallen span between it and its place holds it where it
- * is. On water that is no river battle's deep water (a lake the dev lever put it on) it stays put.
+ * is while its wreck blocks boats. On water that is no river battle's deep water (a lake the dev lever put it on) it stays put.
  */
 export interface HoldStretchDef extends Common {
   kind: 'holdStretch';

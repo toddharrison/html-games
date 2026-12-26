@@ -43,9 +43,10 @@ export const footbridge = { top: 2.5, under: 1.8, rail: 4.5, railUnder: 3.7 } as
 /**
  * A bridge fallen into the river, lying in the water with no air under it: a slab of deck tipped,
  * from `slabHigh` out of the water at one end to `slabLow` at the other; a bent girder half under,
- * `beam` at its broken end to `beamLow`; planks adrift at `plank`; a light bridge's post stub.
+ * `beam` at its broken end to `beamLow`; planks adrift at `plank`; a post stub; a length of a light
+ * bridge's deck tipped from `raftHigh` to `raftLow`.
  */
-export const sunkBridge = { slabHigh: 1.6, slabLow: 0.2, beam: 1.2, beamLow: 0.3, plank: 0.3, post: 1.4 } as const;
+export const sunkBridge = { slabHigh: 1.6, slabLow: 0.2, beam: 1.2, beamLow: 0.3, plank: 0.3, post: 1.4, raftHigh: 1.1, raftLow: 0.2 } as const;
 
 /**
  * A parked car, a little taller than life (as the small vehicles are): its bonnet and boot (`body`,

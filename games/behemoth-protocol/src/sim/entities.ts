@@ -216,7 +216,7 @@ export interface AiMemory {
   bomb?: BombState;
   /** A mobile radar (`EnemyDef.radar`, `sim/radar.ts`): its track, and where it stands; missing until it is put down beside a gun, or its first step. */
   radar?: RadarState;
-  /** A boat (`EnemyDef.boat`, `sim/boat.ts`): the place it holds beside the hull, and how long for; missing until its first step. */
+  /** A boat (`EnemyDef.boat`, `sim/boat.ts`): a patrol boat's place beside the hull, and how long for; missing until its first step, and on a boat that holds a stretch. */
   boat?: BoatState;
 }
 

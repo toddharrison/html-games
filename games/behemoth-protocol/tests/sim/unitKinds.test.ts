@@ -50,7 +50,7 @@ const HOOKS: Record<UnitKind, Partial<Record<keyof KindHooks, string>>> = {
   radar: { aids: 'radar.served' },
   command: { leaves: 'command.commandEnds', paces: 'command.pacing' },
   shield: { stops: 'shield.shieldStop' },
-  boat: { topSpeed: 'boat.boatSpeed', aims: 'boat.boatTarget', sinks: 'boat.goesDown', passes: 'boat.underDeck' },
+  boat: { topSpeed: 'boat.boatSpeed', aims: 'boat.boatTarget', mayFire: 'boat.bearsOn', sinks: 'boat.goesDown', passes: 'boat.underDeck' },
 };
 
 /** The hooks asked of the whole table about any unit (the second sort): `listen` leaves them as they are, and `listenRound` wraps them. */
@@ -238,7 +238,7 @@ describe('the enemy step asks through the table', () => {
       radar: [],
       command: [],
       shield: [],
-      boat: ['boat.aims', 'boat.topSpeed'],
+      boat: ['boat.aims', 'boat.mayFire', 'boat.topSpeed'],
     };
     for (const k of ORDER) {
       const w = field();

@@ -28,6 +28,17 @@ const top = (pic: LitPicture) => Math.max(...pic.height);
 const at = (pic: LitPicture, x: number, y: number) => pic.height[y * pic.w + x]!;
 const opaqueAt = (pic: LitPicture, x: number, y: number) => pic.rgba[(y * pic.w + x) * 4 + 3]! > 0;
 const pin = (p: LitPicture) => hashOf(`${p.w}x${p.h}`, p.rgba, p.height, p.under);
+/** The footbridge's and the rail bridge's wrecks, old and lit, in temperate spring, as they were before the road bridges' had frames of their own. */
+const SUNK_BEFORE: Record<string, [string, string]> = {
+  sunk_girder0: ['414b4a02', '02f42d64'],
+  sunk_girder1: ['3c8933d1', 'b7b40e10'],
+  sunk_girder2: ['ae9c50e4', '6fa3d544'],
+  sunk_girder3: ['b3c5bf74', 'b0164e43'],
+  sunk_plank0: ['7aad0b6a', 'ace5efaa'],
+  sunk_plank1: ['af7b801c', 'ac03193a'],
+  sunk_plank2: ['f31073f2', '2d0e9549'],
+  sunk_plank3: ['3a743bb9', 'ab4df404'],
+};
 
 /**
  * Two frames that join along an edge (`side`: b lies above a, or to its right) meet at the same
@@ -166,13 +177,29 @@ describe('roads, walls, bridges, and cars as lit pictures', () => {
   });
 
   it('lays a fallen bridge in the water, low and solid', () => {
-    for (const kind of ['girder', 'plank']) {
-      for (let v = 0; v < 4; v++) {
-        const pic = tile(`sunk_${kind}${v}`);
-        expect(top(pic), `${kind}${v}`).toBeGreaterThan(0);
-        expect(top(pic), `${kind}${v}`).toBeLessThanOrEqual(HEIGHTS.sunkBridge.slabHigh + 1e-4);
-      }
+    for (const name of [0, 1, 2, 3].flatMap((v) => [`sunk_girder${v}`, `sunk_plank${v}`, frameName.sunkDeck(v), frameName.sunkSlab(v)])) {
+      const pic = tile(name);
+      expect(top(pic), name).toBeGreaterThan(0);
+      expect(top(pic), name).toBeLessThanOrEqual(HEIGHTS.sunkBridge.slabHigh + 1e-4);
+      expect(pic.under, name).toBeUndefined();
     }
+  });
+
+  it("lays a road bridge's wreck across most of its tile, a girder bridge's heaviest, old and lit alike, and no other bridge's wreck changed", () => {
+    const old = oldSheets('temperate', LOOKS.temperate[0]!).tiles;
+    const painted = (rgba: Uint8ClampedArray) => rgba.filter((_, i) => i % 4 === 3 && rgba[i]! > 0).length;
+    for (let v = 0; v < 4; v++) {
+      // Mostly covered (it reads as shutting the channel), where a footbridge's planks and a rail bridge's slab and girder leave most of the tile open water.
+      for (const [name, least] of [[frameName.sunkDeck(v), 0.5], [frameName.sunkSlab(v), 0.75]] as const) {
+        expect(painted(tile(name).rgba), name).toBeGreaterThan(least * TILE * TILE);
+        expect(painted(oldPicture(old, name)!.rgba), name).toBeGreaterThan(least * TILE * TILE);
+      }
+      for (const name of [`sunk_plank${v}`, `sunk_girder${v}`]) expect(painted(oldPicture(old, name)!.rgba), name).toBeLessThan(0.5 * TILE * TILE);
+    }
+    // A footbridge's and a rail bridge's wrecks, byte for byte what they were before the river's section 3 (recorded
+    // from the tree at 85b7cd6), old and lit.
+    const pins = Object.fromEntries([0, 1, 2, 3].flatMap((v) => [`sunk_girder${v}`, `sunk_plank${v}`]).map((name) => [name, [hashOf(oldPicture(old, name)!.rgba), pin(tile(name))]]));
+    expect(pins).toEqual(SUNK_BEFORE);
   });
 
   it('stands a wall over a car and a car over a road; a breached wall lies low', () => {

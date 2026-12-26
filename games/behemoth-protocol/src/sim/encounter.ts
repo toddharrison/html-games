@@ -12,7 +12,7 @@ import { placeRadar, waveRadar } from './radar';
 import { postTower, towerDue } from './laser';
 import { apcPrice, drawLoad, fieldApc, fitLoad, waveApc, type ApcLoad } from './apc';
 import { commandable, commandsKind, JEEP_SALT, placeJeep, waveJeep } from './command';
-import { riverSpot } from './boat';
+import { postedMost, riverSpot, waveMix } from './boat';
 import type { World } from './world';
 
 /**
@@ -135,27 +135,34 @@ export function planDefenders(seed: number, forces: Forces, startX: number, exit
   const laserRng = new Rng(hashSeed(seed, 0x1a5e));
   const regimentRng = new Rng(hashSeed(seed, REGIMENT_SALT.posts));
   const floor = cheapest(mix);
+  // A boat only the posts field (SPEC §W4, `BOATS.posted`: the gunboat), and how many more of each the battle has:
+  // one to a post at most, and none bought beside a post's own. A battle with none in its mix draws from `mix` itself throughout.
+  const beside = waveMix(mix);
+  const posted = (Object.keys(mix) as EnemyId[]).filter((id) => !(id in beside)).map((id) => ({ id, left: postedMost(seed, id, threat) }));
+  const without = (ids: readonly EnemyId[]) => (ids.length > 0 ? Object.fromEntries(Object.entries(mix).filter(([id]) => !ids.includes(id as EnemyId))) : mix);
   const posts: DefenderPost[] = [];
   for (let x = startX + rng.range(d.first[0], d.first[1]), k = 0; x < exitX - d.clearOfExit; x += rng.range(spacing[0], spacing[1]), k++) {
     const share = threat * postScale * rng.range(d.share[0], d.share[1]);
     let budget = share;
     const units: EnemyId[] = [];
     while (budget >= floor) {
-      const id = drawUnit(rng, mix, budget, rareRng, regimentRng);
+      const spent = posted.filter((b) => b.left <= 0 || units.includes(b.id)).map((b) => b.id);
+      const id = drawUnit(rng, without(spent), budget, rareRng, regimentRng);
       if (!id) break;
       units.push(id);
       budget -= ENEMIES[id].threat;
     }
-    const laser = laserPost(laserRng, mix, units, share, floor);
+    const laser = laserPost(laserRng, beside, units, share, floor);
     const towered = laser ? share - ENEMIES.laserTower.threat : share;
     // The APC's draws are the post's own (`k`th), so what one post's tower did to its units can't change another's.
-    const apc = apcPost(new Rng(hashSeed(seed, 0xa9c3, k)), new Rng(hashSeed(seed, REGIMENT_SALT.apc, k)), mix, units, towered, floor);
+    const apc = apcPost(new Rng(hashSeed(seed, 0xa9c3, k)), new Rng(hashSeed(seed, REGIMENT_SALT.apc, k)), beside, units, towered, floor);
     const carried = apc ? towered - apcPrice(apc) : towered;
     // The jeep's draws are the post's own too; it is bought before the guards and the radar, and keeps what they are rolled for.
-    const jeep = jeepPost(new Rng(hashSeed(seed, JEEP_SALT.posts, k)), mix, units, carried, floor);
+    const jeep = jeepPost(new Rng(hashSeed(seed, JEEP_SALT.posts, k)), beside, units, carried, floor);
     const left = jeep ? carried - ENEMIES.commandJeep.threat : carried;
     const guards = guardPost(guardRng, units, left);
     const radar = radarPost(radarRng, mix.mobileRadar ?? 0, units, left, guards);
+    for (const b of posted) if (units.includes(b.id)) b.left--;
     if (units.length > 0 || laser || apc) posts.push({ x, units, ...(guards > 0 ? { guards } : {}), ...(radar ? { radar } : {}), ...(laser ? { laser } : {}), ...(apc ? { apc } : {}), ...(jeep ? { jeep } : {}) });
   }
   return posts;

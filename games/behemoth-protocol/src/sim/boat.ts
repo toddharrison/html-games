@@ -1,10 +1,12 @@
 import { ENEMIES, type EnemyDef, type EnemyId, type GunTarget } from '../content/enemies';
-import { BOATS } from '../content/tuning';
+import { blocksChannel } from '../content/terrain';
+import { BOATS, TERRAIN_GEN } from '../content/tuning';
 import { hullBox } from './behemoth';
 import type { Enemy } from './entities';
-import { inFrame } from './frame';
-import { circleIntersectsBox, type Box } from './math';
-import type { Terrain } from './terrain';
+import { frameRight, inFrame } from './frame';
+import { angleDiff, circleIntersectsBox, rotateToward, type Box } from './math';
+import { hashSeed } from './rng';
+import { WATER, type Terrain, type WaterwayCrossover } from './terrain';
 import type { World } from './world';
 
 /**
@@ -12,14 +14,20 @@ import type { World } from './world';
  * a boat floats on is its mobility's, asked of the terrain like any unit's ground
  * (`Terrain.speedAt`, `floats` in content/terrain.ts), so the common move and navigation keep it on
  * the water with no rule of their own. Here: the river's water at a column and the nearest water to
- * a point, where a boat is put on the water (a post's, a wave's, the dev lever's), what a river
- * battle adds to its defenders' mix, and what the kind answers shared code (its row in
- * sim/unitKinds.ts): its top speed beside this hull, what its gun goes for, whether the hull passes
- * over it, and whether it sinks. Where it holds on the water is its behavior (`patrol`,
- * sim/ai/patrol.ts). No random draws but the row a boat is put on, on the battle's own stream.
+ * a point, a deep draft's stretch of it, a road bridge fallen into it (which side of one a point of
+ * the river is on, and whether one lies between two), where a boat is put on the water (a post's,
+ * a wave's, the dev lever's), what a river battle adds to its defenders' mix, and what the kind
+ * answers shared code (its row in sim/unitKinds.ts): its top speed beside this hull, what its gun
+ * goes for, whether it holds its fire, whether the hull passes over it, and whether it sinks. Where it holds on the water is
+ * its behavior (`patrol`, sim/ai/patrol.ts; `holdStretch`, sim/ai/holdStretch.ts). No random draws
+ * but the row a shallow draft is put on, on the battle's own stream.
  */
 
-/** A boat's memory (`AiMemory.boat`): the place it holds beside the hull, and the seconds of that spell left (`PatrolDef`); missing until its first step. */
+/**
+ * A boat's memory (`AiMemory.boat`): a patrol boat's place beside the hull, and the seconds of that
+ * spell left (`PatrolDef`); missing until its first step. A boat that holds a stretch (the gunboat)
+ * keeps none: its place is worked out from where it is.
+ */
 export interface BoatState {
   station: 'abeam' | 'astern';
   t: number;
@@ -78,18 +86,127 @@ export function waterNear(w: World, def: EnemyDef, x: number, y: number, reach: 
 }
 
 /**
+ * The stretch of deep water a tile column of a river battle's river is in (SPEC §W4): the first and
+ * last of the unbroken run of columns that each have deep channel, as the river was generated,
+ * between two bars a deep draft cannot pass (a crossover's ford, a reach's shoal; the run under a
+ * crossover's bridge, between its two fords, is one). Null at a bar, and on a battle with no such
+ * river. A span fallen into a stretch does not make two of it: it parts the water, not the count.
+ */
+export function stretchAt(t: Terrain, col: number): [number, number] | null {
+  const river = t.recipe.river;
+  if (!river || !t.waterway()) return null;
+  // The river runs on past the extraction line for as long as it is asked: a stretch ends a chunk beyond it.
+  const last = river.end + TERRAIN_GEN.chunkCols;
+  const deep = (c: number) => c >= 0 && c <= last && t.waterwayColumn(c)!.includes(WATER.channel);
+  if (!deep(col)) return null;
+  let from = col;
+  let to = col;
+  while (deep(from - 1)) from--;
+  while (deep(to + 1)) to++;
+  return [from, to];
+}
+
+/**
+ * How many of a river battle's crossovers a point of the river is past, going down it from the
+ * battle's start. Within the crossover's taper of one (where each reach keeps to its own side of the
+ * field, and the run between them goes under the bridge), a point is past it once it is on the far
+ * side of the bridge from the reach that comes to it.
+ */
+export function crossoversPast(t: Terrain, x: number, y: number): number {
+  const plan = t.waterway();
+  if (!plan) return 0;
+  const zone = TERRAIN_GEN.waterway.crossover.taper;
+  let past = 0;
+  plan.crossovers.forEach((k, i) => {
+    const d = x / t.tileSize - (k.col + 0.5);
+    const from = i % 2 ? -plan.side : plan.side;
+    const deck = ((k.bridge.rows[0] + k.bridge.rows[1]) / 2) * t.tileSize;
+    if (d > zone || (d >= -zone && (y - deck) * from < 0)) past++;
+  });
+  return past;
+}
+
+/** Whether a crossover's road bridge lies in the river (it falls whole, so one tile of it says). */
+function spanDown(t: Terrain, k: WaterwayCrossover): boolean {
+  return blocksChannel(t.tile(k.col, (k.bridge.rows[0] + k.bridge.rows[1] - 1) >> 1)?.sunk);
+}
+
+/**
+ * The crossover whose fallen road bridge lies in the river between two points of it, the nearest to
+ * the first (its place in the river's plan); -1 if the water between them is open.
+ */
+export function wreckBetween(t: Terrain, ax: number, ay: number, bx: number, by: number): number {
+  const plan = t.waterway();
+  if (!plan) return -1;
+  const a = crossoversPast(t, ax, ay);
+  const b = crossoversPast(t, bx, by);
+  for (let i = a; i < b; i++) if (spanDown(t, plan.crossovers[i]!)) return i;
+  for (let i = a - 1; i >= b; i--) if (spanDown(t, plan.crossovers[i]!)) return i;
+  return -1;
+}
+
+/**
+ * Whether a point of the river is cut off from the hull for good: a road bridge lies in the river
+ * between them, at a crossover the hull is already past and the point is not. The hull never goes
+ * back, and nothing clears a wreck, so a boat there can never reach it again.
+ */
+export function cutOff(w: World, x: number, y: number): boolean {
+  const t = w.terrain;
+  const plan = t.waterway();
+  if (!plan) return false;
+  const past = crossoversPast(t, x, y);
+  return plan.crossovers.some((k, i) => i >= past && w.behemoth.x > (k.col + 0.5) * t.tileSize && spanDown(t, k));
+}
+
+/**
  * Where a boat is put on a river battle's river at world x (a post's line, or beyond the frame ahead
- * or astern): a row of the water it floats on there, drawn on the battle's stream, at that column or
- * the first of the next few with any (a deep draft's column may be a ford). Null with no such river,
- * with no water for it there, or with `BOATS.afloat` boats on the water already.
+ * or astern). A shallow draft: a row of the water it floats on there, drawn on the battle's stream,
+ * at that column or the first of the next few with any. Null with `BOATS.afloat` such boats on the
+ * water already that can still reach the hull, or where a fallen span would cut it off from the hull
+ * for good. A deep draft: `stretchSpot`. Null with no such river.
  */
 export function riverSpot(w: World, def: EnemyDef, x: number): { x: number; y: number } | null {
   const t = w.terrain;
-  if (!t.waterway() || w.enemies.filter((e) => e.alive && e.def.boat).length >= BOATS.afloat) return null;
+  if (!t.waterway()) return null;
+  if (def.boat?.draft === 'deep') return stretchSpot(w, def, x);
+  if (w.enemies.filter((e) => e.alive && e.def.boat?.draft === 'shallow' && !cutOff(w, e.x, e.y)).length >= BOATS.afloat) return null;
   const col = Math.floor(x / t.tileSize);
   for (let step = 0; step < 4; step++) {
     const run = riverRun(t, def, col + 2 * step);
-    if (run) return { x: (col + 2 * step + 0.5) * t.tileSize, y: (w.rng.int(run[0], run[1]) + 0.5) * t.tileSize };
+    if (!run) continue;
+    const at = { x: (col + 2 * step + 0.5) * t.tileSize, y: (w.rng.int(run[0], run[1]) + 0.5) * t.tileSize };
+    return cutOff(w, at.x, at.y) ? null : at;
+  }
+  return null;
+}
+
+/**
+ * Where a deep-draft boat bought at world x is put (SPEC §W4, the gunboat; `BOATS.stretch`): mid-channel
+ * in the first stretch of deep water from that line on that the hull has not reached (it begins ahead
+ * of the bow) and that holds no other deep draft, `margin` columns in from its head, or at the line
+ * if that is further along it. The ground is laid as far as that if it was not. No draw. Null from
+ * astern or in view (a stretch there is one the hull has reached), with no such stretch beginning
+ * within `ahead` columns of the line.
+ */
+function stretchSpot(w: World, def: EnemyDef, x: number): { x: number; y: number } | null {
+  const t = w.terrain;
+  const ts = t.tileSize;
+  const b = w.behemoth;
+  if (x <= frameRight(w.frame)) return null;
+  const { margin, ahead } = BOATS.stretch;
+  const line = Math.floor(x / ts);
+  const bow = Math.floor((b.x + b.chassis.length / 2) / ts);
+  for (let col = line; col <= line + ahead; col++) {
+    const s = stretchAt(t, col);
+    if (!s) continue;
+    const at = Math.max(col, s[0] + margin);
+    const held = w.enemies.some((o) => o.alive && o.def.boat?.draft === 'deep' && o.x >= s[0] * ts && o.x < (s[1] + 1) * ts);
+    if (s[0] > bow && at <= Math.min(s[1] - margin, line + ahead) && !held) {
+      t.ensure(frameRight(w.frame), (at + 1) * ts);
+      const run = riverRun(t, def, at);
+      if (run) return { x: (at + 0.5) * ts, y: ((run[0] + run[1] + 1) / 2) * ts };
+    }
+    col = s[1];
   }
   return null;
 }
@@ -97,18 +214,38 @@ export function riverSpot(w: World, def: EnemyDef, x: number): { x: number; y: n
 /**
  * A battle's mix with what its ground adds or takes (SPEC §W4). On a river battle (`river`) each boat
  * of `BOATS.mix` joins it at its share of the summed weights of the units the mix draws (the common
- * ones: not a unit its battle places, nor one bought on a stream of its own), unless the mix names it
- * already. On any other battle a unit that comes by water (`spawn: 'water'`) is dropped, since it has
- * no river to come by. A mix neither changes is handed back as it is.
+ * ones: not a unit its battle places, nor one bought on a stream of its own); but a mix that names a
+ * boat itself has the boats it names and no other. On any other battle a unit that comes by water
+ * (`spawn: 'water'`) is dropped, since it has no river to come by. A mix neither changes is handed
+ * back as it is.
  */
 export function groundMix(mix: Partial<Record<EnemyId, number>>, river: boolean): Partial<Record<EnemyId, number>> {
   const ids = Object.keys(mix) as EnemyId[];
-  if (!river) return ids.some((id) => ENEMIES[id].spawn === 'water') ? Object.fromEntries(ids.filter((id) => ENEMIES[id].spawn !== 'water').map((id) => [id, mix[id]])) : mix;
-  const common = ids.filter((id) => ENEMIES[id].spawn !== 'objective' && ENEMIES[id].spawn !== 'water' && !ENEMIES[id].rare && !ENEMIES[id].ownStream);
+  const named = ids.some((id) => ENEMIES[id].spawn === 'water');
+  if (!river) return named ? Object.fromEntries(ids.filter((id) => ENEMIES[id].spawn !== 'water').map((id) => [id, mix[id]])) : mix;
+  const common = ids.filter((id) => ENEMIES[id].spawn !== 'objective' && !ENEMIES[id].rare && !ENEMIES[id].ownStream);
   const sum = common.reduce((total, id) => total + Math.max(0, mix[id] ?? 0), 0);
-  const out = { ...mix };
-  for (const [id, share] of Object.entries(BOATS.mix) as [EnemyId, number][]) if (out[id] === undefined && sum > 0) out[id] = share * sum;
-  return out;
+  if (named || sum <= 0) return mix;
+  return { ...mix, ...Object.fromEntries((Object.entries(BOATS.mix) as [EnemyId, number][]).map(([id, share]) => [id, share * sum])) };
+}
+
+/**
+ * What of a battle's mix its alert waves and last stand draw: all of it but a boat only the posts
+ * field (`BOATS.posted`: the gunboat holds a stretch and is met there; it never comes as a
+ * reinforcement). A mix with none is handed back as it is.
+ */
+export function waveMix(mix: Partial<Record<EnemyId, number>>): Partial<Record<EnemyId, number>> {
+  const ids = Object.keys(mix) as EnemyId[];
+  return ids.some((id) => id in BOATS.posted) ? Object.fromEntries(ids.filter((id) => !(id in BOATS.posted)).map((id) => [id, mix[id]])) : mix;
+}
+
+/**
+ * The most of a posts-only boat (`BOATS.posted`) a battle's posts field: the battle's threat × its
+ * figure, rounded down, or up by a draw of the seed's own at the odds of the part left over (so
+ * 1.26 is one, and two in about one battle in four). No stream is drawn on.
+ */
+export function postedMost(seed: number, id: EnemyId, threat: number): number {
+  return Math.floor(threat * BOATS.posted[id]! + hashSeed(seed, 0x90b7) / 0x100000000);
 }
 
 /**
@@ -126,6 +263,26 @@ export function boatSpeed(w: World, e: Enemy): number {
  */
 export function boatTarget(e: Enemy): GunTarget {
   return e.ai.boat?.station === 'astern' ? 'support' : 'behemoth';
+}
+
+/**
+ * Whether a boat may aim and fire now (from `stepEnemies`): always, but one that holds its fire for
+ * the hull's flank (`BoatDef.abaft`, the gunboat) while it still bears less than that off the hull's
+ * bow. Waiting, it drops any shot it was lining up, keeps its gun on the hull at its turret's own
+ * rate, and loads, so it is laid and ready when the flank comes on. It fires from where it is at a
+ * hull in the river or on a bridge over it (a hull that wades at it bows-on would never show a
+ * flank), and in the last stand (the hull may never come level).
+ */
+export function bearsOn(w: World, e: Enemy, dt: number): boolean {
+  const abaft = e.def.boat!.abaft;
+  const b = w.behemoth;
+  const to = Math.atan2(e.y - b.y, e.x - b.x);
+  if (abaft === undefined || w.lastStand || Math.abs(angleDiff(b.heading, to)) >= (abaft * Math.PI) / 180 || w.terrain.speedAt(b.x, b.y, 'shallowDraft') > 0) return true;
+  e.windup = 0;
+  e.salvoLeft = 0;
+  e.cooldown = Math.max(0, e.cooldown - dt);
+  e.turret = rotateToward(e.turret, to + Math.PI, ((e.def.turretDegPerSec * Math.PI) / 180) * dt);
+  return false;
 }
 
 /**

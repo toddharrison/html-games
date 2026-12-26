@@ -28,7 +28,7 @@ import { lampedSpots } from '../render/light/searchLamps';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devApc, devBfr, devBlast, devBreakWall, devChaser, devJeep, devRegiment, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
+import { devApc, devBfr, devBlast, devBreakWall, devChaser, devDropSpan, devJeep, devRegiment, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -537,6 +537,8 @@ export class DevConsole {
         tip,
       );
     const wallLine = h('span', { class: 'hint' });
+    const spanLine = h('span', { class: 'hint' });
+    const dropSpan = (where: Parameters<typeof devDropSpan>[1]) => this.act((_, w) => void (spanLine.textContent = devDropSpan(w, where)));
     const monolith = (order: Parameters<typeof devMonolith>[1], done: string) => this.act((_, w) => void (result.textContent = devMonolith(w, order) ? done : 'no live Monolith (mode Pursuit)'));
     threat.addEventListener('change', this.act((_, w) => void (Number.isFinite(Number(threat.value)) && (w.threat = Number(threat.value)))));
     pace.addEventListener('change', this.act((_, w) => void (Number(pace.value) > 0 && (w.encounter.alert.pace = Number(pace.value)))));
@@ -644,6 +646,12 @@ export class DevConsole {
           'Wall',
           button('Break a lamp', this.act((_, w) => void (wallLine.textContent = devBreakWall(w, lampedSpots(w)))), "A Breach wall's position that carries a searchlight, the standing one nearest the hull, destroyed as if shot (counted as a target taken): its searchlight goes out, and the positions beside it stand"),
           wallLine,
+        ),
+        row(
+          'Bridge',
+          button('Drop ahead', dropSpan('ahead'), "The nearest standing road bridge ahead of the hull's middle (girder or light, within 1200) falls into its river as if shot out: its wreckage blocks the channel to every boat, and a boat under it is lost"),
+          button('Drop behind', dropSpan('behind'), "The nearest standing road bridge behind the hull's middle, the same: boats following are stopped at the wreckage, and later boats come from ahead"),
+          spanLine,
         ),
       ),
     );

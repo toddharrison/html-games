@@ -18,7 +18,7 @@ import { stepConcealment } from './concealment';
 import { createCondition, stepCondition, type ConditionState } from './conditions';
 import type { ConditionId } from '../content/conditions';
 import { stepDrones } from './drones';
-import { groundMix } from './boat';
+import { groundMix, waveMix } from './boat';
 import { createEncounter, homeMix, REGIMENT_SALT, stepEncounter, type EncounterState } from './encounter';
 import { createEndless, endlessLineX, stepSupplyLine, type EndlessOptions, type EndlessState } from './endless';
 import { stepReactor } from './detonation';
@@ -319,7 +319,8 @@ export function createWorld(opts: WorldOptions): World {
     nextId: 1,
     threat,
     // Only what can keep up with a running fight reinforces a train (the posts keep the doctrine's mix).
-    mix: mode.train ? mode.train.waves : mix,
+    // Nor does a boat that holds a stretch reinforce a river battle: it is the posts' (`waveMix`, sim/boat.ts).
+    mix: mode.train ? mode.train.waves : waveMix(mix),
     encounter: createEncounter(
       opts.seed,
       { threat, mix, postScale: (opts.postScale ?? 1) * mode.posts, waveScale: opts.waveScale ?? 1, alertPace: opts.alertPace ?? 1 },

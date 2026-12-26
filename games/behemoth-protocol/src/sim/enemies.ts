@@ -165,7 +165,8 @@ export function stepEnemies(w: World, dt: number): void {
     if (!kinds.some((k) => k.moves?.(w, e, dt))) moveEnemy(w, e, dt, kinds);
     // A bomb truck that reaches the hull goes up against it (`againstHull`, sim/bomb.ts).
     if (kinds.some((k) => k.ends?.(w, e))) continue;
-    // A trapdoor team only shoots with its lid up, a masked unit with its cover off, a jump trooper on the ground off the bow.
+    // A trapdoor team only shoots with its lid up, a masked unit with its cover off, a jump trooper on the ground off the bow,
+    // a gunboat once the hull is nearly level with it (`bearsOn`, sim/boat.ts).
     // An APC fires only once it has unloaded. A rifleman holds his fire on a rush (`firing`, sim/regiment.ts).
     // The first of its kinds with a say decides; the ones after it are not asked (asking steps a lid, a mask, an APC's run).
     const ready = firstHook(kinds, 'mayFire')?.(w, e, dt) ?? true;

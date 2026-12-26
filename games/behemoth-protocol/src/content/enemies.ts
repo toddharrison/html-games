@@ -1,4 +1,4 @@
-import { ambusher, carrier, charge, commander, convoy, fixed, getaway, holdAhead, patrol, raider, skirmisher, skirmishLine, spotter, stalker, type BehaviorDef } from './behaviors';
+import { ambusher, carrier, charge, commander, convoy, fixed, getaway, holdAhead, holdStretch, patrol, raider, skirmisher, skirmishLine, spotter, stalker, type BehaviorDef } from './behaviors';
 import type { BiomeId } from './biomes';
 import type { ObstacleClass } from './obstacles';
 import type { UnitMobility } from './terrain';
@@ -31,6 +31,7 @@ export type EnemyId =
   | 'commandJeep'
   | 'hovercraft'
   | 'patrolBoat'
+  | 'gunboat'
   | 'commandPost'
   | 'mobilePost'
   | 'artillery'
@@ -101,7 +102,8 @@ const CONVOY_ECM: NonNullable<EnemyDef['ecm']> = { range: 90, scatter: [20, 50] 
  * there's no hedge), or dug into open sand beside the Behemoth's line ('burrow', SPEC §7.4
  * trapdoor team; a post's holes close together), or on a river battle's river ('water', SPEC §W4
  * boats: waiting on it at a post's line, or coming down it from ahead of the frame or up it from
- * astern, never across a bank; a battle with no such river fields none, whatever its mix says).
+ * astern, never across a bank; a deep draft waiting in a stretch of it ahead that the hull has not
+ * reached; a battle with no such river fields none, whatever its mix says).
  * 'objective' units are placed by their battle mode (`sim/objective.ts`) and never drawn into a mix.
  */
 export type SpawnPlacement = 'edges' | 'ahead' | 'cover' | 'edge' | 'hedge' | 'burrow' | 'water' | 'objective';
@@ -286,7 +288,7 @@ export interface EnemyDef {
   apc?: ApcDef;
   /** A command jeep (SPEC §7.13, `sim/command.ts`): the armed units within its radius reload faster. */
   command?: CommandDef;
-  /** A boat (SPEC §W4, `sim/boat.ts`): it moves on water only, by its draft, and keeps the hull's pace. */
+  /** A boat (SPEC §W4, `sim/boat.ts`): it moves on water only, by its draft, at a share of the hull's own speed. */
   boat?: BoatDef;
   /**
    * The kind whose theme the music plays for it (SPEC §11.4; `HeatGauge`): the twin siege tank and
@@ -300,12 +302,22 @@ export interface EnemyDef {
  * is water (the channel, the shallows along a bank, a ford, a shoal), 'deep' in the deep channel
  * only, so a ford or a shoal stops it. Its `EnemyDef.mobility` says the same to the terrain
  * ('shallowDraft', 'deepDraft': the two must agree). Its top speed is `pace` × the hull's own rated
- * top speed (`ChassisDef.speed.top`, undamaged), so it keeps up with whichever hull it meets, and
- * never more than its `EnemyDef.maxSpeed`. Sunk in deep water it leaves no wreck (`goesDown`).
+ * top speed (`ChassisDef.speed.top`, undamaged), and never more than its `EnemyDef.maxSpeed`: over 1
+ * it keeps up with whichever hull it meets (the patrol boat), and under about a half it is slower
+ * than that hull at cruise, so it is passed (the gunboat; every hull's cruise is 0.55 to 0.57 of its
+ * top speed). Sunk in deep water it leaves no wreck (`goesDown`).
  */
 export interface BoatDef {
   draft: 'shallow' | 'deep';
   pace: number;
+  /**
+   * It holds its fire, its gun kept on the hull, until it bears at least this many degrees off the
+   * hull's bow, so its shells come in on a flank or the rear and not on the bow (the gunboat: its
+   * target is the flank armor; the jump troops' rule, `JumpDef.abaft`). Not while the hull is in the
+   * river or on a bridge over it, nor in the last stand: then it fires from where it is. Unset: it
+   * fires from anywhere in its range.
+   */
+  abaft?: number;
 }
 
 /**
@@ -1611,6 +1623,46 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     callout: { text: 'Patrol boats\nThey pace your flank from the river', per: 'first' },
     // Faster than any hull flat out, so a surge only draws ahead of it for a while.
     boat: { draft: 'shallow', pace: 1.25 },
+  },
+  gunboat: {
+    // The second boat (SPEC §W4, the roster's own; the river's section 3, Dec 25, 2026): a bunker on
+    // the water. It holds a stretch of the deep channel between two bars it cannot pass (a ford, a
+    // shoal), is met ahead, fires into the flank that faces the river as the hull comes on and goes
+    // by, and is left behind (`holdStretch`). About a heavy tank's strength, with the heavy tank's
+    // armor, gun, price, and salvage, a little tougher; a medium obstacle to a hull that wades out to
+    // it, as a heavy tank is. It does not dodge and does not move off. Every number provisional (the
+    // bench prices it in the river's section 5).
+    id: 'gunboat',
+    name: 'Gunboat',
+    hp: 100,
+    targetClass: 'heavy',
+    facing: VEHICLE_FACING,
+    // It never backs: waiting, it lies still with its bow to the hull coming on (`holdStretch`); under way
+    // its bow is down the river, its side to a hull abeam.
+    reverseSpeed: 0,
+    radius: 10,
+    obstacle: 'medium',
+    mobility: 'deepDraft',
+    canHide: false,
+    // The most it ever does: its speed is a share of the hull's own top speed (`boat.pace`), which
+    // this is above beside every hull there is (the Skimmer's 86 gives it 34.4).
+    maxSpeed: 36,
+    accel: 20,
+    turretDegPerSec: 70,
+    // The heavy tank's gun: it reaches the lane from mid-channel (120 to 150 off) with room to spare.
+    weapon: 'heavyTankGun',
+    fireRange: 230,
+    aimTime: 0.7,
+    // Its place is level with the hull's forward half, so as it drops back its fire stays on the flank.
+    behavior: holdStretch({ rearInset: 0, lead: 60 }),
+    spawn: 'water',
+    threat: 2,
+    salvage: 12,
+    callout: { text: 'Gunboats\nThey hold the deep water. Pass them or sink them.', per: 'first' },
+    // Four tenths of the hull's top speed, about 0.7 of its cruise: every hull at cruise draws away
+    // from it. It opens fire once it bears 50° off the hull's bow (the flank's arc begins at 45°): for a
+    // hull on its lane that is the hull's middle within about 100 of level with it.
+    boat: { draft: 'deep', pace: 0.4, abaft: 50 },
   },
   trainEngine: {
     // An armored train's engine (SPEC §4.4 Intercept, §7.3): it pulls its section, and it's the

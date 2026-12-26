@@ -242,13 +242,13 @@ describe('bridges', () => {
     expect(t.tile(40, 8)!.mat).toBe('water');
     expect(t.tile(46, 10)!.mat).toBe('water');
     expect(events.some((e) => e.type === 'tileChanged' && e.mat === 'bridge' && e.state === 'destroyed')).toBe(true);
-    // Its wreckage lies in the river (cosmetic: user's playtest, Dec 6, 2026).
+    // Its wreckage lies in the river (user's playtest, Dec 6, 2026), and a road bridge's blocks the channel to boats (tests/sim/fallenSpan.test.ts).
     expect(t.tile(40, 8)!.sunk).toBe('bridge');
     expect(t.tile(46, 10)!.sunk).toBe('bridge');
-    expect(tileFrame(t.tile(43, 9)!, 0)).toMatch(/^sunk_girder[0-3]$/);
+    expect(tileFrame(t.tile(43, 9)!, 0)).toMatch(/^sunk_slab[0-3]$/);
     const light = bridged('lightBridge');
     light.bear(over, 320, 1 / 60, []);
-    expect(tileFrame(light.tile(42, 9)!, 0)).toMatch(/^sunk_plank[0-3]$/);
+    expect(tileFrame(light.tile(42, 9)!, 0)).toMatch(/^sunk_deck[0-3]$/);
     // Untouched water stays plain.
     expect(t.tile(40, 2)!.sunk).toBeUndefined();
   });

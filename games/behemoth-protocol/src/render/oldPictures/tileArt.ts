@@ -166,6 +166,10 @@ function tilePieces(biome: BiomeId, pal: Pal): Piece[] {
       });
     }
   }
+  // A road bridge's wreck (the river's section 3), last of all: the sheet is packed in this order, and a frame put in
+  // among the others would move every one after it (and what some of them paint past their edges with it).
+  for (let v = 0; v < 4; v++) out.push(single(frameName.sunkDeck(v), TILE, (p) => sunkBridge(p, new Rng(6980 + v), pal, 'deck', v)));
+  for (let v = 0; v < 4; v++) out.push(single(frameName.sunkSlab(v), TILE, (p) => sunkBridge(p, new Rng(6990 + v), pal, 'slab', v)));
   return out;
 }
 
@@ -451,45 +455,114 @@ function crater(p: Painter, size: number, rng: Rng, pal: Pal): void {
 
 /**
  * A bridge's wreckage in the river it fell into (user's playtest, Dec 6, 2026: "bridge wreckage
- * should show in the river"), over the water painted under it. A girder bridge leaves a slab of its
- * deck tipped into the water and a bent girder; a light or foot bridge, planks broken and adrift.
- * Each piece throws dark water on its downstream side and churns foam where it breaks the surface.
+ * should show in the river"), over the water painted under it. A rail bridge leaves a slab of its
+ * deck tipped into the water and a bent girder (`girder`); a footbridge, planks broken and adrift
+ * (`plank`). A road bridge's wreck shuts the channel to boats, and is drawn so (the river's section
+ * 3): a girder road bridge leaves its deck in great slabs tipped and jammed against each other from
+ * side to side of the tile, its girders bent across them (`slab`); a light road bridge, whole lengths
+ * of its deck with their planks still across them, jammed and tipped, and its posts (`deck`). Each
+ * piece throws dark water on its downstream side and churns foam where it breaks the surface.
  */
-function sunkBridge(p: Painter, rng: Rng, pal: Pal, girder: boolean, v: number): void {
+function sunkBridge(p: Painter, rng: Rng, pal: Pal, kind: 'girder' | 'plank' | 'slab' | 'deck', v: number): void {
+  // A road bridge's wreck is drawn wholly inside its tile; the older kinds paint past it, as they always have.
+  const inTile = (x: number, y: number) => x >= 0 && y >= 0 && x < TILE && y < TILE;
+  const clipped = {
+    rect: (x: number, y: number, w: number, h: number, color: string) => {
+      const [x0, y0, x1, y1] = [Math.max(0, x), Math.max(0, y), Math.min(TILE, x + w), Math.min(TILE, y + h)];
+      if (x1 > x0 && y1 > y0) p.rect(x0, y0, x1 - x0, y1 - y0, color);
+    },
+    px: (x: number, y: number, color: string) => void (inTile(x, y) && p.px(x, y, color)),
+  };
+  const q = kind === 'girder' || kind === 'plank' ? p : clipped;
   // A slab skewed a pixel every few rows, so it reads as tipped, not laid flat.
   const slab = (x0: number, y0: number, w: number, h: number, skew: number) => {
     for (let y = 0; y < h; y++) {
       const x = x0 + Math.round(skew * y);
-      p.rect(x + 1, y0 + y + 1, w, 1, pal.waterDeep);
-      p.rect(x, y0 + y, w, 1, y % 4 === 3 ? PAL.girder : PAL.deck);
+      q.rect(x + 1, y0 + y + 1, w, 1, pal.waterDeep);
+      q.rect(x, y0 + y, w, 1, y % 4 === 3 ? PAL.girder : PAL.deck);
     }
-    p.rect(x0, y0, w, 1, PAL.outline);
+    q.rect(x0, y0, w, 1, PAL.outline);
     p.speckle(rng, x0, y0, w, h, 4, PAL.girderHi);
   };
   const foam = (x: number, y: number, n: number) => {
-    for (let i = 0; i < n; i++) p.px(x + rng.int(-2, 2), y + rng.int(-1, 1), rng.chance(0.6) ? PAL.foam : '#ffffff');
+    for (let i = 0; i < n; i++) q.px(x + rng.int(-2, 2), y + rng.int(-1, 1), rng.chance(0.6) ? PAL.foam : '#ffffff');
   };
   // A bent girder, broken off short and half under: a dark beam with its lit flange.
   const beam = (x0: number, y0: number, len: number, bend: number) => {
     for (let y = 0; y < len; y++) {
       const x = x0 + Math.round(Math.sin(y * 0.35) * bend);
-      p.rect(x + 1, y0 + y + 1, 2, 1, pal.waterDeep);
-      p.rect(x, y0 + y, 2, 1, PAL.girder);
-      p.px(x, y0 + y, PAL.girderHi);
+      q.rect(x + 1, y0 + y + 1, 2, 1, pal.waterDeep);
+      q.rect(x, y0 + y, 2, 1, PAL.girder);
+      q.px(x, y0 + y, PAL.girderHi);
     }
     foam(x0 + 1, y0 + len, 3);
   };
   // A broken plank adrift, lying across the current or turned along it.
   const plank = (x: number, y: number, len: number, along: boolean) => {
     const [w, h] = along ? [2, len] : [len, 2];
-    p.rect(x + 1, y + 1, w, h, pal.waterDeep);
-    p.rect(x, y, w, h, PAL.plank);
-    if (along) p.rect(x + 1, y, 1, h, PAL.plankDark);
-    else p.rect(x, y + 1, w, 1, PAL.plankDark);
-    p.px(along ? x : x + w - 1, along ? y + h - 1 : y, pal.trunk);
+    q.rect(x + 1, y + 1, w, h, pal.waterDeep);
+    q.rect(x, y, w, h, PAL.plank);
+    if (along) q.rect(x + 1, y, 1, h, PAL.plankDark);
+    else q.rect(x, y + 1, w, 1, PAL.plankDark);
+    q.px(along ? x : x + w - 1, along ? y + h - 1 : y, pal.trunk);
     foam(along ? x + 1 : x + (rng.chance(0.5) ? 0 : w - 1), along ? y + h : y + 2, 2);
   };
-  if (girder) {
+  // A length of a light bridge's deck come down whole, its planks still across it, skewed a pixel
+  // every few rows as it lies tipped, broken off ragged at both ends of every plank.
+  const raft = (x0: number, y0: number, w: number, h: number, skew: number) => {
+    for (let y = 0; y < h; y++) {
+      const x = x0 + Math.round(skew * y) + rng.int(0, 1);
+      const len = w - rng.int(0, 2);
+      q.rect(x + 1, y0 + y + 1, len, 1, pal.waterDeep);
+      q.rect(x, y0 + y, len, 1, y % 3 === 2 ? PAL.plankDark : PAL.plank);
+    }
+    q.rect(x0 + 1, y0, w - 2, 1, PAL.outline);
+    foam(x0 + rng.int(0, w - 1), y0 + h, 3);
+    foam(x0 + Math.round(skew * h) + w, y0 + rng.int(1, h - 1), 2);
+  };
+  const post = (x: number, y: number) => {
+    q.rect(x + 1, y + 1, 2, 2, pal.waterDeep);
+    q.rect(x, y, 2, 2, pal.trunk);
+    foam(x + 1, y + 2, 2);
+  };
+  if (kind === 'slab') {
+    // Two great slabs a tile, tipped against each other, a girder bent over them, foam where they meet.
+    if (v === 0) {
+      slab(0, 1, 15, 8, 0.15);
+      slab(1, 9, 14, 7, -0.2);
+      beam(12, 0, 15, 1.2);
+    } else if (v === 1) {
+      slab(0, 0, 9, 15, 0.1);
+      slab(8, 2, 8, 13, -0.1);
+      beam(6, 1, 14, 1);
+    } else if (v === 2) {
+      slab(1, 0, 14, 7, -0.15);
+      slab(0, 7, 15, 9, 0.12);
+      beam(2, 1, 13, 1.4);
+    } else {
+      slab(0, 1, 16, 12, 0.08);
+      beam(3, 0, 15, -1);
+      beam(11, 2, 13, 1);
+    }
+    foam(rng.int(2, 13), rng.int(6, 10), 5);
+  } else if (kind === 'deck') {
+    if (v === 0) {
+      raft(0, 1, 14, 10, 0.2);
+      plank(2, 12, 6, false);
+      post(11, 12);
+    } else if (v === 1) {
+      raft(0, 1, 9, 9, -0.2);
+      raft(7, 5, 9, 10, 0.25);
+    } else if (v === 2) {
+      raft(1, 0, 13, 7, 0.15);
+      raft(2, 8, 12, 7, -0.15);
+      post(13, 9);
+    } else {
+      raft(0, 1, 15, 8, 0.12);
+      raft(4, 10, 11, 5, -0.3);
+      post(1, 11);
+    }
+  } else if (kind === 'girder') {
     if (v === 0) {
       slab(3, 3, 7, 9, 0.35);
       beam(12, 1, 12, 1.2);
@@ -986,7 +1059,7 @@ function drawTile(p: Painter, name: TileFrame, rng: Rng, pal: Pal): void {
     case 'sunk_plank1':
     case 'sunk_plank2':
     case 'sunk_plank3':
-      sunkBridge(p, rng, pal, name.startsWith('sunk_girder'), Number(name.at(-1)));
+      sunkBridge(p, rng, pal, name.startsWith('sunk_girder') ? 'girder' : 'plank', Number(name.at(-1)));
       break;
     case 'glass0':
     case 'glass1':

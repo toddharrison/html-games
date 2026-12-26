@@ -261,7 +261,9 @@ export function tileFrame(t: Tile, shimmer: number, around?: Around): string {
     case 'shallows':
     case 'water':
       // The water is painted in the ground layer (render/views/ground.ts); its tile is the ripples, or the
-      // wreckage of a bridge that fell into it: girders, or planks.
+      // wreckage of a bridge that fell into it: a road bridge's deck in slabs or lengths, a rail bridge's girders, or a footbridge's planks.
+      if (t.sunk === 'lightBridge') return frameName.sunkDeck(t.variant & 3);
+      if (t.sunk === 'bridge') return frameName.sunkSlab(t.variant & 3);
       if (t.sunk) return `sunk_${MATERIALS[t.sunk].debris === 'metal' ? 'girder' : 'plank'}${t.variant & 3}` as TileFrame;
       return `${t.mat}${v1 ^ shimmer}` as TileFrame;
     case 'crater': {
@@ -408,6 +410,13 @@ export const frameName = {
   bend: (kind: BendKind, into: number, out: number) => `bend.${kind}.${into}.${out}`,
   /** Parked cars: nose up or across, a variant, and the state (0 intact, 1 damaged, 2 burnt out, 3 crushed). */
   car: (vertical: boolean, v: number, state: number) => `c.${vertical ? 'v' : 'h'}.${v}.${state}`,
+  /**
+   * A light road bridge's wreck in the river (the river's section 3): lengths of its deck, by the tile's variant (0–3).
+   * Not in `TILE_FRAMES`, so that it goes last on the sheet and no frame there moves.
+   */
+  sunkDeck: (v: number) => `sunk_deck${v}`,
+  /** A girder road bridge's wreck in the river (the river's section 3): slabs of its deck and its girders, by the tile's variant; as `sunkDeck`, not in `TILE_FRAMES`. */
+  sunkSlab: (v: number) => `sunk_slab${v}`,
 };
 
 /** Every bend there is a frame for: each way in and out but straight through. */
@@ -426,6 +435,7 @@ export function sheetFrameNames(biome: BiomeId): { tiles: Set<string>; clumps: S
   }
   for (const light of [false, true]) for (let edges = 0; edges < 4; edges++) for (const d of [false, true]) tiles.add(frameName.bridge(light, edges, d));
   for (let edges = 0; edges < 4; edges++) for (const rails of [false, true]) for (const d of [false, true]) tiles.add(frameName.railBridge(edges, rails, d));
+  for (let v = 0; v < 4; v++) tiles.add(frameName.sunkDeck(v)).add(frameName.sunkSlab(v));
   for (const id of structuresOf(biome)) {
     const def = STRUCTURES[id];
     for (let style = 0; style < def.styles; style++) {

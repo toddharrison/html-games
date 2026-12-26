@@ -182,10 +182,16 @@ export function mobileMix(mix: Partial<Record<EnemyId, number>>): Partial<Record
 /**
  * Where a unit coming in from `side` starts, off screen. Null if it found no open ground to enter on.
  * A boat comes by water (SPEC §W4): down a river battle's river from beyond the frame ahead, or up it
- * from astern, and never across a bank (`riverSpot`, sim/boat.ts).
+ * from astern, and never across a bank (`riverSpot`, sim/boat.ts). One with no way in from astern
+ * comes from ahead: a road bridge fallen behind the hull would cut it off for good, and a deep
+ * draft's stretch astern is one the hull has passed.
  */
 export function entryPoint(w: World, def: EnemyDef, side: WaveSide): { x: number; y: number } | null {
-  if (def.spawn === 'water') return side === 'ahead' ? riverSpot(w, def, frameRight(w.frame) + SPAWNER.spawnDistance) : side === 'behind' ? riverSpot(w, def, w.frame.left - SPAWNER.spawnDistance) : null;
+  if (def.spawn === 'water') {
+    if (side !== 'ahead' && side !== 'behind') return null;
+    const astern = side === 'behind' ? riverSpot(w, def, w.frame.left - SPAWNER.spawnDistance) : null;
+    return astern ?? riverSpot(w, def, frameRight(w.frame) + SPAWNER.spawnDistance);
+  }
   if (side === 'ahead') return openSpot(w, def, frameRight(w.frame) + SPAWNER.spawnDistance);
   if (side === 'behind') {
     const x = w.frame.left - SPAWNER.spawnDistance;

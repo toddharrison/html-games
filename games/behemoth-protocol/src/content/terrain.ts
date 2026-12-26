@@ -68,10 +68,21 @@ export type UnitMobility = MobilityId | 'hover' | 'ski' | 'walker' | BoatMobilit
 export type BoatMobility = 'shallowDraft' | 'deepDraft';
 
 /**
- * Whether a boat of this draft floats on a tile: on water its draft allows, or under a bridge's deck
- * built over such water (`under`, `Tile.under`: a standing bridge does not stop a boat). Ice is not water.
+ * Whether what fell into a tile's water blocks the channel to every boat (SPEC §W4; `sunk`,
+ * `Tile.sunk`): the wreck of a road bridge does, a girder bridge's or a light one's, for as long as
+ * it lies there. A fallen footbridge (a walkway) and a fallen rail bridge leave the water open.
  */
-export function floats(mobility: BoatMobility, mat: MaterialId, under?: MaterialId): boolean {
+export function blocksChannel(sunk: MaterialId | undefined): boolean {
+  return sunk === 'bridge' || sunk === 'lightBridge';
+}
+
+/**
+ * Whether a boat of this draft floats on a tile: on water its draft allows, or under a bridge's deck
+ * built over such water (`under`, `Tile.under`: a standing bridge does not stop a boat), and never
+ * where a road bridge has fallen into it (`sunk`, `blocksChannel`). Ice is not water.
+ */
+export function floats(mobility: BoatMobility, mat: MaterialId, under?: MaterialId, sunk?: MaterialId): boolean {
+  if (blocksChannel(sunk)) return false;
   const water = under ?? mat;
   return water === 'water' || (mobility === 'shallowDraft' && water === 'shallows');
 }

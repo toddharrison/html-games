@@ -359,10 +359,13 @@ function foot(overShallows: boolean, damaged: boolean, pal: Pal, rng: Rng): LitP
 
 /**
  * A bridge's wreckage in the river it fell into (as the old `sunkBridge`), lying in the water with
- * no air under it: a girder bridge leaves a slab of its deck tipped into the water and a bent girder
- * half under; a light bridge, planks adrift and perhaps a post stub. Foam where each breaks the surface.
+ * no air under it: a rail bridge leaves a slab of its deck tipped into the water and a bent girder
+ * half under (`girder`); a footbridge, planks adrift and perhaps a post stub (`plank`); a girder
+ * road bridge, great slabs of its deck tipped and jammed across the tile, girders bent over them
+ * (`slab`); a light road bridge, lengths of its deck tipped and jammed, and its posts (`deck`).
+ * Foam where each breaks the surface.
  */
-function sunk(girder: boolean, v: number, pal: Pal, rng: Rng): LitPicture {
+function sunk(kind: 'girder' | 'plank' | 'slab' | 'deck', v: number, pal: Pal, rng: Rng): LitPicture {
   return paint(TILE, TILE, (p) => {
     const slab = (x0: number, y0: number, w: number, h: number, skew: number) => {
       for (let y = 0; y < h; y++) {
@@ -389,7 +392,56 @@ function sunk(girder: boolean, v: number, pal: Pal, rng: Rng): LitPicture {
       p.mark(along ? x : x + w - 1, along ? y + h - 1 : y, pal.trunk);
       foam(along ? x + 1 : x + (rng.chance(0.5) ? 0 : w - 1), along ? y + h : y + 2, 2);
     };
-    if (girder) {
+    const raft = (x0: number, y0: number, w: number, h: number, skew: number) => {
+      for (let y = 0; y < h; y++) {
+        const x = x0 + Math.round(skew * y) + rng.int(0, 1);
+        const len = w - rng.int(0, 2);
+        p.rect(x, y0 + y, len, 1, y % 3 === 2 ? pal.plankDark : pal.plank, S.raftHigh - ((S.raftHigh - S.raftLow) * y) / Math.max(1, h - 1));
+      }
+      foam(x0 + rng.int(0, w - 1), y0 + h, 3);
+      foam(x0 + Math.round(skew * h) + w, y0 + rng.int(1, h - 1), 2);
+    };
+    const post = (x: number, y: number) => {
+      p.rect(x, y, 2, 2, pal.trunk, S.post);
+      foam(x + 1, y + 2, 2);
+    };
+    if (kind === 'slab') {
+      if (v === 0) {
+        slab(0, 1, 15, 8, 0.15);
+        slab(1, 9, 14, 7, -0.2);
+        beam(12, 0, 15, 1.2);
+      } else if (v === 1) {
+        slab(0, 0, 9, 15, 0.1);
+        slab(8, 2, 8, 13, -0.1);
+        beam(6, 1, 14, 1);
+      } else if (v === 2) {
+        slab(1, 0, 14, 7, -0.15);
+        slab(0, 7, 15, 9, 0.12);
+        beam(2, 1, 13, 1.4);
+      } else {
+        slab(0, 1, 16, 12, 0.08);
+        beam(3, 0, 15, -1);
+        beam(11, 2, 13, 1);
+      }
+      foam(rng.int(2, 13), rng.int(6, 10), 5);
+    } else if (kind === 'deck') {
+      if (v === 0) {
+        raft(0, 1, 14, 10, 0.2);
+        plank(2, 12, 6, false);
+        post(11, 12);
+      } else if (v === 1) {
+        raft(0, 1, 9, 9, -0.2);
+        raft(7, 5, 9, 10, 0.25);
+      } else if (v === 2) {
+        raft(1, 0, 13, 7, 0.15);
+        raft(2, 8, 12, 7, -0.15);
+        post(13, 9);
+      } else {
+        raft(0, 1, 15, 8, 0.12);
+        raft(4, 10, 11, 5, -0.3);
+        post(1, 11);
+      }
+    } else if (kind === 'girder') {
       if (v === 0) {
         slab(3, 3, 7, 9, 0.35);
         beam(12, 1, 12, 1.2);
@@ -511,8 +563,12 @@ export const FAMILY: LitFamily = {
     for (const kind of ['girder', 'plank'] as const) {
       for (let v = 0; v < 4; v++) {
         const name = `sunk_${kind}${v}` as TileFrame;
-        tiles.set(name, sunk(kind === 'girder', v, pal, seed(name)));
+        tiles.set(name, sunk(kind, v, pal, seed(name)));
       }
+    }
+    for (let v = 0; v < 4; v++) {
+      tiles.set(frameName.sunkDeck(v), sunk('deck', v, pal, new Rng(6980 + v)));
+      tiles.set(frameName.sunkSlab(v), sunk('slab', v, pal, new Rng(6990 + v)));
     }
     for (const s of [false, true]) for (const d of [false, true]) tiles.set(frameName.footbridge(s, d), foot(s, d, pal, new Rng(6500 + (s ? 1 : 0))));
     const clumps = new Map<string, LitPicture>();

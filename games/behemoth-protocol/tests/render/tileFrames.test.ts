@@ -102,4 +102,17 @@ describe('terrain frames', () => {
     expect(beside('lightBridge', 'bridge')).toBe(frameName.bridge(false, 1, false));
     expect(tileFrame(tile('lightBridge', 'damaged'), 0, { seed: 1, col: 5, row: 5, tile: () => tile('water') })).toBe(frameName.bridge(true, 3, true));
   });
+
+  it("a bridge's wreck in the river: a road bridge's in frames of its own (a girder bridge's slabs, a light bridge's deck in lengths), the others as they were", () => {
+    const wreck = (sunk: Tile['mat'], mat: Tile['mat'], variant: number): string => tileFrame({ mat, state: 'intact', hp: 1, variant, sunk }, 0);
+    for (const mat of ['water', 'shallows'] as const) {
+      for (let v = 0; v < 8; v++) {
+        expect(wreck('lightBridge', mat, v)).toBe(frameName.sunkDeck(v & 3));
+        expect(wreck('bridge', mat, v)).toBe(frameName.sunkSlab(v & 3));
+        expect(wreck('railBridge', mat, v)).toBe(`sunk_girder${v & 3}`);
+        expect(wreck('footbridge', mat, v)).toBe(`sunk_plank${v & 3}`);
+      }
+    }
+    for (const biome of BIOME_IDS) for (let v = 0; v < 4; v++) for (const name of [frameName.sunkDeck(v), frameName.sunkSlab(v)]) expect(sheetFrameNames(biome).tiles.has(name)).toBe(true);
+  });
 });

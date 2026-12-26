@@ -192,10 +192,12 @@ function deepAt(w: World, x: number, y: number): boolean {
 /** A unit going up: a train's vehicle in a fireball, troops falling, a boat in deep water going down, any other leaving its wreck in a scorch (or a splash). */
 const unitDown = (ev: Extract<SimEvent, { type: 'enemyDestroyed' | 'enemyBurned' }>, c: EffectContext): void => {
   const wreck = ENEMY_ART[ev.enemy].wreck;
-  if (ENEMY_ART[ev.enemy].afloat && wreck && deepAt(c.world, ev.x, ev.y)) {
+  const afloat = ENEMY_ART[ev.enemy].afloat;
+  if (afloat && wreck && deepAt(c.world, ev.x, ev.y)) {
     // A boat in deep water: a splash, and its burnt hull settles out of sight; nothing is left on the water.
-    c.fx.splash(ev.x, ev.y, 24);
-    c.fx.sink(wreck, ev.x, ev.y, c.units.enemyHeading(ev.id));
+    // A bigger boat's (the gunboat's, `afloat.sink`) splash is bigger and it takes longer going down; the patrol boat's call is as it was.
+    c.fx.splash(ev.x, ev.y, 24 * (afloat.sink ?? 1));
+    c.fx.sink(wreck, ev.x, ev.y, c.units.enemyHeading(ev.id), ...(afloat.sink ? [afloat.sink] : []));
     c.fx.bigExplosion(ev.x, ev.y);
     shake(c, 120, ev.cause === 'crushed' ? 1.5 : 2.5);
     return;

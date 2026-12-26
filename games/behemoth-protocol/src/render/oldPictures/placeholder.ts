@@ -101,6 +101,7 @@ export function generatePlaceholderArt(scene: Phaser.Scene): void {
   makeSkiTroops(scene);
   makeObjectiveUnits(scene);
   makePatrolBoat(scene);
+  makeGunboat(scene);
   makeMonolith(scene);
   makeFx(scene);
 }
@@ -2997,6 +2998,135 @@ function makePatrolBoat(scene: Phaser.Scene): void {
   });
 }
 
+/**
+ * The gunboat (SPEC §W4, the river's section 3): a broad armored hull 27 long and 13 across, its
+ * middle the frame's middle, a heavy gun's turret on it there. `wake`: as the patrol boat's, broader
+ * and churned heavier, a frame for more of the way (it is slow). `sink`: its going down, bigger and
+ * slower than the patrol boat's (`EnemyArt.afloat.sink`).
+ */
+export const GUNBOAT = {
+  body: { w: 27, h: 17 },
+  turret: { w: 20, h: 11 },
+  pivotX: 5.5,
+  wake: { w: 12, h: 17, frames: ['gunboat_wake_a', 'gunboat_wake_b'], stride: 8 },
+  sink: 1.5,
+};
+
+function makeGunboat(scene: Phaser.Scene): void {
+  const { w, h } = GUNBOAT.body;
+  const mid = (h - 1) / 2;
+  /** Half the hull's beam at each column from the stern (0) to the bow (26): a square transom, a long straight run, a long pointed bow. */
+  const HALF = [5, ...Array<number>(16).fill(6), 5, 5, 4, 4, 3, 3, 2, 2, 1, 0];
+  const inHull = (x: number, y: number) => x >= 0 && x < w && Math.abs(y - mid) <= HALF[x]!;
+  // `way`: under way, a heavy bow wave rolling back down both sides. `dead`: the wreck, burnt, its stern awash.
+  const hull = (p: Painter, way: boolean, dead: boolean) => {
+    const [main, hi, dark] = dead ? [PAL.ash, PAL.ashLight, PAL.hole] : [PAL.enemy, PAL.enemyHi, PAL.enemyDark];
+    const awash = (x: number) => dead && x <= 6;
+    for (let x = 0; x < w; x++) {
+      for (let y = mid - HALF[x]!; y <= mid + HALF[x]!; y++) {
+        const edge = !inHull(x - 1, y) || !inHull(x + 1, y) || !inHull(x, y - 1) || !inHull(x, y + 1);
+        if (awash(x)) {
+          if (edge && (x + y) % 2 === 0) p.px(x, y, PAL.outline);
+          continue;
+        }
+        // The armor belt along each side, a row inboard of the outline; the deck inside it.
+        const side = Math.abs(y - mid) === HALF[x]! - 1;
+        p.px(x, y, edge ? PAL.outline : side ? (y < mid ? hi : dark) : main);
+      }
+    }
+    // The deck's edge inside the belt: a dark seam from the superstructure to the bow's flare.
+    p.rect(10, mid - 4, 7, 1, PAL.outline);
+    p.rect(10, mid + 4, 7, 1, PAL.outline);
+    // The breakwater on the foredeck: a V of plate pointing at the bow, lit on its forward face.
+    for (const [x, d] of [[20, 0], [19, 1], [18, 2], [17, 3]] as const) {
+      p.px(x, mid - d, PAL.outline);
+      p.px(x, mid + d, PAL.outline);
+      p.px(x + 1, mid - d, hi);
+      p.px(x + 1, mid + d, hi);
+    }
+    p.rect(22, mid - 1, 2, 3, hi); // the bow's flare
+    // The barbette under the turret, at the middle.
+    p.disc(13.5, mid + 0.5, 4.5, PAL.outline);
+    if (dead) {
+      // The turret blown off its ring: the barbette open, its gun lying across the foredeck. The superstructure burnt out.
+      p.disc(13.5, mid + 0.5, 3.3, PAL.hole);
+      for (let i = 0; i < 9; i++) p.px(15 + i, mid + 3 - Math.round(i * 0.5), i < 7 ? PAL.outline : PAL.ashLight);
+      p.rect(7, mid - 2, 3, 5, PAL.hole);
+      for (const [x, y] of [[13, mid], [8, mid + 1], [19, mid - 2], [11, mid + 3]] as const) p.px(x, y, PAL.ember);
+      return;
+    }
+    p.disc(13.5, mid + 0.5, 3.5, dark);
+    // The superstructure aft of the gun: an armored bridge, its windows facing the bow, a funnel behind it.
+    p.rect(2, mid - 3, 8, 7, PAL.outline);
+    p.rect(3, mid - 2, 6, 5, main);
+    p.rect(3, mid - 2, 6, 1, hi);
+    p.rect(3, mid + 2, 6, 1, dark);
+    p.rect(8, mid - 2, 1, 5, PAL.glassHi);
+    p.disc(4.5, mid + 0.5, 1.6, PAL.outline);
+    p.px(4, mid, PAL.hole);
+    p.px(1, mid, PAL.outline); // the ensign staff at the transom
+    if (way) {
+      // The bow wave: a curl of foam at the stem, and two lines of it rolling back and out down the sides.
+      for (const [x, d] of [[26, 1], [25, 2], [24, 3], [23, 4], [22, 5], [21, 6], [19, 7], [17, 8], [15, 8], [12, 8]] as const) {
+        p.px(x, mid - d, PAL.foam);
+        p.px(x, mid + d, PAL.foam);
+      }
+      for (const [x, d] of [[20, 6], [18, 7]] as const) {
+        p.px(x, mid - d, PAL.steelGlint);
+        p.px(x, mid + d, PAL.steelGlint);
+      }
+    }
+  };
+  canvasTexture(scene, 'gunboat_body', w, h, (p) => hull(p, false, false));
+  canvasTexture(scene, 'gunboat_way', w, h, (p) => hull(p, true, false));
+  canvasTexture(scene, 'gunboat_wreck', w, h, (p) => hull(p, false, true));
+  // The wake: the twin screws' wash, broad and churning straight back from the transom, and the two
+  // arms of foam from its quarters, spreading less than the patrol boat's (it is slow), two pixels thick near the stern.
+  const { w: ww, h: wh } = GUNBOAT.wake;
+  GUNBOAT.wake.frames.forEach((key, f) => {
+    canvasTexture(scene, key, ww, wh, (p) => {
+      const c = (wh - 1) / 2;
+      for (let d = 0; d < ww; d++) {
+        const x = ww - 1 - d;
+        const spread = 5 + Math.floor(d * 0.3);
+        if ((d + f) % 4 !== 3) {
+          for (const s of [-1, 1]) {
+            p.px(x, c + s * spread, PAL.foam);
+            if (d < 6) p.px(x, c + s * (spread - 1), (d + f) % 2 ? PAL.foam : PAL.steelGlint);
+          }
+        }
+        if (d < 3) {
+          p.rect(x, c - 2, 1, 5, PAL.foam);
+          p.rect(x, c - 1, 1, 3, PAL.steelGlint);
+        } else {
+          // The wash breaking up and narrowing as it falls behind, mottled, the mottle moved on a step in the second frame.
+          const reach = 2 - Math.floor(d / 5);
+          for (let o = -reach; o <= reach; o++) if ((d * 7 + o * 3 + f * 5) % 5 < 2) p.px(x, c + o, PAL.foam);
+        }
+      }
+    });
+  });
+  // Its gun: a heavy gun in an armored gunhouse, round at the back and squared at its face, the
+  // barrel long and thick over the foredeck with a muzzle brake.
+  canvasTexture(scene, 'gunboat_turret', GUNBOAT.turret.w, GUNBOAT.turret.h, (p) => {
+    const { w: tw, h: th } = GUNBOAT.turret;
+    const c = th / 2;
+    p.rect(10, c - 1.5, tw - 12, 3, PAL.outline);
+    p.rect(10, c - 0.5, tw - 13, 1, PAL.enemyDark);
+    p.rect(tw - 3, c - 2.5, 3, 5, PAL.outline);
+    p.px(tw - 2, Math.floor(c), PAL.enemyDark);
+    p.disc(GUNBOAT.pivotX, c, 5, PAL.outline);
+    p.rect(GUNBOAT.pivotX, c - 4.5, 5, 9, PAL.outline);
+    p.disc(GUNBOAT.pivotX, c, 4, PAL.enemy, PAL.enemyHi, PAL.enemyDark);
+    p.rect(GUNBOAT.pivotX, c - 3.5, 4, 7, PAL.enemy);
+    p.rect(GUNBOAT.pivotX, c - 3.5, 4, 1, PAL.enemyHi);
+    p.rect(GUNBOAT.pivotX, c + 2.5, 4, 1, PAL.enemyDark);
+    p.rect(8.5, c - 2.5, 1, 5, PAL.enemyHi); // the mantlet
+    p.disc(GUNBOAT.pivotX - 1, c - 1.5, 1.3, PAL.enemyDark); // the rangefinder's hood and a hatch
+    p.px(Math.floor(GUNBOAT.pivotX - 1), Math.floor(c + 2), PAL.enemyDark);
+  });
+}
+
 /** Texture keys and turret pivots per enemy unit, for the unit views. */
 export interface EnemyArt {
   body: string;
@@ -3037,9 +3167,10 @@ export interface EnemyArt {
    * Afloat (SPEC §W4 boats): while under way, its body `way` (a bow wave) and a wake behind it, its
    * frames stepped through one per `stride` world units, drawn from `stern` px behind its middle
    * (render/views/unitViews.ts); dimmed under a bridge's deck; destroyed in deep water it goes down
-   * and leaves no wreck (render/effects/eventEffects.ts `unitDown`).
+   * and leaves no wreck (render/effects/eventEffects.ts `unitDown`), its going down `sink` times the
+   * patrol boat's (the splash's size, the time it takes, the bubbles; 1 when missing).
    */
-  afloat?: { way: string; wake: readonly string[]; stride: number; stern: number };
+  afloat?: { way: string; wake: readonly string[]; stride: number; stern: number; sink?: number };
 }
 
 export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
@@ -3159,6 +3290,12 @@ export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
     turret: { key: 'boat_turret', pivotX: BOAT.pivotX, w: BOAT.turret.w },
     wreck: 'boat_wreck',
     afloat: { way: 'boat_way', wake: BOAT.wake.frames, stride: BOAT.wake.stride, stern: BOAT.body.w / 2 },
+  },
+  gunboat: {
+    body: 'gunboat_body',
+    turret: { key: 'gunboat_turret', pivotX: GUNBOAT.pivotX, w: GUNBOAT.turret.w },
+    wreck: 'gunboat_wreck',
+    afloat: { way: 'gunboat_way', wake: GUNBOAT.wake.frames, stride: GUNBOAT.wake.stride, stern: GUNBOAT.body.w / 2, sink: GUNBOAT.sink },
   },
 };
 

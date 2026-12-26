@@ -618,12 +618,30 @@ export const ENCOUNTER = {
  * - `mix`: what a river battle adds to its defenders' mix: each boat at this share of the summed
  *   weights of the units the mix already draws, so about that share of what its posts and waves
  *   buy, whatever the doctrine. A mix that names the boat itself (`?mix=`) keeps its own weight for it.
- * - `afloat`: the most boats on the water at once. A post's or a wave's boat beyond it is not
- *   fielded (a boat keeps pace with the hull, so it is never left behind as a land unit is).
+ * - `posted`: a boat only a battle's posts field, never a wave (a deep draft: it is the river's
+ *   standing defence, met where it waits, not a reinforcement), and the most of it they field: the
+ *   battle's threat × this figure, what is left over of a whole one made up to one by the seed's own
+ *   draw. So at the opening threat of 7 it is one, and two in about one battle in four; at 14, two
+ *   or three. Never two at one post.
+ * - `afloat`: the most shallow-draft boats on the water at once that can still reach the hull. A
+ *   post's or a wave's boat beyond it is not fielded (such a boat keeps pace with the hull, so it is
+ *   never left behind as a land unit is). A boat a fallen span has cut off from the hull for good is
+ *   not counted. A deep draft is not counted either: it belongs to its stretch, and its limit is one
+ *   to a stretch.
+ * - `stretch`: a deep-draft boat and its stretch of deep water (the river between two bars it
+ *   cannot pass: a ford, a shoal). It keeps `margin` columns inside each end of it, where the
+ *   channel is at least two tiles wide. A post's is put in the first stretch from the post's line
+ *   on that the hull has not reached and that holds no other, if its place there is within `ahead`
+ *   columns of the line; else it is not fielded.
+ * - `wreck`: a road bridge fallen into the river. A boat it bars from its place holds `clear` rows
+ *   off the wreckage, on its own side.
  */
 export const BOATS = {
-  mix: { patrolBoat: 0.2 } as Partial<Record<EnemyId, number>>,
+  mix: { patrolBoat: 0.2, gunboat: 0.25 } as Partial<Record<EnemyId, number>>,
+  posted: { gunboat: 0.18 } as Partial<Record<EnemyId, number>>,
   afloat: 3,
+  stretch: { margin: 2, ahead: 48 },
+  wreck: { clear: 2 },
 };
 
 /**

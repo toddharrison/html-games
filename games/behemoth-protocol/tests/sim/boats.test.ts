@@ -30,7 +30,7 @@ const CHUNK = TERRAIN_GEN.chunkCols;
 const ROWS = 21;
 const END = battleRiver().end;
 const BOAT = ENEMIES.patrolBoat;
-/** A boat no unit is yet: the patrol boat with a deep draft (the gunboat's, SPEC §W4). */
+/** The patrol boat with a deep draft, so the two drafts are told apart by nothing else (the gunboat itself is tests/sim/gunboat.test.ts). */
 const DEEP: EnemyDef = { ...BOAT, mobility: 'deepDraft', boat: { ...BOAT.boat!, draft: 'deep' } };
 const DRAFTS: BoatMobility[] = ['shallowDraft', 'deepDraft'];
 
@@ -294,7 +294,8 @@ describe('where boats are made', () => {
           let now = 0;
           for (const e of w.enemies) {
             if (!e.def.boat || !e.alive) continue;
-            now++;
+            // The cap is the shallow drafts' (a gunboat is one to a stretch instead: tests/sim/gunboat.test.ts).
+            if (e.def.boat.draft === 'shallow') now++;
             if (!afloat(w, e)) throw new Error(`${name}: a boat on ${w.terrain.tileAt(e.x, e.y)?.mat} at column ${Math.floor(e.x / TS)} row ${Math.floor(e.y / TS)}`);
             if (seen.has(e.id)) continue;
             seen.add(e.id);

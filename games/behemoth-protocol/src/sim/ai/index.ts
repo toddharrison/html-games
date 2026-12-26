@@ -12,6 +12,7 @@ import { fixed } from './fixed';
 import { getaway } from './getaway';
 import { guard } from './guard';
 import { holdAhead } from './holdAhead';
+import { holdStretch } from './holdStretch';
 import { navigate, type Goal, type Velocity } from './nav';
 import { patrol } from './patrol';
 import { raider } from './raider';
@@ -43,6 +44,7 @@ const STEPS: { [K in BehaviorKind]: Step<K> } = {
   carrier,
   getaway,
   patrol,
+  holdStretch,
 };
 
 const step = (e: Enemy, d: BehaviorDef, w: World, dt: number) => (STEPS[d.kind] as (e: Enemy, d: BehaviorDef, w: World, dt: number) => Goal | null)(e, d, w, dt);

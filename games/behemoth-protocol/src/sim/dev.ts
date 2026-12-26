@@ -1,7 +1,7 @@
 import { stormy, type ConditionId } from '../content/conditions';
 import { ENEMIES, type EnemyDef, type EnemyId, type WaveSide } from '../content/enemies';
 import { MATERIALS } from '../content/terrain';
-import { CHASER, CONDITION, FIRE, SPAWNER } from '../content/tuning';
+import { CHASER, CONDITION, FIRE, SPAWNER, TERRAIN_GEN } from '../content/tuning';
 import { WEAPONS, type ShellSpec } from '../content/weapons';
 import { baySites, hullBox, hullToWorld, mapArcs, mountPosition, mountWorldAngle, towedFootprint, type ComponentId, type Integrity } from './behemoth';
 import { warn } from './chaser';
@@ -264,6 +264,41 @@ export function devBreakWall(w: World, at: readonly { x: number; y: number }[] =
   destroyEnemy(w, e, 'shot');
   const left = w.enemies.filter((o) => o.alive && Math.abs(o.x - x) < 0.5 && spots.some((y) => Math.abs(o.y - y) < 0.5)).length;
   return `Destroyed the ${ENEMIES[e.def.id].name.toLowerCase()} at ${Math.round(e.y)} across; ${left} standing`;
+}
+
+/** How far ahead of the hull's middle *Drop ahead* looks for a bridge (the ground is laid that far for it). */
+const SPAN_AHEAD = 1200;
+
+/**
+ * Brings a road bridge down as if it had been shot out (SPEC §W4: its wreckage blocks the channel to
+ * every boat): the nearest standing road bridge, girder or light, ahead of the hull's middle or
+ * behind it, on the ground that is laid (ahead, `SPAN_AHEAD` is laid for it; behind, what the battle
+ * still keeps). It falls through the terrain's own `damage`, so the whole span goes, its wreckage
+ * lies in the river, and what stands on it or floats under it is lost as in play. A span the hull is
+ * on is both ahead of its middle and behind it. Says what it did, or that there is none.
+ */
+export function devDropSpan(w: World, where: 'ahead' | 'behind'): string {
+  const t = w.terrain;
+  const ts = t.tileSize;
+  const b = w.behemoth;
+  if (where === 'ahead') t.ensure(frameRight(w.frame), b.x + SPAN_AHEAD);
+  const cols = where === 'ahead' ? [Math.floor(b.x / ts), Math.floor((b.x + SPAN_AHEAD) / ts)] : [Math.floor(w.frame.left / ts) - 2 * TERRAIN_GEN.chunkCols, Math.floor(b.x / ts)];
+  let best: { col: number; row: number } | null = null;
+  for (let col = cols[0]!; col <= cols[1]!; col++) {
+    for (let row = 0; row < t.rows; row++) {
+      const tile = t.tile(col, row);
+      if (!tile || (tile.mat !== 'bridge' && tile.mat !== 'lightBridge') || (tile.state !== 'intact' && tile.state !== 'damaged')) continue;
+      const x = (col + 0.5) * ts;
+      if (where === 'ahead' ? x > b.x && (!best || col < best.col) : x < b.x && (!best || col > best.col)) best = { col, row };
+    }
+  }
+  if (!best) return `No standing road bridge ${where}`;
+  const kind = t.tile(best.col, best.row)!.mat === 'bridge' ? 'girder bridge' : 'light bridge';
+  const at = w.events.length;
+  t.damage(best.col, best.row, Infinity, w.events);
+  const fell = w.events.slice(at).find((ev) => ev.type === 'bridgeCollapse');
+  const far = Math.round(Math.abs((fell?.x ?? (best.col + 0.5) * ts) - b.x));
+  return `Dropped the ${kind} ${far} ${where}: its wreckage blocks the river to boats`;
 }
 
 /** How far from the hull's middle a dev missile salvo starts, and how far apart its missiles are. */

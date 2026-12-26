@@ -256,13 +256,15 @@ export class Effects implements StatusEmitter {
   /**
    * A boat going down in deep water (SPEC §W4): its burnt hull (`key`, turned to `heading`, sim
    * radians) lies where it died, among the wrecks, and settles under, shrinking and fading into the
-   * water over `SINK.ms`, as bubbles break over it; then it is gone, and nothing is left.
+   * water over `SINK.ms`, as bubbles break over it; then it is gone, and nothing is left. A bigger
+   * boat (`size`, `EnemyArt.afloat.sink`) takes `size` times as long, with as many times the bubbles.
    */
-  sink(key: string, x: number, y: number, heading: number): void {
+  sink(key: string, x: number, y: number, heading: number, size = 1): void {
     [x, y] = [viewX(x, y), viewY(x)];
+    const [ms, bubbles] = [SINK.ms * size, Math.round(SINK.bubbles * size)];
     const hull = this.scene.add.image(x, y, key).setRotation(viewAngle(heading)).setDepth(SINK.depth);
-    this.scene.tweens.add({ targets: hull, scale: SINK.scale, alpha: 0, duration: SINK.ms, ease: 'quad.in', onComplete: () => hull.destroy() });
-    for (let i = 1; i <= SINK.bubbles; i++) this.scene.time.delayedCall((i * SINK.ms) / (SINK.bubbles + 1), () => this.spray.explode(2, x, y));
+    this.scene.tweens.add({ targets: hull, scale: SINK.scale, alpha: 0, duration: ms, ease: 'quad.in', onComplete: () => hull.destroy() });
+    for (let i = 1; i <= bubbles; i++) this.scene.time.delayedCall((i * ms) / (bubbles + 1), () => this.spray.explode(2, x, y));
   }
 
   /** The treads churning through a river. */

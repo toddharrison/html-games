@@ -25,7 +25,7 @@ vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, Ble
 /** A texture's size, its pixels, and its frames with their rectangles. */
 const pin = (tex: OldTexture) => hashOf(`${tex.w}x${tex.h}`, tex.rgba, [...tex.frames].map(([name, f]) => `${name}:${f.x},${f.y},${f.w},${f.h}`).join(' '));
 
-/** Every texture the boot makes (`generatePlaceholderArt` and each hull's own): 418 of them, 592 pictures counting a sheet's frames. */
+/** Every texture the boot makes (`generatePlaceholderArt` and each hull's own): 424 of them, 598 pictures counting a sheet's frames. */
 const BOOT: Record<string, string> = {
   mapicons_temperate: '39bbba7e',
   mapicons_arctic: '234cefa5',
@@ -317,6 +317,13 @@ const BOOT: Record<string, string> = {
   boat_wake_a: 'c427c1e3',
   boat_wake_b: '3c06876a',
   boat_turret: 'fe176f10',
+  // The gunboat (the river's section 3), new.
+  gunboat_body: '5745c99b',
+  gunboat_way: '7d3e70fb',
+  gunboat_wreck: 'b7c22042',
+  gunboat_wake_a: 'a51f8bf6',
+  gunboat_wake_b: '4200f976',
+  gunboat_turret: 'ddcf98f2',
   mono_body: '185a5ccb',
   mono_tread: 'c763b8f3',
   mono_bay: '54b867b6',
@@ -448,37 +455,37 @@ const BOOT: Record<string, string> = {
   cv_hatch: 'de41db7c',
 };
 
-/** Both terrain sheets of every biome and look (14250 frames in all). */
+/** Both terrain sheets of every biome and look (14370 frames in all). Recorded again in the river's section 3: every tile sheet gained the road bridges' wrecks (`sunk_deck0`–`3`, a light bridge's; `sunk_slab0`–`3`, a girder bridge's), packed last; every other frame on them is as it was. */
 const SHEETS: Record<string, string> = {
-  tiles_temperate_spring: '88c87388',
+  tiles_temperate_spring: '7eba3eb9',
   clumps_temperate_spring: '722d0bf2',
-  tiles_temperate_summer: 'b1d522bc',
+  tiles_temperate_summer: 'bb647ed5',
   clumps_temperate_summer: 'ac8c0ae0',
-  tiles_temperate_autumn: '42733124',
+  tiles_temperate_autumn: 'e6bab5dd',
   clumps_temperate_autumn: '8ea915a6',
-  tiles_arctic_deepSnow: '92885e1c',
+  tiles_arctic_deepSnow: '9fa4aaf9',
   clumps_arctic_deepSnow: 'b04e52bb',
-  tiles_arctic_windswept: '1dd25fa5',
+  tiles_arctic_windswept: 'a447f264',
   clumps_arctic_windswept: '176b2877',
-  tiles_arctic_thaw: '4002efb3',
+  tiles_arctic_thaw: '893148a6',
   clumps_arctic_thaw: '261377f7',
-  tiles_industrial_cinders: 'db0d4ea5',
+  tiles_industrial_cinders: 'fef7a434',
   clumps_industrial_cinders: 'b19898fc',
-  tiles_industrial_rust: 'ac2b3119',
+  tiles_industrial_rust: 'f6b16858',
   clumps_industrial_rust: 'dc99cb98',
-  tiles_industrial_chemical: 'e26bcd51',
+  tiles_industrial_chemical: 'd8390ef0',
   clumps_industrial_chemical: '9956a388',
-  tiles_desert_paleSand: '877a7f9d',
+  tiles_desert_paleSand: 'c8bfaf2a',
   clumps_desert_paleSand: '8184f0d5',
-  tiles_desert_redSand: 'dfcca929',
+  tiles_desert_redSand: '70033b76',
   clumps_desert_redSand: '41fffdeb',
-  tiles_desert_hamada: '11b03df5',
+  tiles_desert_hamada: '0e8d2a12',
   clumps_desert_hamada: 'bcc75a75',
-  tiles_wasteland_ash: 'bf39b806',
+  tiles_wasteland_ash: 'ee3fb065',
   clumps_wasteland_ash: '05a224a8',
-  tiles_wasteland_rustDust: '0a2941f2',
+  tiles_wasteland_rustDust: '6fbf73a1',
   clumps_wasteland_rustDust: 'f89c6fa4',
-  tiles_wasteland_toxic: 'b0657283',
+  tiles_wasteland_toxic: 'cc0a768c',
   clumps_wasteland_toxic: 'd1070338',
 };
 
@@ -524,8 +531,8 @@ describe('the old art, pinned', { timeout: 60_000 }, () => {
   it('every texture the boot makes is what it was', () => {
     const art = oldArt();
     expect(Object.fromEntries([...art].map(([key, tex]) => [key, pin(tex)]))).toEqual(BOOT);
-    expect(art.size).toBe(418);
-    expect([...art.values()].reduce((n, tex) => n + Math.max(1, tex.frames.size), 0)).toBe(592);
+    expect(art.size).toBe(424);
+    expect([...art.values()].reduce((n, tex) => n + Math.max(1, tex.frames.size), 0)).toBe(598);
   });
 
   it('both terrain sheets of every biome and look are what they were', () => {
@@ -539,7 +546,7 @@ describe('the old art, pinned', { timeout: 60_000 }, () => {
       }
     }
     expect(got).toEqual(SHEETS);
-    expect(frames).toBe(14250);
+    expect(frames).toBe(14370);
   });
 
   it('the ground painter paints what it painted, in every look', () => {

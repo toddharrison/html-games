@@ -401,7 +401,24 @@ export interface PatrolDef extends Common {
   spacing: number;
 }
 
-export type BehaviorDef = SkirmisherDef | HoldAheadDef | AmbusherDef | SkirmishLineDef | FixedDef | ConvoyDef | ChargeDef | StalkerDef | ScreenDef | RaiderDef | GuardDef | SpotterDef | CommanderDef | CarrierDef | GetawayDef | PatrolDef;
+/**
+ * A boat that holds a stretch of the river (SPEC §W4, the gunboat; `sim/ai/holdStretch.ts`): the
+ * deep water between two bars it cannot pass (a ford, a shoal), less `BOATS.stretch.margin` at each
+ * end. It waits where it was put, mid-channel, until the hull comes up; from `lead` before the hull's
+ * middle is level with it, its place is `lead` ahead of that middle, mid-channel, and it goes down
+ * the river beside the hull for as long as its stretch and its speed allow. It never comes back up
+ * the river, and it stops at the end of its stretch and is left behind. It does not move off for a
+ * hull that wades in: while the hull's middle is on the river's water, or on a deck over it, it holds
+ * where it is. Round a hull stopped for its last stand it closes to the point of its stretch
+ * nearest that place, up the river too. A fallen span between it and its place holds it where it
+ * is. On water that is no river battle's deep water (a lake the dev lever put it on) it stays put.
+ */
+export interface HoldStretchDef extends Common {
+  kind: 'holdStretch';
+  lead: number;
+}
+
+export type BehaviorDef = SkirmisherDef | HoldAheadDef | AmbusherDef | SkirmishLineDef | FixedDef | ConvoyDef | ChargeDef | StalkerDef | ScreenDef | RaiderDef | GuardDef | SpotterDef | CommanderDef | CarrierDef | GetawayDef | PatrolDef | HoldStretchDef;
 export type BehaviorKind = BehaviorDef['kind'];
 
 /** A behavior's settings: the unit's own numbers, with the preset's defaults for anything it leaves out. */
@@ -498,6 +515,11 @@ export function carrier(o: Omit<CarrierDef, 'kind' | 'rearInset' | 'siege'>): Ca
 /** No last-stand ring: a ring on land is no use to a boat, and its places beside a stopped hull are the same two. */
 export function patrol(o: Omit<PatrolDef, 'kind' | 'siege'>): PatrolDef {
   return { kind: 'patrol', siege: null, ...o };
+}
+
+/** No last-stand ring: its stretch is all the water it has, and it closes on a stopped hull along that. */
+export function holdStretch(o: Omit<HoldStretchDef, 'kind' | 'siege'>): HoldStretchDef {
+  return { kind: 'holdStretch', siege: null, ...o };
 }
 
 export function stalker(o: Opts<StalkerDef, 'hold' | 'siege' | 'rearInset'>): StalkerDef {

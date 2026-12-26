@@ -41,9 +41,10 @@ export type SimEvent =
   | { type: 'jammed'; x0: number; y0: number; x: number; y: number; own?: true }
   /**
    * `plasma`: a plasma glob splashing (it leaves a pool, if it didn't land in water); `fire`: a
-   * thermobaric fireball; `huge`: the BFR's blast (`ShellSpec.hitsOwn`), with a spectacle and sound of its own.
+   * thermobaric fireball; `huge`: the BFR's blast (`ShellSpec.hitsOwn`), with a spectacle and sound of its own;
+   * `hot` (with `fire` only): a Scorcher's fuel going up, drawn in the blue flame's colours.
    */
-  | { type: 'explosion'; x: number; y: number; radius: number; plasma?: boolean; fire?: boolean; huge?: true }
+  | { type: 'explosion'; x: number; y: number; radius: number; plasma?: boolean; fire?: boolean; huge?: true; hot?: true }
   /** A round that burns on its mount before it leaves (`ShellSpec.ignition`, the BFR) lit in `slot` at (x, y); it leaves in `time` s. */
   | { type: 'ignition'; weapon: WeaponId; slot: string; x: number; y: number; time: number }
   /**

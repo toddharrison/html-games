@@ -32,6 +32,8 @@ export interface TerrainBlast {
   fire?: boolean;
   /** It spills a slick of oil this wide (a radius) as it goes (`MaterialDef.explodes.oil`). */
   oil?: number;
+  /** Drawn in the blue flame's colours (a Scorcher's fuel, `EnemyDef.explodes.hot`); with `fire` only. */
+  hot?: boolean;
 }
 
 const TS = TERRAIN_GEN.tileSize;

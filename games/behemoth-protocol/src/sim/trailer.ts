@@ -296,10 +296,10 @@ export function hullBlast(w: World, x: number, y: number, radius: number, damage
 /**
  * A blast (a trailer going up, explosive terrain): units in the radius take falling-off damage,
  * terrain is battered, rounds in flight are swallowed, and other mines in reach go off too. Returns
- * the kills. It doesn't touch the Behemoth (see `hullBlast`).
+ * the kills. It doesn't touch the Behemoth (see `hullBlast`). `hot`: a fire blast drawn blue (a Scorcher's).
  */
-export function blast(w: World, x: number, y: number, radius: number, damage: number, cause: KillCause, edge: number = TRAILER_MINE.edge, fire = false): number {
-  w.events.push(fire ? { type: 'explosion', x, y, radius, fire } : { type: 'explosion', x, y, radius });
+export function blast(w: World, x: number, y: number, radius: number, damage: number, cause: KillCause, edge: number = TRAILER_MINE.edge, fire = false, hot = false): number {
+  w.events.push(fire ? (hot ? { type: 'explosion', x, y, radius, fire, hot } : { type: 'explosion', x, y, radius, fire }) : { type: 'explosion', x, y, radius });
   let kills = 0;
   for (const e of w.enemies) {
     // A shut trapdoor shrugs off any blast (SPEC §7.4, user's call).

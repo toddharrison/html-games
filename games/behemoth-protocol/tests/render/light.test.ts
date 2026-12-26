@@ -6,7 +6,7 @@ import { FieldBuild, type Thing } from '../../src/render/light/pilot';
 import { BattleLights, beamLines, DAY_TIMES, headlights, lampLights, onArc, sunOf, testLights, timeOfDay } from '../../src/render/light/lights';
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth, overLight } from '../../src/render/light/order';
 import { litOverlays, litPicture, makeLitSet } from '../../src/render/lit';
-import { ENEMY_ART, PD_MOUNT } from '../../src/render/oldPictures/placeholder';
+import { ENEMY_ART, HEDGEHOG, PD_MOUNT } from '../../src/render/oldPictures/placeholder';
 import { HEIGHTS } from '../../src/render/lit/heights';
 import { VEIL_DEPTH } from '../../src/render/effects/weatherView';
 import { ENEMIES } from '../../src/content/enemies';
@@ -908,9 +908,13 @@ describe("the vehicles' headlights (headlights)", () => {
   };
 
   /** Every vehicle the enemy drives that has a lit picture: the two of stage 1 and the vehicles family's (render/lit/vehicles.ts). */
-  const VEHICLES = ['lightTank', 'commandJeep', 'heavyTank', 'apc', 'missileLauncher', 'mobileRadar', 'siegeTank', 'twinSiegeTank', 'barrageTank', 'mobilePost', 'hauler', 'mineLayer', 'gunTruck', 'bombTruck', 'hovercraft', 'trainEngine', 'spiderWalker'] as const;
+  const VEHICLES = ['lightTank', 'commandJeep', 'heavyTank', 'apc', 'missileLauncher', 'mobileRadar', 'siegeTank', 'twinSiegeTank', 'barrageTank', 'mobilePost', 'hauler', 'mineLayer', 'gunTruck', 'bombTruck', 'hovercraft', 'trainEngine', 'spiderWalker', 'hedgehog', 'scorcher'] as const;
   /** The ones given no lamps: the walker walks on its legs, a carapace with no front to carry a pair. */
   const DARK = ['spiderWalker'];
+  /** The Hedgehog and the Scorcher as their pictures need them, made up (the units are the sim's to add): how each moves, and where the Hedgehog's mounts stand (pinned against the sim's word in tests/render/hedgehog.test.ts). */
+  const MADE_UP: Partial<Record<string, { mobility: string }>> = { hedgehog: { mobility: 'tracked' }, scorcher: { mobility: 'tracked' } };
+  const unitOf = (id: string) => MADE_UP[id] ?? ENEMIES[id as keyof typeof ENEMIES];
+  const pivotOf = (id: (typeof VEHICLES)[number], i: number) => (id === 'hedgehog' ? HEDGEHOG.mounts[i]! : ENEMIES[id].turrets![i]!.pivot);
 
   /** A kind as drawn facing +x, each part's picture and where its origin is from the unit's middle (and how high it rides), as render/views/unitViews.ts places them. */
   const parts = (id: (typeof VEHICLES)[number]) => {
@@ -922,7 +926,7 @@ describe("the vehicles' headlights (headlights)", () => {
       list.push({ pic, x: x - pivotX, y: y - pic.h / 2, ride: 0 });
     };
     if (art.turret) turret(art.turret.key, art.turret.pivotX, 0, 0);
-    (art.extra ?? []).forEach((t, i) => turret(t.key, t.pivotX, ENEMIES[id].turrets![i]!.pivot.x, ENEMIES[id].turrets![i]!.pivot.y));
+    (art.extra ?? []).forEach((t, i) => turret(t.key, t.pivotX, pivotOf(id, i).x, pivotOf(id, i).y));
     if (art.pd) {
       const pic = litPicture(art.pd.key ?? 'pd_mount')!;
       list.push({ pic, x: art.pd.x - (PD_MOUNT.pivotX + 0.5), y: -pic.h / 2, ride: HEIGHTS.pdRide[id as keyof typeof HEIGHTS.pdRide] });
@@ -933,8 +937,8 @@ describe("the vehicles' headlights (headlights)", () => {
   it('every vehicle but the ones chosen to have none has a pair, and every kind with them is an enemy vehicle with a lit picture', () => {
     expect(Object.keys(H.kinds).sort()).toEqual(VEHICLES.filter((id) => !DARK.includes(id)).sort());
     for (const id of Object.keys(H.kinds)) {
-      expect(ENEMIES[id as keyof typeof ENEMIES], id).toBeDefined();
-      expect(ENEMIES[id as keyof typeof ENEMIES].mobility, id).not.toBe('foot');
+      expect(unitOf(id), id).toBeDefined();
+      expect(unitOf(id).mobility, id).not.toBe('foot');
       expect(litPicture(ENEMY_ART[id as keyof typeof ENEMY_ART].body), id).toBeDefined();
     }
   });

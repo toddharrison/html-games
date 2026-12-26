@@ -112,7 +112,7 @@ function bearTrailer(w: World, dt: number): void {
  */
 function terrainBlast(w: World, bl: TerrainBlast): void {
   const b = w.behemoth;
-  blast(w, bl.x, bl.y, bl.radius, bl.damage, 'hazard', TERRAIN_BLAST.edge, bl.fire);
+  blast(w, bl.x, bl.y, bl.radius, bl.damage, 'hazard', TERRAIN_BLAST.edge, bl.fire, bl.hot);
   // A filling station's tanks: the oil is out before the fire reaches it, so the slick burns.
   if (bl.oil) spillOil(w, bl.x, bl.y, bl.oil);
   // Fuel going up throws fire about: units burn, what burns catches, the ground burns a while.

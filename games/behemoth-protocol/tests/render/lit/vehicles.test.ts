@@ -5,7 +5,7 @@ import { matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { oldArt } from '../../../src/render/lit/old';
 import { FAMILY } from '../../../src/render/lit/vehicles';
-import { ENEMY_ART, WALKER } from '../../../src/render/oldPictures/placeholder';
+import { ENEMY_ART, HEDGEHOG, WALKER } from '../../../src/render/oldPictures/placeholder';
 import { ENEMY_TONES, hexOf, noCyan, opaque, top, withTone } from './support';
 
 /** The enemy's vehicles as lit pictures (render/lit/vehicles.ts): what is particular to them. */
@@ -14,7 +14,7 @@ import { ENEMY_TONES, hexOf, noCyan, opaque, top, withTone } from './support';
 vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
 
 /** What the family was to redraw: every old texture these name (its first `pending` list). */
-const OWN = ['ht_*', 'apc_*', 'siege_*', 'mpost_*', 'ml_*', 'radar_*', 'haul_*', 'layer_*', 'guntruck_*', 'hover_*', 'bombtruck_*', 'walker_*', 'pd_mount', 'pd_laser_mount'];
+const OWN = ['ht_*', 'apc_*', 'siege_*', 'mpost_*', 'ml_*', 'radar_*', 'haul_*', 'layer_*', 'guntruck_*', 'hover_*', 'bombtruck_*', 'walker_*', 'pd_mount', 'pd_laser_mount', 'hedgehog_*', 'scorcher_*'];
 const oldKeys = [...oldArt().keys()].filter((k) => OWN.some((pattern) => matches(pattern, k)));
 const pic = (key: string): LitPicture => litPicture(key)!;
 
@@ -34,9 +34,13 @@ const KINDS = {
   hovercraft: HEIGHTS.hovercraft,
   bombTruck: HEIGHTS.bombTruck,
   spiderWalker: HEIGHTS.spiderWalker,
+  hedgehog: HEIGHTS.hedgehog,
+  scorcher: HEIGHTS.scorcher,
 } as const;
 type Kind = keyof typeof KINDS;
 const kinds = Object.keys(KINDS) as Kind[];
+/** Where a kind's extra turrets stand: the units' own, but the Hedgehog's mounts where its picture puts them (the unit is the sim's to add; its pivots are pinned against the sim's word in tests/render/hedgehog.test.ts). */
+const pivotsOf = (id: Kind) => (id === 'hedgehog' ? HEDGEHOG.mounts : (ENEMIES[id].turrets ?? []).map((t) => t.pivot));
 
 /** The walker's carapace in its pictures: a disc of radius 5 about the middle. */
 const carapace = (i: number) => Math.hypot((i % WALKER.body) + 0.5 - WALKER.body / 2, Math.floor(i / WALKER.body) + 0.5 - WALKER.body / 2) <= 5;
@@ -45,7 +49,8 @@ const WALKING = ['walker_body', 'walker_step_a', 'walker_step_b'];
 describe('the enemy’s vehicles as lit pictures', () => {
   it('hold a picture for every key the old art has for them, and none the old art lacks', () => {
     expect(FAMILY.pending).toEqual([]);
-    expect(oldKeys.length).toBe(40);
+    // 40, and 7 since the Hedgehog (body, wreck, its two mounts) and the Scorcher (body, wreck, projector).
+    expect(oldKeys.length).toBe(47);
     for (const key of oldKeys) expect(litPicture(key), key).toBeDefined();
     expect(FAMILY.pictures!().map(([key]) => key).sort()).toEqual([...oldKeys].sort());
   });
@@ -75,7 +80,7 @@ describe('the enemy’s vehicles as lit pictures', () => {
       expect(top(pic(art.wreck!)), `${id}’s wreck`).toBeLessThan(top(body));
       const turrets = [
         ...(art.turret ? [{ ...art.turret, x: 0, y: 0 }] : []),
-        ...(art.extra ?? []).map((t, i) => ({ ...t, ...ENEMIES[id].turrets![i]!.pivot })),
+        ...(art.extra ?? []).map((t, i) => ({ ...t, x: pivotsOf(id)[i]!.x, y: pivotsOf(id)[i]!.y })),
       ];
       for (const t of turrets) {
         const turret = pic(t.key);
@@ -120,7 +125,7 @@ describe('the enemy’s vehicles as lit pictures', () => {
   });
 
   it('stand the small vehicles half as tall again as life, the middle ones a quarter, and the siege tank and the mobile post at life; the bigger still the taller', () => {
-    const scale: Record<Kind, number> = { heavyTank: 1.25, apc: 1.25, hauler: 1.25, missileLauncher: 1.5, mobileRadar: 1.5, mineLayer: 1.5, gunTruck: 1.5, hovercraft: 1.5, bombTruck: 1.5, spiderWalker: 1.5, siegeTank: 1, twinSiegeTank: 1, barrageTank: 1, mobilePost: 1 };
+    const scale: Record<Kind, number> = { heavyTank: 1.25, apc: 1.25, hauler: 1.25, hedgehog: 1.25, missileLauncher: 1.5, mobileRadar: 1.5, mineLayer: 1.5, gunTruck: 1.5, hovercraft: 1.5, bombTruck: 1.5, spiderWalker: 1.5, scorcher: 1.5, siegeTank: 1, twinSiegeTank: 1, barrageTank: 1, mobilePost: 1 };
     for (const id of kinds) expect(KINDS[id].scale, id).toBe(scale[id]);
     // Exaggerated as the light tank is: about its size or smaller, half as tall again.
     const area = (key: string) => opaque(pic(key)).length;
@@ -142,7 +147,8 @@ describe('the enemy’s vehicles as lit pictures', () => {
   });
 
   it('put each in the enemy’s colours and none in the player’s: rust red the commonest colour of every living hull and turret but its outline and tracks, no red left on a wreck', () => {
-    for (const key of oldKeys) expect(noCyan(pic(key)), key).toBe(true);
+    // The Scorcher's pilot light is the enemy's flame blue, as the engines' flamer's is (tests/render/lit/trains.test.ts).
+    for (const key of oldKeys.filter((k) => k !== 'scorcher_gun')) expect(noCyan(pic(key)), key).toBe(true);
     const red = new Set<string>([ENEMY_TONES.enemy, ENEMY_TONES.enemyDark]);
     /** The outline, and the tread and its links. */
     const besides = new Set(['#12161a', '#2a1d1a', '#3a4047']);

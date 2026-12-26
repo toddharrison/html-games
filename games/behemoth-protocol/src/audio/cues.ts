@@ -197,6 +197,8 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   trainMissiles: { sound: 'missile', size: 0.5 },
   trainAutocannon: { sound: 'autocannon', size: 0.45 },
   trainFlamer: { sound: 'flame', size: 1 },
+  // A car's projector: the engines' hold, a size down.
+  scorcherFlamer: { sound: 'flame', size: 0.7 },
   trainHowitzer: { sound: 'howitzer', size: 0.8 },
   pitHowitzer: { sound: 'howitzer', size: 0.8 },
   trainRockets: { sound: 'rocket', size: 0.55 },

@@ -1631,6 +1631,10 @@ export const LIGHT = {
       gunTruck: { forward: 6, side: 2, z: 8.7 },
       bombTruck: { forward: 7.5, side: 2.5, z: 6.8 },
       hovercraft: { forward: 6, side: 2.5, z: 2.9 },
+      // On its front face either side of the front socket, over the front corner mounts' muzzles facing ahead.
+      hedgehog: { forward: 10.5, side: 4, z: 5.6 },
+      // On its bonnet's front, over the projector's nozzle facing ahead.
+      scorcher: { forward: 5.5, side: 2, z: 5.4 },
       // The armored train's engine drives with its lamps on: a pair on its plow, ahead of its nose's sides. The cars behind it have none.
       trainEngine: { forward: 24, side: 3, z: 4.4 },
     },

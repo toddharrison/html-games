@@ -17,6 +17,8 @@ import { viewAngle, viewX, viewY } from '../../viewTransform';
 type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
 
 const FIRE_RAMP = [0xffffff, 0xfff0b0, 0xffb347, 0xe0602a, 0x8a2e1c, 0x2a2220];
+/** The same steps in the blue flame's colours (`HOT_RAMP`, flameField.ts): a Scorcher's fuel going up. */
+const HOT_FIRE_RAMP = [0xffffff, 0xeafcff, 0x52b8ff, 0x2060dc, 0x14205e, 0x2a2220];
 
 /**
  * The EMP pulse's look (`empRing`): milliseconds for the front to cross its reach, and for the
@@ -62,6 +64,8 @@ export const MONOLITH_BLAST = {
 
 export class Effects implements StatusEmitter {
   private readonly fire: Emitter;
+  /** The burning fragments of a blue fireball (`fireball`'s `hot`). */
+  private readonly hotFire: Emitter;
   private readonly smoke: Emitter;
   private readonly debris: Emitter;
   private readonly sparkBurst: Emitter;
@@ -89,6 +93,16 @@ export class Effects implements StatusEmitter {
         speed: { min: 30, max: 110 },
         scale: { start: 1, end: 0.5 },
         color: FIRE_RAMP,
+        colorEase: 'quad.out',
+      })
+      .setDepth(7.1);
+    this.hotFire = scene.add
+      .particles(0, 0, 'px2', {
+        emitting: false,
+        lifespan: { min: 160, max: 420 },
+        speed: { min: 30, max: 110 },
+        scale: { start: 1, end: 0.5 },
+        color: HOT_FIRE_RAMP,
         colorEase: 'quad.out',
       })
       .setDepth(7.1);
@@ -731,15 +745,19 @@ export class Effects implements StatusEmitter {
     for (const p of points) this.arcs.explode(heavy ? 6 : 2, viewX(p.x, p.y), viewY(p.x));
   }
 
-  /** A fireball (a thermobaric or incendiary burst, fuel going up): a rolling ball of flame over the whole blast, then smoke. */
-  fireball(x: number, y: number, radius: number): void {
-    this.flames.burst(x, y, radius * 0.8, 0.55);
+  /**
+   * A fireball (a thermobaric or incendiary burst, fuel going up): a rolling ball of flame over the whole blast, then smoke.
+   * `hot`: in the blue flame's colours (a Scorcher's fuel going up): its ball, its burning fragments, and its flash; the
+   * debris, sparks, embers, and smoke as any fireball's.
+   */
+  fireball(x: number, y: number, radius: number, hot = false): void {
+    this.flames.burst(x, y, radius * 0.8, 0.55, hot);
     [x, y] = [viewX(x, y), viewY(x)];
-    this.fire.explode(8 + Math.round(radius * 0.4), x, y);
+    (hot ? this.hotFire : this.fire).explode(8 + Math.round(radius * 0.4), x, y);
     this.debris.explode(4, x, y);
     this.sparkBurst.explode(8, x, y);
     this.embers.explode(6 + Math.round(radius * 0.3), x, y);
-    const flash = this.scene.add.circle(x, y, radius, hex(PAL.ember), 0.35).setDepth(7).setBlendMode(Phaser.BlendModes.ADD).setScale(0.3);
+    const flash = this.scene.add.circle(x, y, radius, hex(hot ? PAL.torchHot : PAL.ember), 0.35).setDepth(7).setBlendMode(Phaser.BlendModes.ADD).setScale(0.3);
     this.scene.tweens.add({ targets: flash, scale: 1, alpha: 0, duration: 320, ease: 'quad.out', onComplete: () => flash.destroy() });
   }
 

@@ -87,12 +87,14 @@ export function generatePlaceholderArt(scene: Phaser.Scene): void {
   makeStatusArt(scene);
   makeLightTank(scene);
   makeHeavyTank(scene);
+  makeHedgehog(scene);
   makeApc(scene);
   makeSiegeTank(scene);
   makeMobilePost(scene);
   makeMissileLauncher(scene);
   makeMobileRadar(scene);
   makeCommandJeep(scene);
+  makeScorcher(scene);
   makeInfantry(scene);
   makeRiflemen(scene);
   makeWeaponsTeam(scene);
@@ -1373,6 +1375,98 @@ function makeHeavyTank(scene: Phaser.Scene): void {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Hedgehog (SPEC §7): a low, wide tracked hull with no main gun, an eight-sided deck as broad as it
+// is long over short tracks, a squat cupola in its middle, and eight small gun mounts standing up
+// round its rim like spines, each turning in its own socket: twin guns and autocannons by turns.
+
+export const HEDGEHOG = {
+  body: { w: 24, h: 24 },
+  /** A twin gun's mount (`truckGun`): two short barrels, their muzzles 5 ahead of the pivot. */
+  twin: { w: 8, h: 5, pivotX: 2.5 },
+  /** An autocannon's mount (`apcAutocannon`): one longer barrel with a muzzle brake, its muzzle 7 ahead of the pivot. */
+  auto: { w: 10, h: 5, pivotX: 2.5 },
+  /** The mounts round its rim, in `EnemyDef.turrets` order (hull space: x forward, y to the right), from the front round to the right. */
+  mounts: [
+    { x: 9, y: 0, gun: 'twin' },
+    { x: 6.5, y: 6.5, gun: 'auto' },
+    { x: 0, y: 9, gun: 'twin' },
+    { x: -6.5, y: 6.5, gun: 'auto' },
+    { x: -9, y: 0, gun: 'twin' },
+    { x: -6.5, y: -6.5, gun: 'auto' },
+    { x: 0, y: -9, gun: 'twin' },
+    { x: 6.5, y: -6.5, gun: 'auto' },
+  ],
+} as const;
+
+/** The Hedgehog's deck: eight-sided, its corners cut back so the tracks show there (texture pixels). */
+export function hedgehogDeck(x: number, y: number): boolean {
+  const [dx, dy] = [Math.abs(x + 0.5 - HEDGEHOG.body.w / 2), Math.abs(y + 0.5 - HEDGEHOG.body.h / 2)];
+  return dx <= 11 && dy <= 10 && dx + dy <= 16;
+}
+
+/** A pixel of the deck's outermost ring: a deck pixel with a neighbour off the deck. */
+export function hedgehogEdge(x: number, y: number): boolean {
+  return hedgehogDeck(x, y) && (!hedgehogDeck(x - 1, y) || !hedgehogDeck(x + 1, y) || !hedgehogDeck(x, y - 1) || !hedgehogDeck(x, y + 1));
+}
+
+/** A pixel of the deck's rim, just inside its outline: where the old picture lights or shades its faces, and the lit one bevels them. */
+export function hedgehogRim(x: number, y: number): boolean {
+  return hedgehogDeck(x, y) && !hedgehogEdge(x, y) && (hedgehogEdge(x - 1, y) || hedgehogEdge(x + 1, y) || hedgehogEdge(x, y - 1) || hedgehogEdge(x, y + 1));
+}
+
+function makeHedgehog(scene: Phaser.Scene): void {
+  const { w, h } = HEDGEHOG.body;
+  const [cx, cy] = [w / 2, h / 2];
+  const body = (p: Painter, dead: boolean) => {
+    const main = dead ? PAL.ash : PAL.enemy;
+    const hi = dead ? PAL.ashLight : PAL.enemyHi;
+    const dark = dead ? PAL.hole : PAL.enemyDark;
+    const tread = dead ? PAL.hole : PAL.enemyTread;
+    // Short tracks under each side, showing past the deck's edge.
+    for (const y0 of [0, h - 5]) {
+      p.rect(4, y0, w - 8, 5, PAL.outline);
+      p.rect(5, y0 + 1, w - 10, 3, tread);
+      for (let x = 5; x < w - 5; x += 2) {
+        p.px(x, y0 + 1, dead ? PAL.ash : PAL.treadLink);
+        p.px(x, y0 + 3, dead ? PAL.ash : PAL.treadLink);
+      }
+    }
+    // The deck: its front faces and its top ones lit, its bottom ones shaded.
+    shape(p, w, h, hedgehogDeck, PAL.outline, (x, y) => (!hedgehogRim(x, y) ? main : x + 0.5 - cx > 6 || y < cy ? hi : dark));
+    // The squat cupola in the middle, its hatch.
+    p.disc(cx, cy, 4, PAL.outline);
+    p.disc(cx, cy, 3, main, hi, dark);
+    p.disc(cx - 1, cy, 1.2, dark);
+    // Eight sockets round the rim, each the dark ring a mount turns in.
+    for (const m of HEDGEHOG.mounts) {
+      p.disc(cx + m.x, cy + m.y, 3, PAL.outline);
+      p.disc(cx + m.x, cy + m.y, 2, dark);
+    }
+    if (dead) {
+      for (const [x, y] of [[7, 9], [15, 14], [10, 16], [17, 8]] as const) p.px(x, y, PAL.ember);
+    }
+  };
+  canvasTexture(scene, 'hedgehog_body', w, h, (p) => body(p, false));
+  canvasTexture(scene, 'hedgehog_wreck', w, h, (p) => body(p, true));
+  // A twin gun: two short barrels side by side off a small domed mount.
+  canvasTexture(scene, 'hedgehog_twin', HEDGEHOG.twin.w, HEDGEHOG.twin.h, (p) => {
+    const { w: tw, pivotX } = HEDGEHOG.twin;
+    p.rect(3, 1, tw - 3, 1, PAL.outline);
+    p.rect(3, 3, tw - 3, 1, PAL.outline);
+    p.disc(pivotX, 2.5, 2.3, PAL.outline);
+    p.disc(pivotX, 2.5, 1.5, PAL.enemy, PAL.enemyHi, PAL.enemyDark);
+  });
+  // An autocannon: one longer barrel, its muzzle brake, off the same mount.
+  canvasTexture(scene, 'hedgehog_auto', HEDGEHOG.auto.w, HEDGEHOG.auto.h, (p) => {
+    const { w: tw, pivotX } = HEDGEHOG.auto;
+    p.rect(3, 2, tw - 3, 1, PAL.outline);
+    p.rect(tw - 2, 1, 2, 3, PAL.outline);
+    p.disc(pivotX, 2.5, 2.3, PAL.outline);
+    p.disc(pivotX, 2.5, 1.5, PAL.enemy, PAL.enemyHi, PAL.enemyDark);
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
 // Mobile command post (SPEC §7.9): the command post on heavy treads. A superheavy hull a little
 // smaller than the siege tank's, wide single tracks, a thick glacis forward (+x) and the engine deck
 // at the back, which it shows as it runs; on top, where a turret would be, the post's concrete
@@ -1656,6 +1750,52 @@ function makeCommandJeep(scene: Phaser.Scene): void {
   canvasTexture(scene, 'jeep_body', w, h, (p) => body(p, 'dark'));
   canvasTexture(scene, 'jeep_lit', w, h, (p) => body(p, 'lit'));
   canvasTexture(scene, 'jeep_wreck', w, h, (p) => body(p, 'dead'));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Scorcher (SPEC §7): a small open car, four wheels at its corners, a fuel tank across its tail in
+// the warning yellow, the open fighting space amidships, a windscreen and a bonnet forward; its flame
+// projector on a swivel in the middle (drawn as its turret), a blue pilot light at the nozzle's tip.
+
+/** The car, and its projector (the swivel at `pivotX`, the pilot light 5 ahead of it, at `scorcherFlamer`'s muzzle). */
+export const SCORCHER = { body: { w: 12, h: 8 }, gun: { w: 8, h: 5, pivotX: 2.5 } };
+
+function makeScorcher(scene: Phaser.Scene): void {
+  const { w, h } = SCORCHER.body;
+  const body = (p: Painter, dead: boolean) => {
+    // Four wheels, out at its corners.
+    for (const x of [1, w - 4]) {
+      p.rect(x, 0, 3, 1, PAL.outline);
+      p.rect(x, h - 1, 3, 1, PAL.outline);
+    }
+    // The tub: low armoured sides round it, its top side lit; the bonnet's front lit too.
+    p.rect(0, 1, w, h - 2, PAL.outline);
+    p.rect(1, 1, w - 2, h - 2, dead ? PAL.ash : PAL.enemy);
+    p.rect(1, 1, w - 2, 1, dead ? PAL.ashLight : PAL.enemyHi);
+    p.rect(w - 2, 2, 1, h - 4, dead ? PAL.ashLight : PAL.enemyHi);
+    // The open fighting space amidships, the windscreen ahead of it.
+    p.rect(3, 2, 4, h - 4, dead ? PAL.hole : PAL.enemyDark);
+    p.rect(7, 2, 1, h - 4, dead ? PAL.hole : PAL.steelGlint);
+    // The fuel tank lying across the tail, a strap round it.
+    p.rect(1, 2, 2, h - 4, dead ? PAL.hole : PAL.warn);
+    p.rect(1, 2, 2, 1, dead ? PAL.hole : PAL.amber);
+    p.px(2, 4, PAL.outline);
+    if (dead) {
+      p.px(4, 3, PAL.ember);
+      p.px(1, 4, PAL.ember);
+    }
+  };
+  canvasTexture(scene, 'scorcher_body', w, h, (p) => body(p, false));
+  canvasTexture(scene, 'scorcher_wreck', w, h, (p) => body(p, true));
+  // The projector: a thick nozzle off a domed swivel, its pilot light burning blue at the tip.
+  canvasTexture(scene, 'scorcher_gun', SCORCHER.gun.w, SCORCHER.gun.h, (p) => {
+    const { w: tw, pivotX } = SCORCHER.gun;
+    p.rect(3, 1, tw - 3, 3, PAL.outline);
+    p.rect(3, 2, tw - 4, 1, PAL.steelMid);
+    p.px(tw - 1, 2, PAL.torchHot);
+    p.disc(pivotX, 2.5, 2.3, PAL.outline);
+    p.disc(pivotX, 2.5, 1.5, PAL.enemy, PAL.enemyHi, PAL.enemyDark);
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -3297,6 +3437,14 @@ export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
     wreck: 'gunboat_wreck',
     afloat: { way: 'gunboat_way', wake: GUNBOAT.wake.frames, stride: GUNBOAT.wake.stride, stern: GUNBOAT.body.w / 2, sink: GUNBOAT.sink },
   },
+  // No main gun: its eight mounts are its extra turrets, a twin gun's or an autocannon's at each.
+  hedgehog: {
+    body: 'hedgehog_body',
+    turret: null,
+    wreck: 'hedgehog_wreck',
+    extra: HEDGEHOG.mounts.map((m) => ({ key: `hedgehog_${m.gun}`, pivotX: HEDGEHOG[m.gun].pivotX, w: HEDGEHOG[m.gun].w })),
+  },
+  scorcher: { body: 'scorcher_body', turret: { key: 'scorcher_gun', pivotX: SCORCHER.gun.pivotX, w: SCORCHER.gun.w }, wreck: 'scorcher_wreck' },
 };
 
 // ---------------------------------------------------------------------------------------------

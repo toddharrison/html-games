@@ -1,8 +1,10 @@
 import type { BehaviorDef, BehaviorKind, ScreenDef } from '../../content/behaviors';
 import type { Enemy } from '../entities';
 import type { World } from '../world';
+import { alongside } from './alongside';
 import { ambusher } from './ambusher';
 import { besiege } from './besiege';
+import { blocker } from './blocker';
 import { carrier } from './carrier';
 import { charge } from './charge';
 import { commander } from './command';
@@ -45,6 +47,8 @@ const STEPS: { [K in BehaviorKind]: Step<K> } = {
   getaway,
   patrol,
   holdStretch,
+  blocker,
+  alongside,
 };
 
 const step = (e: Enemy, d: BehaviorDef, w: World, dt: number) => (STEPS[d.kind] as (e: Enemy, d: BehaviorDef, w: World, dt: number) => Goal | null)(e, d, w, dt);

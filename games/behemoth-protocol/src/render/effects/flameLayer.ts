@@ -88,6 +88,7 @@ interface Burst {
   r: number;
   age: number;
   life: number;
+  hot: boolean;
 }
 
 /** One field with its canvas texture and image. */
@@ -213,9 +214,9 @@ export class FlameLayer {
     if (p) this.smokeSheet.field.add(p[0], p[1], r, density, true);
   }
 
-  /** A fireball `r` across that swells and burns out over `seconds`, leaving smoke. */
-  burst(simX: number, simY: number, r: number, seconds: number): void {
-    if (this.bursts.length < 64) this.bursts.push({ x: simX, y: simY, r, age: 0, life: seconds });
+  /** A fireball `r` across that swells and burns out over `seconds`, leaving smoke. `hot`: in the blue flame (a Scorcher's fuel going up). */
+  burst(simX: number, simY: number, r: number, seconds: number, hot = false): void {
+    if (this.bursts.length < 64) this.bursts.push({ x: simX, y: simY, r, age: 0, life: seconds, hot });
   }
 
   /**
@@ -264,11 +265,11 @@ export class FlameLayer {
       }
       // A ball that swells fast, then breaks up into licks of flame.
       const r = b.r * (0.45 + 0.55 * Math.sqrt(u));
-      if (u < 0.5) this.spot(b.x, b.y, r, 255);
+      if (u < 0.5) this.spot(b.x, b.y, r, 255, b.hot);
       for (let k = 0; k < 2 + b.r / 4; k++) {
         const a = Math.random() * Math.PI * 2;
         const d = r * Math.sqrt(Math.random());
-        this.spot(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, 1.5 + Math.random() * Math.max(1.5, b.r * 0.22), 255 * (1 - 0.5 * u));
+        this.spot(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, 1.5 + Math.random() * Math.max(1.5, b.r * 0.22), 255 * (1 - 0.5 * u), b.hot);
       }
       if (u > 0.4) this.smoke(b.x + (Math.random() - 0.5) * r, b.y + (Math.random() - 0.5) * r, 2 + Math.random() * b.r * 0.4, 90 + Math.random() * 60);
     }

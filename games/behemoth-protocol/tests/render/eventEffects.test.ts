@@ -206,10 +206,10 @@ describe('a shot', () => {
 });
 
 describe('an explosion', () => {
-  const blast = (radius: number, extra: { plasma?: boolean; fire?: boolean; huge?: true } = {}, s: Setup = {}) => calls({ type: 'explosion', ...at, radius, ...extra }, s);
+  const blast = (radius: number, extra: { plasma?: boolean; fire?: boolean; huge?: true; hot?: true } = {}, s: Setup = {}) => calls({ type: 'explosion', ...at, radius, ...extra }, s);
 
   it('in a river only splashes, whatever it was', () => {
-    for (const extra of [{}, { plasma: true }, { fire: true }, { huge: true as const }]) expect(blast(60, extra, { wet: true })).toEqual(['fx.splash(5, 6, 60)']);
+    for (const extra of [{}, { plasma: true }, { fire: true }, { huge: true as const }, { fire: true, hot: true as const }]) expect(blast(60, extra, { wet: true })).toEqual(['fx.splash(5, 6, 60)']);
   });
 
   it('on land: a blast and a scorch; from a ballistic missile up, the big one with a shake', () => {
@@ -221,6 +221,11 @@ describe('an explosion', () => {
   it('plasma bursts and a thermobaric round is a fireball, at any size', () => {
     expect(blast(60, { plasma: true })).toEqual(['fx.plasmaBurst(5, 6, 60)', scorch(1.5)]);
     expect(blast(60, { fire: true })).toEqual(['fx.fireball(5, 6, 60)', scorch(1.5)]);
+  });
+
+  it("a Scorcher's fuel going up (`hot`) is the same fireball in the blue flame's colours; a fireball without it as before", () => {
+    expect(blast(12, { fire: true, hot: true })).toEqual(['fx.fireball(5, 6, 12, true)', scorch(1.5)]);
+    expect(blast(12, { fire: true })).toEqual(['fx.fireball(5, 6, 12)', scorch(1.5)]);
   });
 
   it("the BFR's: its own blast, forty scorches (the first twelve close in and larger), the heaviest shake short of the reactor's", () => {
@@ -490,6 +495,7 @@ const ROLLS: { [K in keyof typeof EFFECTS]: readonly (readonly [rolls: number, e
     [1, { type: 'explosion', ...at, radius: 40 }],
     [1, { type: 'explosion', ...at, radius: 30, plasma: true }],
     [1, { type: 'explosion', ...at, radius: 30, fire: true }],
+    [1, { type: 'explosion', ...at, radius: 12, fire: true, hot: true }],
     [40 * 3 + 1, { type: 'explosion', ...at, radius: 90, huge: true }],
   ],
   impact: [[0, { type: 'impact', ...at }]],

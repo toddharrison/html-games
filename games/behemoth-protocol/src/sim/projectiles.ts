@@ -467,15 +467,16 @@ function direct(p: Projectile): HitFrom {
 /**
  * Facing armor (SPEC §7): a vehicle's multiplier for the side the hit lands on. Splash counts as
  * a flank hit and a top hit as a rear one. A direct hit on a flank or the rear throws its own
- * spark (`facingHit`), so players learn to go for them.
+ * spark (`facingHit`), so players learn to go for them. A unit the same on every face
+ * (`EnemyDef.allRound`, the Hedgehog) takes every hit, splash and top too, as a direct hit on its front.
  */
 export function facingMultiplier(w: World, e: Enemy, spec: RoundSpec, from: HitFrom): number {
   const armor = e.def.facing;
   if (!armor) return 1;
-  if (from === 'splash') return armor.flank;
-  if (from === 'top') return armor.rear;
-  const facing = hitFacing(e, from.dx, from.dy);
-  if (facing !== 'front') w.events.push({ type: 'facingHit', facing, x: from.x, y: from.y });
+  if (from === 'splash' && !e.def.allRound) return armor.flank;
+  if (from === 'top' && !e.def.allRound) return armor.rear;
+  const facing = typeof from === 'string' ? 'front' : hitFacing(e, from.dx, from.dy);
+  if (facing !== 'front' && typeof from !== 'string') w.events.push({ type: 'facingHit', facing, x: from.x, y: from.y });
   const m = armor[facing];
   // Armor-piercing rounds ignore part of the armor, never part of a weak spot's bonus.
   return m < 1 ? m + (1 - m) * (spec.penetration ?? 0) : m;

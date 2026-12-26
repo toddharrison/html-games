@@ -316,6 +316,8 @@ export const EFFECTS: { [K in Drawn]: Handler<K> } = {
       return;
     }
     if (ev.plasma) c.fx.plasmaBurst(ev.x, ev.y, ev.radius);
+    // A Scorcher's fuel going up is a fireball in the blue flame's colours (`hot`); every other as it was.
+    else if (ev.fire && ev.hot) c.fx.fireball(ev.x, ev.y, ev.radius, true);
     else if (ev.fire) c.fx.fireball(ev.x, ev.y, ev.radius);
     else if (ev.huge) {
       // The BFR coming down: the biggest blast short of the reactor, and below it.

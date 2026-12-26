@@ -12,7 +12,7 @@ import type { KillCause } from './events';
 import { burnWreck, shootFlame, smoky } from './fire';
 import { frameRight, inFrame } from './frame';
 import { footprint, hitched, hullBox, trailerBox } from './behemoth';
-import { angleDiff, boxBounds, circleIntersectsBox, circleIntersectsRect, clamp, rotateToward, type Box, type Rect } from './math';
+import { angleDiff, boxBounds, circleIntersectsBox, circleIntersectsRect, clamp, distanceToBox, rotateToward, type Box, type Rect } from './math';
 import { objectiveTaken } from './objective';
 import { legged } from './strider';
 import { roundSpec, shotSpec } from './projectiles';
@@ -114,6 +114,8 @@ export function destroyEnemy(w: World, e: Enemy, cause: KillCause): void {
   w.events.push(credited ? { type: 'enemyDestroyed', id: e.id, enemy: e.def.id, x: e.x, y: e.y, cause } : { type: 'enemyBurned', id: e.id, enemy: e.def.id, x: e.x, y: e.y, cause: 'laser' });
   // What its death sets off, before the wreck burns (a bomb goes up however its carrier dies: `goesUp`, sim/bomb.ts).
   for (const k of kinds) k.dies?.(w, e, cause);
+  // A unit whose fuel goes up when it dies (the Scorcher), however it died: its blast is queued as explosive terrain's is.
+  if (e.def.explodes) w.blasts.push({ x: e.x, y: e.y, ...e.def.explodes });
   // A vehicle brews up where it died and its wreck burns (SPEC §6 "Fire"); one crushed flat or lost to the ground doesn't,
   // nor one its kind says went down where it was (a boat in deep water: `goesDown`, sim/boat.ts).
   if (e.def.mobility !== 'foot' && cause !== 'crushed' && cause !== 'hazard' && !kinds.some((k) => k.sinks?.(w, e))) burnWreck(w, e.x, e.y);
@@ -295,9 +297,11 @@ function steerHull(w: World, e: Enemy, dt: number): void {
 
 /**
  * The side of a vehicle a round strikes, from the way it was traveling (dx, dy) and the hull's
- * heading: front or rear within 45° of the hull's axis, a flank between (SPEC §7).
+ * heading: front or rear within 45° of the hull's axis, a flank between (SPEC §7). A unit the same
+ * on every face (`EnemyDef.allRound`) is always struck on its front.
  */
 export function hitFacing(e: Enemy, dx: number, dy: number): Facing {
+  if (e.def.allRound) return 'front';
   const off = Math.abs(angleDiff(e.heading, Math.atan2(-dy, -dx)));
   return off <= Math.PI / 4 ? 'front' : off >= (3 * Math.PI) / 4 ? 'rear' : 'flank';
 }
@@ -383,21 +387,55 @@ export function gunTarget(w: World, at: { x: number; y: number }, target: GunTar
   return { x: b.x, y: b.y, vx: b.vx, vy: b.vy };
 }
 
+/**
+ * What a 'nearest' gun goes for (the Hedgehog's mounts): the nearest of a drone that's out, the
+ * trailer, and the hull, by the distance from the gun's pivot to the nearest point of each (a
+ * drone's middle), within its reach and, if it has an arc, with the middle inside it; `reach` is
+ * that distance. Aimed at its middle, and led as the hull is. Null: nothing there.
+ */
+function nearestTarget(w: World, e: Enemy, at: { x: number; y: number }, m: GunMount): { x: number; y: number; vx: number; vy: number; reach: number } | null {
+  const b = w.behemoth;
+  let best: { x: number; y: number; vx: number; vy: number; reach: number } | null = null;
+  const consider = (x: number, y: number, reach: number) => {
+    if (reach > m.fireRange || (best && reach >= best.reach)) return;
+    if (m.arc && Math.abs(angleDiff(e.heading + (m.arc.at * Math.PI) / 180, Math.atan2(y - at.y, x - at.x))) > (m.arc.half * Math.PI) / 180) return;
+    best = { x, y, vx: b.vx, vy: b.vy, reach };
+  };
+  for (const dr of w.drones) if (dr.alive) consider(dr.x, dr.y, Math.hypot(dr.x - at.x, dr.y - at.y));
+  const t = hitched(b);
+  if (t) consider(t.x, t.y, distanceToBox(trailerBox(t), at.x, at.y));
+  consider(b.x, b.y, distanceToBox(hullBox(b), at.x, at.y));
+  return best;
+}
+
 function aimGun(w: World, e: Enemy, g: EnemyGun, m: GunMount, dt: number, pace: number): void {
   if (!g.weapon) return;
   const weapon = g.weapon;
   const spec = shotSpec(weapon);
   const at = gunPivot(e, m.pivot);
-  const tgt = gunTarget(w, at, m.target, m.fireRange);
+  const near = m.target === 'nearest' ? nearestTarget(w, e, at, m) : undefined;
+  // Nothing of the player's in its arc and reach: it rests on its arc's bearing and lays nothing, an
+  // aim or a volley under way dropped (the reload counts on).
+  if (near === null) {
+    g.turret = rotateToward(g.turret, m.arc ? e.heading + (m.arc.at * Math.PI) / 180 : g.turret, ((m.turretDegPerSec * Math.PI) / 180) * dt);
+    g.cooldown -= dt * pace;
+    g.windup = 0;
+    g.salvoLeft = 0;
+    return;
+  }
+  const tgt = near ?? gunTarget(w, at, m.target, m.fireRange);
   const d = Math.hypot(tgt.x - at.x, tgt.y - at.y);
+  // How far it is for the gun's reach: to the middle, or for a 'nearest' gun to its nearest point.
+  const range = near ? near.reach : d;
   // Lead the target by the round's flight time (missiles home, so they just point at it; a
   // battery lays its guns on the zone it will mark; a flame is there at once).
   const lead = weapon.barrage ? barrageLead(weapon) : spec.kind === 'shell' || spec.kind === 'bullet' ? d / spec.speed : 0;
   const want = Math.atan2(tgt.y + tgt.vy * lead - at.y, tgt.x + tgt.vx * lead - at.x);
   // A gun laid for crossfire turns only so far either side of its hull (SPEC §7.4 hedge gun), and a
-  // gun truck's only so far either side of astern (SPEC §4.4): it holds at the edge of its arc, and
-  // can't fire until the target comes into it.
-  const mount = g === e ? (e.def.crossfire ? { arc: e.def.crossfire.arc, at: e.heading } : e.def.tailGun ? { arc: e.def.tailGun.arc, at: e.heading + Math.PI } : null) : null;
+  // gun truck's only so far either side of astern (SPEC §4.4), and an extra turret with an arc only
+  // within it (the Hedgehog's mounts): it holds at the edge of its arc, and can't fire until the
+  // target comes into it.
+  const mount = g === e ? (e.def.crossfire ? { arc: e.def.crossfire.arc, at: e.heading } : e.def.tailGun ? { arc: e.def.tailGun.arc, at: e.heading + Math.PI } : null) : m.arc ? { arc: m.arc.half, at: e.heading + (m.arc.at * Math.PI) / 180 } : null;
   const arc = mount ? (mount.arc * Math.PI) / 180 : 0;
   const lay = mount ? mount.at + Math.max(-arc, Math.min(arc, angleDiff(mount.at, want))) : want;
   g.turret = rotateToward(g.turret, lay, ((m.turretDegPerSec * Math.PI) / 180) * dt);
@@ -424,7 +462,7 @@ function aimGun(w: World, e: Enemy, g: EnemyGun, m: GunMount, dt: number, pace: 
   // A gun that can't engage up close (SPEC §7.1 barrage tank's pod): with its target inside the
   // mount's minimum range it lays nothing, drops an aim under way, and cuts off its volley. The
   // reload counts on, so it lays again (a whole aim) once the target is back outside.
-  if (m.minRange !== undefined && d < m.minRange) {
+  if (m.minRange !== undefined && range < m.minRange) {
     g.windup = 0;
     g.salvoLeft = 0;
     return;
@@ -454,7 +492,7 @@ function aimGun(w: World, e: Enemy, g: EnemyGun, m: GunMount, dt: number, pace: 
     return;
   }
 
-  if (g.cooldown > 0 || d > m.fireRange) return;
+  if (g.cooldown > 0 || range > m.fireRange) return;
   // Lobbed fire can't be laid on anything inside its minimum range.
   if (spec.kind === 'shell' && spec.lobbed && d < spec.minRange) return;
   if (Math.abs(angleDiff(g.turret, want)) > ENEMY.aimTolerance) return;

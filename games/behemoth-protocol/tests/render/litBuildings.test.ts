@@ -438,8 +438,9 @@ describe('what puts a building\'s lights out', () => {
   });
 
   it('puts out the same buildings when the same battle is played twice, one sim step a frame or several', { timeout: 60_000 }, () => {
-    const play = (perFrame: number) => {
-      const w = createWorld({ seed: 2, frameWidth: 480, fieldRows: FIELD, recipe: { biome: 'temperate', approach: 'urban' }, behemoth: newRun(2).behemoth, condition: 'night' });
+    // Four seeded battles (temperate, urban, night) on the bot: each played again puts out what it did, and between them some go out.
+    const play = (seed: number, perFrame: number) => {
+      const w = createWorld({ seed, frameWidth: 480, fieldRows: FIELD, recipe: { biome: 'temperate', approach: 'urban' }, behemoth: newRun(seed).behemoth, condition: 'night' });
       const lb = new LitBuildings(w.terrain);
       lb.step(w);
       let out = new Set<string>();
@@ -451,10 +452,14 @@ describe('what puts a building\'s lights out', () => {
       }
       return [...out].sort();
     };
-    const once = play(1);
-    expect(once.length).toBeGreaterThan(0);
-    expect(play(1)).toEqual(once);
-    expect(play(3)).toEqual(once);
+    let out = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const once = play(seed, 1);
+      out += once.length;
+      expect(play(seed, 1), `seed ${seed}`).toEqual(once);
+      expect(play(seed, 3), `seed ${seed}`).toEqual(once);
+    }
+    expect(out).toBeGreaterThan(0);
   });
 
   it('on the title\'s attract battle, is placed and put out through the run-ahead, the same on every showing, sharing the posts\' ground', () => {

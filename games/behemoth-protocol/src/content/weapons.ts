@@ -286,6 +286,7 @@ export type WeaponId =
   | 'trainMissiles'
   | 'trainAutocannon'
   | 'trainFlamer'
+  | 'scorcherFlamer'
   | 'trainHowitzer'
   | 'pitHowitzer'
   | 'trainRockets'
@@ -1731,6 +1732,28 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       damage: 0.8,
       tileDamage: 1,
       range: 112.5,
+      cone: 0.2,
+      spread: 0,
+      burn: { dps: 4, duration: 2 },
+    },
+  },
+  scorcherFlamer: {
+    id: 'scorcherFlamer',
+    name: 'Scorcher flamethrower',
+    short: 'Flamer',
+    role: 'auto',
+    category: 'munitions',
+    // A Scorcher's flame projector (SPEC §7): the engines' fire on a car, with half their reach and
+    // half their burst (a second of licks, about 8 on the hull against their 16), and their recovery.
+    reload: 3,
+    muzzle: 5,
+    traverseDegPerSec: 240,
+    salvo: { count: 10, interval: 0.1 },
+    projectile: {
+      kind: 'flame',
+      damage: 0.8,
+      tileDamage: 1,
+      range: 58,
       cone: 0.2,
       spread: 0,
       burn: { dps: 4, duration: 2 },

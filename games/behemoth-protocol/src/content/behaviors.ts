@@ -418,7 +418,36 @@ export interface HoldStretchDef extends Common {
   lead: number;
 }
 
-export type BehaviorDef = SkirmisherDef | HoldAheadDef | AmbusherDef | SkirmishLineDef | FixedDef | ConvoyDef | ChargeDef | StalkerDef | ScreenDef | RaiderDef | GuardDef | SpotterDef | CommanderDef | CarrierDef | GetawayDef | PatrolDef | HoldStretchDef;
+/**
+ * Sits in the hull's way (the Hedgehog; `sim/ai/blocker.ts`). While the hull's nose is short of it,
+ * it makes for the ground the hull will drive over at its own place along the field (the hull's line
+ * where the hull will be when it gets there, by its present course, looking at most `lead` s ahead)
+ * and stops there. Once the nose has reached it, it turns and plods after the hull's tail flat out.
+ * It never backs away, seeks no cover, keeps no face toward the hull, and never flees: the hull and
+ * its path are no obstacle to it, so it goes where it means to and is run down there or passed.
+ */
+export interface BlockerDef extends Common {
+  kind: 'blocker';
+  lead: number;
+}
+
+/**
+ * Burns the hull from alongside (the Scorcher; `sim/ai/alongside.ts`): with its main gun's reload all
+ * but up (`ready` s or less left) or a burst being laid or fired, it runs in to its place alongside
+ * the hull on the flank it is on, `gap` beyond the hull's side, `abeam` ahead of its middle, and holds
+ * there; the rest of the time (the projector recovering) it sheers off to `out` beyond the hull's side,
+ * `back` behind its middle, where it is a harder target, keeping pace. Every point is kept in view.
+ */
+export interface AlongsideDef extends Common {
+  kind: 'alongside';
+  gap: number;
+  abeam: number;
+  out: number;
+  back: number;
+  ready: number;
+}
+
+export type BehaviorDef = SkirmisherDef | HoldAheadDef | AmbusherDef | SkirmishLineDef | FixedDef | ConvoyDef | ChargeDef | StalkerDef | ScreenDef | RaiderDef | GuardDef | SpotterDef | CommanderDef | CarrierDef | GetawayDef | PatrolDef | HoldStretchDef | BlockerDef | AlongsideDef;
 export type BehaviorKind = BehaviorDef['kind'];
 
 /** A behavior's settings: the unit's own numbers, with the preset's defaults for anything it leaves out. */
@@ -520,6 +549,15 @@ export function patrol(o: Omit<PatrolDef, 'kind' | 'siege'>): PatrolDef {
 /** No last-stand ring: its stretch is all the water it has, and it closes on a stopped hull along that. */
 export function holdStretch(o: Omit<HoldStretchDef, 'kind' | 'siege'>): HoldStretchDef {
   return { kind: 'holdStretch', siege: null, ...o };
+}
+
+export function blocker(o: Opts<BlockerDef, 'lead' | 'siege'>): BlockerDef {
+  return { kind: 'blocker', rearInset: 0, ...o };
+}
+
+/** No last-stand ring: its places are the hull's, so it runs in on a stopped hull as on a moving one. */
+export function alongside(o: Opts<AlongsideDef, 'gap' | 'abeam' | 'out' | 'back' | 'ready'>): AlongsideDef {
+  return { kind: 'alongside', rearInset: 0.12, siege: null, ...o };
 }
 
 export function stalker(o: Opts<StalkerDef, 'hold' | 'siege' | 'rearInset'>): StalkerDef {

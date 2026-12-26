@@ -416,7 +416,10 @@ describe('the sim is untouched by the quality', () => {
       vi.stubGlobal('document', { createElement: () => ({}) });
       await startLight('off', load);
     } else await withPilot(quality);
-    const w = createWorld({ frameWidth: 324, fieldRows: 21, seed: 11, behemoth: newRun(11, 'class2').behemoth, recipe: { biome: 'temperate', approach: null }, condition: 'thunderstorm' });
+    const opts = { frameWidth: 324, fieldRows: 21, seed: 11, behemoth: newRun(11, 'class2').behemoth, recipe: { biome: 'temperate' as const, approach: null }, condition: 'thunderstorm' as const };
+    // The mix as it was when the hash was written down: without the Hedgehog and the Scorcher, added after.
+    const { hedgehog: _h, scorcher: _s, ...mix } = createWorld(opts).mix;
+    const w = createWorld({ ...opts, mix });
     const b = w.behemoth;
     for (let i = 0; i < 2; i++) spawnEnemy(w, 'lightTank', b.x + 110, b.y - 30 + 60 * i);
     for (let i = 0; i < 3; i++) spawnEnemy(w, 'infantry', b.x + 90, b.y - 40 + 40 * i);

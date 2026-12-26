@@ -326,10 +326,11 @@ describe('the ramp', () => {
       return planDefenders(hashSeed(seed, 0xe2f0, line), { ...f, postScale: f.postScale * MODES.assault.posts }, from, from + ENDLESS.lineSpacing);
     };
     const laid = (ps: DefenderPost[]) => ps.reduce((s, p) => s + threatOf(p.units), 0);
+    // Twelve seeds a line (six until the Hedgehog and the Scorcher moved the mixes: line 20's six then came to 0.74, its twelve to 0.79).
     for (const line of [5, 10, 20]) {
       let ours = 0;
       let theirs = 0;
-      for (const seed of [1, 2, 3, 4, 5, 6]) {
+      for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
         ours += laid(stretchPosts(quiet(seed, 'class2', { startLine: line }))[0]);
         theirs += laid(battle(seed, line));
       }

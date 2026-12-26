@@ -5,7 +5,7 @@
  * Each is written at life (a pixel is about half a metre) and stood `scale` times as tall (SPEC
  * §11.5 "The look": small things a little taller than life, so the light has some form to work
  * on): a vehicle about the light tank's size or smaller half as tall again (`SMALL`), as the light
- * tank is (heights/enemies.ts); the heavy tank, the APC, and the hauler a quarter (`MID`); the
+ * tank is (heights/enemies.ts); the heavy tank, the APC, the hauler, and the Hedgehog a quarter (`MID`); the
  * siege tank and the mobile command post, which are the Behemoth's size, at life (`LIFE`). `scale`
  * is kept in each group, for the tests.
  */
@@ -91,6 +91,18 @@ export const hovercraft = stood(SMALL, { skirt: 1.2, deck: 2.2, bow: 1.6, fan: 2
 
 /** The bomb truck: tyre tops, the bed, the cab and windscreen, the bomb drum lying along the bed (its top along its middle), the fuse box on it. */
 export const bombTruck = stood(SMALL, { wheel: 2.2, bed: 1.8, cab: 4.2, windscreen: 3.7, drum: 3.6, fuse: 3.8 });
+
+/**
+ * The Hedgehog: its tracks, the low deck (its rim bevelled down to `rim`, the front faces lower
+ * still, to `glacis`), the squat cupola in its middle and its hatch, the eight sockets round the
+ * rim; each mount on its socket (its ring's foot, its domed top), its barrels standing clear over the
+ * deck and the cupola, and the autocannon's muzzle brake. Low as it is wide: its deck under the heavy
+ * tank's hull, its guns under the heavy tank's turret.
+ */
+export const hedgehog = stood(MID, { track: 2.2, deck: 3, rim: 2.7, glacis: 2.5, cupola: 3.6, hatch: 3.8, socket: 3.1, mountFoot: 3.5, mountTop: 4.4, guns: 4, brake: 4.1 });
+
+/** The Scorcher: tyre tops, the tub's armoured sides and its open floor, the bonnet and the windscreen, the fuel tank across its tail (round across, its top along its middle); the projector on its swivel (the swivel's foot and domed top, the nozzle clear of the windscreen). */
+export const scorcher = stood(SMALL, { wheel: 2.2, side: 2.4, floor: 1.4, bonnet: 2.6, windscreen: 3, tank: 2.8, swivelFoot: 3.2, swivelTop: 3.8, nozzle: 3.5 });
 
 /**
  * The spider walker: its carapace held up on six legs, open air under it down to `under`, its rim

@@ -25,7 +25,7 @@ vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, Ble
 /** A texture's size, its pixels, and its frames with their rectangles. */
 const pin = (tex: OldTexture) => hashOf(`${tex.w}x${tex.h}`, tex.rgba, [...tex.frames].map(([name, f]) => `${name}:${f.x},${f.y},${f.w},${f.h}`).join(' '));
 
-/** Every texture the boot makes (`generatePlaceholderArt` and each hull's own): 424 of them, 598 pictures counting a sheet's frames. */
+/** Every texture the boot makes (`generatePlaceholderArt` and each hull's own): 431 of them, 605 pictures counting a sheet's frames (424 and 598 before the Hedgehog's four and the Scorcher's three). */
 const BOOT: Record<string, string> = {
   mapicons_temperate: '39bbba7e',
   mapicons_arctic: '234cefa5',
@@ -165,6 +165,11 @@ const BOOT: Record<string, string> = {
   ht_body: '4ed7d5aa',
   ht_wreck: '7356ade0',
   ht_turret: '482b56f1',
+  // Added for the Hedgehog (its body, wreck, and the twin gun's and the autocannon's mounts): new textures, every other pin as it was.
+  hedgehog_body: '7516ef2a',
+  hedgehog_wreck: '43a3715e',
+  hedgehog_twin: 'd72ad968',
+  hedgehog_auto: 'a5df10ee',
   apc_body: 'fce811ac',
   apc_open: '6bee2834',
   apc_wreck: 'ea7a77de',
@@ -186,6 +191,10 @@ const BOOT: Record<string, string> = {
   jeep_body: 'c8cd18dd',
   jeep_lit: 'df38103f',
   jeep_wreck: '9f6b7c3f',
+  // Added for the Scorcher (its body, wreck, and flame projector): new textures, every other pin as it was.
+  scorcher_body: '7a7257be',
+  scorcher_wreck: 'a24a1a2c',
+  scorcher_gun: 'e1002de4',
   inf_1: '5ee00003',
   inf_2: '03b43728',
   inf_3: '01cc14ab',
@@ -531,8 +540,8 @@ describe('the old art, pinned', { timeout: 60_000 }, () => {
   it('every texture the boot makes is what it was', () => {
     const art = oldArt();
     expect(Object.fromEntries([...art].map(([key, tex]) => [key, pin(tex)]))).toEqual(BOOT);
-    expect(art.size).toBe(424);
-    expect([...art.values()].reduce((n, tex) => n + Math.max(1, tex.frames.size), 0)).toBe(598);
+    expect(art.size).toBe(431);
+    expect([...art.values()].reduce((n, tex) => n + Math.max(1, tex.frames.size), 0)).toBe(605);
   });
 
   it('both terrain sheets of every biome and look are what they were', () => {

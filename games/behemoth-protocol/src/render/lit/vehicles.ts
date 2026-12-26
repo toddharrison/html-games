@@ -1,4 +1,4 @@
-import { APC_ART, BOMB_TRUCK, GUN_TRUCK, HAUL, HOVER, HT, LASER_LIGHT, LAYER, ML, MOBILE_POST, PD_MOUNT, RADAR, SIEGE, WALKER } from '../oldPictures/placeholder';
+import { APC_ART, BOMB_TRUCK, GUN_TRUCK, HAUL, HEDGEHOG, hedgehogDeck, hedgehogEdge, hedgehogRim, HOVER, HT, LASER_LIGHT, LAYER, ML, MOBILE_POST, PD_MOUNT, RADAR, SCORCHER, SIEGE, WALKER } from '../oldPictures/placeholder';
 import { PAL } from '../palette';
 import { HEIGHTS } from './heights';
 import { dome, inset, paint, type LitPainter, type LitPicture, type Z } from './picture';
@@ -8,8 +8,9 @@ import type { Entry, LitFamily } from './family';
  * The enemy's vehicles as lit pictures (SPEC §11.5): the heavy tank, the APC (ramp up and down), the
  * missile launcher, the mobile radar and its dish, the siege tank's hull, turret, and rear gun, the
  * twin's turret and the barrage tank's pod, the mobile command post, the hauler, the mine layer, the
- * gun truck, the hovercraft, the bomb truck, the spider walker (body, both steps, turret), the two
- * point-defense mounts, and every wreck. Each keeps the old art's shape, size, and pivot
+ * gun truck, the hovercraft, the bomb truck, the spider walker (body, both steps, turret), the
+ * Hedgehog and its two mounts, the Scorcher and its projector, the two point-defense mounts, and
+ * every wreck. Each keeps the old art's shape, size, and pivot
  * (render/oldPictures/placeholder.ts), drawn in the same order, so every pixel the old picture paints is painted
  * and no other; each material is one colour (the old lit edges, shaded rows, and lit glacis plates
  * are the hull's own red, and their shape is in the heights); the outline, panel seams, grilles,
@@ -530,6 +531,82 @@ function gunTruckGun(): LitPicture {
   });
 }
 
+// ── The Hedgehog and the Scorcher ────────────────────────────────────────────────────────────
+
+/** The Hedgehog: its short tracks, the low eight-sided deck (its rim bevelled, its front faces lower), the squat cupola and its hatch, the eight sockets its mounts turn in. */
+function hedgehogBody(dead: boolean): LitPicture {
+  const { w, h } = HEDGEHOG.body;
+  const [cx, cy] = [w / 2, h / 2];
+  const T = HEIGHTS.hedgehog;
+  const c = dead ? DEAD : LIVE;
+  const face = (x: number) => (x + 0.5 - cx > 6 ? T.glacis : T.rim);
+  return paint(w, h, (p) => {
+    const b = slumped(p, ruin(dead));
+    for (const y0 of [0, h - 5]) track(b, 4, y0, w - 8, 5, c, T.track, [y0 + 1, y0 + 3]);
+    p.shape(hedgehogDeck, c.main, at((x, y) => (hedgehogEdge(x, y) ? face(x) - 0.3 : hedgehogRim(x, y) ? face(x) : T.deck), ruin(dead)), OUT);
+    b.disc(cx, cy, 4, OUT, T.cupola - 0.4);
+    b.disc(cx, cy, 3, c.main, domed(cx, cy, 4, T.cupola - 0.4, T.cupola));
+    b.disc(cx - 1, cy, 1.2, c.dark, T.hatch);
+    for (const m of HEDGEHOG.mounts) {
+      b.disc(cx + m.x, cy + m.y, 3, OUT, T.socket - 0.2);
+      b.disc(cx + m.x, cy + m.y, 2, c.dark, T.socket);
+    }
+    if (dead) embers(p, [[7, 9], [15, 14], [10, 16], [17, 8]]);
+  });
+}
+
+/** A Hedgehog's mount on its socket: a domed ring, and its twin gun's two short barrels or its autocannon's one with a muzzle brake. */
+function hedgehogGun(gun: 'twin' | 'auto'): LitPicture {
+  const { w, h, pivotX } = HEDGEHOG[gun];
+  const T = HEIGHTS.hedgehog;
+  return paint(w, h, (p) => {
+    if (gun === 'twin') {
+      p.rect(3, 1, w - 3, 1, OUT, T.guns);
+      p.rect(3, 3, w - 3, 1, OUT, T.guns);
+    } else {
+      p.rect(3, 2, w - 3, 1, OUT, T.guns);
+      p.rect(w - 2, 1, 2, 3, OUT, T.brake);
+    }
+    p.disc(pivotX, 2.5, 2.3, OUT, T.mountFoot);
+    p.disc(pivotX, 2.5, 1.5, PAL.enemy, domed(pivotX, 2.5, 2.3, T.mountFoot, T.mountTop));
+  });
+}
+
+/** The Scorcher: tyre tops, the open tub (its sides, the floor amidships, the bonnet forward), the windscreen, the fuel tank across its tail and its strap. */
+function scorcherBody(dead: boolean): LitPicture {
+  const { w, h } = SCORCHER.body;
+  const T = HEIGHTS.scorcher;
+  const c = dead ? DEAD : LIVE;
+  const tank = (_x: number, y: number) => T.side + (T.tank - T.side) * Math.sqrt(Math.max(0, 1 - ((y + 0.5 - h / 2) / 2.2) ** 2));
+  return paint(w, h, (p) => {
+    const b = slumped(p, ruin(dead));
+    for (const x of [1, w - 4]) {
+      b.rect(x, 0, 3, 1, OUT, T.wheel);
+      b.rect(x, h - 1, 3, 1, OUT, T.wheel);
+    }
+    b.rect(0, 1, w, h - 2, OUT, T.side - 0.3);
+    b.rect(1, 1, w - 2, h - 2, c.main, (x, y) => (x >= 8 && y >= 2 && y < h - 2 ? (x === w - 2 ? T.bonnet - 0.3 : T.bonnet) : T.side));
+    b.rect(3, 2, 4, h - 4, c.floor, T.floor);
+    b.rect(7, 2, 1, h - 4, c.glass, T.windscreen);
+    b.rect(1, 2, 2, h - 4, dead ? PAL.hole : PAL.warn, dead ? T.floor : tank);
+    p.mark(2, 4, OUT);
+    if (dead) embers(p, [[4, 3], [1, 4]]);
+  });
+}
+
+/** The Scorcher's projector: a domed swivel, the thick nozzle off it standing clear of the windscreen, the blue pilot light at its tip. */
+function scorcherGun(): LitPicture {
+  const { w, h, pivotX } = SCORCHER.gun;
+  const T = HEIGHTS.scorcher;
+  return paint(w, h, (p) => {
+    p.rect(3, 1, w - 3, 3, OUT, T.nozzle - 0.3);
+    p.rect(3, 2, w - 4, 1, PAL.steelMid, T.nozzle);
+    p.px(w - 1, 2, PAL.torchHot, T.nozzle);
+    p.disc(pivotX, 2.5, 2.3, OUT, T.swivelFoot);
+    p.disc(pivotX, 2.5, 1.5, PAL.enemy, domed(pivotX, 2.5, 2.3, T.swivelFoot, T.swivelTop));
+  });
+}
+
 // ── The spider walker ────────────────────────────────────────────────────────────────────────
 
 /**
@@ -658,6 +735,13 @@ export function vehiclePictures(): Entry[] {
     ['walker_step_b', walkerBody(false, 1)],
     ['walker_wreck', walkerBody(true)],
     ['walker_turret', walkerTurret()],
+    ['hedgehog_body', hedgehogBody(false)],
+    ['hedgehog_wreck', hedgehogBody(true)],
+    ['hedgehog_twin', hedgehogGun('twin')],
+    ['hedgehog_auto', hedgehogGun('auto')],
+    ['scorcher_body', scorcherBody(false)],
+    ['scorcher_wreck', scorcherBody(true)],
+    ['scorcher_gun', scorcherGun()],
     ['pd_mount', pointDefense(false)],
     ['pd_laser_mount', pointDefense(true)],
   ];

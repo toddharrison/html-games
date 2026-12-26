@@ -1,4 +1,4 @@
-import { ambusher, carrier, charge, commander, convoy, fixed, getaway, holdAhead, holdStretch, patrol, raider, skirmisher, skirmishLine, spotter, stalker, type BehaviorDef } from './behaviors';
+import { alongside, ambusher, blocker, carrier, charge, commander, convoy, fixed, getaway, holdAhead, holdStretch, patrol, raider, skirmisher, skirmishLine, spotter, stalker, type BehaviorDef } from './behaviors';
 import type { BiomeId } from './biomes';
 import type { ObstacleClass } from './obstacles';
 import type { UnitMobility } from './terrain';
@@ -32,6 +32,8 @@ export type EnemyId =
   | 'hovercraft'
   | 'patrolBoat'
   | 'gunboat'
+  | 'hedgehog'
+  | 'scorcher'
   | 'commandPost'
   | 'mobilePost'
   | 'artillery'
@@ -112,9 +114,12 @@ export type SpawnPlacement = 'edges' | 'ahead' | 'cover' | 'edge' | 'hedge' | 'b
  * What a unit's extra turret shoots at (SPEC §7 siege tank: each turret tracks its own target).
  * 'behemoth': the hull. 'support': the Behemoth's support first: a repair drone that's out, then
  * the trailer, then the hull. 'drone': the nearest drone of any kind within the gun's reach, else the
- * hull (SPEC §7.12 riflemen: a drone is what a rifle can really hurt).
+ * hull (SPEC §7.12 riflemen: a drone is what a rifle can really hurt). 'nearest': whichever of a
+ * drone that's out, the trailer, and the hull is nearest, within the gun's reach (to the nearest
+ * point of a hull or trailer, where the others measure to its middle) and inside its `arc` if it has
+ * one; with none of them there it lays nothing, and rests on its arc's bearing (the Hedgehog's mounts).
  */
-export type GunTarget = 'behemoth' | 'support' | 'drone';
+export type GunTarget = 'behemoth' | 'support' | 'drone' | 'nearest';
 
 /** A turret beyond the unit's main one (which turns on the unit's center with `EnemyDef.weapon`). */
 export interface EnemyTurretDef {
@@ -127,6 +132,12 @@ export interface EnemyTurretDef {
   minRange?: number;
   aimTime: number;
   target: GunTarget;
+  /**
+   * The part of the circle it covers (the Hedgehog's mounts): `half` degrees either side of `at`, a
+   * bearing from the bow, clockwise (to the right). It turns only within it, holding at its edge, and
+   * so fires only on what comes into it. Missing = it turns all the way round.
+   */
+  arc?: { at: number; half: number };
 }
 
 export interface EnemyDef {
@@ -219,6 +230,17 @@ export interface EnemyDef {
   ecm?: { range: number; scatter: readonly [number, number] };
   /** A biome's own unit (SPEC §7.4): found only in that biome, whatever the doctrine's mix says. */
   biome?: BiomeId;
+  /**
+   * The same plate on every face (the Hedgehog): every hit, direct, splash, or a lobbed shell, lands
+   * as a direct hit on its front, by `facing.front`, and none throws a flank or rear hit's spark.
+   */
+  allRound?: true;
+  /**
+   * Its fuel goes up when it dies (the Scorcher), however it dies: a blast of this size where it
+   * stood, set off as explosive terrain's is (`MaterialDef.explodes`, `stepHazards`), hurting
+   * whatever is in it, its own side included. `hot`: drawn in the blue flame's colours.
+   */
+  explodes?: { radius: number; damage: number; fuse: number; fire?: boolean; hot?: boolean };
   /**
    * It carries a bomb (SPEC §7.4 bomb truck): however it dies (shot, rammed, caught in a blast, or
    * driving into the hull) it goes up in a blast of this size, and the hull takes far more from it
@@ -547,6 +569,20 @@ function trainVehicle() {
 /** The siege tank's rear-deck autocannon, which the barrage tank keeps: for the drones and the trailer, then the hull. */
 function rearAutocannon(): EnemyTurretDef {
   return { weapon: 'siegeAutocannon', pivot: { x: -9, y: 0 }, turretDegPerSec: 140, fireRange: 200, aimTime: 0.5, target: 'support' };
+}
+
+/**
+ * One of a Hedgehog's eight small guns, standing at the edge of its hull (`x`, `y`) on the bearing
+ * `at` from its middle: it covers the part of the circle 65° either side of that bearing (wider than
+ * 60° so a neighbour still bears on the bearing between them from 25 out, its pivot being off the
+ * middle), picks the nearest of a drone, the trailer, and the hull in that part and inside 130 of
+ * it, and turns at its weapon's own rate. Its weapon's own range is longer (200, 220): the mount
+ * holds it to 130.
+ */
+function spine(weapon: 'truckGun' | 'apcAutocannon', x: number, y: number, at: number): EnemyTurretDef {
+  return weapon === 'truckGun'
+    ? { weapon, pivot: { x, y }, turretDegPerSec: 160, fireRange: 130, aimTime: 0.45, target: 'nearest', arc: { at, half: 65 } }
+    : { weapon, pivot: { x, y }, turretDegPerSec: 140, fireRange: 130, aimTime: 0.55, target: 'nearest', arc: { at, half: 65 } };
 }
 
 /**
@@ -1663,6 +1699,85 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     // from it. It opens fire once it bears 50° off the hull's bow (the flank's arc begins at 45°): for a
     // hull on its lane that is the hull's middle within about 100 of level with it.
     boat: { draft: 'deep', pace: 0.4, abaft: 50 },
+  },
+  hedgehog: {
+    // A low, wide, slow hull ringed with small guns (the user, Dec 25, 2026: "slow, tough and bristling
+    // with small weapons in all directions"): no main gun and no soft side, so there is no back to get
+    // round. It makes for the ground ahead of the hull and sits in the way; passed, it plods after the
+    // hull and is left behind. Go round it, pay to cross it, or kill it from beyond its short reach.
+    id: 'hedgehog',
+    name: 'Hedgehog',
+    // Between a heavy tank (90) and the siege tank (360).
+    hp: 220,
+    targetClass: 'heavy',
+    // Every face takes what a vehicle's front takes.
+    facing: VEHICLE_FACING,
+    allRound: true,
+    reverseSpeed: 0,
+    radius: 12,
+    obstacle: 'heavy',
+    mobility: 'tracked',
+    canHide: false,
+    // Under every hull's undamaged minimum (the Dreadnought's 13): nothing it chases is caught.
+    maxSpeed: 10,
+    accel: 10,
+    turretDegPerSec: 0,
+    weapon: null,
+    fireRange: 0,
+    aimTime: 0,
+    behavior: blocker({ lead: 4, siege: { minRange: 60, maxRange: 90, angularSpeed: 0.05, coverReach: 0 } }),
+    spawn: 'ahead',
+    threat: 3,
+    salvage: 28,
+    // Eight mounts round the edge, one every 45° from the bow, clockwise: twin guns on the four faces,
+    // light autocannons on the four corners. Each bearing is covered by two or three of them.
+    turrets: [
+      spine('truckGun', 9, 0, 0),
+      spine('apcAutocannon', 6.5, 6.5, 45),
+      spine('truckGun', 0, 9, 90),
+      spine('apcAutocannon', -6.5, 6.5, 135),
+      spine('truckGun', -9, 0, 180),
+      spine('apcAutocannon', -6.5, -6.5, -135),
+      spine('truckGun', 0, -9, -90),
+      spine('apcAutocannon', 6.5, -6.5, -45),
+    ],
+    callout: { text: 'Hedgehogs\nGuns on every side. Stay out of their reach.', per: 'first' },
+  },
+  scorcher: {
+    // A small open car with a fuel tank and a flame projector (the user, Dec 25, 2026: "a small ground
+    // vehicle with a short ranged flame thrower (blue flame)"): the engines' fire on the open field.
+    // It runs in alongside, burns the hull for a burst, sheers off while the projector recovers, and
+    // comes again. However it dies, its fuel goes up (the user, Dec 25, 2026: "have the scorcher
+    // explode when destroyed").
+    id: 'scorcher',
+    name: 'Scorcher',
+    // Lower than a gun truck's 45, so its own blast sets off an unhurt one beside it.
+    hp: 30,
+    targetClass: 'light',
+    facing: VEHICLE_FACING,
+    reverseSpeed: 0,
+    radius: 5,
+    obstacle: 'light',
+    mobility: 'tracked',
+    canHide: false,
+    // The gun truck's: it overhauls any hull at cruise.
+    maxSpeed: 95,
+    accel: 90,
+    turretDegPerSec: 240,
+    weapon: 'scorcherFlamer',
+    // To the hull's middle: from inside this its flame (58 from a nozzle 5 ahead) always reaches the hull's side.
+    fireRange: 50,
+    aimTime: 0.35,
+    // Alongside 9 beyond the side, abeam the middle (inside its blast's reach, 12, of the side); between
+    // bursts 60 out and 20 back; it turns in again with 0.9 s of its reload left.
+    behavior: alongside({ gap: 9, abeam: 0, out: 60, back: 20, ready: 0.9 }),
+    spawn: 'edges',
+    threat: 1.25,
+    salvage: 6,
+    notFirst: true,
+    // A third of the bomb truck's reach (36), two fifths of its damage (100); fuel going up.
+    explodes: { radius: 12, damage: 40, fuse: 0, fire: true, hot: true },
+    callout: { text: "Scorchers\nBlue flame burns armor. Don't let them alongside.", per: 'first' },
   },
   trainEngine: {
     // An armored train's engine (SPEC §4.4 Intercept, §7.3): it pulls its section, and it's the

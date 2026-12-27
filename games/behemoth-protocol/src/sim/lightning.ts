@@ -168,14 +168,14 @@ function land(w: World, rng: Rng, m: LightningMark): void {
 
 /**
  * Lightning on the Behemoth: from above, so the whole hull flashes (arc `top`); one armor zone,
- * picked at random, takes it, and what gets through strikes inside.
+ * picked at random, takes it, and what gets through strikes inside. It is heat (SPEC §5.7).
  */
 function topHit(b: BehemothState, damage: number, rng: Rng, w: World, at: { x: number; y: number }): void {
   if (b.destroyed) return;
   w.events.push({ type: 'behemothHit', arc: 'top', damage, x: at.x, y: at.y });
   const arc = rng.pick(ARMOR_ARCS);
-  const through = damageArmor(b, arc, damage);
-  if (through > 0) damageComponent(b, pickInternal(b, arc, rng), through, w.events);
+  const through = damageArmor(b, arc, damage, 'heat');
+  if (through > 0) damageComponent(b, pickInternal(b, arc, rng), through, w.events, 'heat');
 }
 
 /** The nearest unit not yet struck within leaping range (body to body), with a clear line. */

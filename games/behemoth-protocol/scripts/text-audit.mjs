@@ -117,6 +117,22 @@ const DEPOT_STAGE = `
     state(name + ' armor grade', () => { open(); d.select({ kind: 'armorGrade' }); });
     state(name + ' part armor', () => { open(); d.select({ kind: 'part', id: 'armor' }); });
   }
+  // Kinds of armor (SPEC §5.7): reactive at Gen 3 for sale (the tallest offer panel, its two lines), face-hardened
+  // at Gen 3 (the widest name, in the list and selected); a hull fitted with reactive armor (its armor panel, a
+  // face-hardened Gen 3 to replace it with); a plain higher grade over a plated reactive armor (both amber lines).
+  const offered = (run, offer) => ({ ...run, depot: { ...run.depot, armorOffer: { ...offer, sold: false } } });
+  const kinds = [
+    ['kind reactive', offered(runs.rich, { gen: 3, kind: 'reactive' })],
+    ['kind face-hardened', offered(runs.rich, { gen: 3, kind: 'faceHardened' })],
+    ['kind fitted', { ...offered(runs.rich, { gen: 3, kind: 'faceHardened' }), behemoth: { ...runs.rich.behemoth, armorFit: { gen: 2, kind: 'reactive' } } }],
+    ['kind given up', plated(offered(runs.rich, { gen: 3 }), { armorFit: { gen: 2, kind: 'reactive' } })],
+  ];
+  for (const [name, run] of kinds) {
+    const open = () => { d.ctx = { ...d.ctx, run }; d.history = []; d.confirmLeave = false; };
+    state(name + ' list scrolled', () => { open(); d.select(null); d.scrollStock(999); });
+    state(name + ' armor grade', () => { open(); d.scrollStock(999); d.select({ kind: 'armorGrade' }); });
+    state(name + ' part armor', () => { open(); d.select({ kind: 'part', id: 'armor' }); });
+  }
   // Weapon generations (SPEC §8.2a): every weapon for sale at Gen 3 (the widest name, "Gen 3 ballistic missile
   // launcher", in the list and its panel), and every weapon fitted at Gen 3 (its panel, its Install list).
   const stepped = (() => {
@@ -218,7 +234,9 @@ const MAP_STAGE = `
   const battle = nodes.find((n) => n.kind === 'battle');
   const at = { sector: m.sector, node: battle.id };
   // A missed objective says what it cost (the longest figure the extraction pay could lose).
-  const report = (mode, taken) => ({ battle: 12, kills: 148, salvage: 1260, bonus: 240, time: 754, objective: { mode, destroyed: 11, total: 12, lost: 1, salvage: 1100 }, ...(taken === undefined ? {} : { taken }), ...(taken === false ? { forfeit: 1240 } : {}) });
+  // What the armor took, at its widest: every figure at three or four digits, other shown (SPEC §5.7).
+  const armorTaken = { kinetic: 4321.4, blast: 2876.2, heat: 1543.3, none: 987.1 };
+  const report = (mode, taken) => ({ battle: 12, kills: 148, salvage: 1260, bonus: 240, time: 754, objective: { mode, destroyed: 11, total: 12, lost: 1, salvage: 1100 }, ...(taken === undefined ? {} : { taken }), ...(taken === false ? { forfeit: 1240 } : {}), armorTaken });
   for (const mode of ['breach', 'chase', 'intercept', 'gauntlet']) {
     state('after a ' + mode + ' battle', () => restart('map', { ...m.ctx, run: { ...run, at, path: [at], cache: 3, salvage: 123456, kills: 1480, battle: 12, lastBattle: report(mode, mode === 'chase' ? false : true) } }));
   }
@@ -713,6 +731,8 @@ const TITLE_MACHINES_STAGE = `
   const hulls = t.machines.filter((m) => typeof m === 'string').length;
   if (hulls < n) state('select machine, cursor on the first survivor', () => on(hulls));
   for (let i = 0; i < n; i++) state('select machine, cursor on row ' + (i + 1), () => on(i));
+  // The first survivor (the fullest fit) with a Gen 3 face-hardened armor: the longest name of an armor on its line.
+  if (hulls < n) state('select machine, a survivor with an armor of a kind', () => { open(); const m = t.machines[hulls]; t.machines[hulls] = { ...m, behemoth: { ...m.behemoth, armorFit: { gen: 3, kind: 'faceHardened' } } }; t.moveMachine(hulls); });
   state('select machine, opened on the last hull', () => { t.closeMachines(); t.choose(NO_EXTRACTION_ENTRY); t.setHull(t.machines[hulls - 1]); t.startRun(); });
   state('select machine closed, the setup as it was', () => { open(); t.closeMachines(); t.refresh(); });
 `;

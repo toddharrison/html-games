@@ -128,7 +128,7 @@ describe("the Skimmer's lift (SPEC §5.5)", () => {
 
   it('carries less on a damaged reactor, and the share it can’t carry slows it on the existing curve', () => {
     const b = heavy();
-    damageComponent(b, 'reactor', b.reactor.max * 0.6, events);
+    damageComponent(b, 'reactor', b.reactor.max * 0.6, events, 'none');
     const out = powerOutput(b);
     expect(out).toBeCloseTo(SKIMMER.reactor.output * (DEGRADE.powerFloor + (1 - DEGRADE.powerFloor) * 0.4), 10);
     const lift = liftOf(b);
@@ -140,7 +140,7 @@ describe("the Skimmer's lift (SPEC §5.5)", () => {
     expect(speedLimits(b).cruise).toBeLessThan(speedLimits(heavy()).cruise);
     // A light overload is still carried in full on the same reactor.
     const s = spined();
-    damageComponent(s, 'reactor', s.reactor.max * 0.6, events);
+    damageComponent(s, 'reactor', s.reactor.max * 0.6, events, 'none');
     expect(liftOf(s).carried).toBe(30);
     expect(speedLimits(s)).toEqual(SKIMMER.speed);
   });
@@ -150,7 +150,7 @@ describe("the Skimmer's lift (SPEC §5.5)", () => {
     const busted = () => hull({ ...LAUNCHER, spine: 'bunkerBuster' });
     const b = busted();
     expect(loadMass(b)).toBe(252);
-    damageComponent(b, 'skirtAR', 37.5, events);
+    damageComponent(b, 'skirtAR', 37.5, events, 'none');
     expect(massCapacity(b)).toBe(144);
     const lift = liftOf(b);
     // 108 over 144: past its ceiling of 86.4 t.
@@ -169,7 +169,7 @@ describe("the Skimmer's lift (SPEC §5.5)", () => {
     expect(b.power.stored).toBeCloseTo(10 - 3, 10);
     // A reactor making less than the lift asks puts nothing in, and takes nothing out.
     const h = heavy();
-    damageComponent(h, 'reactor', h.reactor.max * 0.6, events);
+    damageComponent(h, 'reactor', h.reactor.max * 0.6, events, 'none');
     h.power.stored = 30;
     stepPower(h, 1);
     expect(h.power.stored).toBe(30);
@@ -223,7 +223,7 @@ describe("the Skimmer's lift (SPEC §5.5)", () => {
     expect(load).toMatchObject({ mass: STOCK, capacity: RATING, felt: RATING, cruise: SKIMMER.speed.cruise });
     expect(load.lift.draw).toBe(0);
     // A section lost takes 48 t away: the stock load is 48 over the 144 left, carried for 4.8 a second.
-    damageComponent(b, 'skirtAR', 37.5, events);
+    damageComponent(b, 'skirtAR', 37.5, events, 'none');
     expect(massCapacity(b)).toBe(144);
     expect(liftOf(b).carried).toBe(48);
     expect(liftOf(b).draw).toBeCloseTo(4.8, 10);

@@ -1,5 +1,5 @@
 import { BARRAGE, CONCEALMENT, SWARM, TRENCH } from '../content/tuning';
-import type { BeamSpec, ProjectileSpec, RoundSpec, ShellSpec, TargetClass, WeaponDef } from '../content/weapons';
+import type { BeamSpec, DamageKind, ProjectileSpec, RoundSpec, ShellSpec, TargetClass, WeaponDef } from '../content/weapons';
 import { applyHit, hitArc, hitched, hullBox, inTrailer } from './behemoth';
 import { aloft, onHull, reachedBy, sealed, type Enemy, type Projectile, type Reach } from './entities';
 import type { KillCause } from './events';
@@ -286,13 +286,13 @@ function stepEnemyRound(w: World, p: Projectile): void {
   // The trailer is a target of its own: a round that reaches it first (fire from behind) hits it.
   const t = b.destroyed ? null : hitched(b);
   if (t && inTrailer(t, p.x, p.y)) {
-    hitTrailer(b, t, spec.damage, w.rng, w.events, p.x, p.y);
+    hitTrailer(b, t, spec.damage, w.rng, w.events, p.x, p.y, p.weapon.damageKind);
     p.alive = false;
     burstOn(w, p, spec);
     return;
   }
   if (!b.destroyed && pointInBox(hullBox(b), p.x, p.y)) {
-    applyHit(b, hitArc(b, -p.vx, -p.vy, p.x, p.y), spec.damage, w.rng, w.events, p.x, p.y, spec.strike);
+    applyHit(b, hitArc(b, -p.vx, -p.vy, p.x, p.y), spec.damage, w.rng, w.events, p.x, p.y, p.weapon.damageKind, spec.strike, p.weapon.caughtByReactive);
     p.alive = false;
     burstOn(w, p, spec);
     return;
@@ -338,11 +338,11 @@ function shellBurst(w: World, p: Projectile, spec: ShellSpec): void {
     const at = closestInBox(hullBox(b), p.x, p.y);
     const d = Math.hypot(p.x - at.x, p.y - at.y);
     if (d <= r) {
-      applyHit(b, hitArc(b, -p.vx, -p.vy, at.x, at.y), spec.damage * (1 - (0.5 * d) / r), w.rng, w.events, at.x, at.y, spec.strike);
+      applyHit(b, hitArc(b, -p.vx, -p.vy, at.x, at.y), spec.damage * (1 - (0.5 * d) / r), w.rng, w.events, at.x, at.y, p.weapon.damageKind, spec.strike, p.weapon.caughtByReactive);
     }
     const t = hitched(b);
     const dt = t ? Math.max(0, Math.hypot(p.x - t.x, p.y - t.y) - t.def.width / 2) : Infinity;
-    if (t && dt <= r) hitTrailer(b, t, spec.damage * (1 - (0.5 * dt) / r), w.rng, w.events, p.x, p.y);
+    if (t && dt <= r) hitTrailer(b, t, spec.damage * (1 - (0.5 * dt) / r), w.rng, w.events, p.x, p.y, p.weapon.damageKind);
   }
   burstOnDrones(w, p.x, p.y, r, spec.damage);
   for (const m of w.mines) if (Math.hypot(m.x - p.x, m.y - p.y) <= r + m.radius) triggerMine(m);
@@ -422,7 +422,7 @@ function detonate(w: World, p: Projectile, target?: Enemy): void {
   burstTerrain(w, p.x, p.y, r, spec.tileDamage, true);
   // An explosive round can start a fire in what's left standing (SPEC §6 "Fire"); a fireball already has.
   if (!fire) igniteBlast(w, p.x, p.y, r, ignitesOf(spec));
-  if (own) ownBlast(w, p.x, p.y, r, spec.damage);
+  if (own) ownBlast(w, p.x, p.y, r, spec.damage, p.weapon.damageKind);
 }
 
 /**
@@ -430,13 +430,13 @@ function detonate(w: World, p: Projectile, target?: Enemy): void {
  * trailer take it as from any blast that reaches them (full at the middle, half at the edge, by the
  * distance to their footprint), and every drone in it is lost.
  */
-function ownBlast(w: World, x: number, y: number, r: number, damage: number): void {
+function ownBlast(w: World, x: number, y: number, r: number, damage: number, kind: DamageKind): void {
   const b = w.behemoth;
   if (!b.destroyed) {
-    hullBlast(w, x, y, r, damage, 0.5);
+    hullBlast(w, x, y, r, damage, kind, 0.5);
     const t = hitched(b);
     const d = t ? Math.max(0, Math.hypot(x - t.x, y - t.y) - t.def.width / 2) : Infinity;
-    if (t && d < r) hitTrailer(b, t, damage * (1 - (0.5 * d) / r), w.rng, w.events, x, y);
+    if (t && d < r) hitTrailer(b, t, damage * (1 - (0.5 * d) / r), w.rng, w.events, x, y, kind);
   }
   blastDrones(w, x, y, r, damage);
 }

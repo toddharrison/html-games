@@ -113,7 +113,7 @@ function swingClear(w: World, t: TrailerState, dt: number): void {
   }
   placeTrailer(b, was);
   const speed = Math.max(b.vx, Math.abs(b.vy)) / b.chassis.speed.cruise;
-  wearTrailer(b, t, DEFLECT.scrapePerSec * dt * speed, w.rng, w.events);
+  wearTrailer(b, t, DEFLECT.scrapePerSec * dt * speed, w.rng, w.events, 'none');
   if (w.tick % 6 === 0) w.events.push({ type: 'scrape', x: t.x, y: t.y });
 }
 
@@ -343,7 +343,7 @@ function deflectOffBody(w: World, body: TrainBody, cx: number, cy: number, was: 
     }
     const dir = steer !== 0 ? steer : Math.sign(b.y - cy) || wide;
     if (mobile(b)) b.vy = dir * Math.max(DEFLECT.minSlideSpeed, b.vx * DEFLECT.slideSpeedScale);
-    damageTreads(b, damageFront(b, at.x, at.y, scrape, w.events), w.events);
+    damageTreads(b, damageFront(b, at.x, at.y, scrape, w.events), w.events, 'none');
     // A wreck that won't let the hull by: after a while it grinds through.
     v.held = (v.held ?? 0) + dt;
     if (!body.unit && body.speed === 0 && v.held >= TRAIN.collide.grind) plowVehicle(w, body.index);
@@ -361,7 +361,7 @@ function deflectOffBody(w: World, body: TrainBody, cx: number, cy: number, was: 
   b.y += away * oy;
   if (b.vy * away < 0) b.vy = 0;
   const arc: ArmorArc = away > 0 ? 'left' : 'right';
-  damageTreads(b, damageArmor(b, arc, scrape), w.events);
+  damageTreads(b, damageArmor(b, arc, scrape, 'none'), w.events, 'none');
   if (w.tick % 6 === 0) w.events.push({ type: 'scrape', x: clamp(b.x, r.x0, r.x1), y: away > 0 ? r.y1 : r.y0 });
   return true;
 }
@@ -377,7 +377,7 @@ function deflectOffBody(w: World, body: TrainBody, cx: number, cy: number, was: 
 function ford(w: World, dt: number): void {
   const b = w.behemoth;
   const wear = ((amphibious(b) ? b.wading.wear - b.wading.waterWear : b.wading.wear) / 100) * Math.hypot(b.vx, b.vy) * dt;
-  if (wear > 0) damageTreads(b, wear, w.events);
+  if (wear > 0) damageTreads(b, wear, w.events, 'none');
   b.wading = skimming(b) ? SKIMMED : legged(b) ? legGround(w.terrain, groundFootprint(b)) : w.terrain.groundAt(groundFootprint(b));
 }
 
@@ -411,7 +411,7 @@ export function applyObstacle(
   const through = damageFront(b, x, y, def.armorDamage * dmg, events);
   const strain = def.treadDamage * dmg;
   const blade = strain * (broken ? 1 : plowTreadShare(b));
-  damageTreads(b, strain - blade + wearPlow(b, blade, events) + through, events);
+  damageTreads(b, strain - blade + wearPlow(b, blade, events, 'none') + through, events, 'none');
   if (cls !== 'trivial' && cls !== 'soft') events.push({ type: 'collision', obstacle: cls, x, y });
 }
 
@@ -428,7 +428,7 @@ function trailerObstacle(w: World, cls: ObstacleClass, x: number, y: number): vo
   const def = OBSTACLE_CLASSES[cls];
   const impact = b.vx / b.chassis.speed.cruise;
   b.vx *= 1 - def.speedDip;
-  wearTrailer(b, t, (def.armorDamage + def.treadDamage) * impact, w.rng, w.events);
+  wearTrailer(b, t, (def.armorDamage + def.treadDamage) * impact, w.rng, w.events, 'none');
   if (cls !== 'trivial' && cls !== 'soft') w.events.push({ type: 'collision', obstacle: cls, x, y, trailer: true });
 }
 
@@ -438,13 +438,13 @@ const DEAD_CENTER = 0.5;
 /**
  * Damage from a contact at the nose (x, y): a plow takes it first, and what it can't take goes to
  * the front armor half on the side of the centerline it struck (both evenly when it's dead
- * center). Returns what gets through.
+ * center). Returns what gets through. Ramming and scraping are no kind of damage an armor changes (none).
  */
 function damageFront(b: BehemothState, x: number, y: number, amount: number, events: SimEvent[]): number {
-  const left = wearPlow(b, amount, events);
+  const left = wearPlow(b, amount, events, 'none');
   const side = hullSide(b, x, y);
-  if (Math.abs(side) > DEAD_CENTER) return damageArmor(b, frontHalf(side), left);
-  return damageArmor(b, 'frontLeft', left / 2) + damageArmor(b, 'frontRight', left / 2);
+  if (Math.abs(side) > DEAD_CENTER) return damageArmor(b, frontHalf(side), left, 'none');
+  return damageArmor(b, 'frontLeft', left / 2, 'none') + damageArmor(b, 'frontRight', left / 2, 'none');
 }
 
 /** How far ahead of a train's nose (units) a hull it's shoving still counts as struck. */
@@ -563,8 +563,8 @@ function deflectOffRock(w: World, dt: number, steer: -1 | 0 | 1): void {
   // the tread pods take it.
   const speed = Math.max(b.vx, Math.abs(b.vy)) / b.chassis.speed.cruise;
   const scrape = DEFLECT.scrapePerSec * dt * speed * (1 - ramRating(b));
-  const through = facePoint ? damageFront(b, facePoint.x, facePoint.y, scrape, w.events) : damageArmor(b, side!.arc, scrape);
-  damageTreads(b, through, w.events);
+  const through = facePoint ? damageFront(b, facePoint.x, facePoint.y, scrape, w.events) : damageArmor(b, side!.arc, scrape, 'none');
+  damageTreads(b, through, w.events, 'none');
   if (d.spark === 0) {
     d.spark = DEFLECT.sparkInterval;
     w.events.push({ type: 'scrape', x: contact.x, y: contact.y });

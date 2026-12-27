@@ -15,12 +15,13 @@ import { moduleLoads, moduleMagazines, type ModuleId } from '../content/trailer'
 import { DEPOT, DIRECTIVE, RUN, SECTOR_MAP } from '../content/tuning';
 import { NO_UPGRADES, type ArmorFit, type Gen, type Grades, type Mods, type Upgrades } from '../content/upgrades';
 import { firstGen, genOf, weaponAt } from '../content/weaponGens';
-import { WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
+import { WEAPONS, type Binding, type DamageKind, type ShellType, type WeaponId } from '../content/weapons';
 import {
   allowedBindings,
   channelCost,
   channelsUsed,
   createBehemoth,
+  damageTaken,
   defaultBindingFor,
   hitched,
   loadShell,
@@ -119,7 +120,7 @@ export interface BehemothSnapshot {
   grades: Grades;
   /** Mod levels by part id (SPEC §5.6). */
   mods: Mods;
-  /** The armor's grade over Gen 1 (SPEC §8.2a; save version 18, without a version of its own); missing = Gen 1. */
+  /** The armor's grade and kind, over Gen 1 or of a kind (SPEC §8.2a, §5.7; save version 18, without a version of its own); missing = Gen 1 composite. */
   armorFit?: ArmorFit;
 }
 
@@ -145,6 +146,12 @@ export interface BattleReport {
    * more, `DIRECTIVE.missedPay`). Absent otherwise, on the run's last battle, and in older saves.
    */
   forfeit?: number;
+  /**
+   * What the hull's armor lost in the battle, in armor points by kind of damage (SPEC §5.7,
+   * `damageTaken`), exact; the map's report says it in a line (`armorTakenLine`). Absent when the
+   * armor lost nothing, and in older saves.
+   */
+  armorTaken?: Record<DamageKind, number>;
 }
 
 /**
@@ -292,7 +299,8 @@ export function snapshotBehemoth(b: BehemothState): BehemothSnapshot {
 
 /**
  * The upgrades a snapshot is fitted with, as `fitChassis` and `createBehemoth` take them: its grades,
- * mods, and the armor's grade (present only over Gen 1, so a hull with Gen 1 armor is built as before).
+ * mods, and the armor's grade and kind (present only over Gen 1 or with a kind, so a hull with Gen 1
+ * composite armor is built as before).
  */
 export function upgradesOf(s: BehemothSnapshot): Upgrades {
   return { grades: s.grades, mods: s.mods, ...(s.armorFit ? { armorFit: s.armorFit } : {}) };
@@ -589,6 +597,7 @@ export function completeBattle(run: RunState, w: World): RunState {
   // battle pays neither; a sector's objective missed pays a share of the reward (SPEC §3).
   const reward = final ? 0 : salvageGain(run, intel.salvage);
   const bonus = taken === false ? salvageWorth(reward, DIRECTIVE.missedPay) : reward;
+  const armor = damageTaken(w.behemoth).armor;
   const report: BattleReport = {
     battle: run.battle + 1,
     kills: w.stats.kills,
@@ -597,6 +606,7 @@ export function completeBattle(run: RunState, w: World): RunState {
     ...(o.total > 0 ? { objective: { mode: o.mode, destroyed: o.destroyed, total: o.total, ...(o.unpaid ? {} : { salvage: objectiveBonus(o, w.salvageScale) }) } } : {}),
     ...(taken !== undefined ? { taken } : {}),
     ...(reward > bonus ? { forfeit: reward - bonus } : {}),
+    ...(Object.values(armor).some((x) => x > 0) ? { armorTaken: { ...armor } } : {}),
     time,
   };
   return {

@@ -468,7 +468,7 @@ describe('a supply line', () => {
     const hull = (Object.keys(CHASSIS) as ChassisId[]).find((id) => CHASSIS[id].drive.sets.length > 1)!;
     const w = quiet(1, hull);
     const b = w.behemoth;
-    damageComponent(b, 'treads', 1e6, w.events);
+    damageComponent(b, 'treads', 1e6, w.events, 'none');
     b.drive[0]!.hp = 0.5 * b.drive[0]!.max;
     expect(b.immobilized).toBe(false);
     expect(cross(w).repaired).toBe(1);
@@ -479,7 +479,7 @@ describe('a supply line', () => {
   it('is not crossed by a hull that can’t move, and puts out no reactor fuse', () => {
     const w = quiet();
     const b = w.behemoth;
-    damageComponent(b, 'reactor', 1e6, w.events);
+    damageComponent(b, 'reactor', 1e6, w.events, 'none');
     expect(b.reactorFuse).not.toBeNull();
     devSupplyLine(w);
     const events = run(w, 30);
@@ -504,7 +504,7 @@ describe('no end but the detonation', () => {
     const w = endless(2, 'class2', { condition: null });
     const b = w.behemoth;
     run(w, 20 * 60);
-    damageComponent(b, 'treads', 1e6, w.events);
+    damageComponent(b, 'treads', 1e6, w.events, 'none');
     const events = run(w, 10 * 60);
     expect(events.some((e) => e.type === 'lastStand')).toBe(true);
     expect(w.lastStand).not.toBeNull();
@@ -514,7 +514,7 @@ describe('no end but the detonation', () => {
     // The last stand's waves come on; nothing ends it but the reactor (here, helped along after a minute).
     const stand: SimEvent[] = [];
     for (let s = 0; s < 120 && !b.destroyed; s++) {
-      if (s === 60) damageComponent(b, 'reactor', 1e6, w.events);
+      if (s === 60) damageComponent(b, 'reactor', 1e6, w.events, 'none');
       stand.push(...run(w, 60));
     }
     expect(stand.some((e) => e.type === 'wave')).toBe(true);

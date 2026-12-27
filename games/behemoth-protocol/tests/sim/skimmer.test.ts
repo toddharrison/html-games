@@ -202,18 +202,18 @@ describe('the Skimmer (SPEC §5.5)', () => {
     const ids = treadSets(b).map((t) => t.id);
     expect(ids).toEqual(['treads', 'skirtFR', 'skirtAL', 'skirtAR']);
     const events: SimEvent[] = [];
-    applyHit(b, 'right', 10, new Rng(2), events, b.x, b.y + 20, { target: 'treads', bypass: 1 });
+    applyHit(b, 'right', 10, new Rng(2), events, b.x, b.y + 20, 'blast', { target: 'treads', bypass: 1 });
     expect(treadSets(b).filter((t) => t.integrity.hp < t.integrity.max)).toHaveLength(1);
     const capacity = massCapacity(b);
     expect(liftOf(b).carried).toBe(0);
-    damageComponent(b, 'skirtAR', 37.5, events);
+    damageComponent(b, 'skirtAR', 37.5, events, 'none');
     expect(massCapacity(b)).toBe(capacity - 48);
     // 192 t on 144: the lift carries the 48 over (SPEC §5.5), so it runs at its rated speeds as its skirts allow.
     expect(liftOf(b).carried).toBe(48);
     expect(liftOf(b).draw).toBeCloseTo(4.8, 10);
     expect(speedLimits(b).cruise).toBe(SKIMMER.speed.cruise * treadDrive(b));
     expect(b.immobilized).toBe(false);
-    for (const id of ['treads', 'skirtFR', 'skirtAL']) damageComponent(b, id, 37.5, events);
+    for (const id of ['treads', 'skirtFR', 'skirtAL']) damageComponent(b, id, 37.5, events, 'none');
     expect(b.immobilized).toBe(true);
     expect(events.filter((e) => e.type === 'immobilized')).toHaveLength(1);
   });
@@ -227,10 +227,10 @@ describe('the Skimmer (SPEC §5.5)', () => {
     expect(treadSets(b).reduce((sum, t) => sum + t.integrity.max, 0)).toBe(150);
     const events: SimEvent[] = [];
     const section = () => treadSets(b).find((t) => t.id === 'skirtAR')!.integrity;
-    damageComponent(b, 'skirtAR', 25, events);
+    damageComponent(b, 'skirtAR', 25, events, 'none');
     expect(section().hp).toBe(12.5);
     expect(massCapacity(b)).toBe(192);
-    damageComponent(b, 'skirtAR', 12.5, events);
+    damageComponent(b, 'skirtAR', 12.5, events, 'none');
     expect(section().hp).toBe(0);
     expect(massCapacity(b)).toBe(144);
   });

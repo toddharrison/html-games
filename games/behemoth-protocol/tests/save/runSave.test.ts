@@ -4,6 +4,7 @@ import { enterMapNode, newRun, restoreBehemoth } from '../../src/sim/run';
 import { generateMap, setRivers } from '../../src/sim/sectorMap';
 import { CHASSIS } from '../../src/content/chassis';
 import { DEPOT } from '../../src/content/tuning';
+import { ARMOR_KINDS } from '../../src/content/upgrades';
 import { applyAction, openDepot, quote } from '../../src/sim/depot';
 import { weaponAt } from '../../src/content/weaponGens';
 import { WEAPONS } from '../../src/content/weapons';
@@ -61,6 +62,21 @@ describe('run save', () => {
       const file = JSON.parse(serializeRun(run));
       file.run.map.sectors.flatMap((s: { nodes: unknown[] }) => s.nodes).find((n: { battle: { river?: unknown } | null }) => n.battle?.river).battle.river = bad;
       expect(parseRun(JSON.stringify(file))).toBeNull();
+    }
+  });
+
+  it("a run saved before the armor's count by kind loads with none; one with it round-trips; a bad count is refused", () => {
+    const report = { battle: 1, kills: 4, salvage: 30, bonus: 20, time: 61 };
+    const before = { ...newRun(9), battle: 1, lastBattle: report };
+    // A save as written before this build: no `armorTaken` on the report, at the same version.
+    expect(RUN_SAVE_VERSION).toBe(18);
+    expect(parseRun(serializeRun(before))!.lastBattle).not.toHaveProperty('armorTaken');
+    const run = { ...before, lastBattle: { ...report, armorTaken: { kinetic: 88.25, blast: 31, heat: 0, none: 11.5 } } };
+    expect(parseRun(serializeRun(run))).toEqual(run);
+    for (const bad of [{ kinetic: -1, blast: 0, heat: 0, none: 0 }, { kinetic: 1, blast: 0, heat: 0 }, { kinetic: 1, blast: '2', heat: 0, none: 0 }, 5, null]) {
+      const file = JSON.parse(serializeRun(run));
+      file.run.lastBattle.armorTaken = bad;
+      expect(parseRun(JSON.stringify(file)), JSON.stringify(bad)).toBeNull();
     }
   });
 
@@ -410,6 +426,64 @@ describe("the armor's grade in the run save (Dec 27, 2026)", () => {
     const b = { ...newRun(6).behemoth, armorFit: { gen: 3 as const } };
     expect(readBehemoth(RUN_SAVE_VERSION, JSON.parse(JSON.stringify(b)))).toEqual(b);
     expect(readBehemoth(RUN_SAVE_VERSION, { ...b, armorFit: { gen: 5 } })).toBeNull();
+  });
+});
+
+describe("the armor's kind in the run save (Dec 27, 2026)", () => {
+  /** A run at a depot with no armor offer: a v18 file as the released game (0.36.0) and section 1 wrote it, with no kind anywhere. */
+  const before = () => {
+    const run = { ...newRun(4), battle: 1, salvage: 300, next: 'depot' as const };
+    const { armorOffer: _, ...depot } = openDepot({ seed: run.seed, battle: 1 }, run.behemoth);
+    return { ...run, depot };
+  };
+
+  it('round-trips each kind on the hull at Gen 1 and Gen 2, and on a depot\'s offer', () => {
+    for (const kind of ARMOR_KINDS) {
+      for (const gen of [1, 2] as const) {
+        const run = before();
+        run.behemoth.armorFit = { gen, kind };
+        const offered = { ...run, depot: { ...run.depot, armorOffer: { gen: (3 - gen) as 1 | 2, kind, sold: false } } };
+        const loaded = parseRun(serializeRun(offered))!;
+        expect(loaded).toEqual(offered);
+        expect(restoreBehemoth(loaded.behemoth, 0, 0).upgrades.armorFit).toEqual({ gen, kind });
+      }
+    }
+  });
+
+  it('carries the fields as written: a Gen 1 reactive hull, and a depot offering Gen 2 ablative armor', () => {
+    const run = before();
+    run.behemoth.armorFit = { gen: 1, kind: 'reactive' };
+    const text = serializeRun({ ...run, depot: { ...run.depot, armorOffer: { gen: 2, kind: 'ablative', sold: false } } });
+    expect(text).toContain('"armorFit":{"gen":1,"kind":"reactive"}');
+    expect(text).toContain('"armorOffer":{"gen":2,"kind":"ablative","sold":false}');
+  });
+
+  it('a v18 file with no kind anywhere loads as composite: no fit at Gen 1, no kind key over it', () => {
+    const plain = JSON.stringify({ version: 18, run: before(), skirts: 37.5 });
+    expect(plain).not.toContain('armorFit');
+    expect('armorFit' in parseRun(plain)!.behemoth).toBe(false);
+    const graded = before();
+    graded.behemoth.armorFit = { gen: 2 };
+    const loaded = parseRun(JSON.stringify({ version: 18, run: { ...graded, depot: { ...graded.depot, armorOffer: { gen: 3, sold: false } } }, skirts: 37.5 }))!;
+    expect('kind' in loaded.behemoth.armorFit!).toBe(false);
+    expect('kind' in loaded.depot!.armorOffer!).toBe(false);
+  });
+
+  it('refuses a bad kind, and a Gen 1 fit or offer without one', () => {
+    for (const fit of [{ gen: 1, kind: 'composite' }, { gen: 2, kind: 'kazoo' }, { gen: 1, kind: null }, { gen: 4, kind: 'reactive' }, { gen: 1 }]) {
+      const bad = JSON.parse(serializeRun(before()));
+      bad.run.behemoth.armorFit = fit;
+      expect(parseRun(JSON.stringify(bad)), JSON.stringify(fit)).toBeNull();
+      const offer = JSON.parse(serializeRun(before()));
+      offer.run.depot.armorOffer = { ...fit, sold: false };
+      expect(parseRun(JSON.stringify(offer)), JSON.stringify(fit)).toBeNull();
+    }
+  });
+
+  it("a survivor's fit carries the kind, and a bad one is refused", () => {
+    const b = { ...newRun(6).behemoth, armorFit: { gen: 1 as const, kind: 'faceHardened' as const } };
+    expect(readBehemoth(RUN_SAVE_VERSION, JSON.parse(JSON.stringify(b)))).toEqual(b);
+    expect(readBehemoth(RUN_SAVE_VERSION, { ...b, armorFit: { gen: 1, kind: 'plate' } })).toBeNull();
   });
 });
 

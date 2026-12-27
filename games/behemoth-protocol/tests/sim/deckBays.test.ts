@@ -75,16 +75,16 @@ describe('deck bays on the placeholders', () => {
     expect(loadMass(b) - loadMass(empty)).toBe(3 * D.mass);
     expect(component(b, 'deck1')).toBe(b.deck[1]!.integrity);
     // The armor takes it first; once it's gone, a share of what comes through the flank lands on the deck modules.
-    soak(b, 'left', 1, w.rng, w.events);
+    soak(b, 'left', 1, w.rng, w.events, 'heat');
     expect(events(w, 'componentDamaged')).toHaveLength(0);
     b.armor.left.hp = 0;
-    for (let i = 0; i < 400; i++) soak(b, 'left', 0.01, w.rng, w.events);
+    for (let i = 0; i < 400; i++) soak(b, 'left', 0.01, w.rng, w.events, 'heat');
     const hits = (id: string) => events(w, 'componentDamaged').filter((e) => 'component' in e && e.component === id).length;
     expect(hits('deck1')).toBeGreaterThan(0);
     // The fore bay isn't reached from behind.
     w.events.length = 0;
     b.armor.rear.hp = 0;
-    for (let i = 0; i < 400; i++) soak(b, 'rear', 0.01, w.rng, w.events);
+    for (let i = 0; i < 400; i++) soak(b, 'rear', 0.01, w.rng, w.events, 'heat');
     expect(hits('deck0')).toBe(0);
     expect(hits('deck2')).toBeGreaterThan(0);
   });
@@ -136,7 +136,7 @@ describe('drones from a deck bay', () => {
 
   it('repair drones revive an Immobilized hull from a deck bay', () => {
     const w = world(run('carrier'));
-    damageComponent(w.behemoth, 'treads', 999, w.events);
+    damageComponent(w.behemoth, 'treads', 999, w.events, 'none');
     steps(w, 1);
     expect(events(w, 'reviveStarted')).toHaveLength(1);
     expect(deckDrones(w, 0)).toHaveLength(3);
@@ -149,7 +149,7 @@ describe('drones from a deck bay', () => {
     const w = world(run('carrier'));
     devDrones(w, 'sentinels', 'launch');
     expect(deckDrones(w, 1).length).toBeGreaterThan(0);
-    damageComponent(w.behemoth, 'deck1', 999, w.events);
+    damageComponent(w.behemoth, 'deck1', 999, w.events, 'none');
     steps(w, 1);
     expect(deckDrones(w, 1)).toHaveLength(0);
     expect(w.behemoth.deck[1]!.loads).toBe(0);
@@ -389,7 +389,7 @@ describe('repair drones on a hull with several drive sets of its own', () => {
     const other = { ...first, id: 'legB', name: 'Leg B', anchors: [{ x: -20, y: -18 }] };
     CHASSIS.carrier = { ...saved, drive: { ...saved.drive, sets: [first, other] } } as ChassisDef;
     const w = world(run('carrier'));
-    damageComponent(w.behemoth, 'legB', 50, w.events);
+    damageComponent(w.behemoth, 'legB', 50, w.events, 'none');
     steps(w, 60 * 2);
     const working = w.drones.filter((d) => d.target === 'legB');
     expect(working.length).toBeGreaterThan(0);

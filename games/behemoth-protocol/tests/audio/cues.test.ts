@@ -386,7 +386,7 @@ describe('AlarmWatch', () => {
     const b = make();
     const watch = new AlarmWatch();
     const hit = (frac: number) => {
-      damageComponent(b, 'treads', b.treads.max * frac, []);
+      damageComponent(b, 'treads', b.treads.max * frac, [], 'none');
       return watch.check(b, 'treads');
     };
     expect(hit(0.5)).toBeNull();
@@ -397,7 +397,7 @@ describe('AlarmWatch', () => {
   it('uses the urgent alarm for the reactor and ignores unknown parts', () => {
     const b = make();
     const watch = new AlarmWatch();
-    damageComponent(b, 'reactor', b.reactor.max * 0.9, []);
+    damageComponent(b, 'reactor', b.reactor.max * 0.9, [], 'none');
     expect(watch.check(b, 'reactor')?.size).toBe(1);
     expect(watch.check(b, 'front')).toBeNull();
   });

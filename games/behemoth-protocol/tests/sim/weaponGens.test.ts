@@ -307,11 +307,16 @@ describe('the depot', () => {
   it('draws every item it drew before, in the same order, for many keys and every sector row', () => {
     // The digest of 1,000 depots (200 keys, sectors 1 to 5, a stock Class II), every item but the
     // weapons' generations, taken with the generation's roll switched off at its source. A change in it
-    // means something else a depot sells has moved.
+    // means something else a depot sells has moved. The armor offer is left out: kinds of armor changed
+    // what it draws, on its own stream (tests/sim/armorKindDepot.test.ts holds the armor's draw).
     const run = newRun(1);
     const all: unknown[] = [];
-    for (let sector = 0; sector < 5; sector++) for (let key = 1; key <= 200; key++) all.push(withoutGens(openDepot(run, run.behemoth, key, sector)));
-    expect(fnv(JSON.stringify(all))).toBe('865bb747');
+    for (let sector = 0; sector < 5; sector++)
+      for (let key = 1; key <= 200; key++) {
+        const { armorOffer: _, ...rest } = openDepot(run, run.behemoth, key, sector);
+        all.push(withoutGens(rest));
+      }
+    expect(fnv(JSON.stringify(all))).toBe('e93910b0');
   });
 
   it("rolls each weapon's generation by the sector's odds: never Gen 3 in sector 1, never under its first, and more Gen 3 by sector 5", () => {

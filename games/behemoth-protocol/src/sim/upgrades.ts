@@ -19,7 +19,7 @@ export function modScale(u: Upgrades, part: string, track: TrackId): number {
   return 1 + modLevel(u, part, track) * TRACKS[track].per;
 }
 
-/** Tons the upgrades add: each grade over Gen 1 (the armor's too), and every mod level. */
+/** Tons the upgrades add: each grade over Gen 1 (the armor's too: Gen 1, of a kind or not, adds none), and every mod level. */
 export function upgradeMass(u: Upgrades): number {
   let mass = u.armorFit ? ARMOR_GRADES[u.armorFit.gen].mass : 0;
   for (const c of CORE_COMPONENTS) {
@@ -33,11 +33,12 @@ export function upgradeMass(u: Upgrades): number {
 }
 
 /**
- * The chassis with its upgrades applied. With none, the chassis itself. The treads' grade, Harden,
- * and Load go on every one of the chassis' own drive sets (as the grade does on add-on sets).
+ * The chassis with its upgrades applied. With none, the chassis itself (the armor's kind changes no
+ * figure of it, so a Gen 1 armor of a kind is none). The treads' grade, Harden, and Load go on every
+ * one of the chassis' own drive sets (as the grade does on add-on sets).
  */
 export function fitChassis(base: ChassisDef, u: Upgrades): ChassisDef {
-  if (Object.keys(u.grades).length === 0 && Object.keys(u.mods).length === 0 && !u.armorFit) return base;
+  if (Object.keys(u.grades).length === 0 && Object.keys(u.mods).length === 0 && (u.armorFit?.gen ?? 1) === 1) return base;
   const grade = (c: CoreComponent) => {
     const gen = u.grades[c];
     return gen ? GRADES[c][gen] : null;

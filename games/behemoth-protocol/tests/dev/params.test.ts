@@ -162,8 +162,9 @@ describe('the builder model (scenario.ts)', () => {
   });
 
   it('the practice run and the builder build the same Behemoth', () => {
-    const p = new URLSearchParams({ addons: 'dorsalRing,ramPlow', grades: 'reactor:3', mods: 'turret.traverse:2', shells: 'turret:ap' });
+    const p = new URLSearchParams({ addons: 'dorsalRing,ramPlow', grades: 'reactor:3', mods: 'turret.traverse:2', shells: 'turret:ap', armor: 'reactive' });
     expect(practiceRun(9, loadoutOf(p)).behemoth).toEqual(practiceBehemoth(loadoutOf(p)));
+    expect(practiceBehemoth(loadoutOf(p)).armorFit).toEqual({ gen: 1, kind: 'reactive' });
   });
 });
 
@@ -443,7 +444,7 @@ describe("?dev and ?terrain: the page's own, rows with no control (cleanup step 
   it('neither makes a practice run, and the practice params are the ones they were', () => {
     expect(PRACTICE_KEYS).not.toContain('dev');
     expect(PRACTICE_KEYS).not.toContain('terrain');
-    expect(PRACTICE_KEYS).toEqual(['objective', 'map', 'depot', 'event', 'summary', 'endless', 'survivor', 'seed', 'difficulty', 'sectors', 'sector', 'directive', 'maprivers', 'salvage', 'mode', 'strength', 'threat', 'guard', 'post', 'pace', 'biome', 'citygun', 'river', 'approach', 'condition', 'sun', 'fire', 'squall', 'lamps', 'doctrine', 'enemygen', 'mix', 'farbank', 'sappers', 'jumptroops', 'radar', 'laser', 'apc', 'apcload', 'regiment', 'trench', 'dig', 'jeep', 'chaser', 'spawn', 'chassis', 'addons', 'trailer', 'deck', 'weapons', 'gens', 'trial', 'trialcount', 'shells', 'bindings', 'grades', 'mods', 'wear', 'immobilize', 'cookoff', 'perf']);
+    expect(PRACTICE_KEYS).toEqual(['objective', 'map', 'depot', 'event', 'summary', 'endless', 'survivor', 'seed', 'difficulty', 'sectors', 'sector', 'directive', 'maprivers', 'salvage', 'mode', 'strength', 'threat', 'guard', 'post', 'pace', 'biome', 'citygun', 'river', 'approach', 'condition', 'sun', 'fire', 'squall', 'lamps', 'doctrine', 'enemygen', 'mix', 'farbank', 'sappers', 'jumptroops', 'radar', 'laser', 'apc', 'apcload', 'regiment', 'trench', 'dig', 'jeep', 'chaser', 'spawn', 'chassis', 'addons', 'trailer', 'deck', 'weapons', 'gens', 'trial', 'trialcount', 'shells', 'bindings', 'grades', 'armor', 'mods', 'wear', 'immobilize', 'cookoff', 'perf']);
   });
 
   it('the builder draws no control for them, and they are the only rows it skips', () => {

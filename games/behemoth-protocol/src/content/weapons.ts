@@ -5,6 +5,16 @@ import type { HardpointSize } from './chassis';
 export type WeaponRole = 'main' | 'secondary' | 'missile' | 'auto';
 export type WeaponCategory = 'ballistic' | 'munitions' | 'energy';
 
+/**
+ * What kind of damage a hit on the hull is (SPEC §5.7 "Three kinds of damage"): a solid shot that
+ * strikes (kinetic), an explosion at or on the hull (blast), a beam or a burn (heat), or what no armor
+ * changes (none: ramming, plowing, a collision, a cook-off from inside, water, a bridge giving way).
+ * Said on screen as kinetic, blast, heat, and other. For damage to the hull only: the enemy's units
+ * have no armor kinds.
+ */
+export type DamageKind = 'kinetic' | 'blast' | 'heat' | 'none';
+export const DAMAGE_KINDS: readonly DamageKind[] = ['kinetic', 'blast', 'heat', 'none'];
+
 /** How a unit takes damage (SPEC §6 "best against"): rounds can be strong or weak per class. */
 export type TargetClass = 'infantry' | 'light' | 'heavy';
 
@@ -316,6 +326,17 @@ export interface WeaponDef {
   role: WeaponRole;
   category: WeaponCategory;
   /**
+   * The kind of damage its rounds do to the hull (SPEC §5.7): one for the weapon, whatever shell it
+   * fires. A shell that strikes and bursts is the kind of its larger share (a tank's shell kinetic, a
+   * howitzer's blast). Every round carries it to the hull, and past the armor to a part.
+   */
+  damageKind: DamageKind;
+  /**
+   * A rocket or a missile whose round sends a share past the armor (`strike`): reactive armor catches
+   * part of that share on the struck zone (SPEC §5.7, `ARMOR_KIND.catch`). Missing: nothing caught.
+   */
+  caughtByReactive?: true;
+  /**
    * Player weapons: the hardpoint size it needs (SPEC §5.2). It fits only a slot of exactly that
    * size, so the turret always carries a main gun. Enemy weapons have none.
    */
@@ -594,6 +615,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Slow, heavy shells: HE, AP, canister, or incendiary.',
     role: 'main',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 1.5,
     muzzle: 28,
     traverseDegPerSec: 0,
@@ -611,6 +633,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'The heavy cannon, bigger: the same four shells, half again the punch.',
     role: 'main',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 2,
     muzzle: 34,
     traverseDegPerSec: 0,
@@ -626,6 +649,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'A steady stream of rounds; good on light vehicles.',
     role: 'secondary',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 0.2,
     muzzle: 8,
     traverseDegPerSec: 220,
@@ -640,6 +664,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Lock-on salvos of four; hits anything hard.',
     role: 'missile',
     category: 'munitions',
+    damageKind: 'blast',
     reload: 5,
     muzzle: 2,
     traverseDegPerSec: 0,
@@ -664,6 +689,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Pod msl',
     role: 'missile',
     category: 'munitions',
+    damageKind: 'blast',
     reload: 5,
     muzzle: 2,
     traverseDegPerSec: 0,
@@ -691,6 +717,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Lobbed over cover; levels everything at the cursor.',
     role: 'main',
     category: 'munitions',
+    damageKind: 'blast',
     reload: 3.4,
     muzzle: 24,
     traverseDegPerSec: 0,
@@ -707,6 +734,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'A hail of bullets; shreds infantry, short reach.',
     role: 'secondary',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 0.07,
     muzzle: 9,
     traverseDegPerSec: 260,
@@ -723,6 +751,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Airburst shells at the cursor; scatters infantry.',
     role: 'secondary',
     category: 'ballistic',
+    damageKind: 'blast',
     reload: 0.55,
     muzzle: 8,
     traverseDegPerSec: 200,
@@ -750,6 +779,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Slow heavy pairs; crack heavy armor and buildings.',
     role: 'missile',
     category: 'munitions',
+    damageKind: 'blast',
     reload: 7,
     muzzle: 2,
     traverseDegPerSec: 0,
@@ -777,6 +807,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Lobs shells onto units behind cover.',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
     // Weapon balance (Dec 2026): it was the weakest M weapon, worse than an empty slot (2.2 s, 30
     // rounds, 14 over 16 before).
     reload: 2,
@@ -807,6 +838,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Short-range bullets that cut down infantry.',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 0.14,
     muzzle: 4,
     traverseDegPerSec: 300,
@@ -832,6 +864,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Zaps incoming missiles and shells; uses power.',
     role: 'auto',
     category: 'energy',
+    damageKind: 'heat',
     reload: 0.3,
     muzzle: 2,
     traverseDegPerSec: 720,
@@ -849,6 +882,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Shoots down missiles; no power, less reliable.',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 0.2,
     muzzle: 4,
     traverseDegPerSec: 540,
@@ -866,6 +900,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Auto laser; picks off infantry. Uses power.',
     role: 'auto',
     category: 'energy',
+    damageKind: 'heat',
     reload: 0.4,
     muzzle: 4,
     traverseDegPerSec: 360,
@@ -882,6 +917,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'A precise beam on anything; drains power fast.',
     role: 'secondary',
     category: 'energy',
+    damageKind: 'heat',
     // Pulses fast enough to read as one continuous beam: 17.6 power/s against the reactor's 10.
     reload: 0.1,
     muzzle: 9,
@@ -898,6 +934,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Instant long-range strikes; no splash, big power.',
     role: 'main',
     category: 'energy',
+    damageKind: 'heat',
     reload: 1.3,
     muzzle: 28,
     traverseDegPerSec: 0,
@@ -915,6 +952,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Globs that burn on the ground. Never drive over it.',
     role: 'secondary',
     category: 'energy',
+    damageKind: 'heat',
     reload: 0.9,
     muzzle: 9,
     traverseDegPerSec: 180,
@@ -941,6 +979,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Eight small missiles, each to its own target.',
     role: 'missile',
     category: 'munitions',
+    damageKind: 'blast',
     // Next to no wait between salvos (user's call, Nov 2026; it was 6 s): the pod is ready again as
     // soon as the last missile is away, so its ammo is what holds it back.
     reload: 0.4,
@@ -978,6 +1017,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     // swept mine in the hull's path (`EMP.mineAhead`).
     role: 'auto',
     category: 'energy',
+    damageKind: 'none',
     // Weapon balance (Dec 2026): 9 s before. A quicker cycle kills more mines in the hull's path and
     // catches more vehicles; a longer stun (5 s) was tried and measured no better.
     reload: 7,
@@ -997,6 +1037,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Sets troops, trees, and buildings burning. Short reach.',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'heat',
     // A steady gout: ten licks a second, fuel counted per lick (250 is about 25 s of flame).
     reload: 0.1,
     muzzle: 11,
@@ -1025,6 +1066,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'A slug through every unit in a line; ignores armor.',
     role: 'main',
     category: 'energy',
+    damageKind: 'kinetic',
     reload: 2.3,
     muzzle: 30,
     traverseDegPerSec: 0,
@@ -1042,6 +1084,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'One huge missile, arcing in: a crater and a blast.',
     role: 'main',
     category: 'munitions',
+    damageKind: 'blast',
     reload: 6,
     muzzle: 4,
     traverseDegPerSec: 0,
@@ -1056,6 +1099,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Erector',
     role: 'missile',
     category: 'munitions',
+    damageKind: 'blast',
     reload: 8,
     muzzle: 4,
     traverseDegPerSec: 0,
@@ -1072,6 +1116,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'BFR',
     role: 'missile',
     category: 'munitions',
+    damageKind: 'blast',
     reload: 8,
     muzzle: 4,
     traverseDegPerSec: 0,
@@ -1103,6 +1148,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Lightning that leaps from unit to unit. Big power.',
     role: 'main',
     category: 'energy',
+    damageKind: 'heat',
     reload: 1.5,
     muzzle: 26,
     traverseDegPerSec: 0,
@@ -1120,6 +1166,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Fast flat slugs that go through a unit or two.',
     role: 'secondary',
     category: 'energy',
+    damageKind: 'kinetic',
     reload: 0.8,
     muzzle: 11,
     traverseDegPerSec: 200,
@@ -1139,6 +1186,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Auto lightning that leaps through nearby troops.',
     role: 'auto',
     category: 'energy',
+    damageKind: 'heat',
     reload: 0.7,
     muzzle: 3,
     traverseDegPerSec: 360,
@@ -1156,6 +1204,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Ten rockets carpet the ground around the cursor.',
     role: 'missile',
     category: 'munitions',
+    damageKind: 'blast',
     // Weapon balance (Dec 2026): twelve rockets of 9 over 12, scattered 32, every 8 s, 10 salvos,
     // ×0.4 on heavy armor before: it hardly killed anything. Now fewer, bigger rockets on a tighter
     // carpet that breaks up dug-in positions; still poor on anything quick.
@@ -1190,6 +1239,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Lobbed canisters burst into fireballs that set all alight.',
     role: 'secondary',
     category: 'munitions',
+    damageKind: 'blast',
     reload: 2.4,
     muzzle: 9,
     traverseDegPerSec: 160,
@@ -1216,6 +1266,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Tank gun',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 2.4,
     muzzle: 8,
     traverseDegPerSec: 180,
@@ -1236,6 +1287,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Heavy gun',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 3.6,
     muzzle: 13,
     traverseDegPerSec: 70,
@@ -1256,6 +1308,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Rockets',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
+    caughtByReactive: true,
     reload: 3.4,
     muzzle: 3,
     traverseDegPerSec: 360,
@@ -1282,6 +1336,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Rifle',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 1.6,
     muzzle: 3,
     traverseDegPerSec: 360,
@@ -1295,6 +1350,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Rocket',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
     // Longer than a stand on the ground, so one a landing: the landing readies it.
     reload: 3,
     muzzle: 3,
@@ -1307,6 +1363,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Guided',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
     reload: 8,
     muzzle: 6,
     traverseDegPerSec: 120,
@@ -1330,6 +1387,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Launcher',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
+    caughtByReactive: true,
     reload: 6.5,
     muzzle: 5,
     traverseDegPerSec: 90,
@@ -1342,6 +1401,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'AT rocket',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
     // One rocket a lift of the lid (the lid's cycle paces it, not the reload).
     reload: 1,
     muzzle: 4,
@@ -1363,6 +1423,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'AT gun',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     // A high-velocity round: flat and fast, one hard hit, then a long reload.
     reload: 4.5,
     muzzle: 9,
@@ -1384,6 +1445,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Fort gun',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     // A heavy-tank gun on a fixed mount: slower to load, harder hitting, longer reach.
     reload: 4.2,
     muzzle: 14,
@@ -1405,6 +1467,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Bunker AT',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
+    caughtByReactive: true,
     reload: 5.5,
     muzzle: 6,
     traverseDegPerSec: 120,
@@ -1428,6 +1492,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Tower guns',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 3,
     muzzle: 8,
     traverseDegPerSec: 90,
@@ -1453,6 +1518,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Lsr tower',
     role: 'auto',
     category: 'energy',
+    damageKind: 'heat',
     // From the beam's end to the next lane: the user's "about 9 s".
     reload: 9,
     // The emitter head's tip (`LASER_TOWER` in render/oldPictures/placeholder.ts).
@@ -1469,6 +1535,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Hover gun',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 1.8,
     muzzle: 6,
     traverseDegPerSec: 220,
@@ -1492,6 +1559,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Truck gun',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 2.2,
     muzzle: 5,
     traverseDegPerSec: 160,
@@ -1517,6 +1585,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Convoy PD',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 0.9,
     muzzle: 3,
     traverseDegPerSec: 540,
@@ -1531,6 +1600,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Walker PD',
     role: 'auto',
     category: 'energy',
+    damageKind: 'heat',
     reload: 0.8,
     muzzle: 2,
     traverseDegPerSec: 720,
@@ -1547,6 +1617,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Sentinel',
     role: 'auto',
     category: 'energy',
+    damageKind: 'heat',
     reload: 0.8,
     muzzle: 0,
     traverseDegPerSec: 720,
@@ -1562,6 +1633,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Hunter',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 0.5,
     muzzle: 3,
     traverseDegPerSec: 720,
@@ -1582,6 +1654,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Battery',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
     // Between volleys: long enough to get clear and find the battery before the next one.
     reload: 7.5,
     muzzle: 12,
@@ -1611,6 +1684,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Monolith',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
     // The Monolith's deck guns (SPEC §4.4): no unit carries them. `sim/monolith.ts` lays their zones
     // and times their rounds (`PURSUIT.battery`), so `reload`, the ranges, and the speed aren't read.
     reload: 9,
@@ -1637,6 +1711,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Hvy rocket',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
+    caughtByReactive: true,
     // The Monolith's heavy rocket (SPEC §4.4): no unit carries it. `sim/monolith.ts` marks its zone
     // and times it (`PURSUIT.rocket`), so `reload`, the ranges, and the speed aren't read.
     reload: 24,
@@ -1664,6 +1740,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Siege gun',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     // The biggest gun an enemy vehicle carries: slow to load, and every round a real hit.
     reload: 5,
     muzzle: 20,
@@ -1676,6 +1753,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Rack',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
+    caughtByReactive: true,
     // The missile launcher's homing missiles, a pair at a time off an armored train (SPEC §T6).
     reload: 6.5,
     muzzle: 6,
@@ -1700,6 +1779,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Autocannon',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     // An autocannon car's mount (SPEC §T6): bursts of light shells, shorter in reach than the train's guns.
     reload: 2.6,
     muzzle: 8,
@@ -1722,6 +1802,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Flamer',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'heat',
     // A train engine's flame projector (SPEC §T21): a two-second gout at whatever
     // comes close, then a pause while the pressure builds. Its licks scorch the hull's armor where
     // they land (`shootFlame`); the fuel it leaves burning on the ground is no worse than any other fire.
@@ -1745,6 +1826,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Flamer',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'heat',
     // A Scorcher's flame projector (SPEC §7): the engines' fire on a car, with half their reach and
     // half their burst (a second of licks, about 8 on the hull against their 16), and their recovery.
     reload: 3,
@@ -1767,6 +1849,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Howitzer',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
     // A howitzer pit's gun (SPEC §4.4 Breach): the howitzer car's fire from a hole in the wall. It
     // lobs over the wall, the rock, and anything else in front of it, so it needs no line to the hull.
     reload: 8,
@@ -1795,6 +1878,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Howitzer',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
     // A howitzer car's gun (SPEC §T6): the field battery's area fire, two rounds
     // on a smaller zone, from a car in view.
     reload: 8,
@@ -1823,6 +1907,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Rockets',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
     // A rocket car's ripple (SPEC §T6): six unguided rockets, wide of the mark as often as not.
     reload: 6,
     muzzle: 6,
@@ -1845,6 +1930,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Slits',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
+    caughtByReactive: true,
     // Riflemen with anti-tank rockets at a troop car's firing slits (SPEC §T6):
     // the infantry's rockets, two at a time, short range, at the running gear.
     reload: 3.4,
@@ -1869,6 +1956,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Rail gun',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
     // One huge shell (SPEC §T7), laid on where the Behemoth will be when it lands.
     // Slower than it might be: the hull is at full speed the whole fight, with only its steering to get clear.
     reload: 11,
@@ -1899,6 +1987,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Twin cannon',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     // Twin guns under the carapace: short bursts into the trailer or the rear plate.
     reload: 2.2,
     muzzle: 7,
@@ -1921,6 +2010,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Rear gun',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 2.6,
     muzzle: 8,
     traverseDegPerSec: 140,
@@ -1945,6 +2035,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Autocannon',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     reload: 2.6,
     muzzle: 7,
     traverseDegPerSec: 140,
@@ -1966,6 +2057,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Twin gun',
     role: 'auto',
     category: 'ballistic',
+    damageKind: 'kinetic',
     // Two siege cannons on one turret (SPEC §7.1 twin siege tank): the pair a little slower to load
     // than the one (5 s), so with the aim a cycle is 7 s against the siege tank's 6: the twin's 52 a
     // cycle on the hull is about what the siege tank's two guns put on it together (26 a 6 s cycle,
@@ -1984,6 +2076,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Pod',
     role: 'auto',
     category: 'munitions',
+    damageKind: 'blast',
+    caughtByReactive: true,
     // Six of the missile launcher's missiles rippled off a boxed pod (SPEC §7.1 barrage tank), at the
     // launcher's pace between them, then about twice the siege cannon's reload.
     reload: 10,

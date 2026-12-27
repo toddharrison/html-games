@@ -53,7 +53,7 @@ describe('magazine', () => {
     const events: SimEvent[] = [];
     const blast = magazineLoad(b) * MAGAZINE.perDamage;
     const before = { reactor: b.reactor.hp, fc: b.fireControl.hp, treads: b.treads.hp, turret: b.hardpoints[0]!.integrity.hp, rear: b.armor.rear.hp };
-    damageComponent(b, 'magazine', 1000, events);
+    damageComponent(b, 'magazine', 1000, events, 'none');
     expect(cookOffs(events)).toEqual([{ type: 'cookOff', damage: blast, vented: false }]);
     expect(rack(b).ammo).toBe(0);
     expect(rack(b).integrity.hp).toBeLessThan(rack(b).integrity.max);
@@ -72,7 +72,7 @@ describe('magazine', () => {
     const b = make();
     rack(b).ammo = 0;
     const events: SimEvent[] = [];
-    damageComponent(b, 'magazine', 1000, events);
+    damageComponent(b, 'magazine', 1000, events, 'none');
     expect(cookOffs(events)).toEqual([]);
     expect(b.reactor.hp).toBe(c.reactor.hp);
     expect(b.armor.rear.hp).toBe(c.armor.rear);
@@ -83,7 +83,7 @@ describe('magazine', () => {
       const b = make();
       rack(b).ammo = ammo;
       const events: SimEvent[] = [];
-      damageComponent(b, 'magazine', 1000, events);
+      damageComponent(b, 'magazine', 1000, events, 'none');
       return c.armor.rear - b.armor.rear.hp;
     };
     expect(damageTo(24)).toBeGreaterThan(damageTo(6));
@@ -94,7 +94,7 @@ describe('magazine', () => {
     const b = make();
     b.reactor.hp = 3;
     const events: SimEvent[] = [];
-    damageComponent(b, 'magazine', 1000, events);
+    damageComponent(b, 'magazine', 1000, events, 'none');
     expect(b.reactorFuse).not.toBeNull();
   });
 
@@ -102,7 +102,7 @@ describe('magazine', () => {
     const b = make(['trailer'], ['missilePod']);
     const pod = b.hardpoints.find((h) => h.slot.position === 'trailer')!;
     const ammo = pod.ammo;
-    damageComponent(b, 'magazine', 1000, []);
+    damageComponent(b, 'magazine', 1000, [], 'none');
     expect(pod.ammo).toBe(ammo);
   });
 
@@ -121,7 +121,7 @@ describe('blowout panels', () => {
     const b = make(['blowoutPanels']);
     const panels = b.addons.find((a) => a.def.id === 'blowoutPanels')!;
     const events: SimEvent[] = [];
-    damageComponent(b, 'magazine', 1000, events);
+    damageComponent(b, 'magazine', 1000, events, 'none');
     expect(cookOffs(events)).toEqual([{ type: 'cookOff', damage: expect.any(Number), vented: true }]);
     expect(rack(b).ammo).toBe(0);
     expect(rack(b).integrity.hp).toBe(rack(b).integrity.max);
@@ -135,7 +135,7 @@ describe('blowout panels', () => {
     const b = make(['blowoutPanels']);
     b.addons.find((a) => a.def.id === 'blowoutPanels')!.integrity!.hp = 0;
     const events: SimEvent[] = [];
-    damageComponent(b, 'magazine', 1000, events);
+    damageComponent(b, 'magazine', 1000, events, 'none');
     expect(cookOffs(events)[0]).toMatchObject({ vented: false });
     expect(b.reactor.hp).toBeLessThan(c.reactor.hp);
   });
@@ -154,7 +154,7 @@ describe('blowout panels', () => {
 describe('magazine between battles', () => {
   it('the snapshot keeps its damage, and a depot repairs it (and re-arms the panels)', () => {
     const b = make(['blowoutPanels']);
-    damageComponent(b, 'magazine', 1000, []);
+    damageComponent(b, 'magazine', 1000, [], 'none');
     const run0 = newRun(11);
     let run: RunState = { ...run0, battle: 1, next: 'depot', salvage: 1000, behemoth: snapshotBehemoth(b), depot: openDepot({ seed: 11, battle: 1 }) };
     expect(run.behemoth.magazine).toBe(0);

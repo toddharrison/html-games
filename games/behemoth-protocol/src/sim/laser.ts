@@ -163,13 +163,13 @@ function rake(w: World, tower: Enemy, lane: LaserLane, from: number, length: num
   if (!b.destroyed && !lane.hull && laneMeetsBox(seg, hullBox(b), lane.half)) {
     lane.hull = true;
     const at = laneNearest(seg, b.x, b.y);
-    applyHit(b, hitArc(b, fx, fy, at.x, at.y), spec.damage, w.rng, w.events, at.x, at.y);
+    applyHit(b, hitArc(b, fx, fy, at.x, at.y), spec.damage, w.rng, w.events, at.x, at.y, tower.weapon!.damageKind);
   }
   const t = hitched(b);
   if (!b.destroyed && t && !lane.trailer && laneMeetsBox(seg, orientedBox(t.x, t.y, t.def.length / 2, t.def.width / 2, t.heading), lane.half)) {
     lane.trailer = true;
     const at = laneNearest(seg, t.x, t.y);
-    hitTrailer(b, t, spec.damage, w.rng, w.events, at.x, at.y);
+    hitTrailer(b, t, spec.damage, w.rng, w.events, at.x, at.y, tower.weapon!.damageKind);
   }
   for (const d of w.drones) {
     if (!d.alive || lane.struck.includes(d.id) || laneDistance(seg, d.x, d.y) > lane.half + d.radius) continue;

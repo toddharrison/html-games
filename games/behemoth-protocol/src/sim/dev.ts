@@ -2,7 +2,7 @@ import { stormy, type ConditionId } from '../content/conditions';
 import { ENEMIES, type EnemyDef, type EnemyId, type WaveSide } from '../content/enemies';
 import { enemyGenOf, enemyName } from '../content/enemyGens';
 import { MATERIALS } from '../content/terrain';
-import type { Gen } from '../content/upgrades';
+import type { ArmorKind, Gen } from '../content/upgrades';
 import { CHASER, CONDITION, FIRE, SPAWNER, TERRAIN_GEN, TRENCH } from '../content/tuning';
 import { WEAPONS, type ShellSpec } from '../content/weapons';
 import { firstGen, genOf, weaponName } from '../content/weaponGens';
@@ -107,6 +107,18 @@ export function devRearm(w: World): void {
     if (h.ammo !== null && full !== undefined) h.ammo = Math.max(h.ammo, full);
   }
   b.power.stored = b.power.max;
+}
+
+/**
+ * The hull's armor made `kind` (null: composite) at the grade it has, for the rest of the battle and
+ * after it (SPEC §5.7). A Gen 1 composite armor is no fit at all, as a hull starts.
+ */
+export function devArmorKind(w: World, kind: ArmorKind | null): void {
+  const u = w.behemoth.upgrades;
+  const gen = u.armorFit?.gen ?? 1;
+  if (kind) u.armorFit = { gen, kind };
+  else if (gen > 1) u.armorFit = { gen };
+  else delete u.armorFit;
 }
 
 /** God mode on or off (`BehemothState.invulnerable`). */

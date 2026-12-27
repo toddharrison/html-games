@@ -244,7 +244,7 @@ describe('units and the trailer', () => {
     for (const seed of [2, 4, 9]) {
       const w = createWorld({ ...OPTS, seed, behemoth: newRun(seed, 'class2', ['trailer']).behemoth });
       steps(w, 60);
-      damageComponent(w.behemoth, 'treads', 1e6, w.events);
+      damageComponent(w.behemoth, 'treads', 1e6, w.events, 'none');
       w.behemoth.invulnerable = true;
       for (let i = 0; i < 60 * 60 && trailer(w.behemoth).status === 'hitched'; i++) {
         steps(w, 1);
@@ -265,7 +265,7 @@ describe('units and the trailer', () => {
       const w = createWorld({ ...OPTS, seed, behemoth: newRun(seed, 'class2', ['trailer']).behemoth });
       w.encounter.off = true;
       steps(w, 60);
-      damageComponent(w.behemoth, 'treads', 1e6, w.events);
+      damageComponent(w.behemoth, 'treads', 1e6, w.events, 'none');
       const log = steps(w, 60 * 60);
       expect(w.lastStand).not.toBeNull();
       expect(crushed(log)).toHaveLength(0);
@@ -281,7 +281,7 @@ describe('units and the trailer', () => {
       const w = createWorld({ ...OPTS, seed, behemoth: newRun(seed, 'class2', ['trailer']).behemoth });
       w.encounter.off = true;
       steps(w, 60);
-      damageComponent(w.behemoth, 'treads', 1e6, w.events);
+      damageComponent(w.behemoth, 'treads', 1e6, w.events, 'none');
       const log = steps(w, 60 * 60);
       expect(w.lastStand).not.toBeNull();
       for (const e of crushed(log)) if (e.type === 'enemyDestroyed') lost.push(`seed ${seed}: ${e.enemy}`);

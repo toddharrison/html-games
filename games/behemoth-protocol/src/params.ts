@@ -15,7 +15,7 @@ import { BIOME_PIECES, DEFAULT_LATENCY, LATENCIES, MONOLITH_PIECE, PIECE_IDS, RA
 import { parseTrain, type TrainCarId } from './content/trainCars';
 import { TRIAL_IDS } from './content/trials';
 import { LIGHT, SCALE, TRENCH } from './content/tuning';
-import type { Gen } from './content/upgrades';
+import { ARMOR_KINDS, type Gen } from './content/upgrades';
 import { WEAPONS } from './content/weapons';
 import type { ApcLoad } from './sim/apc';
 import { flag, list, number, oneOf, pairs, readUrlParam, readUrlParams, someOf, type UrlParam, type UrlValues } from './urlParams';
@@ -347,6 +347,7 @@ export const PARAM_DEFS = [
   { key: 'shells', group: 'behemoth', label: 'Shells', help: 'Main guns loaded with that shell.', practice: true, input: { kind: 'widget', widget: 'loadout' }, parse: pairs },
   { key: 'bindings', group: 'behemoth', label: 'Bindings', help: 'What fires a weapon, by slot: LMB, RMB, Space, or Auto, as the depot allows it (Auto only while fire control has a channel).', practice: true, input: { kind: 'widget', widget: 'loadout' }, parse: pairs },
   { key: 'grades', group: 'behemoth', label: 'Grades', help: 'Core components above Gen 1, and the armor (armor:2 or armor:3).', practice: true, input: { kind: 'widget', widget: 'loadout' }, parse: pairs },
+  { key: 'armor', group: 'behemoth', label: 'Armor kind', help: "The armor's kind, every zone's: composite (the plain armor every hull is built with), faceHardened, reactive, or ablative, at the grade `grades=armor:N` gives (Gen 1 without it). Default: composite.", practice: true, input: { kind: 'widget', widget: 'loadout' }, parse: oneOf(ARMOR_KINDS) },
   { key: 'mods', group: 'behemoth', label: 'Mods', help: 'Mod levels by part and track.', practice: true, input: { kind: 'widget', widget: 'loadout' }, parse: pairs },
 
   { key: 'wear', group: 'state', label: 'Wear', help: "Integrity left at the start, in percent (ammo, weapons, add-ons, trailer, modules, and the bays' stores too); a drive set by its id wears that set alone.", practice: true, input: { kind: 'widget', widget: 'wear' }, parse: wear },

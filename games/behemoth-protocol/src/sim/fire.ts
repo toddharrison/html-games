@@ -211,7 +211,7 @@ export function shootFlame(w: World, weapon: WeaponDef, x: number, y: number, an
   }
 
   if (onHull) {
-    soak(b, hitArc(b, x - b.x, y - b.y, onHull.x, onHull.y), spec.damage, w.rng, w.events);
+    soak(b, hitArc(b, x - b.x, y - b.y, onHull.x, onHull.y), spec.damage, w.rng, w.events, weapon.damageKind);
     w.events.push({ type: 'hullBurn', x: onHull.x, y: onHull.y });
   }
   // Every unit in the cone short of that, with a clear line from the nozzle (troops hiding in the trees too).

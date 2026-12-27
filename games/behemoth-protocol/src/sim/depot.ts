@@ -2,8 +2,8 @@ import { ADDONS, hasIntegrity, trailerOf, type AddonDef, type AddonId, type Trai
 import { ARMOR_ARCS, CHASSIS, HARDPOINT_SIZES, type ChassisDef, type CoreComponent, type DriveSetDef, type HardpointSlotDef } from '../content/chassis';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_TRACKS, DEPOT_WEAPONS } from '../content/depot';
 import { moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
-import { DEPOT } from '../content/tuning';
-import { ARMOR_GRADES, ARMOR_PARTS, armorArcsOf, trackLimit, trackMax, TRACKS, type Gen, type PartKind, type TrackId, type UpgradeGen } from '../content/upgrades';
+import { ARMOR_KIND, DEPOT } from '../content/tuning';
+import { ARMOR_GRADES, ARMOR_KINDS, ARMOR_PARTS, armorArcsOf, trackLimit, trackMax, TRACKS, type ArmorFit, type ArmorKind, type Gen, type PartKind, type TrackId, type UpgradeGen } from '../content/upgrades';
 import { firstGen, gensOf, weaponAt, weaponPrice } from '../content/weaponGens';
 import { shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
 import {
@@ -67,9 +67,10 @@ export interface DepotGradeItem {
   sold: boolean;
 }
 
-/** A higher grade of the hull's armor for sale (SPEC §8.2a): at most one a depot. */
+/** An armor for sale (SPEC §8.2a, §5.7): at most one a depot, of a kind or plain (no `kind`). */
 export interface DepotArmorItem {
-  gen: UpgradeGen;
+  gen: Gen;
+  kind?: ArmorKind;
   sold: boolean;
 }
 
@@ -84,7 +85,7 @@ export interface DepotState {
   modules: DepotModuleItem[];
   /** Core components above the grade fitted. */
   grades: DepotGradeItem[];
-  /** The armor above the grade fitted, if this depot has one (SPEC §8.2a); missing for none. */
+  /** The armor for sale, if this depot has one (SPEC §8.2a, §5.7); missing for none. */
   armorOffer?: DepotArmorItem;
   /** The weapon it offers on trial (SPEC §9.2), and whether it has been taken; missing for none. */
   trial?: { weapon: WeaponId; taken: boolean };
@@ -178,8 +179,10 @@ export function genOdds(sector: number, gen: Gen = 1): number {
  *   the one in tow. Modules are offered only when there's a bay to put them in: a trailer in tow or
  *   for sale here, or a deck bay. Add-ons, modules, and grades are each drawn on a stream of their
  *   own, so the weapons on sale don't depend on them.
- * - **The armor's grade** (SPEC §8.2a): with `DEPOT.armorStock`'s chance, one armor grade above the
- *   one fitted, weighted by the sector's odds. Its own stream too, so every other item is as it was.
+ * - **The armor** (SPEC §8.2a, §5.7): with `DEPOT.armorStock`'s chance, one armor, drawn evenly from
+ *   plain and the three kinds, then its grade among those it may be offered at (`armorRefusal`: plain
+ *   above the grade fitted, a kind above it or at it when it isn't the kind fitted), weighted by the
+ *   sector's odds; none if no grade may be. Its own stream too, so every other item is as it was.
  * - **Trials** (SPEC §9.2): only weapons the run has open are sold, and with any still closed that fits
  *   the hull, one is offered on trial (`trialPool`) unless one on loan is still being tried. Its own stream too.
  * - **A weapon's generation** (SPEC §8.2a): once the weapons are drawn as above, each one's generation is
@@ -237,10 +240,16 @@ export function openDepot(run: Pick<RunState, 'seed' | 'battle' | 'arsenal' | 'l
   const closed = s && run.arsenal && (!run.loan || loanPassed(run)) ? trialPool(run.arsenal, (id) => s.hardpoints.some((h) => fits(s, h.slot, id))) : [];
   const trial = closed.length > 0 ? new Rng(hashSeed(run.seed, 0x7e1a, key)).pick(closed) : null;
   const grades = draw(grng, pool, grng.int(DEPOT.gradeStock[0], DEPOT.gradeStock[1]), (g) => DEPOT_GRADES[g.component][g.gen].weight * odds(g.gen));
-  // The armor above the grade fitted: at most one, on a stream of its own, so nothing else moves.
+  // The armor: at most one, on a stream of its own, so nothing else moves. Whether there is one, then
+  // which of the four, then its grade among those it may be offered at.
   const armorRng = new Rng(hashSeed(run.seed, 0xa4e0, key));
-  const armorGens = gens.filter((gen) => gen > (s?.armorFit?.gen ?? 1) && odds(gen) > 0);
-  const armorGen = armorRng.chance(DEPOT.armorStock) ? armorRng.weighted(armorGens, (gen) => ARMOR_GRADES[gen].weight * odds(gen)) : null;
+  let armorOffer: DepotArmorItem | null = null;
+  if (armorRng.chance(DEPOT.armorStock)) {
+    const kind = armorRng.pick(ARMORS);
+    // A grade at odds 0 weighs nothing, so it is never drawn.
+    const gen = armorRng.weighted(ARMOR_GENS.filter((g) => armorRefusal(s?.armorFit, g, kind) === null), (g) => ARMOR_GRADES[g].weight * odds(g));
+    if (gen) armorOffer = { gen, ...(kind ? { kind } : {}), sold: false };
+  }
   return {
     actions: DEPOT.actions,
     total: DEPOT.actions,
@@ -248,9 +257,30 @@ export function openDepot(run: Pick<RunState, 'seed' | 'battle' | 'arsenal' | 'l
     addons: addons.map((addon) => ({ addon, sold: false })),
     modules: modules.map((module) => ({ module, sold: false })),
     grades: grades.map((g) => ({ ...g, sold: false })),
-    ...(armorGen ? { armorOffer: { gen: armorGen, sold: false } } : {}),
+    ...(armorOffer ? { armorOffer } : {}),
     ...(trial ? { trial: { weapon: trial, taken: false } } : {}),
   };
+}
+
+/** The armors a depot draws from, evenly: plain (no kind) and each kind (SPEC §5.7). */
+const ARMORS: readonly (ArmorKind | undefined)[] = [undefined, ...ARMOR_KINDS];
+const ARMOR_GENS: readonly Gen[] = [1, 2, 3];
+
+/**
+ * Why an armor of grade `gen` and `kind` (none: plain) can't go over the armor fitted, or null if it
+ * can (SPEC §5.7): plain only above the grade fitted; a kind above it, or at it when it isn't the kind
+ * fitted. The depot offers only what this allows, and `quote` refuses by it.
+ */
+function armorRefusal(fit: ArmorFit | undefined, gen: Gen, kind?: ArmorKind): string | null {
+  const fitted = fit?.gen ?? 1;
+  if (gen < fitted || (gen === fitted && !kind)) return `Gen ${fitted} fitted`;
+  if (gen === fitted && kind === fit?.kind) return 'Fitted';
+  return null;
+}
+
+/** What an armor costs before the old one sells back: its grade's price, and `ARMOR_KIND.price` more for an armor of a kind. */
+export function armorPrice(gen: Gen, kind?: ArmorKind): number {
+  return ARMOR_GRADES[gen].price + (kind ? ARMOR_KIND.price : 0);
 }
 
 /** The snapshot's chassis with its upgrades applied: integrity maxima and ratings come from here. */
@@ -365,12 +395,13 @@ function coreResale(s: BehemothSnapshot, component: CoreComponent): number {
 }
 
 /**
- * Resale value of the hull's armor (SPEC §8.2a): its grade's price and the Plate on every zone (Gen 1
- * isn't sold anywhere), scaled by the integrity the zones have left over their maxima.
+ * Resale value of the hull's armor (SPEC §8.2a, §5.7): what it cost (its grade's price, and the kind's
+ * step for an armor of a kind; a Gen 1 composite armor nothing) and the Plate on every zone, scaled by
+ * the integrity the zones have left over their maxima.
  */
 function armorResale(s: BehemothSnapshot): number {
-  const gen = s.armorFit?.gen;
-  const price = (gen ? ARMOR_GRADES[gen].price : 0) + ARMOR_PARTS.reduce((sum, part) => sum + modsSpent(s, part), 0);
+  const fit = s.armorFit;
+  const price = (fit ? armorPrice(fit.gen, fit.kind) : 0) + ARMOR_PARTS.reduce((sum, part) => sum + modsSpent(s, part), 0);
   const max = fittedChassis(s).armor;
   const left = ARMOR_ARCS.reduce((sum, arc) => sum + Math.min(max[arc], Math.max(0, s.armor[arc])), 0);
   const whole = ARMOR_ARCS.reduce((sum, arc) => sum + max[arc], 0);
@@ -805,9 +836,9 @@ export function quote(run: RunState, action: DepotAction): Quote {
       if ('armor' in action) {
         const item = depot.armorOffer;
         if (!item || item.sold) return no('Sold');
-        const fitted = s.armorFit?.gen ?? 1;
-        if (item.gen <= fitted) return no(`Gen ${fitted} fitted`);
-        salvage = ARMOR_GRADES[item.gen].price - armorResale(s);
+        const refused = armorRefusal(s.armorFit, item.gen, item.kind);
+        if (refused) return no(refused);
+        salvage = armorPrice(item.gen, item.kind) - armorResale(s);
         break;
       }
       const item = depot.grades[action.stock];
@@ -999,8 +1030,9 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       if ('armor' in action) {
         const item = depot.armorOffer!;
         item.sold = true;
-        // The new armor arrives whole; every zone's Plate went with the old one (the trailer's armor is not a zone).
-        s.armorFit = { gen: item.gen };
+        // The new armor arrives whole, of its own kind (plain gives a kind up); every zone's Plate went with
+        // the old one (the trailer's armor is not a zone).
+        s.armorFit = { gen: item.gen, ...(item.kind ? { kind: item.kind } : {}) };
         for (const part of ARMOR_PARTS) delete s.mods[part];
         const max = fittedChassis(s).armor;
         for (const arc of ARMOR_ARCS) s.armor[arc] = max[arc];

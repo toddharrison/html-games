@@ -66,9 +66,9 @@ describe('dev console: the Behemoth', () => {
   it('repair restores every component, the armor, and gets an immobilized hull moving', () => {
     const w = world();
     const b = w.behemoth;
-    damageComponent(b, 'sensors', 5, w.events);
+    damageComponent(b, 'sensors', 5, w.events, 'none');
     b.armor.frontLeft.hp = 0;
-    damageComponent(b, 'treads', Infinity, w.events);
+    damageComponent(b, 'treads', Infinity, w.events, 'none');
     run(w, 0.5);
     expect(b.immobilized).toBe(true);
     expect(w.lastStand).not.toBeNull();
@@ -82,7 +82,7 @@ describe('dev console: the Behemoth', () => {
 
   it('repair defuses a burning reactor', () => {
     const w = world();
-    damageComponent(w.behemoth, 'reactor', Infinity, w.events);
+    damageComponent(w.behemoth, 'reactor', Infinity, w.events, 'none');
     expect(w.behemoth.reactorFuse).not.toBeNull();
     devRepair(w);
     expect(w.behemoth.reactorFuse).toBeNull();
@@ -106,12 +106,12 @@ describe('dev console: the Behemoth', () => {
     const w = world();
     const b = w.behemoth;
     setInvulnerable(w, true);
-    applyHit(b, 'rear', 500, w.rng, w.events, b.x - 30, b.y);
-    damageComponent(b, 'reactor', Infinity, w.events);
+    applyHit(b, 'rear', 500, w.rng, w.events, b.x - 30, b.y, 'kinetic');
+    damageComponent(b, 'reactor', Infinity, w.events, 'none');
     expect(b.armor.rear.hp).toBe(b.armor.rear.max);
     expect(b.reactor.hp).toBe(b.reactor.max);
     setInvulnerable(w, false);
-    applyHit(b, 'rear', 500, w.rng, w.events, b.x - 30, b.y);
+    applyHit(b, 'rear', 500, w.rng, w.events, b.x - 30, b.y, 'kinetic');
     expect(b.armor.rear.hp).toBeLessThan(b.armor.rear.max);
   });
 });

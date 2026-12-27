@@ -159,9 +159,9 @@ export function botFrom(v: ParamValues, dev: boolean): BotStyleId | null {
   return dev ? v.bot : null;
 }
 
-/** The practice run's Behemoth, from every param that builds it (the boot scene's, and the mission builder's preview). */
+/** The practice run's Behemoth, from every param that builds it (the boot scene's, and the mission builder's preview); the armor's kind only when one is asked for. */
 export function loadoutFrom(v: ParamValues): PracticeLoadout {
-  return { chassis: v.chassis, addons: v.addons, bays: v.trailer, deck: v.deck, weapons: v.weapons, gens: v.gens, shells: v.shells, bindings: v.bindings, grades: v.grades, mods: v.mods };
+  return { chassis: v.chassis, addons: v.addons, bays: v.trailer, deck: v.deck, weapons: v.weapons, gens: v.gens, shells: v.shells, bindings: v.bindings, grades: v.grades, mods: v.mods, ...(v.armor ? { armor: v.armor } : {}) };
 }
 
 /** A Pursuit's Monolith (`?lead`, `?monolith`, `?battery`, `?bays`, `?rocket`): only what is given. Undefined when none is (`PURSUIT`'s own). */

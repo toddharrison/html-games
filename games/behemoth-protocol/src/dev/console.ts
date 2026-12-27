@@ -16,8 +16,8 @@ import { MODES } from '../content/modes';
 import { OBSTACLE_CLASSES } from '../content/obstacles';
 import { MATERIALS } from '../content/terrain';
 import { TRAILER_MODULES } from '../content/trailer';
-import { ARMOR_GRADES, GRADES, TRACKS, type Gen } from '../content/upgrades';
-import { WEAPONS, type WeaponId } from '../content/weapons';
+import { ARMOR_GRADES, ARMOR_KINDS, armorName, GRADES, TRACKS, type ArmorKind, type Gen } from '../content/upgrades';
+import { DAMAGE_KINDS, WEAPONS, type DamageKind, type StrikeFocus, type WeaponId } from '../content/weapons';
 import { parseApcLoad, type LampKind, type LampLever, type PageSetup, type SapperSetup, type TimeOfDay } from '../config';
 import { MissionBuilder } from './builder';
 import { LAMP_KINDS, LIGHT_LOOKS, LIGHT_RATES, QUALITIES } from '../params';
@@ -27,8 +27,8 @@ import { rateLine } from '../render/light/rate';
 import { lampedSpots } from '../render/light/searchLamps';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
-import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devApc, devBfr, devBlast, devBreakWall, devChaser, devDropSpan, devJeep, devRegiment, devTrench, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
+import { applyHit, armorTakenLine, component, damageComponent, damageTaken, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
+import { devApc, devArmorKind, devBfr, devBlast, devBreakWall, devChaser, devDropSpan, devJeep, devRegiment, devTrench, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -235,9 +235,20 @@ export class DevConsole {
       `${scenes}  ${this.fps} fps  t ${w.time.toFixed(2)}s  ×${dev.timeScale}${dev.paused ? '  PAUSED' : ''}\n` +
       `seed ${w.seed}  ${w.terrain.recipe.biome}${w.terrain.recipe.approach ? '/' + w.terrain.recipe.approach : ''}  ${lookFor(w.terrain.recipe.biome, w.terrain.seed, this.setup.values.look).id}  ${w.objective.mode}  ${w.condition?.id ?? 'clear'}\n` +
       `${this.distanceLine(w)}  ${Math.round(b.vx)} u/s  enemies ${live}  threat ${w.threat}\n` +
-      `alert wave ${a.wave}, next ${a.cut ? 'cut' : a.next.toFixed(1) + 's'}  kills ${w.stats.kills}  salvage ${w.stats.salvage}` +
+      `alert wave ${a.wave}, next ${a.cut ? 'cut' : a.next.toFixed(1) + 's'}  kills ${w.stats.kills}  salvage ${w.stats.salvage}\n` +
+      // What the armor has lost this battle, by kind, as the map's report will say it (SPEC §5.7).
+      (armorTakenLine(damageTaken(b).armor) ?? 'Armor took nothing yet') +
+      this.armorKindLine(b) +
       this.monolithLine(w);
     for (const s of this.syncs) s();
+  }
+
+  /** With an armor of a kind fitted (SPEC §5.7), a line under the count: its name, what its kind has saved this battle, and for reactive what it caught. */
+  private armorKindLine(b: World['behemoth']): string {
+    const fit = b.upgrades.armorFit;
+    if (!fit?.kind) return '';
+    const t = damageTaken(b);
+    return `\n${armorName(fit.gen, fit.kind)}: saved ${Math.round(t.saved)}${fit.kind === 'reactive' ? `, caught ${Math.round(t.caught)}` : ''}`;
   }
 
   /** How far the hull has come: of the battle's length, or in an endless run the distance, the last supply line, and the next one's distance. */
@@ -401,7 +412,20 @@ export class DevConsole {
     };
     const amount = num(20, 5, 0);
     const arc = select(ARMOR_ARCS);
+    // The kinds by the words the readout uses (none is "other").
+    const kind = select(DAMAGE_KINDS.map((k) => [k, k === 'none' ? 'other' : k] as const));
     const hit = num(60, 10, 0);
+    // The armor's kind (SPEC §5.7), named as the game names it at the live hull's grade; composite by that word.
+    const armorKind = select([['composite', 'composite'], ...ARMOR_KINDS.map((k) => [k, armorName(1, k)] as const)]);
+    armorKind.addEventListener('change', this.act((_, w) => devArmorKind(w, armorKind.value === 'composite' ? null : (armorKind.value as ArmorKind))));
+    this.syncs.push(() => {
+      const fit = this.world?.behemoth.upgrades.armorFit;
+      for (const o of armorKind.options) if (o.value !== 'composite') o.textContent = armorName(fit?.gen ?? 1, o.value as ArmorKind);
+      if (document.activeElement !== armorKind) armorKind.value = fit?.kind ?? 'composite';
+    });
+    // A rocket or a missile whose share past the armor reactive armor catches (`WeaponDef.caughtByReactive`).
+    const warheadArc = select(ARMOR_ARCS);
+    const warhead = select((Object.keys(WEAPONS) as WeaponId[]).filter((id) => WEAPONS[id].caughtByReactive).map((id) => [id, WEAPONS[id].name] as const));
     const salvage = num(100, 50, 0);
     const partLine = h('span', { class: 'hint' });
     const drones = h('span', { class: 'hint' });
@@ -433,23 +457,40 @@ export class DevConsole {
           button('Rearm', this.act((_, w) => devRearm(w)), 'Ammo to full loads, capacitor charged'),
         ),
         row(
-          button('Immobilize', this.hurt((w) => damageTreads(w.behemoth, Infinity, w.events))),
+          button('Immobilize', this.hurt((w) => damageTreads(w.behemoth, Infinity, w.events, 'none'))),
           button('Reactor critical', this.act((_, w) => igniteReactor(w.behemoth, w.events))),
           extract,
           supply,
         ),
-        row('Damage', part, amount, button('Hit', this.hurt((w) => damageComponent(w.behemoth, part.value, Number(amount.value), w.events))), partLine),
+        row('Damage', part, amount, button('Hit', this.hurt((w) => damageComponent(w.behemoth, part.value, Number(amount.value), w.events, 'none'))), partLine),
         row(
           'Shot on',
           arc,
+          kind,
           hit,
           button(
             'Fire',
             this.hurt((w) => {
               const b = w.behemoth;
-              applyHit(b, arc.value as ArmorArc, Number(hit.value), w.rng, w.events, b.x, b.y);
+              applyHit(b, arc.value as ArmorArc, Number(hit.value), w.rng, w.events, b.x, b.y, kind.value as DamageKind);
             }),
-            'A hit on that armor arc: what gets through strikes a component, like enemy fire',
+            'A hit of that kind on that armor arc: what gets through strikes a component, like enemy fire',
+          ),
+        ),
+        row('Armor', armorKind),
+        row(
+          'Warhead on',
+          warheadArc,
+          warhead,
+          button(
+            'Fire',
+            this.hurt((w) => {
+              const b = w.behemoth;
+              const weapon = WEAPONS[warhead.value as WeaponId];
+              const spec = weapon.projectile as { damage: number; strike?: StrikeFocus };
+              applyHit(b, warheadArc.value as ArmorArc, spec.damage, w.rng, w.events, b.x, b.y, weapon.damageKind, spec.strike, weapon.caughtByReactive);
+            }),
+            "One of that weapon's rounds on that armor arc, at its damage, with its share past the armor (to the treads or a weapon): reactive armor catches part of it",
           ),
         ),
         row('Salvage', salvage, button('Add', this.act((_, w) => bankSalvage(w, w.behemoth.x, w.behemoth.y, Number(salvage.value), 'unit')))),

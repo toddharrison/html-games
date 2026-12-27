@@ -109,24 +109,27 @@ describe('the armor in battle and at the depot', () => {
 });
 
 describe("a depot's armor offer", () => {
-  it('offers only grades above the one fitted, never Gen 3 in sector 1, seeded per depot', () => {
+  // A plain armor's offer: an armor of a kind can also come at the grade fitted (tests/sim/armorKindDepot.test.ts).
+  it('offers a plain armor only at grades above the one fitted, never Gen 3 in sector 1, seeded per depot', () => {
     const seen = { 2: 0, 3: 0, sector1Gen3: 0 };
     const stock = newRun(5).behemoth;
     const gen2 = { ...stock, armorFit: { gen: 2 as const } };
     const gen3 = { ...stock, armorFit: { gen: 3 as const } };
+    const plain = (o: DepotState['armorOffer']) => (o && !o.kind ? o : undefined);
     for (let key = 0; key < 300; key++) {
       for (let sector = 0; sector < DEPOT.genOdds.length; sector++) {
         const d = openDepot({ seed: 5, battle: 1 }, stock, key, sector);
         expect(openDepot({ seed: 5, battle: 1 }, stock, key, sector)).toEqual(d);
-        if (d.armorOffer) {
-          seen[d.armorOffer.gen]++;
-          expect(d.armorOffer.sold).toBe(false);
-          if (sector === 0) expect(d.armorOffer.gen).toBe(2);
+        if (d.armorOffer) expect(d.armorOffer.sold).toBe(false);
+        const offer = plain(d.armorOffer);
+        if (offer) {
+          seen[offer.gen as 2 | 3]++;
+          if (sector === 0) expect(offer.gen).toBe(2);
         }
-        const over2 = openDepot({ seed: 5, battle: 1 }, gen2, key, sector).armorOffer;
+        const over2 = plain(openDepot({ seed: 5, battle: 1 }, gen2, key, sector).armorOffer);
         if (over2) expect(over2.gen).toBe(3);
         if (sector === 0) expect(over2).toBeUndefined();
-        expect(openDepot({ seed: 5, battle: 1 }, gen3, key, sector).armorOffer).toBeUndefined();
+        expect(plain(openDepot({ seed: 5, battle: 1 }, gen3, key, sector).armorOffer)).toBeUndefined();
       }
     }
     expect(seen[2]).toBeGreaterThan(0);

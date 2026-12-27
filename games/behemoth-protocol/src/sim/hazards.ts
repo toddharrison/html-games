@@ -23,7 +23,7 @@ export function stepHazards(w: World, dt: number): void {
   const t = w.terrain;
   if (!b.destroyed) {
     const spans = skimming(b) ? bearSkimming(w, dt) : t.bear(groundFootprint(b), loadMass(b), dt, w.events);
-    if (spans > 0) damageTreads(b, BEARING.collapseTreads, w.events);
+    if (spans > 0) damageTreads(b, BEARING.collapseTreads, w.events, 'none');
     bearTrailer(w, dt);
   }
 
@@ -102,13 +102,16 @@ function bearTrailer(w: World, dt: number): void {
       spans += t.bear(rect, under.has(tile.mat) ? own + loadMass(b) : own, dt, w.events);
     }
   }
-  if (spans > 0) wearTrailer(b, tr, BEARING.collapseTreads, w.rng, w.events);
+  if (spans > 0) wearTrailer(b, tr, BEARING.collapseTreads, w.rng, w.events, 'none');
 }
 
 /**
  * Explosive terrain going up: units and tiles in reach take falling-off damage (so neighboring tanks
  * chain). Under the Behemoth (a mine, a tank it plowed into) it hits the treads;
- * beside it, the hull takes a share on the arc facing it, and so does a trailer in reach.
+ * beside it, the hull takes a share on the arc facing it, and so does a trailer in reach. Every
+ * blast queued here is blast to the hull (SPEC §5.7), whatever went up: a mine, fuel, a wreck, a
+ * charge, a bomb, the train's; one that throws fire hurts the hull by its blast, as fire on the
+ * ground never does.
  */
 function terrainBlast(w: World, bl: TerrainBlast): void {
   const b = w.behemoth;
@@ -122,7 +125,7 @@ function terrainBlast(w: World, bl: TerrainBlast): void {
   else hullShare(w, bl);
   const tr = hitched(b);
   if (tr && Math.hypot(tr.x - bl.x, tr.y - bl.y) < bl.radius + tr.def.length / 2) {
-    hitTrailer(b, tr, bl.damage * TERRAIN_BLAST.hull, w.rng, w.events, bl.x, bl.y);
+    hitTrailer(b, tr, bl.damage * TERRAIN_BLAST.hull, w.rng, w.events, bl.x, bl.y, 'blast');
   }
 }
 
@@ -134,9 +137,9 @@ function bombContact(w: World, bl: TerrainBlast): void {
   const b = w.behemoth;
   const arc = hitArc(b, bl.x - b.x, bl.y - b.y, bl.x, bl.y);
   let amount = bl.damage * BOMB.contact;
-  if (arc === 'frontLeft' || arc === 'frontRight') amount = wearPlow(b, amount, w.events);
-  applyHit(b, arc, amount, w.rng, w.events, bl.x, bl.y);
-  damageTreads(b, bl.damage * BOMB.treads, w.events);
+  if (arc === 'frontLeft' || arc === 'frontRight') amount = wearPlow(b, amount, w.events, 'blast');
+  applyHit(b, arc, amount, w.rng, w.events, bl.x, bl.y, 'blast');
+  damageTreads(b, bl.damage * BOMB.treads, w.events, 'blast');
 }
 
 /**
@@ -149,7 +152,7 @@ function hullShare(w: World, bl: TerrainBlast): void {
   const ts = w.terrain.tileSize;
   const tile = { x0: bl.x - ts / 2, y0: bl.y - ts / 2, x1: bl.x + ts / 2, y1: bl.y + ts / 2 };
   const foot = legged(b) ? feet(b).find((f) => rectIntersectsBox(f.box, tile)) : undefined;
-  if (foot) damageComponent(b, foot.id, bl.damage * TERRAIN_BLAST.under, w.events);
-  else if (rectIntersectsBox(hullBox(b), tile)) damageTreads(b, bl.damage * TERRAIN_BLAST.under, w.events);
-  else hullBlast(w, bl.x, bl.y, bl.radius, bl.damage * TERRAIN_BLAST.hull, TERRAIN_BLAST.edge);
+  if (foot) damageComponent(b, foot.id, bl.damage * TERRAIN_BLAST.under, w.events, 'blast');
+  else if (rectIntersectsBox(hullBox(b), tile)) damageTreads(b, bl.damage * TERRAIN_BLAST.under, w.events, 'blast');
+  else hullBlast(w, bl.x, bl.y, bl.radius, bl.damage * TERRAIN_BLAST.hull, 'blast', TERRAIN_BLAST.edge);
 }

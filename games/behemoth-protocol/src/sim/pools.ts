@@ -61,7 +61,7 @@ function burn(w: World, p: Pool, dt: number): void {
   const b = w.behemoth;
   if (b.destroyed) return;
   if (poolUnder(b, p)) {
-    damageTreads(b, dps * POOL.treads * dt, w.events);
+    damageTreads(b, dps * POOL.treads * dt, w.events, 'heat');
     const at = closestInBox(groundBox(b), p.x, p.y);
     w.events.push({ type: 'plasmaBurn', x: at.x, y: at.y });
   }
@@ -71,7 +71,7 @@ function burn(w: World, p: Pool, dt: number): void {
     const box = trailerBox(t);
     if (circleIntersectsBox(box, p.x, p.y, radius)) {
       const at = closestInBox(box, p.x, p.y);
-      hitTrailer(b, t, dps * POOL.trailer * dt, w.rng, w.events, at.x, at.y);
+      hitTrailer(b, t, dps * POOL.trailer * dt, w.rng, w.events, at.x, at.y, 'heat');
     }
   }
 }

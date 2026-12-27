@@ -33,10 +33,10 @@ const events = (w: World, type: string) => w.events.filter((e) => e.type === typ
 describe('repair drones', () => {
   it('stay docked until the treads are worn, then patch them from the pool and fly home', () => {
     const w = world();
-    damageComponent(w.behemoth, 'treads', 5, w.events);
+    damageComponent(w.behemoth, 'treads', 5, w.events, 'none');
     steps(w, 30);
     expect(w.drones).toHaveLength(0); // 95%: not worth a sortie
-    damageComponent(w.behemoth, 'treads', 25, w.events); // 70%
+    damageComponent(w.behemoth, 'treads', 25, w.events, 'none'); // 70%
     steps(w, 1);
     expect(w.drones).toHaveLength(D.drones);
     steps(w, 60 * 20);
@@ -50,7 +50,7 @@ describe('repair drones', () => {
 
   it('patch no more than the pool each battle; the next battle starts with a full one', () => {
     const w = world();
-    damageComponent(w.behemoth, 'treads', 80, w.events);
+    damageComponent(w.behemoth, 'treads', 80, w.events, 'none');
     let patched = 0;
     for (let i = 0; i < 60 * 40; i++) {
       const before = treads(w).hp;
@@ -67,8 +67,8 @@ describe('repair drones', () => {
 
   it('work on the most worn tread set', () => {
     const w = world(['droneBay'], ['trailer', 'outerTreads']);
-    damageComponent(w.behemoth, 'treads', 20, w.events);
-    damageComponent(w.behemoth, 'outerTreads', 50, w.events);
+    damageComponent(w.behemoth, 'treads', 20, w.events, 'none');
+    damageComponent(w.behemoth, 'outerTreads', 50, w.events, 'none');
     steps(w, 1);
     expect(w.drones.every((d) => d.target === 'outerTreads')).toBe(true);
   });
@@ -76,7 +76,7 @@ describe('repair drones', () => {
   it('drain power while they are out, and hover idle with the capacitor dry', () => {
     const run = (worn: boolean) => {
       const w = world();
-      if (worn) damageComponent(w.behemoth, 'treads', 30, w.events);
+      if (worn) damageComponent(w.behemoth, 'treads', 30, w.events, 'none');
       w.behemoth.power.stored = 0;
       steps(w, 60);
       return w.behemoth.power.stored;
@@ -87,7 +87,7 @@ describe('repair drones', () => {
     const b = w.behemoth;
     b.chassis = { ...b.chassis, reactor: { ...b.chassis.reactor, output: 0 } };
     b.power.stored = 0;
-    damageComponent(b, 'treads', 30, w.events);
+    damageComponent(b, 'treads', 30, w.events, 'none');
     steps(w, 60 * 5);
     expect(w.drones).toHaveLength(D.drones);
     expect(treads(w).hp).toBe(70);
@@ -97,7 +97,7 @@ describe('repair drones', () => {
   it('an enemy round that reaches a drone hits it, not the hull; lost drones stay lost', () => {
     const w = world();
     const b = w.behemoth;
-    damageComponent(b, 'treads', 30, w.events);
+    damageComponent(b, 'treads', 30, w.events, 'none');
     steps(w, 60 * 2);
     const d = w.drones[0]!;
     const armor = { ...b.armor.left };
@@ -118,9 +118,9 @@ describe('repair drones', () => {
 
   it('a wrecked bay takes its drones with it; so does a trailer blast', () => {
     const w = world();
-    damageComponent(w.behemoth, 'treads', 30, w.events);
+    damageComponent(w.behemoth, 'treads', 30, w.events, 'none');
     steps(w, 30);
-    damageComponent(w.behemoth, 'bay0', 999, w.events);
+    damageComponent(w.behemoth, 'bay0', 999, w.events, 'none');
     steps(w, 1);
     expect(w.drones).toHaveLength(0);
     expect(bay(w).loads).toBe(0);
@@ -137,7 +137,7 @@ describe('repair drones', () => {
 
 describe('the revive', () => {
   function immobilize(w: World) {
-    damageComponent(w.behemoth, 'treads', 999, w.events);
+    damageComponent(w.behemoth, 'treads', 999, w.events, 'none');
   }
 
   it('Immobilized, the drones swarm the treads; done, the treads turn again and the last stand is over', () => {

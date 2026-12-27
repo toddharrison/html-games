@@ -750,16 +750,17 @@ export function trainStrikes(w: World, index: number): void {
   else {
     const arc = hitArc(b, v.x - b.x, v.y - b.y, nose, v.y);
     w.events.push({ type: 'behemothHit', arc, damage: s.arc, x: nose, y: v.y });
-    damageTreads(b, damageArmor(b, arc, s.arc), w.events);
+    // The blow and the jolt are no kind an armor changes (none); the boiler going up, below, is blast.
+    damageTreads(b, damageArmor(b, arc, s.arc, 'none'), w.events, 'none');
   }
-  damageTreads(b, s.treads, w.events);
+  damageTreads(b, s.treads, w.events, 'none');
   const e = unitOf(w, v);
   const struck = pieceOf(tr, index);
   const raid = !!struck?.raid;
   if (e && v.car.engine) {
     // Its boiler, amidships: beside the hull, so the armor facing it takes the hull's share.
     w.blasts.push({ x: v.x, y: v.y, radius: s.blast.radius, damage: s.blast.damage, fuse: 0, fire: true });
-    damageTreads(b, s.blast.treads, w.events);
+    damageTreads(b, s.blast.treads, w.events, 'blast');
     w.events.push({ type: 'trainStrike', x: nose, y: v.y, raid, blast: s.blast.radius });
     destroyEnemy(w, e, 'crushed');
     return;

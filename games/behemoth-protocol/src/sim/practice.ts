@@ -5,7 +5,7 @@ import type { DirectiveId } from '../content/directives';
 import { DEPOT_WEAPONS } from '../content/depot';
 import { DEPOT } from '../content/tuning';
 import { moduleMagazines, TRAILER_MODULES, type ModuleId } from '../content/trailer';
-import { GRADES, trackMax, TRACKS, type Gen, type TrackId, type Upgrades } from '../content/upgrades';
+import { ARMOR_KINDS, GRADES, trackMax, TRACKS, type Gen, type TrackId, type Upgrades } from '../content/upgrades';
 import { firstGen, gensOf, weaponAt } from '../content/weaponGens';
 import { BINDINGS, SHELL_TYPES, shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
 import { allowedBindings, bayIndex, createBehemoth, deckIndex, defaultBindingFor } from './behemoth';
@@ -35,6 +35,8 @@ export interface PracticeLoadout {
   bindings?: Readonly<Record<string, string>>;
   grades: Readonly<Record<string, string>>;
   mods: Readonly<Record<string, string>>;
+  /** The armor's kind (SPEC §5.7: `faceHardened`, `reactive`, `ablative`), at the grade `grades` gives it; missing or unknown: composite. */
+  armor?: string;
 }
 
 /**
@@ -53,7 +55,7 @@ function resolve(l: PracticeLoadout) {
   const chassis = l.chassis ?? 'class2';
   // `?deck=` fills the hull's deck bays in order (a bay it doesn't name is empty); without it, the hull's own.
   const deck = l.deck ? (CHASSIS[chassis].deckBays ?? []).map((_, i) => module(l.deck![i] ?? null)) : undefined;
-  return { chassis, addons, guns: { ...PRACTICE_MOUNT_GUNS, ...picked }, bays, upgrades: practiceUpgrades(l.grades, l.mods), deck };
+  return { chassis, addons, guns: { ...PRACTICE_MOUNT_GUNS, ...picked }, bays, upgrades: practiceUpgrades(l.grades, l.mods, l.armor), deck };
 }
 
 /** A module id from the URL, or null for an empty bay or an unknown id. */
@@ -153,14 +155,20 @@ export function applyBindings(b: BehemothSnapshot, bindings: Readonly<Record<str
   }
 }
 
-/** Grades (`armor` the armor's, SPEC §8.2a) and mods from the practice URL; unknown components, tracks, and levels are dropped. */
-function practiceUpgrades(grades: Readonly<Record<string, string>>, mods: Readonly<Record<string, string>>): Upgrades {
+/**
+ * Grades (`armor` the armor's, SPEC §8.2a), mods, and the armor's kind (§5.7) from the practice URL;
+ * unknown components, tracks, levels, and kinds are dropped. The armor has a fit only over Gen 1 or
+ * with a kind, and a `kind` key only with a kind, so a composite hull is built as it always was.
+ */
+function practiceUpgrades(grades: Readonly<Record<string, string>>, mods: Readonly<Record<string, string>>, armor?: string): Upgrades {
   const u: Upgrades = { grades: {}, mods: {} };
   for (const [component, gen] of Object.entries(grades)) {
     if (gen !== '2' && gen !== '3') continue;
     if (component === 'armor') u.armorFit = { gen: Number(gen) as 2 | 3 };
     else if (component in GRADES) u.grades[component as keyof typeof GRADES] = Number(gen) as 2 | 3;
   }
+  const kind = ARMOR_KINDS.find((k) => k === armor);
+  if (kind) u.armorFit = { gen: u.armorFit?.gen ?? 1, kind };
   for (const [key, level] of Object.entries(mods)) {
     const dot = key.lastIndexOf('.');
     const part = key.slice(0, dot);

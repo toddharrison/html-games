@@ -130,7 +130,7 @@ describe('the Monolith’s pace', () => {
     const whole = pursuit({ monolith: { lead: 200 } });
     const hurt = pursuit({ monolith: { lead: 200 } });
     const pace = mono(hurt).pace;
-    damageTreads(hurt.behemoth, 60, hurt.events);
+    damageTreads(hurt.behemoth, 60, hurt.events, 'none');
     const lostWhole = gain(whole, 4);
     const lostHurt = gain(hurt, 4);
     expect(mono(hurt).pace).toBe(pace);
@@ -774,7 +774,7 @@ describe('Immobilized in a Pursuit', () => {
     const w = pursuit({ monolith: { lead: 150 } });
     const b = w.behemoth;
     run(w, 1);
-    damageTreads(b, Infinity, w.events);
+    damageTreads(b, Infinity, w.events, 'none');
     const bystander = spawnEnemy(w, 'gunEmplacement', b.x + 60, b.y + 50);
     const events: SimEvent[] = [];
     let left = w.frame.left;
@@ -804,7 +804,7 @@ describe('Immobilized in a Pursuit', () => {
     const w = pursuit({ monolith: { lead: 150 } });
     run(w, 1);
     destroyMonolith(w);
-    damageTreads(w.behemoth, Infinity, w.events);
+    damageTreads(w.behemoth, Infinity, w.events, 'none');
     const events = run(w, 2);
     expect(w.lastStand).not.toBeNull();
     expect(events.some((e) => e.type === 'lastStand')).toBe(true);

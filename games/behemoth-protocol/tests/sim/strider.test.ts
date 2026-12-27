@@ -291,17 +291,17 @@ describe('the Strider (SPEC §5.5)', () => {
     const b = world().behemoth;
     expect(treadSets(b).map((t) => t.id)).toEqual(['treads', 'legFR', 'legAL', 'legAR']);
     const events: SimEvent[] = [];
-    applyHit(b, 'right', 10, new Rng(2), events, b.x, b.y + 20, { target: 'treads', bypass: 1 });
+    applyHit(b, 'right', 10, new Rng(2), events, b.x, b.y + 20, 'blast', { target: 'treads', bypass: 1 });
     expect(treadSets(b).filter((t) => t.integrity.hp < t.integrity.max)).toHaveLength(1);
     const capacity = massCapacity(b);
     const cruise = speedLimits(b).cruise;
-    damageComponent(b, 'legAR', 25, events);
+    damageComponent(b, 'legAR', 25, events, 'none');
     expect(massCapacity(b)).toBe(capacity - 56);
     // With three legs under 212 t it's overloaded: it limps.
     expect(speedLimits(b).cruise).toBeLessThan(cruise * 0.8);
     expect(feet(b).map((f) => f.id)).toEqual(['treads', 'legFR', 'legAL']);
     expect(b.immobilized).toBe(false);
-    for (const id of ['treads', 'legFR', 'legAL']) damageComponent(b, id, 25, events);
+    for (const id of ['treads', 'legFR', 'legAL']) damageComponent(b, id, 25, events, 'none');
     expect(b.immobilized).toBe(true);
     expect(events.filter((e) => e.type === 'immobilized')).toHaveLength(1);
   });

@@ -10,11 +10,11 @@ import { DOCTRINES } from '../content/doctrines';
 import { ENEMIES } from '../content/enemies';
 import { MAP_EVENTS, type MapEventId } from '../content/mapEvents';
 import { DEPOT, EVENTS } from '../content/tuning';
-import { GRADES, trackLimit, TRACKS, type TrackId } from '../content/upgrades';
+import { ARMOR_KINDS, GRADES, trackLimit, TRACKS, type TrackId } from '../content/upgrades';
 import { TRAILER_MODULES } from '../content/trailer';
 import { TRIALS } from '../content/trials';
 import { gensOf } from '../content/weaponGens';
-import { BINDINGS, SHELL_TYPES, WEAPONS, type WeaponId } from '../content/weapons';
+import { BINDINGS, DAMAGE_KINDS, SHELL_TYPES, WEAPONS, type WeaponId } from '../content/weapons';
 import { callsignFor, RUN_NEXT, upgradesOf, type BehemothSnapshot, type HardpointSnapshot, type RunState } from '../sim/run';
 import { generateMap, INTEL_FIELDS, nodeAt, objectiveNode, setObjectiveModes, type MapPos, type SectorMap } from '../sim/sectorMap';
 import { fitChassis } from '../sim/upgrades';
@@ -58,7 +58,10 @@ export const RUN_SAVE_KEY = `${SLUG}/${RUN_KEY}`;
  * the armor's grade and a depot's armor for sale (`BehemothSnapshot.armorFit` and `DepotState.armorOffer`, Dec 27,
  * 2026; missing = Gen 1 armor, and no armor for sale); a weapon's generation, fitted, held for a loan, and in a depot's
  * stock (`HardpointSnapshot.gen` and `DepotStockItem.gen`, Dec 27, 2026; missing = the weapon's first generation, and
- * only a generation the weapon comes in is allowed).
+ * only a generation the weapon comes in is allowed); what the armor took in the last battle, by kind of damage
+ * (`BattleReport.armorTaken`, Dec 27, 2026; missing = no line on the map); the armor's kind, fitted and for sale
+ * (`BehemothSnapshot.armorFit.kind` and `DepotState.armorOffer.kind`, Dec 27, 2026; missing = composite, and only a
+ * known kind is allowed, a Gen 1 fit or offer only with one).
  * A survivor's fit (`save/survivors.ts`) is brought forward by these same migrations, as a run that
  * holds nothing but its `behemoth` (`readBehemoth`): a new one must cope with such a run.
  */
@@ -405,7 +408,7 @@ function isRun(v: unknown): v is RunState {
       depot['modules'].every((i) => isObject(i) && typeof i['module'] === 'string' && i['module'] in TRAILER_MODULES && typeof i['sold'] === 'boolean') &&
       Array.isArray(depot['grades']) &&
       depot['grades'].every((i) => isObject(i) && isCore(i['component']) && isGen(i['gen']) && typeof i['sold'] === 'boolean') &&
-      (depot['armorOffer'] === undefined || (isObject(depot['armorOffer']) && isGen(depot['armorOffer']['gen']) && typeof depot['armorOffer']['sold'] === 'boolean')) &&
+      (depot['armorOffer'] === undefined || (isArmor(depot['armorOffer']) && typeof depot['armorOffer']['sold'] === 'boolean')) &&
       (depot['trial'] === undefined || (isObject(depot['trial']) && isTrialWeapon(depot['trial']['weapon']) && typeof depot['trial']['taken'] === 'boolean')) &&
       (depot['bought'] === undefined || (isNum(depot['bought']) && depot['bought'] >= 0))
     )
@@ -413,6 +416,9 @@ function isRun(v: unknown): v is RunState {
     return false;
   const report = v['lastBattle'];
   if (report !== null && !(isObject(report) && ['battle', 'kills', 'salvage', 'bonus', 'time'].every((k) => isNum(report[k])))) return false;
+  // What the armor took, by kind: four numbers, none below 0, when there.
+  const taken = report?.['armorTaken'];
+  if (taken !== undefined && !(isObject(taken) && DAMAGE_KINDS.every((k) => isNum(taken[k]) && taken[k] >= 0))) return false;
   if (!isEventReport(v['lastEvent'])) return false;
   if (!Array.isArray(v['sighted']) || !v['sighted'].every((id) => typeof id === 'string' && id in ENEMIES)) return false;
   // An event to decide needs an event node to be at.
@@ -429,8 +435,7 @@ function isBehemoth(b: unknown): b is BehemothSnapshot {
   const armor = b['armor'];
   if (!isObject(armor) || !ARMOR_ARCS.every((a) => isNum(armor[a]))) return false;
   if (!isUpgrades(b['grades'], b['mods'])) return false;
-  const fit = b['armorFit'];
-  if (fit !== undefined && !(isObject(fit) && isGen(fit['gen']))) return false;
+  if (b['armorFit'] !== undefined && !isArmor(b['armorFit'])) return false;
   const addons = b['addons'];
   if (!Array.isArray(addons)) return false;
   if (!addons.every((a) => isObject(a) && typeof a['id'] === 'string' && a['id'] in ADDONS && (a['hp'] === null || isNum(a['hp'])))) return false;
@@ -538,6 +543,11 @@ function isEventReport(r: unknown): boolean {
 
 const isCore = (v: unknown) => typeof v === 'string' && v in GRADES;
 const isGen = (v: unknown) => v === 2 || v === 3;
+
+/** An armor fitted or for sale: composite (no `kind`) over Gen 1, or a known kind at any grade (SPEC §5.7). */
+function isArmor(a: unknown): a is Record<string, unknown> {
+  return isObject(a) && (a['kind'] === undefined ? isGen(a['gen']) : (ARMOR_KINDS as readonly unknown[]).includes(a['kind']) && (a['gen'] === 1 || isGen(a['gen'])));
+}
 
 /** Grades are Gen 2 or 3 per core component; mods are whole levels within the cap, per known track. */
 function isUpgrades(grades: unknown, mods: unknown): boolean {

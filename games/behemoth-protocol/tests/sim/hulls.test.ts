@@ -132,10 +132,10 @@ describe('a drive of several sets (legs and skirts run on the tread rules)', () 
   it('hits each set on its own, by its exposure', () => {
     const b = build(FOUR);
     const events: SimEvent[] = [];
-    applyHit(b, 'left', 20, new Rng(1), events, b.x, b.y - 20, { target: 'treads', bypass: 1 });
+    applyHit(b, 'left', 20, new Rng(1), events, b.x, b.y - 20, 'blast', { target: 'treads', bypass: 1 });
     expect(treadSets(b).map((t) => t.integrity.hp)).toEqual([50, 50, 30, 50]);
     expect(component(b, 'legL')!.hp).toBe(30);
-    applyHit(b, 'frontRight', 20, new Rng(1), events, b.x + 30, b.y + 5, { target: 'treads', bypass: 1 });
+    applyHit(b, 'frontRight', 20, new Rng(1), events, b.x + 30, b.y + 5, 'blast', { target: 'treads', bypass: 1 });
     expect(treadSets(b).map((t) => t.integrity.hp)).toEqual([50, 30, 30, 50]);
   });
 
@@ -143,7 +143,7 @@ describe('a drive of several sets (legs and skirts run on the tread rules)', () 
     const b = build(FOUR);
     expect(massCapacity(b)).toBe(280);
     const cruise = speedLimits(b).cruise;
-    damageComponent(b, 'legR', 50, []);
+    damageComponent(b, 'legR', 50, [], 'none');
     expect(massCapacity(b)).toBe(210);
     expect(speedLimits(b).cruise).toBeLessThan(cruise);
     expect(b.immobilized).toBe(false);
@@ -152,14 +152,14 @@ describe('a drive of several sets (legs and skirts run on the tread rules)', () 
   it('holds speed to the floor while any set works, and is Immobilized with all four gone', () => {
     const b = build(FOUR);
     const events: SimEvent[] = [];
-    for (const id of ['treads', 'legFR', 'legL']) damageComponent(b, id, 50, events);
-    damageComponent(b, 'legR', 49.9, events);
+    for (const id of ['treads', 'legFR', 'legL']) damageComponent(b, id, 50, events, 'none');
+    damageComponent(b, 'legR', 49.9, events, 'none');
     expect(b.immobilized).toBe(false);
     expect(speedLimits(b).cruise).toBeGreaterThan(0);
     // The last set at a sliver: the drive is at the floor, not under it.
     expect(treadDrive(b)).toBeGreaterThanOrEqual(DEGRADE.treadSpeedFloor);
     expect(treadDrive(b)).toBeLessThan(DEGRADE.treadSpeedFloor + 0.02);
-    damageComponent(b, 'legR', 1, events);
+    damageComponent(b, 'legR', 1, events, 'none');
     expect(b.immobilized).toBe(true);
     expect(events.filter((e) => e.type === 'immobilized')).toHaveLength(1);
     expect(treadIntegrity(b)).toBe(0);

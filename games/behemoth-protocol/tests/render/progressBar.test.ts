@@ -80,7 +80,7 @@ describe('the progress bar (render/hud/progressBar.ts)', () => {
     const w = createWorld(OPTS);
     w.encounter.off = true;
     steps(w, 60);
-    damageComponent(w.behemoth, 'treads', 1e6, w.events);
+    damageComponent(w.behemoth, 'treads', 1e6, w.events, 'none');
     steps(w, 60 * 6);
     expect(w.lastStand).not.toBeNull();
     const held = progressReadout(w);

@@ -101,7 +101,7 @@ describe('strikes past the armor', () => {
     const w = world();
     const b = w.behemoth;
     const events: never[] = [];
-    applyHit(b, 'frontRight', 10, new Rng(3), events, b.x, b.y, { target: 'hardpoints', bypass: 0.5 });
+    applyHit(b, 'frontRight', 10, new Rng(3), events, b.x, b.y, 'blast', { target: 'hardpoints', bypass: 0.5 });
     expect(b.armor.frontRight.hp).toBe(b.armor.frontRight.max - 5);
     const hurt = b.hardpoints.filter((h) => h.integrity.hp < h.integrity.max);
     expect(hurt).toHaveLength(1);

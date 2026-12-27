@@ -94,7 +94,7 @@ describe('tread sets', () => {
     const events: SimEvent[] = [];
     outer(b).hp = 1;
     expect(treadDrive(b)).toBeGreaterThan(0.99);
-    damageComponent(b, 'outerTreads', 10, events);
+    damageComponent(b, 'outerTreads', 10, events, 'none');
     expect(treadDrive(b)).toBe(1);
     expect(massCapacity(b)).toBe(c.massCapacity);
     expect(b.immobilized).toBe(false);
@@ -105,20 +105,20 @@ describe('tread sets', () => {
   it('losing the inner set is not fatal while the outer one runs; losing both is', () => {
     const b = make(['outerTreads']);
     const events: SimEvent[] = [];
-    damageComponent(b, 'treads', 1e6, events);
+    damageComponent(b, 'treads', 1e6, events, 'none');
     expect(b.immobilized).toBe(false);
     expect(speedLimits(b).cruise).toBeGreaterThan(0);
-    damageComponent(b, 'outerTreads', 1e6, events);
+    damageComponent(b, 'outerTreads', 1e6, events, 'none');
     expect(b.immobilized).toBe(true);
     expect(events.filter((e) => e.type === 'immobilized')).toHaveLength(1);
   });
 
   it('damage with no arc is shared so each set loses the same share; Infinity wrecks them all', () => {
     const b = make(['outerTreads']);
-    damageTreads(b, 50, []);
+    damageTreads(b, 50, [], 'none');
     expect(b.treads.hp / b.treads.max).toBeCloseTo(outer(b).hp / outer(b).max);
     expect(b.treads.hp + outer(b).hp).toBeCloseTo(b.treads.max + outer(b).max - 50);
-    damageTreads(b, Infinity, []);
+    damageTreads(b, Infinity, [], 'none');
     expect(b.immobilized).toBe(true);
   });
 
@@ -149,7 +149,7 @@ describe('tread sets', () => {
   it('infantry rockets (a tread strike) hit the outboard pods first from the side', () => {
     const b = make(['outerTreads']);
     const rng = new Rng(5);
-    for (let i = 0; i < 60; i++) applyHit(b, 'right', 1, rng, [], 0, 0, { target: 'treads', bypass: 1 });
+    for (let i = 0; i < 60; i++) applyHit(b, 'right', 1, rng, [], 0, 0, 'blast', { target: 'treads', bypass: 1 });
     expect(outer(b).max - outer(b).hp).toBeGreaterThan((b.treads.max - b.treads.hp) * 2);
   });
 });
@@ -157,7 +157,7 @@ describe('tread sets', () => {
 describe('ram plow', () => {
   it('incoming fire skips it and strikes the front armor', () => {
     const b = make(['ramPlow']);
-    applyHit(b, 'frontLeft', 30, new Rng(1), [], 0, 0);
+    applyHit(b, 'frontLeft', 30, new Rng(1), [], 0, 0, 'kinetic');
     expect(plow(b).hp).toBe(plow(b).max);
     expect(b.armor.frontLeft.hp).toBe(b.armor.frontLeft.max - 30);
   });

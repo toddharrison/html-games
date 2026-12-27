@@ -1,4 +1,5 @@
 import { ARMOR_ARCS, type ArmorArc, type CoreComponent, type DriveKind } from './chassis';
+import { ARMOR_KIND } from './tuning';
 
 /**
  * Component upgrades (SPEC §5.6). Two kinds:
@@ -94,9 +95,12 @@ export interface ArmorGradeDef {
 /**
  * The armor's grades (SPEC §8.2a, provisional): one grade for every zone, as the treads' grade is
  * every set's. A depot sells at most one (`DEPOT.armorStock`); it arrives whole, and the old armor's
- * Plate goes with it. Gen 1 is the chassis' own and sold nowhere.
+ * Plate goes with it. Gen 1 is the chassis' own: it multiplies, weighs, and costs nothing, so a Gen 1
+ * armor of a kind (SPEC §5.7) costs only the kind's step (`ARMOR_KIND.price`); its weight is Gen 2's
+ * and Gen 3's, so a kind's armor at a depot takes its grade by the sector's odds alone.
  */
-export const ARMOR_GRADES: Record<UpgradeGen, ArmorGradeDef> = {
+export const ARMOR_GRADES: Record<Gen, ArmorGradeDef> = {
+  1: { armor: 1, mass: 0, price: 0, weight: 2, blurb: "The chassis' own plate." },
   2: { armor: 1.25, mass: 12, price: 160, weight: 2, blurb: 'Thicker plate on every zone, nose to tail.' },
   3: { armor: 1.5, mass: 24, price: 280, weight: 2, blurb: 'Layered plate: half again the armor, everywhere.' },
 };
@@ -167,17 +171,27 @@ export type Grades = Partial<Record<CoreComponent, UpgradeGen>>;
 export type Mods = Record<string, Partial<Record<TrackId, number>>>;
 
 /**
- * The hull's armor as fitted (SPEC §8.2a): a part of its own, not a core component. Missing = the
- * Gen 1 armor the chassis comes with. A record so more can join the generation later.
+ * The kinds of armor (SPEC §5.7 "The plain armor and three kinds"), each taking less from one kind of
+ * damage (`ARMOR_KIND`). Composite, the plain armor every hull is built with, is not a kind: it is an
+ * armor without one.
+ */
+export type ArmorKind = 'faceHardened' | 'reactive' | 'ablative';
+export const ARMOR_KINDS: readonly ArmorKind[] = ['faceHardened', 'reactive', 'ablative'];
+
+/**
+ * The hull's armor as fitted (SPEC §8.2a, §5.7): a part of its own, not a core component, with its
+ * grade and its kind (none: composite). Missing = the Gen 1 composite armor the chassis comes with;
+ * a composite fit has no `kind` key at all, so a composite hull's state is as it was before kinds.
  */
 export interface ArmorFit {
-  gen: UpgradeGen;
+  gen: Gen;
+  kind?: ArmorKind;
 }
 
 export interface Upgrades {
   grades: Grades;
   mods: Mods;
-  /** The armor's grade, when it is over Gen 1 (`ARMOR_GRADES`); missing = Gen 1. */
+  /** The armor's grade and kind, when it is over Gen 1 or has a kind (`ARMOR_GRADES`, `ARMOR_KIND`); missing = Gen 1 composite. */
   armorFit?: ArmorFit;
 }
 
@@ -202,4 +216,28 @@ export const ARMOR_PARTS: readonly string[] = [...new Set(ARMOR_ARCS.map(armorPa
 /** A core component's display name with its grade, e.g. "Gen 2 reactor". */
 export function gradeName(gen: Gen, name: string): string {
   return `Gen ${gen} ${name.toLowerCase()}`;
+}
+
+/** A kind of armor as the player reads it, lower case: "face-hardened". */
+export function armorKindWord(kind: ArmorKind): string {
+  return kind === 'faceHardened' ? 'face-hardened' : kind;
+}
+
+/**
+ * The armor's name with its grade and kind: composite as the armor is always named ("Gen 1 armor"),
+ * a kind at Gen 1 by its kind alone ("Reactive armor"), above it both ("Gen 2 reactive armor").
+ * Never the word "composite".
+ */
+export function armorName(gen: Gen, kind?: ArmorKind): string {
+  if (!kind) return gradeName(gen, 'Armor');
+  const word = armorKindWord(kind);
+  return gen === 1 ? `${word[0]!.toUpperCase()}${word.slice(1)} armor` : `Gen ${gen} ${word} armor`;
+}
+
+/** What a kind of armor does, a line each, for the depot: worked out from `ARMOR_KIND`, never typed as figures. */
+export function armorKindLines(kind: ArmorKind): string[] {
+  const k = ARMOR_KIND.kinds[kind];
+  const lines = [`Takes ${Math.round((1 - k.takes) * 100)}% less from ${k.against}`];
+  if (kind === 'reactive') lines.push(`Catches ${ARMOR_KIND.catch === 0.5 ? 'half' : `${Math.round(ARMOR_KIND.catch * 100)}%`} of a rocket or missile that gets past the armor`);
+  return lines;
 }

@@ -222,7 +222,7 @@ describe('sappers: boarding', () => {
   it('board the Immobilized hull, from wherever they are', () => {
     const w = world();
     const b = w.behemoth;
-    for (const t of treadSets(b)) damageComponent(b, t.id, 1e6, w.events);
+    for (const t of treadSets(b)) damageComponent(b, t.id, 1e6, w.events, 'none');
     expect(b.immobilized).toBe(true);
     const e = team(w, 160, 90);
     const log = until(w, (l) => has(l, 'chargeSet'), 60 * 40);
@@ -264,7 +264,7 @@ describe('sappers: boarding', () => {
     w.dev.frozen = true;
     const b = w.behemoth;
     const gone = b.hardpoints.find((h) => sapperTargetKind(b, h.slot.id) === 'mount')!;
-    damageComponent(b, gone.slot.id, 1e6, w.events);
+    damageComponent(b, gone.slot.id, 1e6, w.events, 'none');
     const tally = { main: 0, mount: 0, sensors: 0, reactor: 0 };
     for (let i = 0; i < 600; i++) {
       devSappers(w, 'aboard');
@@ -418,7 +418,7 @@ describe('sappers: aboard', () => {
     devSappers(w, 'aboard', 'turret');
     const e = last(w);
     devSappers(w, 'set', 'prow');
-    damageComponent(w.behemoth, 'reactor', 1e6, w.events);
+    damageComponent(w.behemoth, 'reactor', 1e6, w.events, 'none');
     const log = until(w, () => w.behemoth.destroyed, 60 * 10, BRAKE);
     steps(w, 60 * 6, BRAKE, log);
     expect(w.behemoth.destroyed).toBe(true);

@@ -103,7 +103,7 @@ describe('the trailer on the Behemoth', () => {
     expect(powerOutput(b)).toBeCloseTo(reactorOutput(b) + (gen.kind === 'generator' ? gen.output : 0));
     expect(capacitorSize(b)).toBe(c.reactor.capacitor + (gen.kind === 'generator' ? gen.capacitor : 0));
     expect(b.power.stored).toBe(capacitorSize(b));
-    damageComponent(b, 'bay0', 1e9, []);
+    damageComponent(b, 'bay0', 1e9, [], 'none');
     expect(powerOutput(b)).toBeCloseTo(reactorOutput(b));
     expect(capacitorSize(b)).toBe(c.reactor.capacitor);
   });
@@ -173,7 +173,7 @@ describe('hits on the trailer', () => {
     const far = parked(w, t.x - 400, t.y);
     const big = trailerBlast(b, t);
     expect(big.radius).toBeGreaterThan(T.blast.radius);
-    damageComponent(b, 'trailer', 1e9, w.events);
+    damageComponent(b, 'trailer', 1e9, w.events, 'none');
     const rear = b.armor.rear.hp;
     steps(w, 1);
     expect(t.status).toBe('wrecked');
@@ -206,7 +206,7 @@ describe('hits on the trailer', () => {
       const near = parked(w, trailer(b).x - 40, trailer(b).y + 30, 'heavyTank');
       const hp = near.hp;
       if (fired) b.hardpoints.find((h) => h.weapon?.id === 'bfr')!.ammo = 0;
-      damageComponent(b, 'trailer', 1e9, w.events);
+      damageComponent(b, 'trailer', 1e9, w.events, 'none');
       steps(w, 1);
       const blast = events(w, 'trailerBlast')[0] as { radius: number };
       return { radius: blast.radius, dealt: hp - near.hp };
@@ -249,7 +249,7 @@ describe('the ammo bunker', () => {
     const w = world(['ammoBunker']);
     const b = w.behemoth;
     const rack = b.hardpoints.find((h) => h.weapon?.id === 'missileRack')!;
-    damageComponent(b, 'bay0', 1e9, w.events);
+    damageComponent(b, 'bay0', 1e9, w.events, 'none');
     rack.ammo = 0;
     steps(w, 600);
     expect(rack.ammo).toBe(0);

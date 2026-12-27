@@ -4,6 +4,7 @@ import { MAP_EVENTS } from '../content/mapEvents';
 import { MODES, type BattleModeId } from '../content/modes';
 import { TRAILER_MODULES } from '../content/trailer';
 import { TRAIN_CAR_IDS, TRAIN_CARS } from '../content/trainCars';
+import { ARMOR_KINDS, armorKindWord } from '../content/upgrades';
 import { gensOf } from '../content/weaponGens';
 import { SHELL_TYPES, WEAPONS, type Binding, type ShellType } from '../content/weapons';
 import { PARAM_DEFS, PARAM_GROUPS, PASSTHROUGH_KEYS, paramDef, paramValue, type ParamDef, type ParamGroup, type WidgetId } from '../params';
@@ -484,6 +485,9 @@ function loadoutWidget(c: Ctx): HTMLElement {
     });
     return h('label', {}, `${comp} `, s);
   });
+  // The armor's kind (SPEC §5.7) after its grade: composite, the plain armor, is no param.
+  const armorKind = select([['composite', 'composite'], ...ARMOR_KINDS.map((k): [string, string] => [k, armorKindWord(k)])], paramValue('armor', c.p) ?? 'composite');
+  armorKind.addEventListener('change', () => (c.set('armor', armorKind.value === 'composite' ? null : armorKind.value), c.rebuild()));
 
   // Mods
   const modRows = partRows(c.p).map((part) =>
@@ -523,7 +527,7 @@ function loadoutWidget(c: Ctx): HTMLElement {
     h('div', { class: 'sub' }, 'Weapons (by slot), their generations, shells, and what fires them'),
     slotTable,
     h('div', { class: 'sub' }, 'Grades'),
-    h('div', { class: 'row' }, ...gradePicks),
+    h('div', { class: 'row' }, ...gradePicks, h('label', {}, 'armor kind ', armorKind)),
     h('details', {}, h('summary', {}, `Mods (${Object.keys(paramValue('mods', c.p)).length} set)`), h('table', {}, ...modRows)),
   );
 }

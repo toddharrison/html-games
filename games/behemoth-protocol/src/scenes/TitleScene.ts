@@ -13,6 +13,7 @@ import { loadRun } from '../save/runSave';
 import { loadScores } from '../save/scores';
 import { SCORE, SECTOR_MAP } from '../content/tuning';
 import { TRAILER_MODULES } from '../content/trailer';
+import { armorName } from '../content/upgrades';
 import { weaponShort } from '../content/weaponGens';
 import type { ScoreEntry } from '../sim/scores';
 import { newRun, runWhere, type RunState } from '../sim/run';
@@ -98,7 +99,8 @@ export function survivorSummary(s: Survivor): string {
 /**
  * A survivor's fit in the two lines a stock hull's blurb takes: its weapons by their short names
  * (each kind at each generation once, with how many; "Gen 3 cannon" above a weapon's first), how
- * many add-ons, what its trailer and its deck bays carry, and its grades and mods counted.
+ * many add-ons, what its trailer and its deck bays carry, an armor of a kind by its name, and its grades
+ * and mods counted.
  */
 export function survivorFit(s: Survivor): string {
   const b = s.behemoth;
@@ -106,8 +108,9 @@ export function survivorFit(s: Survivor): string {
   const some = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
   const modules = (bays: readonly (BaySnapshot | null)[]) => counted(bays.flatMap((bay) => (bay ? [TRAILER_MODULES[bay.module].short] : []))) || 'empty';
   const addons = b.addons.filter((a) => ADDONS[a.id].kind !== 'trailer').length;
-  // The core parts' grades and the armor's, as one grade (SPEC §8.2a).
-  const grades = Object.keys(b.grades).length + (b.armorFit ? 1 : 0);
+  // The core parts' grades and the armor's, as one grade over Gen 1 (SPEC §8.2a); a kind is named, not counted (§5.7).
+  const armor = b.armorFit;
+  const grades = Object.keys(b.grades).length + ((armor?.gen ?? 1) > 1 ? 1 : 0);
   const mods = Object.values(b.mods).reduce((n, tracks) => n + Object.values(tracks ?? {}).filter((level) => (level ?? 0) > 0).length, 0);
   const upgrades = [...(grades > 0 ? [some(grades, 'grade')] : []), ...(mods > 0 ? [some(mods, 'mod')] : [])].join(', ');
   return [
@@ -115,6 +118,7 @@ export function survivorFit(s: Survivor): string {
     ...(addons > 0 ? [some(addons, 'add-on')] : []),
     ...(b.trailer ? [`Trailer: ${modules(b.trailer.bays)}`] : []),
     ...(b.deck?.some((bay) => bay) ? [`Deck: ${modules(b.deck)}`] : []),
+    ...(armor?.kind ? [armorName(armor.gen, armor.kind)] : []),
     ...(upgrades ? [upgrades] : []),
   ]
     .map((part) => `${part}.`)

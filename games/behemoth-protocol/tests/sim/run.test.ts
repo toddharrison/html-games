@@ -50,7 +50,7 @@ describe('run state', () => {
     b.reactor.hp = 50;
     const rack = b.hardpoints.find((h) => h.slot.id === 'spine')!;
     rack.ammo = 7;
-    damageComponent(b, 'prow', Infinity, []);
+    damageComponent(b, 'prow', Infinity, [], 'none');
     b.hardpoints.find((h) => h.slot.id === 'flankL')!.weapon = null;
 
     const back = restoreBehemoth(snapshotBehemoth(b), 10, 20);
@@ -148,7 +148,7 @@ describe('extraction', () => {
 
   it('an Immobilized Behemoth never extracts', () => {
     const w = createWorld({ ...OPTS, battleLength: 120 });
-    damageComponent(w.behemoth, 'treads', Infinity, w.events);
+    damageComponent(w.behemoth, 'treads', Infinity, w.events, 'none');
     drive(w, 60 * 20, () => false);
     expect(w.extractedAt).toBeNull();
   });

@@ -567,10 +567,10 @@ export class TopDownBattleScene extends Phaser.Scene {
         this.capture();
         // Once: a revive by the drones must not be undone straight away.
         if (wreckAt !== null && this.world.time >= wreckAt && !this.world.behemoth.immobilized && !this.world.revived) {
-          damageTreads(this.world.behemoth, Infinity, this.world.events);
+          damageTreads(this.world.behemoth, Infinity, this.world.events, 'none');
         }
         if (cookAt !== null && this.world.time >= cookAt && this.world.behemoth.magazine.hp > 0) {
-          damageComponent(this.world.behemoth, 'magazine', Infinity, this.world.events);
+          damageComponent(this.world.behemoth, 'magazine', Infinity, this.world.events, 'none');
         }
         // A bot at the controls (dev) commands every step, whatever the player is doing.
         const cmd = commandFor(this.world, player);

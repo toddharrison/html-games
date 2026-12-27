@@ -138,7 +138,7 @@ describe('bomb truck', () => {
   it('keeps charging in the last stand and goes up against the stopped hull', () => {
     const w = world();
     steps(w, 60);
-    damageComponent(w.behemoth, 'treads', 1e6, w.events);
+    damageComponent(w.behemoth, 'treads', 1e6, w.events, 'none');
     w.events.length = 0;
     steps(w, 60 * 3);
     expect(w.lastStand).not.toBeNull();

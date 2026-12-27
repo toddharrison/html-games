@@ -35,7 +35,7 @@ function immobilized(seed = 1, opts: { waves?: boolean; autos?: boolean } = {}):
   w.encounter.off = true;
   if (opts.autos === false) w.behemoth.autoEnabled.fill(false);
   steps(w, 60);
-  damageComponent(w.behemoth, 'treads', 1e6, w.events);
+  damageComponent(w.behemoth, 'treads', 1e6, w.events, 'none');
   steps(w, 1);
   if (opts.waves === false) w.lastStand!.nextWave = 1e9;
   return w;
@@ -51,7 +51,7 @@ describe('last stand', () => {
     const w = createWorld(OPTS);
     steps(w, 60);
     expect(w.lastStand).toBeNull();
-    damageComponent(w.behemoth, 'treads', 1e6, w.events);
+    damageComponent(w.behemoth, 'treads', 1e6, w.events, 'none');
     const log = steps(w, 1);
     expect(w.lastStand).not.toBeNull();
     expect(log.filter((e) => e.type === 'lastStand')).toHaveLength(1);

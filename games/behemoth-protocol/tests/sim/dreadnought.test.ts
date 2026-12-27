@@ -156,12 +156,12 @@ describe('its bulk', () => {
     expect(treadSets(b).map((t) => t.id)).toEqual(['treads', 'treadsFR', 'treadsAL', 'treadsAR']);
     const cruise = speedLimits(b).cruise;
     const events: SimEvent[] = [];
-    damageComponent(b, 'treadsAL', 1000, events);
+    damageComponent(b, 'treadsAL', 1000, events, 'none');
     expect(speedLimits(b).cruise).toBeLessThan(cruise);
     expect(b.immobilized).toBe(false);
-    for (const id of ['treads', 'treadsFR']) damageComponent(b, id, 1000, events);
+    for (const id of ['treads', 'treadsFR']) damageComponent(b, id, 1000, events, 'none');
     expect(b.immobilized).toBe(false);
-    damageComponent(b, 'treadsAR', 1000, events);
+    damageComponent(b, 'treadsAR', 1000, events, 'none');
     expect(b.immobilized).toBe(true);
     expect(events.filter((e) => e.type === 'immobilized')).toHaveLength(1);
   });

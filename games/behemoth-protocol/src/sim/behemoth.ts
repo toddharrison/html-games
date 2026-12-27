@@ -3,8 +3,8 @@ import { ARMOR_ARCS, CHASSIS, type ArmorArc, type ChassisDef, type CoreComponent
 import { isDroneBay, moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
 import { NO_UPGRADES, type Upgrades } from '../content/upgrades';
 import { genOf, weaponAt } from '../content/weaponGens';
-import { DEGRADE, DETONATION, FIRE_CONTROL, MAGAZINE, MASS, MOVEMENT, RAM, TRAILER, WADING } from '../content/tuning';
-import { defaultBinding, shellsOf, WEAPONS, withShell, type Binding, type ShellType, type StrikeFocus, type WeaponDef } from '../content/weapons';
+import { ARMOR_KIND, DEGRADE, DETONATION, FIRE_CONTROL, MAGAZINE, MASS, MOVEMENT, RAM, TRAILER, WADING } from '../content/tuning';
+import { DAMAGE_KINDS, defaultBinding, shellsOf, WEAPONS, withShell, type Binding, type DamageKind, type ShellType, type StrikeFocus, type WeaponDef } from '../content/weapons';
 import type { SimEvent } from './events';
 import { approach, boxBounds, clamp, easeToward, orientedBox, rotateToward, wrapAngle, type Box, type Rect } from './math';
 import type { Rng } from './rng';
@@ -1197,9 +1197,69 @@ export function hitArc(b: Pose, fromX: number, fromY: number, atX: number, atY: 
 }
 
 /**
+ * What the hull lost in a battle, by kind of damage (SPEC §5.7): the armor zones' points, and every
+ * part's integrity (what got through or past the armor, the plow, the trailer's frame and bays). The
+ * trailer's own armor is in neither. Beside them, for the bench and the dev console (never the map's
+ * report): what of `parts` the tread sets lost, what the armor's kind saved (damage of its kind the
+ * armor stopped beyond the points it lost for it, kept off the hull altogether), and what reactive
+ * armor caught (damage a rocket or a missile sent past the armor that landed on the armor instead).
+ */
+export interface DamageTaken {
+  armor: Record<DamageKind, number>;
+  parts: Record<DamageKind, number>;
+  treads: number;
+  saved: number;
+  caught: number;
+}
+
+/**
+ * Each hull's count, kept off the hull and the world: the trace of seeded battles folds every field
+ * under them, so even a field only ever set in a battle would move its hashes. A hull is made fresh
+ * for each battle (`restoreBehemoth`), so its count is that battle's.
+ */
+const taken = new WeakMap<BehemothState, DamageTaken>();
+
+const byKind = () => Object.fromEntries(DAMAGE_KINDS.map((k) => [k, 0])) as Record<DamageKind, number>;
+
+/**
+ * What the hull has lost so far this battle, by kind (all zeros for a hull never hurt, and in god
+ * mode). The armor's four figures add up to the armor points the zones lost. The record is the count
+ * itself: read it, don't change it.
+ */
+export function damageTaken(b: BehemothState): DamageTaken {
+  let t = taken.get(b);
+  if (!t) taken.set(b, (t = { armor: byKind(), parts: byKind(), treads: 0, saved: 0, caught: 0 }));
+  return t;
+}
+
+/**
+ * What the armor took, as the map's report of a battle says it: "Armor took 88 kinetic, 31 blast, 12 heat,
+ * 11 other", in whole armor points. The three kinds always, other only when it shows more than 0, and the
+ * figures rounded so that they add up to the whole rounded (the largest remainders round up, ties to the
+ * first kind). Null when all four would show 0.
+ */
+export function armorTakenLine(armor: Record<DamageKind, number>): string | null {
+  const exact = DAMAGE_KINDS.map((k) => Math.max(0, armor[k]));
+  const total = Math.round(exact.reduce((sum, x) => sum + x, 0));
+  if (total <= 0) return null;
+  const shown = exact.map(Math.floor);
+  let left = total - shown.reduce((sum, x) => sum + x, 0);
+  const order = DAMAGE_KINDS.map((_, i) => i).sort((i, j) => exact[j]! - shown[j]! - (exact[i]! - shown[i]!) || i - j);
+  for (const i of order) if (left-- > 0) shown[i]!++;
+  const parts = DAMAGE_KINDS.flatMap((k, i) => (k === 'none' && shown[i] === 0 ? [] : [`${shown[i]} ${k === 'none' ? 'other' : k}`]));
+  return `Armor took ${parts.join(', ')}`;
+}
+
+/**
  * A hit on an armor arc (SPEC §5.1). The arc's armor absorbs what it can; whatever gets through
  * strikes one internal component, chosen by weighted random from the chassis' exposure table.
  * A `strike` focus sends part of the damage straight to the treads or a hardpoint, past the armor.
+ * `kind` (SPEC §5.7) goes with every share of it, to the armor and to the part.
+ *
+ * `catchable` (a rocket's or a missile's, `WeaponDef.caughtByReactive`): with reactive armor fitted,
+ * `ARMOR_KIND.catch` of the share past the armor lands on the struck zone's armor instead, at the
+ * armor's figure for its kind; what the zone can't hold (none, when it has no armor left) goes on to
+ * the part the strike chose, with the rest of the share. The part is drawn first, whatever is caught.
  */
 export function applyHit(
   b: BehemothState,
@@ -1209,16 +1269,24 @@ export function applyHit(
   events: SimEvent[],
   x: number,
   y: number,
+  kind: DamageKind,
   strike?: StrikeFocus,
+  catchable = false,
 ): void {
   if (b.destroyed) return;
   events.push({ type: 'behemothHit', arc, damage, x, y });
   const direct = strike ? damage * clamp(strike.bypass, 0, 1) : 0;
   if (direct > 0 && strike) {
     const id = strike.target === 'treads' ? pickTreadSet(b, arc, rng) : pickHardpoint(b, arc, rng);
-    damageComponent(b, id ?? pickInternal(b, arc, rng), direct, events);
+    let held = 0;
+    if (catchable && b.upgrades.armorFit?.kind === 'reactive' && !b.invulnerable) {
+      const share = direct * ARMOR_KIND.catch;
+      held = share - damageArmor(b, arc, share, kind);
+      damageTaken(b).caught += held;
+    }
+    damageComponent(b, id ?? pickInternal(b, arc, rng), direct - held, events, kind);
   }
-  soak(b, arc, damage - direct, rng, events);
+  soak(b, arc, damage - direct, rng, events, kind);
 }
 
 /**
@@ -1226,33 +1294,48 @@ export function applyHit(
  * armor takes what it can and the rest goes to a component inside, as for a hit, but nothing rings
  * the hull (no `behemothHit`).
  */
-export function soak(b: BehemothState, arc: ArmorArc, damage: number, rng: Rng, events: SimEvent[]): void {
+export function soak(b: BehemothState, arc: ArmorArc, damage: number, rng: Rng, events: SimEvent[], kind: DamageKind): void {
   if (b.destroyed) return;
-  const through = damageArmor(b, arc, damage);
-  if (through > 0) damageComponent(b, pickInternal(b, arc, rng), through, events);
+  const through = damageArmor(b, arc, damage, kind);
+  if (through > 0) damageComponent(b, pickInternal(b, arc, rng), through, events, kind);
 }
 
-/** Damages an arc's armor zone. Returns the damage that gets through it. */
-export function damageArmor(b: BehemothState, arc: ArmorArc, amount: number): number {
+/**
+ * Damages an arc's armor zone, counting what it lost by `kind` (`damageTaken`). Returns the damage that
+ * gets through it. An armor of a kind (SPEC §5.7) loses its figure (`ARMOR_KIND.kinds`) of the points
+ * of a hit of the kind it is strong against, so the points a zone has left stand for that many over
+ * the figure: a zone that can't hold such a hit sends on only what they didn't stop. Composite, and
+ * every other kind of hit, is the plain arithmetic: a point a point.
+ */
+export function damageArmor(b: BehemothState, arc: ArmorArc, amount: number, kind: DamageKind): number {
   if (b.invulnerable) return 0;
   const left = Math.max(0, amount);
   const zone = b.armor[arc];
-  const absorbed = Math.min(zone.hp, left);
-  zone.hp -= absorbed;
-  return left - absorbed;
+  const fit = b.upgrades.armorFit?.kind;
+  const takes = fit && ARMOR_KIND.kinds[fit].against === kind ? ARMOR_KIND.kinds[fit].takes : 1;
+  // Held whole, or broken through: never a remainder left over from dividing by the figure.
+  const held = zone.hp >= left * takes;
+  const lost = held ? left * takes : zone.hp;
+  const through = held ? 0 : left - zone.hp / takes;
+  zone.hp -= lost;
+  const t = damageTaken(b);
+  if (lost > 0) t.armor[kind] += lost;
+  if (takes < 1) t.saved += left - through - lost;
+  return through;
 }
 
 /**
  * Ram damage at the nose (SPEC §5.5): an intact plow takes it first (it breaks off when spent).
  * Returns what the plow couldn't take, for the front armor.
  */
-export function wearPlow(b: BehemothState, amount: number, events: SimEvent[]): number {
+export function wearPlow(b: BehemothState, amount: number, events: SimEvent[], kind: DamageKind): number {
   if (b.invulnerable) return 0;
   let left = Math.max(0, amount);
   for (const a of b.addons) {
     if (a.def.kind !== 'plow' || !a.integrity || a.integrity.hp <= 0 || left <= 0) continue;
     const absorbed = Math.min(a.integrity.hp, left);
     a.integrity.hp -= absorbed;
+    damageTaken(b).parts[kind] += absorbed;
     left -= absorbed;
     events.push({ type: 'componentDamaged', component: a.def.id, amount: absorbed });
     if (a.integrity.hp <= 0) events.push({ type: 'componentDestroyed', component: a.def.id });
@@ -1286,10 +1369,10 @@ export function pickTreadSet(b: BehemothState, arc: ArmorArc, rng: Rng): Compone
  * Damage to the treads as a whole, with no arc to it (ram strain, wading, scraping overflow):
  * shared out over the working sets in proportion to their size, so each loses the same share.
  */
-export function damageTreads(b: BehemothState, amount: number, events: SimEvent[]): void {
+export function damageTreads(b: BehemothState, amount: number, events: SimEvent[], kind: DamageKind): void {
   const live = treadSets(b).filter((t) => t.integrity.hp > 0);
   const total = live.reduce((sum, t) => sum + t.integrity.max, 0);
-  for (const t of live) damageComponent(b, t.id, (amount * t.integrity.max) / total, events);
+  for (const t of live) damageComponent(b, t.id, (amount * t.integrity.max) / total, events, kind);
 }
 
 /**
@@ -1328,10 +1411,16 @@ export function pickHardpoint(b: BehemothState, arc: ArmorArc, rng: Rng): Compon
   return (exposed ?? (live.length > 0 ? rng.pick(live) : null))?.slot.id ?? null;
 }
 
-/** Damage one component directly (also used by attacks that bypass armor, e.g. on the treads). */
-export function damageComponent(b: BehemothState, id: ComponentId, amount: number, events: SimEvent[]): void {
+/**
+ * Damage one component directly (also used by attacks that bypass armor, e.g. on the treads), counting
+ * what it lost by `kind` (`damageTaken`). Destroying the magazine cooks it off, which is none.
+ */
+export function damageComponent(b: BehemothState, id: ComponentId, amount: number, events: SimEvent[], kind: DamageKind): void {
   const c = component(b, id);
   if (!c || amount <= 0 || c.hp <= 0 || b.destroyed || b.invulnerable) return;
+  const t = damageTaken(b);
+  t.parts[kind] += Math.min(c.hp, amount);
+  if (treadSets(b).some((set) => set.id === id)) t.treads += Math.min(c.hp, amount);
   c.hp = Math.max(0, c.hp - amount);
   events.push({ type: 'componentDamaged', component: id, amount });
   if (c.hp > 0) return;
@@ -1377,7 +1466,7 @@ export function cookOff(b: BehemothState, events: SimEvent[]): void {
   const panels = b.addons.find((a) => a.def.kind === 'panels' && a.integrity && a.integrity.hp > 0);
   events.push({ type: 'cookOff', damage, vented: panels !== undefined });
   if (panels?.integrity) {
-    damageComponent(b, panels.def.id, panels.integrity.hp, events);
+    damageComponent(b, panels.def.id, panels.integrity.hp, events, 'none');
     return;
   }
   const inside = damage * MAGAZINE.inside;
@@ -1389,11 +1478,11 @@ export function cookOff(b: BehemothState, events: SimEvent[]): void {
   const total = live.reduce((sum, [, w]) => sum + w, 0);
   for (const [id, w] of live) {
     const share = (inside * w) / total;
-    if (id === 'treads') damageTreads(b, share, events);
-    else damageComponent(b, id, share, events);
+    if (id === 'treads') damageTreads(b, share, events, 'none');
+    else damageComponent(b, id, share, events, 'none');
   }
   const armor = (damage - (total > 0 ? inside : 0)) / ARMOR_ARCS.length;
-  for (const arc of ARMOR_ARCS) damageArmor(b, arc, armor);
+  for (const arc of ARMOR_ARCS) damageArmor(b, arc, armor, 'none');
 }
 
 /** Starts the countdown to detonation (reactor destroyed, or self-destruct confirmed). */

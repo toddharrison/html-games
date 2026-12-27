@@ -224,7 +224,7 @@ export function stepMonolith(w: World, dt: number): void {
     } else if (m.x >= b.x) {
       // Over a hull that can't: as far as its middle, where the reactor goes under it.
       m.x = b.x;
-      damageComponent(b, 'reactor', b.reactor.hp, w.events);
+      damageComponent(b, 'reactor', b.reactor.hp, w.events, 'none');
     }
     if (m.grindIn <= TIMER_SLACK) {
       m.grindIn = PURSUIT.grind.every;
@@ -238,7 +238,7 @@ export function stepMonolith(w: World, dt: number): void {
   m.near = !!m.enter || w.frame.left - m.x <= (m.near ? PURSUIT.frame.far : PURSUIT.frame.near);
 }
 
-/** One bite of the grind: on the trailer in tow, or else on the hull's rear arc and its drive. */
+/** One bite of the grind: on the trailer in tow, or else on the hull's rear arc and its drive. A grind is no kind an armor changes (none). */
 function grind(w: World, m: MonolithState): void {
   const b = w.behemoth;
   const g = PURSUIT.grind;
@@ -246,8 +246,8 @@ function grind(w: World, m: MonolithState): void {
   // Where it lands: on the machine's tail just ahead of the prow line (never past the hull's middle).
   const at = m.x + g.ahead;
   const t = hitched(b);
-  if (t) hitTrailer(b, t, bite, m.rng, w.events, at, t.y);
-  else applyHit(b, 'rear', bite, m.rng, w.events, Math.min(at, b.x), b.y, { target: 'treads', bypass: g.drive });
+  if (t) hitTrailer(b, t, bite, m.rng, w.events, at, t.y, 'none');
+  else applyHit(b, 'rear', bite, m.rng, w.events, Math.min(at, b.x), b.y, 'none', { target: 'treads', bypass: g.drive });
 }
 
 /**

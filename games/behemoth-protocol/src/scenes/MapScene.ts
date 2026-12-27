@@ -17,6 +17,7 @@ import { defendersLine, groundLine, INTEL_MARGIN, INTEL_W } from '../render/text
 import { firstFit, charsIn } from '../render/text/textLayout';
 import { below, updateText, uiRow, uiText, type TextStyle } from '../render/text/uiText';
 import { hex, PAL } from '../render/palette';
+import { armorTakenLine } from '../sim/behemoth';
 import { openDepot } from '../sim/depot';
 import { objectivePercent } from '../sim/objective';
 import { hashSeed } from '../sim/rng';
@@ -375,15 +376,24 @@ export class MapScene extends Phaser.Scene {
     this.text(x, 10, `Sector ${this.sector + 1}`, PAL.glow, { scale: 2 });
     this.text(x + 76, 17, `of ${map.sectors.length}`, PAL.hudDim, { width: w - 76, lines: 1 });
     let y = 28;
+    // The gaps between the panel's blocks, each with the first object under it, so a full report on a short
+    // screen can close them up (below).
+    const gaps: { at: number; size: number }[] = [];
+    const gap = (size: number) => {
+      y += size;
+      gaps.push({ at: this.ui.length, size });
+    };
     para(BIOMES[map.sectors[this.sector]!.biome].name);
     const later = map.sectors.slice(this.sector + 1).map((s) => BIOMES[s.biome].name);
     if (later.length > 0) para(`Then: ${later.join(', ')}`, PAL.hudDim);
 
-    y += 8;
+    gap(8);
     const row = (label: string, value: string, color: string = PAL.hudText) => {
       const r = uiRow(this, x, y, w, label, value, color);
       this.ui.push(r.label, r.value);
-      y += LINE;
+      // The space under a row is a gap too, of 2: closed only once the blocks' gaps are down to it.
+      y += LINE - 2;
+      gap(2);
     };
     // The run's orders, and each sector's objective so far: + taken, x missed, - ahead.
     const def = DIRECTIVES[run.directive];
@@ -391,19 +401,19 @@ export class MapScene extends Phaser.Scene {
     row('Difficulty', DIFFICULTIES[run.difficulty].name);
     const marks = map.sectors.map((_, i) => (run.objectives[i] === true ? '+' : run.objectives[i] === false ? 'x' : '-')).join(' ');
     row('Objectives', marks, run.objectives.includes(false) ? PAL.amber : PAL.hudText);
-    y += 4;
+    gap(4);
     row('Salvage', String(run.salvage), PAL.amber);
     row('Battles won', String(run.battle));
     row('Kills', String(run.kills));
     if (run.cache > 0) row('Supply caches', `+${run.cache} action${run.cache === 1 ? '' : 's'}`, PAL.glow);
 
     // The Behemoth's condition: what the next fight starts with.
-    y += 6;
+    gap(6);
     // The Behemoth, under its callsign, and who the name belonged to.
     para(run.callsign, PAL.glow);
     const sign = CALLSIGNS.find((c) => c.name === run.callsign);
     if (sign) para(sign.note, PAL.hudDim);
-    y += 1;
+    gap(1);
     const b = restoreBehemoth(run.behemoth, 0, 0);
     const frac = (i: { hp: number; max: number }) => (i.max > 0 ? i.hp / i.max : 0);
     const pct = (f: number) => (f > 0 ? `${Math.round(f * 100)}%` : 'Offline');
@@ -427,16 +437,19 @@ export class MapScene extends Phaser.Scene {
 
     const ev = lastEventOutcome(run);
     if (ev && this.run.at && nodeAt(map, this.run.at)?.kind === 'event') {
-      y += 6;
+      gap(6);
       para(ev.title, PAL.glow);
       for (const l of ev.lines) para(l, PAL.hudDim);
     }
     const r = run.lastBattle;
     if (r && this.run.at && nodeAt(map, this.run.at)?.kind === 'battle') {
-      y += 6;
+      gap(6);
       const time = `${Math.floor(r.time / 60)}:${String(Math.floor(r.time % 60)).padStart(2, '0')}`;
       para(`Battle ${r.battle} won in ${time}`, PAL.glow);
       para(`${r.kills} kills, +${r.salvage + r.bonus} salvage`, PAL.hudDim);
+      // What the armor took, by kind (SPEC §5.7); no line when it took nothing.
+      const armor = r.armorTaken && armorTakenLine(r.armorTaken);
+      if (armor) para(armor, PAL.hudDim);
       const o = r.objective;
       const names = o && MODES[o.mode].target;
       if (o && MODES[o.mode].monolith) {
@@ -450,6 +463,17 @@ export class MapScene extends Phaser.Scene {
         para(`${MODES[o.mode].name}: ${o.destroyed}/${o.total} ${names[1]} ${objectivePercent(o)}%${paid}`, o.destroyed === o.total ? PAL.glow : PAL.amber);
       }
       if (r.taken !== undefined) para(r.taken ? `Objective taken: +${DIRECTIVE.sectorReward} action` : `Objective missed${r.forfeit ? `: -${r.forfeit} salvage` : ''}`, r.taken ? PAL.glow : PAL.amber);
+    }
+    // Past the foot (a full report at 480x270): the widest gaps close a pixel at a time (the lowest of
+    // equal ones first), to 1 each, and what is under each moves up by what closed above it. A panel that
+    // fits is left as it is.
+    let over = y - 2 - (RESOLUTION.height - 4);
+    while (over > 0) {
+      const g = gaps.reduce<{ at: number; size: number } | null>((a, x) => (x.size > 1 && (!a || x.size >= a.size) ? x : a), null);
+      if (!g) break;
+      g.size--;
+      over--;
+      for (let i = g.at; i < this.ui.length; i++) (this.ui[i] as Phaser.GameObjects.BitmapText).y--;
     }
   }
 

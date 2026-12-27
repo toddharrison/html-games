@@ -20,7 +20,7 @@ The spec is split into files by topic in [spec/](spec/), so a session reads only
 | 4.6 | [spec/04-towns.md](spec/04-towns.md) | Settlements, roads, the city, civilian traffic, line of fire through towns |
 | 4.6 | [spec/04-conditions.md](spec/04-conditions.md) | Conditions: night, storms, lightning |
 | 5 | [spec/05-behemoth.md](spec/05-behemoth.md) | Components, tread recovery, the reactor, the magazine (5.1), hardpoints and bindings (5.2), mass (5.3), power (5.4), growth and the six hulls (5.5), upgrades (5.6) |
-| 5.7 | [spec/05-armor.md](spec/05-armor.md) | Kinds of armor, each best against a kind of damage (a draft of Dec 27, 2026; not built) |
+| 5.7 | [spec/05-armor.md](spec/05-armor.md) | Kinds of armor, each best against a kind of damage (a draft of Dec 27, 2026; the kinds of damage and the armors built, the look not) |
 | 6 | [spec/06-weapons.md](spec/06-weapons.md) | The weapon table, modifiers (6.1), main-gun shells (6.2), fire (6.3) |
 | 7–7.3 | [spec/07-enemies.md](spec/07-enemies.md) | The roster, the Monolith in place of enemy Behemoths (7.1), doctrines and elites (7.2), armored trains (7.3) |
 | 7.5–7.14 | [spec/07-enemies-later.md](spec/07-enemies-later.md) | Sappers: boarding, the shield bearer, the charge, the charge laid ahead (7.5); gun trucks on guard over batteries and Breach walls (7.6); jump troops, hit in the air only by point defense and hunter drones (7.7); the mobile radar, a spotter with the convoy's jammer (7.8); the mobile command post, Decapitation's post on treads (7.9); the APC (7.10); the heavy laser tower and its targeting laser (7.11); the infantry regiment, sixteen riflemen (7.12); the command jeep, faster fire near it (7.13); the siege tank that catches a braking hull (7.14) |

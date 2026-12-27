@@ -275,7 +275,7 @@ describe('where it comes', () => {
     const w = quiet();
     run(w, CHASER.fill + 0.1, -1);
     setInvulnerable(w, false);
-    damageComponent(w.behemoth, 'treads', 1e6, w.events);
+    damageComponent(w.behemoth, 'treads', 1e6, w.events, 'none');
     setInvulnerable(w, true);
     const log = run(w, 20, -1);
     expect(w.lastStand).not.toBeNull();
@@ -285,7 +285,7 @@ describe('where it comes', () => {
     const v = quiet();
     const e = brought(v);
     setInvulnerable(v, false);
-    damageComponent(v.behemoth, 'treads', 1e6, v.events);
+    damageComponent(v.behemoth, 'treads', 1e6, v.events, 'none');
     setInvulnerable(v, true);
     const after = run(v, 30, -1);
     expect(v.lastStand).not.toBeNull();

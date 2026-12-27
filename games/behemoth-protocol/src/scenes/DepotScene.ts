@@ -6,7 +6,7 @@ import { ADDONS, type AddonDef } from '../content/addons';
 import { ARC_NAMES, ARMOR_ARCS, CHASSIS, type ChassisDef, type CoreComponent, type DriveKind, type DriveSetDef, type HardpointSlotDef } from '../content/chassis';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES } from '../content/depot';
 import { isDroneBay, moduleBlurb, moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef } from '../content/trailer';
-import { ARMOR_GRADES, ARMOR_PARTS, armorArcsOf, GRADES, gradeBlurb, gradeName, trackMax, TRACKS, type Gen, type TrackId } from '../content/upgrades';
+import { ARMOR_GRADES, ARMOR_PARTS, armorArcsOf, armorKindLines, armorKindWord, armorName, GRADES, gradeBlurb, gradeName, trackMax, TRACKS, type Gen, type TrackId } from '../content/upgrades';
 import { TRIALS } from '../content/trials';
 import { firstGen, genOf, weaponAt, weaponName, weaponPrice, weaponShort } from '../content/weaponGens';
 import { BINDINGS, defaultBinding, SHELL_TYPES, shellsOf, WEAPONS, withShell, type Binding, type WeaponDef, type WeaponId } from '../content/weapons';
@@ -25,6 +25,7 @@ import {
   areaMissing,
   areaOf,
   armorMissing,
+  armorPrice,
   bayModule,
   bayPart,
   bindingOf,
@@ -45,6 +46,7 @@ import {
   tracksOf,
   trailerDef,
   type DepotAction,
+  type DepotArmorItem,
   type Load,
 } from '../sim/depot';
 import { isOpen, loanPassed } from '../sim/trials';
@@ -785,12 +787,12 @@ export class DepotScene extends Phaser.Scene {
       const label = `${name.padEnd(26)}${`+${g.mass}t`.padStart(5)}  upgrade`;
       rows.push({ label, price: DEPOT_GRADES[item.component][item.gen].price, sold: item.sold, onClick: () => this.select({ kind: 'grade', index: i }) });
     });
-    // The armor's grade after the core parts'.
+    // The armor after the core parts' grades. Its name is never clipped: the longest, selected ("> Gen 3
+    // face-hardened armor", 27), puts its tons a column further right.
     const armor = depot.armorOffer;
     if (armor) {
-      const g = ARMOR_GRADES[armor.gen];
-      const name = clipText(`${this.selection?.kind === 'armorGrade' ? '> ' : ''}${gradeName(armor.gen, 'Armor')}`, 25);
-      rows.push({ label: `${name.padEnd(26)}${`+${g.mass}t`.padStart(5)}  upgrade`, price: g.price, sold: armor.sold, onClick: () => this.select({ kind: 'armorGrade' }) });
+      const name = `${this.selection?.kind === 'armorGrade' ? '> ' : ''}${armorName(armor.gen, armor.kind)}`;
+      rows.push({ label: `${name.padEnd(26)}${`+${ARMOR_GRADES[armor.gen].mass}t`.padStart(5)}  upgrade`, price: armorPrice(armor.gen, armor.kind), sold: armor.sold, onClick: () => this.select({ kind: 'armorGrade' }) });
     }
 
     const x = 14;
@@ -911,16 +913,18 @@ export class DepotScene extends Phaser.Scene {
       const item = run.depot?.armorOffer;
       if (!item) return;
       const g = ARMOR_GRADES[item.gen];
-      y = this.para(x, y, gradeName(item.gen, 'Armor'), PAL.glow);
-      y = this.para(x, y, g.blurb, PAL.hudText);
-      y = this.figures(x, y, [`Every zone, +${g.mass} t over Gen 1`, `${g.price} salvage`], 2, '   ');
+      y = this.para(x, y, armorName(item.gen, item.kind), PAL.glow);
+      // An armor of a kind says what it does in place of the grade's blurb (Gen 1's is "the chassis' own plate"); what its grade adds is in the zones' figures.
+      for (const line of item.kind ? armorKindLines(item.kind) : [g.blurb]) y = this.para(x, y, line, PAL.hudText);
+      y = this.figures(x, y, [`Every zone, +${g.mass} t over Gen 1`, `${armorPrice(item.gen, item.kind)} salvage`], 2, '   ');
       // Every zone as it is now (its Plate on it) against the new armor whole, without the Plate.
-      const plated = ARMOR_PARTS.filter((part) => (s.mods[part]?.plate ?? 0) > 0);
+      const plated = ARMOR_PARTS.some((part) => (s.mods[part]?.plate ?? 0) > 0);
       const after = fittedChassis({ ...s, armorFit: { gen: item.gen }, mods: Object.fromEntries(Object.entries(s.mods).filter(([part]) => !ARMOR_PARTS.includes(part))) });
       y = this.figures(x, y, ARMOR_ARCS.map((arc) => `${ARC_NAMES[arc]} ${c.armor[arc]}>${after.armor[arc]}`), 6);
-      const fitted = gradeName(s.armorFit?.gen ?? 1, 'Armor');
-      y = this.para(x, y, plated.length > 0 ? `Arrives whole. The ${fitted} and its Plate sell back.` : `Arrives whole. The ${fitted} sells back.`, PAL.hudDim, plated.length > 0 ? 2 : 6);
-      if (plated.length > 0) y = this.para(x, y, 'Its Plate goes with it and must be bought again.', PAL.amber, 6);
+      const fitted = armorName(s.armorFit?.gen ?? 1, s.armorFit?.kind);
+      const warnings = armorWarnings(s, item);
+      y = this.para(x, y, plated ? `Arrives whole. The ${fitted} and its Plate sell back.` : `Arrives whole. The ${fitted} sells back.`, PAL.hudDim, warnings.length > 0 ? 2 : 6);
+      warnings.forEach((line, i) => (y = this.para(x, y, line, PAL.amber, i === warnings.length - 1 ? 6 : 2)));
       this.actionButton(x, y, w, `Replace the ${fitted}`, { kind: 'installGrade', armor: true });
       return;
     }
@@ -978,8 +982,13 @@ export class DepotScene extends Phaser.Scene {
       this.text(x, y, 'Armor', PAL.hudText, { scale: 2 });
       this.text(x + w, y + 4, `Gen ${s.armorFit?.gen ?? 1}`, PAL.glow, { align: 'right' });
       y += 16;
+      // An armor of a kind by its name under the title (beside it, a kind's name won't fit at 480 wide), and what it does
+      // in place of what any armor does (with both, the Replace with under them was cut off at 480 wide).
+      const kind = s.armorFit?.kind;
+      if (kind) y = this.para(x, y, armorName(s.armorFit!.gen, kind), PAL.glow, this.tight < 1 ? 2 : 4);
       const together = s.trailer ? 'All zones and the trailer re-plate together.' : 'All zones re-plate together.';
-      if (this.tight < 1) y = this.para(x, y, `Absorbs hits before they reach the parts behind it. ${together}`, PAL.hudDim, 4);
+      const about = kind ? armorKindLines(kind) : [`Absorbs hits before they reach the parts behind it. ${together}`];
+      if (this.tight < 1) about.forEach((line, i) => (y = this.para(x, y, line, PAL.hudDim, i === about.length - 1 ? 4 : 2)));
       // Each zone can be plated thicker (an action a level); the two front halves take one plate.
       for (const part of ARMOR_PARTS) {
         const arcs = armorArcsOf(part);
@@ -1001,10 +1010,10 @@ export class DepotScene extends Phaser.Scene {
       y = this.para(x, y, `Plate: ${TRACKS.plate.blurb} a level, ${TRACKS.plate.mass} t`, PAL.hudDim, 5);
       y = this.actionButton(x, y, w, 'Re-plate all zones', { kind: 'repairArmor' });
       const offer = run.depot?.armorOffer;
-      // As the grade's own panel says it, before the choice buys it: the Plate goes with the old armor.
-      const plated = ARMOR_PARTS.some((part) => (s.mods[part]?.plate ?? 0) > 0);
-      if (offer && !offer.sold && plated) y = this.para(x, y + 2, 'Its Plate goes with it and must be bought again.', PAL.amber, 0);
-      this.choices(x, y + 2, w, 'Replace with', offer && !offer.sold ? [{ label: gradeName(offer.gen, 'Armor'), action: { kind: 'installGrade', armor: true } }] : []);
+      // As the offer's own panel says it, before the choice buys it: the Plate goes with the old armor, and a plain one gives a kind up.
+      const live = offer && !offer.sold ? offer : null;
+      for (const line of live ? armorWarnings(s, live) : []) y = this.para(x, y + 2, line, PAL.amber, 0);
+      this.choices(x, y + 2, w, 'Replace with', live ? [{ label: armorName(live.gen, live.kind), action: { kind: 'installGrade', armor: true } }] : []);
       return;
     }
 
@@ -1409,6 +1418,18 @@ function botSelection(a: DepotAction): Selection | undefined {
   }
 }
 
+/**
+ * The amber lines before an armor is bought over the one fitted (SPEC §8.2a, §5.7): its Plate goes with
+ * the old armor, and a plain armor gives a kind up.
+ */
+function armorWarnings(s: BehemothSnapshot, offer: DepotArmorItem): string[] {
+  const lost = offer.kind ? undefined : s.armorFit?.kind;
+  return [
+    ...(ARMOR_PARTS.some((part) => (s.mods[part]?.plate ?? 0) > 0) ? ['Its Plate goes with it and must be bought again.'] : []),
+    ...(lost ? [`Plain armor: the ${armorKindWord(lost)} is lost.`] : []),
+  ];
+}
+
 /** A bot's depot action for its log line, by its kind first: `install railgun turret`, `repair legFR`, `mod armor.front plate`. */
 function botActionText(run: RunState, a: DepotAction): string {
   const d = run.depot;
@@ -1417,7 +1438,7 @@ function botActionText(run: RunState, a: DepotAction): string {
   if (a.kind === 'install') item = d?.stock[a.stock]?.weapon;
   if (a.kind === 'installAddon') item = d?.addons[a.stock]?.addon;
   if (a.kind === 'installModule') item = d?.modules[a.stock]?.module;
-  if (a.kind === 'installGrade') item = 'armor' in a ? d?.armorOffer && `armor gen ${d.armorOffer.gen}` : d?.grades[a.stock] && `${d.grades[a.stock]!.component} gen ${d.grades[a.stock]!.gen}`;
+  if (a.kind === 'installGrade') item = 'armor' in a ? d?.armorOffer && `armor gen ${d.armorOffer.gen}${d.armorOffer.kind ? ` ${armorKindWord(d.armorOffer.kind)}` : ''}` : d?.grades[a.stock] && `${d.grades[a.stock]!.component} gen ${d.grades[a.stock]!.gen}`;
   const where = Object.entries(rest).flatMap(([k, v]) => (k === 'stock' || k === 'armor' ? [] : [String(v)]));
   return [kind, ...(item ? [item] : []), ...where].join(' ');
 }

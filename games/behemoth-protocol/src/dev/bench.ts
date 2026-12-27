@@ -1,18 +1,22 @@
+import { ADDONS } from '../content/addons';
 import { APPROACHES } from '../content/approaches';
 import { BIOMES } from '../content/biomes';
 import { ARMOR_ARCS, CHASSIS, type ChassisId } from '../content/chassis';
 import { DEFAULT_BOT_STYLE, type BotStyleId } from '../content/botStyles';
-import { DOCTRINES, type DoctrineId } from '../content/doctrines';
+import { DOCTRINE_IDS, DOCTRINES, type DoctrineId } from '../content/doctrines';
 import { ENEMIES, type EnemyId } from '../content/enemies';
 import { MODES, type BattleModeId } from '../content/modes';
 import { TRAILER_MODULES } from '../content/trailer';
-import { forgetLoadedShells, WEAPONS, type RoundSpec, type WeaponId } from '../content/weapons';
+import { armorKindWord, type ArmorKind } from '../content/upgrades';
+import { forgetLoadedShells, WEAPONS, type DamageKind, type RoundSpec, type WeaponId } from '../content/weapons';
 import { forgetSteppedWeapons } from '../content/weaponGens';
 import { botCommand } from '../input/demoBot';
 import { createDemoWorld, demoClip, demoLoadout, demoRun, type DemoClip } from '../scenes/demo';
 import * as TUNING from '../content/tuning';
 import { PURSUIT, TERRAIN_GEN } from '../content/tuning';
-import { isRingMain, speedLimits, treadIntegrity, type BehemothState } from '../sim/behemoth';
+import { bayId, damageTaken, deckId, isRingMain, speedLimits, treadIntegrity, type BehemothState, type DamageTaken } from '../sim/behemoth';
+import { driveAreas, quote, trailerDef, type DepotAction } from '../sim/depot';
+import { devArmorKind } from '../sim/dev';
 import type { Enemy, LaserLane, Projectile } from '../sim/entities';
 import { commandable, commandedBy, commanders } from '../sim/command';
 import { inFrame } from '../sim/frame';
@@ -21,7 +25,7 @@ import type { KillCause } from '../sim/events';
 import { POINT_DEFENSE_SHOT } from '../sim/weapons';
 import { SIM_DT } from '../sim/loop';
 import { pursuitLead } from '../sim/monolith';
-import { battleEnemy, battleSeed } from '../sim/run';
+import { battleEnemy, battleSeed, newRun, snapshotBehemoth, type RunState } from '../sim/run';
 import { createWorld, stepWorld, type World } from '../sim/world';
 
 /**
@@ -57,6 +61,8 @@ export interface BenchOptions {
   threat: number | null;
   /** Every battle against this doctrine's forces; null: each clip's own. */
   doctrine: DoctrineId | null;
+  /** The hull's armor made this kind at the battle's start (SPEC §5.7); null: as the loadout has it (composite). */
+  armor: ArmorKind | null;
 }
 
 /** The siege tanks (SPEC §7.1), the tally's fourth table, a line a kind. */
@@ -1167,6 +1173,10 @@ export interface BenchRow {
   treads: number;
   /** Share of armor left over every zone. */
   armor: number;
+  /** What the hull lost, by kind of damage (SPEC §5.7, `damageTaken`): the armor's points, the parts', the treads' share of them, what the armor's kind saved, and what reactive armor caught. */
+  taken: DamageTaken;
+  /** What a depot would charge to mend the hull whole after the battle; null when it was destroyed. */
+  bill: RepairBill | null;
   kills: number;
   /** Steering reversals (left to right or back) a minute, and mean sideways speed. */
   reversals: number;
@@ -1193,7 +1203,7 @@ export interface PursuitStats {
   leadSteps: number;
 }
 
-const BENCH_DEFAULTS: BenchOptions = { count: 12, first: 0, seconds: 120, loadout: 'random', hull: 'class2', style: DEFAULT_BOT_STYLE, mode: null, threat: null, doctrine: null };
+const BENCH_DEFAULTS: BenchOptions = { count: 12, first: 0, seconds: 120, loadout: 'random', hull: 'class2', style: DEFAULT_BOT_STYLE, mode: null, threat: null, doctrine: null, armor: null };
 
 /** The attract mode's field: the default 576×324 screen, battlefield across the whole width. */
 const FIELD = { frameWidth: 324, fieldRows: 36 };
@@ -1243,6 +1253,7 @@ export function runBench(opts: Partial<BenchOptions> = {}): BenchRow[] {
     // A mode asked for is the clip's battle at its ordinary length (not a preview Breach's short strip).
     const played = { ...clip, ...(o.mode ? { mode: o.mode, battleLength: undefined } : {}), ...(o.threat !== null ? { threat: o.threat } : {}), loadout: { ...loadout, chassis: o.hull } };
     const w = benchWorld(played, field, o.doctrine);
+    if (o.armor) devArmorKind(w, o.armor);
     const startX = w.behemoth.x;
     const cruise = speedLimits(w.behemoth).cruise;
     const p: PursuitStats | null = pursuit ? { post: false, lost: null, immobilized: false, caught: 0, low: Infinity, leadSum: 0, leadSteps: 0 } : null;
@@ -1285,6 +1296,8 @@ export function runBench(opts: Partial<BenchOptions> = {}): BenchRow[] {
       progress: Math.min(1, (w.behemoth.x - startX) / Math.max(1, w.exitX - startX)),
       treads: treadIntegrity(w.behemoth),
       armor: armorLeft(w.behemoth),
+      taken: structuredClone(damageTaken(w.behemoth)),
+      bill: repairBill(w.behemoth),
       kills: w.stats.kills,
       reversals: reversals / Math.max(1e-9, seconds / 60),
       sideways: sideways / Math.max(1, steps),
@@ -1298,6 +1311,42 @@ export function runBench(opts: Partial<BenchOptions> = {}): BenchRow[] {
 /** Every hull, in the Hull row's order, over the same battles (`opts` but the hull, for each). */
 export function runBenchAll(opts: Partial<Omit<BenchOptions, 'hull'>> = {}): { hull: ChassisId; rows: BenchRow[] }[] {
   return (Object.keys(CHASSIS) as ChassisId[]).map((hull) => ({ hull, rows: runBench({ ...opts, hull }) }));
+}
+
+/** A depot's price to mend a hull whole (`quote`, SPEC §8.2): re-plating the armor, and every part; and the actions it takes, one a repair. */
+export interface RepairBill {
+  armor: number;
+  parts: number;
+  actions: number;
+}
+
+/** What a depot would charge to mend the hull as it stands (null if destroyed), priced by `quote` with salvage and actions to spare. */
+function repairBill(b: BehemothState): RepairBill | null {
+  if (b.destroyed) return null;
+  const s = snapshotBehemoth(b);
+  const run: RunState = { ...newRun(0, s.chassis), behemoth: s, salvage: Infinity, depot: { actions: Infinity, total: 0, stock: [], addons: [], modules: [], grades: [] } };
+  const bill: RepairBill = { armor: 0, parts: 0, actions: 0 };
+  const charge = (action: DepotAction, to: 'armor' | 'parts') => {
+    const q = quote(run, action);
+    if (!q.ok) return;
+    bill[to] += q.salvage;
+    bill.actions += q.actions;
+  };
+  charge({ kind: 'repairArmor' }, 'armor');
+  // The parts as the run bot's repairs list them (src/input/botRun.ts): what isn't hurt or isn't there quotes no price.
+  const parts = [
+    ...driveAreas(s).map((area) => area.sets[0]!.def.id),
+    ...s.addons.filter((a) => ADDONS[a.id].kind !== 'mount').map((a) => a.id),
+    'reactor',
+    'fireControl',
+    'sensors',
+    'magazine',
+    ...s.hardpoints.filter((h) => h.weapon).map((h) => h.slot),
+    ...(trailerDef(s)?.bays ?? []).map((_, i) => bayId(i)),
+    ...(CHASSIS[s.chassis].deckBays ?? []).map((_, k) => deckId(k)),
+  ];
+  for (const id of parts) charge({ kind: 'repair', component: id }, 'parts');
+  return bill;
 }
 
 function armorLeft(b: BehemothState): number {
@@ -1372,5 +1421,127 @@ export function pursuitReport(all: readonly { hull: ChassisId; rows: readonly Be
   lines.push('', `Leads in seconds of the hull's cruise as it entered the battle (its entrance ends at a lead of ${PURSUIT.lead} s; its ceiling is ${PURSUIT.ceiling} s). low: each battle's lowest from ${PURSUIT_BENCH.settle} s in, the mean of those.`);
   lines.push('', 'Posts lost. away: over the extraction line ahead of the hull; behind: left behind the frame or under the Monolith.', `${pad('hull', 13)}${pad('away', 6)}behind`);
   for (const { hull, rows } of all) lines.push(`${pad(CHASSIS[hull].name, 13)}${pad(rows.filter((r) => r.pursuit!.lost === 'away').length, 6)}${rows.filter((r) => r.pursuit!.lost === 'behind').length}`);
+  return lines.join('\n');
+}
+
+/**
+ * The armor bench (SPEC §5.7 "The balance"): the battles the armor measure played, for setting the
+ * kinds of armor beside each other. Each doctrine's Assault on the real battlefield at a sector 1 and
+ * a sector 3 threat (the median normal battle's on Normal, as the measure took them: 8 and 12 x 0.925),
+ * `count` clips each (biome, approach, and condition the clip's; a multiple of five gives every biome
+ * the same share), the hull's stock loadout, to extraction, destruction, or `seconds`. The same battles
+ * for every armor, so its columns compare.
+ */
+export const ARMOR_BENCH = { sectors: [{ sector: 1, threat: 7.4 }, { sector: 3, threat: 11.1 }], count: 20, seconds: 300 };
+
+/** One armor's battles against one doctrine at one threat. */
+export interface ArmorBenchSet {
+  /** The armor's kind; null: composite. */
+  armor: ArmorKind | null;
+  sector: number;
+  threat: number;
+  doctrine: DoctrineId;
+  rows: BenchRow[];
+}
+
+/** The armor bench on `armor` (null: composite): a set a sector and doctrine, in `ARMOR_BENCH.sectors` and the doctrines' order. */
+export function runArmorBench(armor: ArmorKind | null, opts: Partial<Pick<BenchOptions, 'count' | 'first' | 'seconds' | 'hull' | 'style'>> = {}): ArmorBenchSet[] {
+  const o = { count: ARMOR_BENCH.count, seconds: ARMOR_BENCH.seconds, ...opts, mode: 'assault' as const, loadout: 'stock' as const, armor };
+  return ARMOR_BENCH.sectors.flatMap(({ sector, threat }) => DOCTRINE_IDS.map((doctrine) => ({ armor, sector, threat, doctrine, rows: runBench({ ...o, threat, doctrine }) })));
+}
+
+/** An armor as the bench names it: composite, or its kind's word. */
+const armorWord = (armor: ArmorKind | null) => (armor ? armorKindWord(armor) : 'composite');
+
+/** Means a battle over some bench rows: the loss columns over every battle, the bill over the hulls that came out alive. */
+function armorMeans(rows: readonly BenchRow[]) {
+  const mean = (f: (r: BenchRow) => number, of: readonly BenchRow[] = rows) => of.reduce((t, r) => t + f(r), 0) / Math.max(1, of.length);
+  const alive = rows.filter((r) => r.bill);
+  const ofAlive = (f: (r: BenchRow) => number) => (alive.length > 0 ? mean(f, alive) : NaN);
+  const parts = (r: BenchRow) => Object.values(r.taken.parts).reduce((t, x) => t + x, 0);
+  return {
+    won: rows.filter((r) => r.outcome === 'extracted').length,
+    lost: rows.filter((r) => r.outcome === 'destroyed').length,
+    going: rows.filter((r) => r.outcome === 'running').length,
+    armor: mean((r) => Object.values(r.taken.armor).reduce((t, x) => t + x, 0)),
+    kind: (k: DamageKind) => mean((r) => r.taken.armor[k]),
+    saved: mean((r) => r.taken.saved),
+    caught: mean((r) => r.taken.caught),
+    treads: mean((r) => r.taken.treads),
+    // Not below 0 where the treads were all of it (the two sums differ in their last bits).
+    other: mean((r) => Math.max(0, parts(r) - r.taken.treads)),
+    parts: mean(parts),
+    armorLeft: mean((r) => r.armor),
+    treadsLeft: mean((r) => r.treads),
+    billArmor: ofAlive((r) => r.bill!.armor),
+    billParts: ofAlive((r) => r.bill!.parts),
+    repairs: ofAlive((r) => r.bill!.actions),
+  };
+}
+
+/**
+ * The armor bench as tables, one an armor and sector, a line a doctrine and one for all of them:
+ * how the battles ended; what the armor lost, by kind, what its kind saved, and what reactive armor
+ * caught; what the treads and the other parts lost; the hull at the end (armor and treads left); and
+ * what a depot would charge to mend it (armor, parts, and the repairs it takes), over the hulls that
+ * came out alive. Means a battle.
+ */
+export function armorBenchReport(sets: readonly ArmorBenchSet[]): string {
+  const pad = (v: string | number, n: number) => String(v).padEnd(n);
+  const f = (v: number) => (Number.isNaN(v) ? '-' : v.toFixed(1));
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  const lines: string[] = [];
+  const groups = [...new Set(sets.map((s) => `${s.armor}|${s.sector}`))];
+  for (const key of groups) {
+    const group = sets.filter((s) => `${s.armor}|${s.sector}` === key);
+    const first = group[0]!;
+    lines.push(
+      `== ${armorWord(first.armor)}, sector ${first.sector} (threat ${first.threat}): ${first.rows.length} battle${first.rows.length === 1 ? '' : 's'} a doctrine ==`,
+      `${pad('doctrine', 16)}${pad('won', 5)}${pad('lost', 6)}${pad('going', 7)}${pad('armor', 7)}${pad('kin', 6)}${pad('blast', 7)}${pad('heat', 6)}${pad('other', 7)}${pad('saved', 7)}${pad('caught', 8)}${pad('treads', 8)}${pad('parts', 7)}${pad('left:arm', 10)}${pad('trd', 6)}${pad('bill:arm', 10)}${pad('parts', 7)}repairs`,
+    );
+    const line = (name: string, rows: readonly BenchRow[]) => {
+      const m = armorMeans(rows);
+      lines.push(
+        `${pad(name, 16)}${pad(m.won, 5)}${pad(m.lost, 6)}${pad(m.going, 7)}${pad(f(m.armor), 7)}${pad(f(m.kind('kinetic')), 6)}${pad(f(m.kind('blast')), 7)}${pad(f(m.kind('heat')), 6)}${pad(f(m.kind('none')), 7)}${pad(f(m.saved), 7)}${pad(f(m.caught), 8)}${pad(f(m.treads), 8)}${pad(f(m.other), 7)}${pad(pct(m.armorLeft), 10)}${pad(pct(m.treadsLeft), 6)}${pad(f(m.billArmor), 10)}${pad(f(m.billParts), 7)}${f(m.repairs)}`,
+      );
+    };
+    for (const s of group) line(DOCTRINES[s.doctrine].name, s.rows);
+    line('All', group.flatMap((s) => s.rows));
+    lines.push('');
+  }
+  lines.push(
+    'Means a battle. won, lost, going: extracted, destroyed, still going at the cap. armor: armor points the zones lost, then by kind (kin, blast, heat, other);',
+    "saved: damage of the armor's own kind its points stopped beyond what they lost for it; caught: damage a rocket or missile sent past the armor that reactive armor held;",
+    "treads, parts: integrity the tread sets and every other part lost; left: the hull's armor and treads at the end; bill: a depot's salvage to mend it whole",
+    '(armor, parts) and the repairs that takes, over the hulls that came out alive.',
+  );
+  return lines.join('\n');
+}
+
+/** The armors side by side over the same battles, a line a sector and doctrine: each armor's armor lost, parts lost (treads included), whole bill, and battles won. */
+export function armorCompareReport(sets: readonly ArmorBenchSet[]): string {
+  const pad = (v: string | number, n: number) => String(v).padEnd(n);
+  const f = (v: number) => (Number.isNaN(v) ? '-' : v.toFixed(0));
+  const armors = [...new Set(sets.map((s) => s.armor))];
+  const cell = 26;
+  const lines = [
+    'The armors compared over the same battles (means a battle: armor points lost, parts lost (treads included), the whole bill over the hulls that came out alive, battles won)',
+    `${pad('', 20)}${armors.map((a) => pad(armorWord(a), cell)).join('')}`,
+    `${pad('sector, doctrine', 20)}${armors.map(() => `${pad('armor', 6)}${pad('parts', 6)}${pad('bill', 6)}${pad('won', 8)}`).join('')}`,
+  ];
+  const keys = [...new Set(sets.map((s) => `${s.sector}|${s.doctrine}`))];
+  const row = (name: string, of: (s: ArmorBenchSet) => boolean) => {
+    const cells = armors.map((a) => {
+      const rows = sets.filter((s) => s.armor === a && of(s)).flatMap((s) => s.rows);
+      const m = armorMeans(rows);
+      return `${pad(f(m.armor), 6)}${pad(f(m.parts), 6)}${pad(f(m.billArmor + m.billParts), 6)}${pad(`${m.won}/${rows.length}`, 8)}`;
+    });
+    lines.push(`${pad(name, 20)}${cells.join('')}`);
+  };
+  for (const key of keys) {
+    const [sector, doctrine] = key.split('|') as [string, DoctrineId];
+    row(`${sector} ${DOCTRINES[doctrine].name}`, (s) => String(s.sector) === sector && s.doctrine === doctrine);
+  }
+  for (const sector of [...new Set(sets.map((s) => s.sector))]) row(`${sector} All`, (s) => s.sector === sector);
   return lines.join('\n');
 }

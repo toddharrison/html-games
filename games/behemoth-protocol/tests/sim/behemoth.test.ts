@@ -197,7 +197,7 @@ describe('mass and tread capacity', () => {
   it('a wrecked weapon still weighs; an empty slot does not', () => {
     const b = loaded({});
     const before = loadMass(b);
-    damageComponent(b, 'prow', 1000, []);
+    damageComponent(b, 'prow', 1000, [], 'none');
     expect(loadMass(b)).toBe(before);
     b.hardpoints.find((h) => h.slot.id === 'prow')!.weapon = null;
     expect(loadMass(b)).toBe(before - WEAPONS.autocannon.mass!);
@@ -313,7 +313,7 @@ describe('hits', () => {
     const b = make();
     const events: SimEvent[] = [];
     b.armor.rear.hp = 5;
-    applyHit(b, 'rear', 12, new Rng(1), events, 0, 0);
+    applyHit(b, 'rear', 12, new Rng(1), events, 0, 0, 'kinetic');
     expect(b.armor.rear.hp).toBe(0);
     const internal = events.filter((e) => e.type === 'componentDamaged');
     expect(internal).toHaveLength(1);
@@ -324,7 +324,7 @@ describe('hits', () => {
   it('intact armor stops the whole hit', () => {
     const b = make();
     const events: SimEvent[] = [];
-    applyHit(b, 'frontLeft', 30, new Rng(1), events, 0, 0);
+    applyHit(b, 'frontLeft', 30, new Rng(1), events, 0, 0, 'kinetic');
     expect(b.armor.frontLeft.hp).toBe(b.armor.frontLeft.max - 30);
     expect(b.armor.frontRight.hp).toBe(b.armor.frontRight.max);
     expect(events.some((e) => e.type === 'componentDamaged')).toBe(false);
@@ -362,7 +362,7 @@ describe('hits', () => {
   it('losing all tread integrity immobilizes', () => {
     const b = make();
     const events: SimEvent[] = [];
-    damageComponent(b, 'treads', 1000, events);
+    damageComponent(b, 'treads', 1000, events, 'none');
     expect(b.treads.hp).toBe(0);
     expect(b.immobilized).toBe(true);
     expect(events.filter((e) => e.type === 'immobilized')).toHaveLength(1);
@@ -372,7 +372,7 @@ describe('hits', () => {
   it('destroying the reactor lights the fuse and stops the Behemoth driving', () => {
     const b = make();
     const events: SimEvent[] = [];
-    damageComponent(b, 'reactor', 1000, events);
+    damageComponent(b, 'reactor', 1000, events, 'none');
     expect(b.reactorFuse).toBe(c.reactor.fuse);
     expect(events.some((e) => e.type === 'reactorCritical')).toBe(true);
     run(b, { throttle: 1 }, 10);

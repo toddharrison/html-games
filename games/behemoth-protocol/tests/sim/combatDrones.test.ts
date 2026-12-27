@@ -442,7 +442,7 @@ describe('combat drones under fire', () => {
 
   it('a wrecked bay takes its drones, out or docked; a hunter lost takes its magazine', () => {
     const w = guarding();
-    damageComponent(w.behemoth, 'bay0', 999, w.events);
+    damageComponent(w.behemoth, 'bay0', 999, w.events, 'none');
     steps(w, 1);
     expect(w.drones).toHaveLength(0);
     expect(bay(w).loads).toBe(0);

@@ -197,7 +197,7 @@ describe('reactor detonation', () => {
     const row = Math.floor(b.y / 16) - 4;
     setTile(w, col, row, 'building');
 
-    damageComponent(b, 'reactor', 1e6, w.events);
+    damageComponent(b, 'reactor', 1e6, w.events, 'none');
     steps(w, Math.round((b.chassis.reactor.fuse - 0.2) * 60));
     expect(b.destroyed).toBe(false);
     expect(near.alive).toBe(true);
@@ -216,7 +216,7 @@ describe('reactor detonation', () => {
   it('after the blast the battle winds down: no movement, no spawns, no hits', () => {
     const w = createWorld(OPTS);
     const b = w.behemoth;
-    damageComponent(b, 'reactor', 1e6, w.events);
+    damageComponent(b, 'reactor', 1e6, w.events, 'none');
     steps(w, 60 * 3);
     const x = b.x;
     const count = w.enemies.length;
@@ -229,7 +229,7 @@ describe('reactor detonation', () => {
   it('holding self-destruct while Immobilized detonates', () => {
     const w = quiet(createWorld(OPTS));
     const b = w.behemoth;
-    damageComponent(b, 'treads', 1e6, w.events);
+    damageComponent(b, 'treads', 1e6, w.events, 'none');
     steps(w, 60 * 4, { selfDestruct: true });
     expect(b.destroyed).toBe(true);
   });

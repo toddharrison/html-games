@@ -592,7 +592,7 @@ describe('jump troops: in the air', () => {
       w.behemoth.immobilized = true;
       for (let i = 0; i < 60 * 20 && !w.behemoth.destroyed; i++) steps(w, 1, { selfDestruct: true }, log);
     } else {
-      damageComponent(w.behemoth, 'reactor', 1e6, w.events);
+      damageComponent(w.behemoth, 'reactor', 1e6, w.events, 'none');
       for (let i = 0; i < 60 * 20 && !w.behemoth.destroyed; i++) steps(w, 1, {}, log);
     }
     steps(w, 2, {}, log);

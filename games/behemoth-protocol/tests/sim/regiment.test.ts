@@ -304,7 +304,7 @@ describe('a battle that buys none is as it was', () => {
       const w = createWorld({ ...OPTS, seed, threat: 12, mix });
       w.encounter.off = true;
       for (let i = 0; i < 60; i++) stepWorld(w, IDLE_COMMAND);
-      damageComponent(w.behemoth, 'treads', 1e6, w.events);
+      damageComponent(w.behemoth, 'treads', 1e6, w.events, 'none');
       let fielded = false;
       for (let i = 0; i < 60 * 30; i++) {
         stepWorld(w, IDLE_COMMAND);

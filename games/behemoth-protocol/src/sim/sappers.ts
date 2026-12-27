@@ -476,7 +476,7 @@ export function stepCharges(w: World, dt: number): void {
     if (c.fuse > 0) continue;
     const part = component(b, c.component);
     const before = part?.hp ?? 0;
-    damageComponent(b, c.component, c.damage, w.events);
+    damageComponent(b, c.component, c.damage, w.events, 'blast');
     const at = hullToWorld(b, { x: c.hx, y: c.hy });
     w.events.push({ type: 'chargeBlast', component: c.component, x: at.x, y: at.y, destroyed: before > 0 && (part?.hp ?? 0) <= 0 });
   }

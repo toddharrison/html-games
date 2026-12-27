@@ -1,4 +1,5 @@
 import { FIRE, TRAILER_MINE } from '../content/tuning';
+import type { DamageKind } from '../content/weapons';
 import {
   applyHit,
   baySites,
@@ -53,13 +54,13 @@ export function stepTrailer(w: World, cmd: PlayerCommand, dt: number): void {
  * A round hit the trailer: its armor absorbs what it can, and the rest strikes the frame or a
  * working module, weighted by exposure. Armor-bypassing strikes have nothing to aim at here.
  */
-export function hitTrailer(b: BehemothState, t: TrailerState, damage: number, rng: Rng, events: SimEvent[], x: number, y: number): void {
+export function hitTrailer(b: BehemothState, t: TrailerState, damage: number, rng: Rng, events: SimEvent[], x: number, y: number, kind: DamageKind): void {
   events.push({ type: 'trailerHit', damage, x, y });
-  wearTrailer(b, t, damage, rng, events);
+  wearTrailer(b, t, damage, rng, events, kind);
 }
 
 /** Damage to the trailer with no hit to show for it (what it crushes, `collision.ts`): armor first, as `hitTrailer`. */
-export function wearTrailer(b: BehemothState, t: TrailerState, damage: number, rng: Rng, events: SimEvent[]): void {
+export function wearTrailer(b: BehemothState, t: TrailerState, damage: number, rng: Rng, events: SimEvent[], kind: DamageKind): void {
   if (b.invulnerable) return;
   const absorbed = Math.min(Math.max(0, t.armor.hp), damage);
   t.armor.hp -= absorbed;
@@ -71,7 +72,7 @@ export function wearTrailer(b: BehemothState, t: TrailerState, damage: number, r
     if (bay && bay.integrity.hp > 0) options.push({ id: `bay${i}`, weight: t.def.exposure.module });
   });
   const id = rng.weighted(options, (o) => o.weight)?.id ?? 'trailer';
-  damageComponent(b, id, through, events);
+  damageComponent(b, id, through, events, kind);
 }
 
 /**
@@ -137,7 +138,7 @@ export function wreckTrailer(w: World, cause: KillCause = 'trailer'): void {
   w.events.push({ type: 'trailerLost', how: 'wrecked', x: t.x, y: t.y });
   const kills = blast(w, t.x, t.y, radius, damage, cause);
   fireBurst(w, t.x, t.y, radius * FIRE.detonationReach, FIRE.burn);
-  if (!b.destroyed) applyHit(b, 'rear', damage * TRAILER_MINE.hitched, w.rng, w.events, t.x, t.y);
+  if (!b.destroyed) applyHit(b, 'rear', damage * TRAILER_MINE.hitched, w.rng, w.events, t.x, t.y, 'blast');
   w.events.push({ type: 'trailerBlast', x: t.x, y: t.y, radius, mine: null, kills });
 }
 
@@ -271,7 +272,7 @@ function blowMine(w: World, m: Mine): void {
   const kills = blast(w, m.x, m.y, m.blastRadius, m.blastDamage, 'trailer');
   fireBurst(w, m.x, m.y, m.blastRadius * FIRE.detonationReach, FIRE.burn);
   // Too close to its own cargo going up, the Behemoth takes a share on the arc facing it.
-  hullBlast(w, m.x, m.y, m.blastRadius, m.blastDamage * TRAILER_MINE.hitched);
+  hullBlast(w, m.x, m.y, m.blastRadius, m.blastDamage * TRAILER_MINE.hitched, 'blast');
   w.events.push({ type: 'trailerBlast', x: m.x, y: m.y, radius: m.blastRadius, mine: m.id, kills });
 }
 
@@ -282,14 +283,14 @@ function falloff(d: number, radius: number, edge: number = TRAILER_MINE.edge): n
 
 /**
  * The Behemoth near a blast: it takes `damage` (falling off with distance to its footprint) on the
- * arc facing it. Returns whether it reached the hull.
+ * arc facing it, as `kind`. Returns whether it reached the hull.
  */
-export function hullBlast(w: World, x: number, y: number, radius: number, damage: number, edge: number = TRAILER_MINE.edge): boolean {
+export function hullBlast(w: World, x: number, y: number, radius: number, damage: number, kind: DamageKind, edge: number = TRAILER_MINE.edge): boolean {
   const b = w.behemoth;
   if (b.destroyed) return false;
   const d = distanceToBox(hullBox(b), x, y);
   if (d >= radius) return false;
-  applyHit(b, hitArc(b, x - b.x, y - b.y, x, y), damage * falloff(d, radius, edge), w.rng, w.events, x, y);
+  applyHit(b, hitArc(b, x - b.x, y - b.y, x, y), damage * falloff(d, radius, edge), w.rng, w.events, x, y, kind);
   return true;
 }
 

@@ -187,7 +187,7 @@ describe('the alert clock (reinforcements by time)', () => {
     const w = unbreakable(createWorld({ ...OPTS, threat: 7 }));
     run(w, 60 * 5);
     w.behemoth.treads.hp = w.behemoth.treads.max = 100;
-    damageComponent(w.behemoth, 'treads', 1e6, w.events);
+    damageComponent(w.behemoth, 'treads', 1e6, w.events, 'none');
     run(w, 2);
     expect(w.lastStand).not.toBeNull();
     const next = w.encounter.alert.next;

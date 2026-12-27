@@ -8,7 +8,8 @@ import type { GuardDef, StalkerDef } from './behaviors';
 import type { BiomeId } from './biomes';
 import type { DoctrineId } from './doctrines';
 import type { EnemyId, WaveSide } from './enemies';
-import type { WeaponCategory } from './weapons';
+import type { ArmorKind } from './upgrades';
+import type { DamageKind, WeaponCategory } from './weapons';
 
 // ── Movement ────────────────────────────────────────────────────────────────────────────────────
 
@@ -2264,6 +2265,29 @@ export const DEPOT = {
    * A part an install displaces counts as taken off, so the install costs the difference.
    */
   resale: 0.65,
+};
+
+/**
+ * Kinds of armor (SPEC §5.7 "The plain armor and three kinds", §16 Q105; the director's figures,
+ * provisional, balanced by the user's play and never by the autopilot's numbers): an armor of a kind
+ * takes less off its points from one kind of damage and never more from any. Composite, the plain
+ * armor, is no kind and takes every hit whole.
+ */
+export const ARMOR_KIND = {
+  /** By kind: the kind of damage it is strong against, and the share of that damage's points it takes (0.8: a fifth less). */
+  kinds: {
+    faceHardened: { against: 'kinetic', takes: 0.8 },
+    reactive: { against: 'blast', takes: 0.65 },
+    ablative: { against: 'heat', takes: 0.5 },
+  } satisfies Record<ArmorKind, { against: DamageKind; takes: number }>,
+  /**
+   * Reactive armor's catch: the share of what an infantry rocket or a missile sends past the armor (to
+   * the treads, or a hardpoint) that lands on the struck zone's armor instead, at reactive's figure,
+   * while that zone has armor left.
+   */
+  catch: 0.5,
+  /** Salvage an armor of a kind costs over its grade's price (`ARMOR_GRADES`): 80, 240, 360 for Gen 1, 2, 3. */
+  price: 80,
 };
 
 /**

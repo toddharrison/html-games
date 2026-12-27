@@ -1,4 +1,4 @@
-# 7. Enemies: the later units (§7.5–7.14)
+# 7. Enemies: the later units (§7.5–7.15)
 
 Part of the design spec; the index is [SPEC.md](../SPEC.md). The roster and §7–7.3 are in [07-enemies.md](07-enemies.md).
 
@@ -162,3 +162,34 @@ A **command jeep** is a light wheeled jeep carrying officers and a radio mast: f
 **Where.** Every battle but **Pursuit** (the Monolith is already this). A long stand on the brake in front of a Breach wall brings one like any other crawl (Q88). In **the endless run**, which is one battle from start to end, each supply line empties the count and undoes the escalation, as a new battle would; a tank on the field stays. Nothing comes once the hull has extracted; after a revive the count runs again. Never once the hull is **Immobilized** (the last stand has its own besiegers); one already on the field then stays and fights. It is bought from no threat budget and changes no wave or post, and the difficulty doesn't scale it.
 
 **A battle where the count never fills plays exactly as it did before**: the same seed gives the same battle.
+
+## 7.15 The scrambler (a draft of Dec 27, 2026; not built)
+
+*The user (Dec 27, 2026): "orchestrate a new enemy unit, the scrambler, that switches the forward/back and left/right inputs of the behemoth. like a radar truck, has to target the behemoth." That it is a unit of its own, that it switches the hull's driving inputs, and that it does so only while it targets the hull as the mobile radar does (§7.8), are his. The rest is mine, provisional (§15 "The scrambler (Dec 27)", §16 Q107).*
+
+The **scrambler** is an unarmed, lightly armored truck with an emitter, the mobile radar's sibling. The radar's danger is what it does for the enemy's guns; the scrambler's is what it does to the player's hands.
+
+**The lock.** The scrambler targets the hull by the radar's rules: it is alive and not stunned, it and the hull are in the frame, and it has a line to the hull (rock, a ridge, a building, a wall, or a wreck between them breaks it; a wood does not) and can see it (by night within the enemy's sight or while the hull's muzzle flash marks it; in a squall within its sight). So a scrambler that is acting is always on the screen, where the player can find it and kill it.
+
+**The warning.** A lock does not take hold at once. From the moment the scrambler first has the hull, it **takes its lock for 1.5 s**, shown (below), and only then are the controls switched. Losing the line or the frame while it is taking the lock starts it again. It is the telegraph (§7's fairness rules): the player is never switched without having been shown it coming.
+
+**What a lock does.** While any scrambler holds a lock, **the hull's driving inputs are switched: surge is brake and brake is surge, left is right and right is left**, on the keys and on a pad's left stick alike. Nothing else is touched: the aim, the triggers, the auto groups, jettison, the final protocol, pause, and every menu are as they were. The hull's own rules stand (it never stops and never reverses, §4.2): what was the brake key now surges, and the surge key brakes down to the minimum speed. Two scramblers do not cancel each other out: switched is switched, however many hold a lock.
+
+**Getting them back.** The controls are the player's own again **the moment no scrambler holds a lock**: the truck is killed, stunned by an EMP, driven out of the frame, or put behind something that breaks its line. A scrambler that gets its line back takes its lock again from the start, with the warning, so the controls never flip back and forth faster than the warning's time.
+
+**The truck.** The radar's truck in every number, as a first guess: hit points 40, top speed 50, threat 1.5, salvage 8, a light obstacle under the treads. Unarmed, and it carries no jammer. It moves as a radar with no gun to park by does: it keeps pace off the hull's line where it has a line to the hull, and runs when the hull comes near.
+
+**Where it is met.** Never in a run's opening battle, nor in the endless run's opening stretch. It is bought as the radar is, a post's chance by doctrine and never drawn from a mix: **mobile raiders 0.25, entrenched 0.15, combined arms 0.1**; none for the armored fist or the long guns (the long guns have the radar). It is at its worst where there is something to steer round: mines, tank traps, rock, a river's bank.
+
+**What the player sees.** A light truck in the enemy's rust, plainly neither the radar (no dish) nor a gun truck: a short mast amidships carrying two crossed bars that turn, with a magenta lamp at each tip. Magenta is the scrambler's colour and nothing else's on the field (the radar's trace is green, the jammer's cyan, the launchers' amber, the heavy weapons team's red, point defense's white).
+- **Taking the lock:** a dotted magenta line from the mast to the hull that fills in toward the hull over the warning's time, and on the HUD `SCRAMBLER LOCKING`.
+- **Locked:** the line whole, with pulses running along it toward the hull, so the eye follows it back to the truck; on the HUD `CONTROLS SWITCHED`, blinking, for as long as it lasts. The line is drawn over the night's and a storm's veil, as the radar's trace is.
+- **First sight** is the ordinary discovery: `Scrambler` over `Switches your controls: kill it first`.
+
+**What the player hears.** A short cue as the controls switch and another as they come back, so a player who is not looking at the HUD knows both moments; the battle's first lock is called on the radio, as the radar's first track is.
+
+**The autopilot** is switched as a player is. It answers as a player would: after a reaction time it steers by the switched controls, and it gives the scrambler the priority it gives a radar. Its numbers with and without scramblers are reported; nothing is tuned to them.
+
+**Reachable from the dev console** (CLAUDE.md's rule): a practice address puts a scrambler in a battle, the mission builder shows it, and the console has a lever that puts one down with a line to the hull and a status line saying whether it is taking its lock or holds one.
+
+**Not built, and not planned without his word:** a way for the hull to resist it (the ECM suite shortening or breaking a lock); a scrambler that also switches the aim or the triggers; a setting that turns the switch off.

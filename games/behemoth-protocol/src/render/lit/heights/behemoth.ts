@@ -61,3 +61,22 @@ export const behemoth = {
   /** A length of thrown or shed track lying on the ground: the band of links (a link's bar stands `link` proud of it). */
   thrown: 1.2,
 } as const;
+
+/**
+ * The kinds of armor on every hull's plates (render/lit/hulls/kinds.ts; SPEC §5.7 "Seen on the
+ * hull"): how each kind's face stands over the plate's surface. A plate is drawn over the hull's
+ * body, which is composite's, and the taller stands, so no pixel of a kind is lower than
+ * composite's, and none more than `most` over it, so shadows stay as they are.
+ */
+export const armor = {
+  /** The most a kind's plate stands over composite's at any pixel. */
+  most: 1,
+  /** Face-hardened: the slab's face over the surface; its chamfer, a pixel wide round its edge, at the surface. */
+  slab: 0.5,
+  /** Reactive: a brick's top over the surface (the gaps between, and a lost brick's socket, at composite's). */
+  brick: 0.6,
+  /** Ablative: the coat over the surface, how far it swells and sinks about that, softly, and a pit in it. */
+  coat: 0.4,
+  swell: 0.2,
+  pit: 0.3,
+} as const;

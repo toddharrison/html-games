@@ -6,10 +6,11 @@ import type { Drone } from '../../sim/entities';
 import type { SapperMark } from '../../sim/sappers';
 import { linePixels, Mask, type Box } from '../depotProfile/raster';
 import { boundsOf, schematicMarks, trailerBoxes } from '../hulls';
+import { flashGrey } from '../hulls/compositor';
 import type { Schematic } from '../hulls/types';
 import { hex, PAL } from '../palette';
 import { fuseTrail } from '../views/sapperView';
-import { DAMAGE_LEVELS } from '../../content/tuning';
+import { DAMAGE_LEVELS, HIT_FLASH } from '../../content/tuning';
 
 /**
  * The HUD's damage display (SPEC §10): the hull's schematic drawn as a heads-up diagram, one shape a
@@ -230,10 +231,11 @@ export class HudSchematic {
 
   /**
    * Draws the machine with the schematic's origin at (`ox`, `oy`). `drones` are the battle's (the
-   * ones out of their bays); `flashes` holds the ids just hit (drawn white for a moment); `boarders`
-   * the parts sappers are working on or have set a charge on (`sapperMarks`).
+   * ones out of their bays); `flashes` holds the ids just hit (drawn white for a moment, grey for a hit
+   * the armor bore: `HIT_FLASH`); `boarders` the parts sappers are working on or have set a charge on
+   * (`sapperMarks`).
    */
-  draw(g: Phaser.GameObjects.Graphics, ox: number, oy: number, b: BehemothState, drones: readonly Drone[], time: number, flashes: ReadonlyMap<string, number>, boarders: readonly SapperMark[]): void {
+  draw(g: Phaser.GameObjects.Graphics, ox: number, oy: number, b: BehemothState, drones: readonly Drone[], time: number, flashes: ReadonlyMap<string, { readonly dull: boolean }>, boarders: readonly SapperMark[]): void {
     const s = this.s;
     const art = this.art;
     const bg = hex(PAL.hudBg);
@@ -296,11 +298,12 @@ export class HudSchematic {
       }
       const st = step(frac);
       const color = hex(st ? st.color : PAL.hudDead);
-      const hit = flashes.has(id);
+      const flash = flashes.get(id);
+      const hit = flash !== undefined;
       const fused = id === 'reactor' && b.reactorFuse !== null && Math.floor(b.reactorFuse * 8) % 2 === 0;
       // Solid: just hit, failing, or at its last (which blinks down to its rim).
       const solid = hit || fused || (st !== null && st.fill >= 1 && !(st.blink && blink));
-      const rim = hit || fused ? 0xffffff : color;
+      const rim = flash?.dull ? flashGrey(HIT_FLASH.dull) : hit || fused ? 0xffffff : color;
       if (solid) {
         fill(sh.edge, rim);
         fill(sh.inner, rim);

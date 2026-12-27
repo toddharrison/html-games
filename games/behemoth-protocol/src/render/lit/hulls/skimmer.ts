@@ -3,7 +3,8 @@ import { FLANK_ROWS, SEAMS, seamAt, SK, SKIRT_STATES } from '../../hulls/skimmer
 import { PAL } from '../../palette';
 import type { Entry, LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
-import { derive, dome, inset, paint, type LitPicture } from '../picture';
+import { dome, inset, paint, type LitPicture } from '../picture';
+import { compositePlates, type HullPlates } from './kinds';
 import { faceOf, topRows, wearSheet } from './shared';
 
 /**
@@ -32,11 +33,15 @@ const deckShape = (x: number, y: number) => {
   return dx * dx + dy * dy <= r * r;
 };
 
-function deck(): LitPicture {
+/** The deck's roof: it rounds over at the edge, with a low ridge down the spine from x 14. */
+function roofOf(): (x: number, y: number) => number {
   const { w, h } = SK.deck;
   const d = inset(w, h, deckShape);
-  // The roof rounds over at the edge, with a low ridge down the spine from x 14.
-  const roof = (x: number, y: number) => K.edge + (K.top - K.edge) * Math.min(1, (d[y * w + x]! - 1) / 4) + (x >= 14 && x < w - 4 && (y === CY - 1 || y === CY) ? K.ridge : 0);
+  return (x, y) => K.edge + (K.top - K.edge) * Math.min(1, (d[y * w + x]! - 1) / 4) + (x >= 14 && x < w - 4 && (y === CY - 1 || y === CY) ? K.ridge : 0);
+}
+
+function deck(roof = roofOf()): LitPicture {
+  const { w, h } = SK.deck;
   const fan = (side: number) => ({ x: SK.fan.x + w / 2, y: CY + side * SK.fan.y });
   return paint(w, h, (p) => {
     p.shape(deckShape, STEEL, roof, PAL.outline);
@@ -83,21 +88,33 @@ function deck(): LitPicture {
   });
 }
 
-function deckParts(): Entry[] {
-  const hull = deck();
+/** The Skimmer's three plates, cut from its deck, and their wear (render/lit/hulls/kinds.ts). */
+export function skimmerPlates(): HullPlates {
+  const roof = roofOf();
+  const hull = deck(roof);
   const face = faceOf(hull);
   const front = (x: number, y: number) => x > seamAt(SEAMS[2], y);
   const rear = (x: number, y: number) => x < seamAt(SEAMS[0], y);
   const leftHalf = (y: number) => y + 0.5 < CY;
-  const cut = (keep: (x: number, y: number) => boolean) => derive(hull, (x, y, c, z) => (keep(x, y) ? [c, z] : null));
+  return {
+    prefix: 'sk',
+    body: hull,
+    surface: roof,
+    brick: [3, 2],
+    plates: [
+      { arc: 'frontLeft', keep: (x, y) => front(x, y) && leftHalf(y), wear: [(x, y) => face(x, y) && x > seamAt(SEAMS[2], y) + 1 && leftHalf(y), 3, 41] },
+      { arc: 'frontRight', keep: (x, y) => front(x, y) && !leftHalf(y), wear: [(x, y) => face(x, y) && x > seamAt(SEAMS[2], y) + 1 && !leftHalf(y), 3, 44] },
+      { arc: 'rear', keep: rear, wear: [(x, y) => face(x, y) && x < seamAt(SEAMS[0], y) - 1, 3, 42] },
+    ],
+  };
+}
+
+function deckParts(): Entry[] {
+  const plates = skimmerPlates();
+  const hull = plates.body;
   return [
     ['sk_hull', hull],
-    ['sk_plate_frontLeft', cut((x, y) => front(x, y) && leftHalf(y))],
-    ['sk_plate_frontRight', cut((x, y) => front(x, y) && !leftHalf(y))],
-    ['sk_plate_rear', cut(rear)],
-    ['sk_wear_frontLeft', wearSheet(hull, (x, y) => face(x, y) && x > seamAt(SEAMS[2], y) + 1 && leftHalf(y), 3, 41)],
-    ['sk_wear_frontRight', wearSheet(hull, (x, y) => face(x, y) && x > seamAt(SEAMS[2], y) + 1 && !leftHalf(y), 3, 44)],
-    ['sk_wear_rear', wearSheet(hull, (x, y) => face(x, y) && x < seamAt(SEAMS[0], y) - 1, 3, 42)],
+    ...compositePlates(plates),
     // The flanks' wear is along the deck's edge over each side's skirts (the right one is this flipped).
     ['sk_wear_flank', wearSheet(topRows(hull, FLANK_ROWS), (x, y) => x >= 14 && x < SK.deck.w - 10 && y >= 1 && y < FLANK_ROWS - 1, 4, 43)],
   ];

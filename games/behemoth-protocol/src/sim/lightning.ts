@@ -1,7 +1,8 @@
 import { CONDITION, FIRE } from '../content/tuning';
 import { ARMOR_ARCS } from '../content/chassis';
 import type { ArcSpec } from '../content/weapons';
-import { damageArmor, damageComponent, hullBox, pickInternal, type BehemothState } from './behemoth';
+import { damageArmor, damageComponent, hullBox, noteBorne, pickInternal, type BehemothState } from './behemoth';
+import type { SimEvent } from './events';
 import { sealed, type Enemy } from './entities';
 import { igniteAt } from './fire';
 import { frameRight } from './frame';
@@ -172,8 +173,10 @@ function land(w: World, rng: Rng, m: LightningMark): void {
  */
 function topHit(b: BehemothState, damage: number, rng: Rng, w: World, at: { x: number; y: number }): void {
   if (b.destroyed) return;
-  w.events.push({ type: 'behemothHit', arc: 'top', damage, x: at.x, y: at.y });
+  const hit: SimEvent = { type: 'behemothHit', arc: 'top', damage, x: at.x, y: at.y };
+  w.events.push(hit);
   const arc = rng.pick(ARMOR_ARCS);
+  noteBorne(b, hit, arc, 'heat');
   const through = damageArmor(b, arc, damage, 'heat');
   if (through > 0) damageComponent(b, pickInternal(b, arc, rng), through, w.events, 'heat');
 }

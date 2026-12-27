@@ -2,7 +2,8 @@ import { CORNERS, halfW, HIP, knuckle, LEG_SHEET, LEG_STATES, legFrame, legJoint
 import { PAL } from '../../palette';
 import type { Entry, LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
-import { derive, dome, paint, type LitPainter, type LitPicture } from '../picture';
+import { dome, paint, type LitPainter, type LitPicture } from '../picture';
+import { compositePlates, type HullPlates } from './kinds';
 import { faceOf, topRows, wearSheet } from './shared';
 
 /**
@@ -77,21 +78,32 @@ function body(): LitPicture {
   return hull;
 }
 
-function bodyParts(): Entry[] {
+/** The Strider's three plates, cut from its body, and their wear (render/lit/hulls/kinds.ts). */
+export function striderPlates(): HullPlates {
   const hull = body();
   const face = faceOf(hull);
   const front = (x: number, y: number) => x > seamAt(SEAMS[2], y);
   const rear = (x: number, y: number) => x < 7 - Math.abs(y + 0.5 - CY) * 0.3;
   const leftHalf = (y: number) => y + 0.5 < CY;
-  const cut = (keep: (x: number, y: number) => boolean) => derive(hull, (x, y, c, z) => (keep(x, y) ? [c, z] : null));
+  return {
+    prefix: 'st',
+    body: hull,
+    surface: roofZ,
+    brick: [2, 2],
+    plates: [
+      { arc: 'frontLeft', keep: (x, y) => front(x, y) && leftHalf(y), wear: [(x, y) => face(x, y) && x > seamAt(SEAMS[2], y) + 1 && leftHalf(y), 3, 51] },
+      { arc: 'frontRight', keep: (x, y) => front(x, y) && !leftHalf(y), wear: [(x, y) => face(x, y) && x > seamAt(SEAMS[2], y) + 1 && !leftHalf(y), 3, 54] },
+      { arc: 'rear', keep: rear, wear: [(x, y) => face(x, y) && rear(x - 1, y), 3, 52] },
+    ],
+  };
+}
+
+function bodyParts(): Entry[] {
+  const plates = striderPlates();
+  const hull = plates.body;
   return [
     ['st_hull', hull],
-    ['st_plate_frontLeft', cut((x, y) => front(x, y) && leftHalf(y))],
-    ['st_plate_frontRight', cut((x, y) => front(x, y) && !leftHalf(y))],
-    ['st_plate_rear', cut(rear)],
-    ['st_wear_frontLeft', wearSheet(hull, (x, y) => face(x, y) && x > seamAt(SEAMS[2], y) + 1 && leftHalf(y), 3, 51)],
-    ['st_wear_frontRight', wearSheet(hull, (x, y) => face(x, y) && x > seamAt(SEAMS[2], y) + 1 && !leftHalf(y), 3, 54)],
-    ['st_wear_rear', wearSheet(hull, (x, y) => face(x, y) && rear(x - 1, y), 3, 52)],
+    ...compositePlates(plates),
     // The flanks' wear is along the body's edge between the hips (the right one is this flipped).
     ['st_wear_flank', wearSheet(topRows(hull, FLANK_ROWS), (x, y) => x >= 9 && x < 30 && y >= 1 && y < FLANK_ROWS - 1, 4, 53)],
   ];

@@ -1,12 +1,14 @@
 import type { DeskContent, DeskEntry, DeskFamily, DeskLamp, OldPicture } from '@html-games/light/desk';
 import type { BiomeId } from '../../content/biomes';
-import { CHASSIS } from '../../content/chassis';
+import { CHASSIS, type ChassisId } from '../../content/chassis';
+import { ARMOR_KINDS, type ArmorKind } from '../../content/upgrades';
 import { LIGHT } from '../../content/tuning';
 import { hashSeed } from '../../sim/rng';
 import { sunOf } from '../light/lights';
 import { lookPalette, type Look } from '../looks';
 import { BH, ENEMY_ART, LASER_TOWER, TURRET_BARREL } from '../oldPictures/placeholder';
 import { CLUMP, sheetFrameNames, TILE } from '../views/tileFrames';
+import { armorKeys, armorSet, hullPlates } from './armor';
 import { FAMILIES } from './families';
 import { BASE_FRAME, matches, type LitFamily } from './family';
 import { litPicture, litSheet, rockChoice, rocksFor, rockSheet } from './index';
@@ -187,20 +189,25 @@ function at<P extends OldPicture>(pic: P | undefined, x: number, y: number, ox =
  * on it pixel for pixel, so they are left out; the other mounts are not laid.
  */
 function stockHull(): DeskEntry[] {
+  const composed = stockParts(litPicture);
+  return composed ? [{ name: 'the stock Class II (composed)', picture: composeLit(composed), old: composeOld(stockParts(old)!) }] : [];
+}
+
+/** The stock Class II's parts, each as `get` gives it (null where one is missing); `plates`, laid on the hull, are a kind of armor's. */
+function stockParts<P extends OldPicture>(get: (key: string, frame?: string) => P | undefined, plates: readonly P[] = []): Part<P>[] | null {
   const c = CHASSIS.class2;
   const ring = c.turrets[0]!;
   const slot = c.hardpoints.find((h) => h.id === ring.slot)!;
   const barrel = TURRET_BARREL[c.loadout[slot.id as keyof typeof c.loadout] ?? '']?.key ?? 'bh_barrel';
-  const parts = <P extends OldPicture>(get: (key: string, frame?: string) => P | undefined): Part<P>[] => [
+  const parts: Part<P>[] = [
     ...at(get('bh_tread', '0'), 0, -BH.treadOffset),
     ...at(get('bh_tread', '0'), 0, BH.treadOffset, 0.5, 0.5, { flipY: true }),
     ...at(get('bh_hull'), 0, 0),
+    ...plates.flatMap((pic) => at(pic, 0, 0)),
     ...at(get(barrel), BH.barrelRoot + slot.mount.x, slot.mount.y, 0, 0.5),
     ...at(get('bh_turret'), ring.pivot.x, ring.pivot.y),
   ];
-  const litParts = parts(litPicture);
-  if (litParts.length < 5) return [];
-  return [{ name: 'the stock Class II (composed)', picture: composeLit(litParts), old: composeOld(parts(old)) }];
+  return parts.length < 5 + plates.length ? null : parts;
 }
 
 /**
@@ -295,6 +302,38 @@ function rockMasses(biome: BiomeId, look: Look): DeskEntry[] {
  */
 const COMPOSED: Readonly<Record<string, (biome: BiomeId, look: Look) => DeskEntry[]>> = { behemoth: stockHull, enemies: laserTower, rock: rockMasses };
 
+// ── The kinds of armor ───────────────────────────────────────────────────────────────────────────
+
+const KIND_NAMES: Record<ArmorKind, string> = { faceHardened: 'face-hardened', reactive: 'reactive', ablative: 'ablative' };
+
+/**
+ * Each hull's plates in each kind of armor (render/lit/armor.ts; docs/features/14-hull-art.md "Kinds of
+ * armor on the plates"), a group a hull after the families: the hull in the four armors composed
+ * (its plates laid on its body; the Class II's stock hull as `stockHull` lays it), then each kind's
+ * plates and wear frames, named `<kind>: <key>#<frame>`, made when the group is first opened.
+ * Composite's own are in the hull's family.
+ */
+export function armorFamilies(): DeskFamily[] {
+  return (Object.keys(CHASSIS) as ChassisId[]).map((chassis): DeskFamily => ({
+    name: `Kinds of armor: ${CHASSIS[chassis].name}`,
+    pictures: () => {
+      const h = hullPlates(chassis);
+      const platesIn = (kind?: ArmorKind) =>
+        [...armorKeys(chassis)].filter((key) => key.includes('_plate_')).map((key) => (kind ? armorSet(chassis, kind).lit.get(key)!.get(BASE_FRAME)! : litPicture(key)!));
+      const composed = [undefined, ...ARMOR_KINDS].map((kind): DeskEntry => {
+        const plates = platesIn(kind);
+        const stock = chassis === 'class2' ? stockParts(litPicture, plates) : null;
+        const picture = composeLit(stock ?? [h.body, ...plates].map((pic) => ({ pic, x: 0, y: 0 })));
+        return { name: `${CHASSIS[chassis].name} in ${kind ? KIND_NAMES[kind] : 'composite'} armor (composed)`, picture };
+      });
+      const pictures = ARMOR_KINDS.flatMap((kind) =>
+        [...armorSet(chassis, kind).lit].flatMap(([key, frames]) => [...frames].map(([frame, picture]): DeskEntry => ({ name: `${KIND_NAMES[kind]}: ${frame === BASE_FRAME ? key : `${key}#${frame}`}`, picture }))),
+      );
+      return [...composed, ...pictures];
+    },
+  }));
+}
+
 // ── The desk ─────────────────────────────────────────────────────────────────────────────────────
 
 /** The lamp's numbers, from `LIGHT`: the hull's prow spotlight's, or the first headlit vehicle's. It lights all round (the desk's lamp is not a beam). */
@@ -316,7 +355,7 @@ export function pictureDesk(biome: BiomeId, look: Look, lamp: DeskLampKind, scal
   const ground = rgbaOf(look.tones[0][0]);
   return {
     title: 'Behemoth Protocol',
-    families: deskFamilies(FAMILIES, biome, look),
+    families: [...deskFamilies(FAMILIES, biome, look), ...armorFamilies()],
     top: LIGHT.top,
     times: Object.fromEntries((Object.keys(LIGHT.sun) as (keyof typeof LIGHT.sun)[]).map((t) => [t, sunOf(t)])),
     least: LIGHT.least,

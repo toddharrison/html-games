@@ -4,7 +4,7 @@ import type { WeaponId } from '../../content/weapons';
 import { addonOf, fraction, hitched, treadIntegrity, type BehemothState } from '../../sim/behemoth';
 import { ecmSwitchedOn } from '../../sim/ecm';
 import type { Arc } from '../../sim/events';
-import { FLASH_SECONDS, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from './compositor';
+import { HitFlash, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from './compositor';
 import { down, fore, up, type Layout } from '../depotProfile/layout';
 import type { Pose } from '../interp';
 import { canvasTexture } from '../painter';
@@ -124,7 +124,7 @@ class Class2View implements HullView {
   private readonly guns: GunRig;
 
   /** Hits from above shake and flash the whole hull. */
-  private hullFlash = 0;
+  private readonly hullFlash = new HitFlash();
   private hullShake = 0;
   /** The pose last drawn (for `radomeAt`). */
   private at: Pose | null = null;
@@ -209,13 +209,13 @@ class Class2View implements HullView {
     this.guns.onFire(slot, weapon);
   }
 
-  onHit(arc: Arc): void {
+  onHit(arc: Arc, dull: boolean): void {
     if (arc === 'top') {
-      this.hullFlash = FLASH_SECONDS;
+      this.hullFlash.hit(dull);
       this.hullShake = SHAKE_SECONDS;
       return;
     }
-    this.plates[arc].hit();
+    this.plates[arc].hit(dull);
   }
 
   /** The plow, if fitted, takes the jolt. */
@@ -245,11 +245,11 @@ class Class2View implements HullView {
     // Reactor critical: the hull strobes white-hot, faster as the fuse burns down.
     const fuse = b.reactorFuse;
     const strobe = fuse !== null && Math.floor(time * (fuse < 0.5 ? 20 : 8)) % 2 === 0;
-    this.hullFlash = Math.max(0, this.hullFlash - dt);
+    const hullFlash = this.hullFlash.step(dt);
     this.hullShake = Math.max(0, this.hullShake - dt);
     if (fuse !== null) this.hullShake = Math.max(this.hullShake, 0.05);
     const hullX = this.hullShake > 0 ? jolt() : 0;
-    const allWhite = this.hullFlash > 0 || strobe;
+    const allWhite = Math.max(hullFlash, strobe ? 1 : 0);
     whiteOut(this.hull, allWhite);
     this.hull.x = hullX;
 

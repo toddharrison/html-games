@@ -6,7 +6,8 @@ import { behemothPictures, heat, stub, treadFrame } from '../behemoth';
 import type { Entry, LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { derive, dome, inset, paint, rgbaOf, type LitPicture } from '../picture';
-import { faceOf, wearSheet } from './shared';
+import { compositePlates, type HullPlates } from './kinds';
+import { faceOf } from './shared';
 
 /**
  * The Lance as lit pictures (SPEC §11.5): a long, low wedge, one steel gunmetal for all of it, every
@@ -100,26 +101,31 @@ function hull(): LitPicture {
   });
 }
 
-function hullParts(): Entry[] {
+/** The Lance's five plates, cut from its hull (the prow's two faces, the flanks' strips, the stern band), and their wear (render/lit/hulls/kinds.ts). */
+export function lancePlates(): HullPlates {
   const body = hull();
   const face = faceOf(body);
   const strip = (x: number, y: number) => Math.abs(y + 0.5 - CY) >= halfW(x + 0.5) - 5;
   const front = (x: number) => x > FRONT;
   const flank = (x: number, y: number) => x >= STERN && x <= FRONT && strip(x, y);
-  const cut = (keep: (x: number, y: number) => boolean) => derive(body, (x, y, c, z) => (keep(x, y) ? [c, z] : null));
-  return [
-    ['ln_hull', body],
-    ['ln_plate_frontLeft', cut((x, y) => front(x) && upper(y))],
-    ['ln_plate_frontRight', cut((x, y) => front(x) && !upper(y))],
-    ['ln_plate_left', cut((x, y) => flank(x, y) && upper(y))],
-    ['ln_plate_right', cut((x, y) => flank(x, y) && !upper(y))],
-    ['ln_plate_rear', cut((x) => x < STERN)],
-    ['ln_wear_frontLeft', wearSheet(body, (x, y) => face(x, y) && x > FRONT + 1 && upper(y), 5, 41)],
-    ['ln_wear_frontRight', wearSheet(body, (x, y) => face(x, y) && x > FRONT + 1 && !upper(y), 5, 44)],
-    ['ln_wear_left', wearSheet(body, (x, y) => face(x, y) && flank(x, y) && x > STERN && upper(y), 3, 45)],
-    ['ln_wear_right', wearSheet(body, (x, y) => face(x, y) && flank(x, y) && x > STERN && !upper(y), 3, 46)],
-    ['ln_wear_rear', wearSheet(body, (x, y) => face(x, y) && x < STERN, 2, 42)],
-  ];
+  return {
+    prefix: 'ln',
+    body,
+    surface: deckZ,
+    brick: [2, 2],
+    plates: [
+      { arc: 'frontLeft', keep: (x, y) => front(x) && upper(y), wear: [(x, y) => face(x, y) && x > FRONT + 1 && upper(y), 5, 41] },
+      { arc: 'frontRight', keep: (x, y) => front(x) && !upper(y), wear: [(x, y) => face(x, y) && x > FRONT + 1 && !upper(y), 5, 44] },
+      { arc: 'left', keep: (x, y) => flank(x, y) && upper(y), wear: [(x, y) => face(x, y) && flank(x, y) && x > STERN && upper(y), 3, 45] },
+      { arc: 'right', keep: (x, y) => flank(x, y) && !upper(y), wear: [(x, y) => face(x, y) && flank(x, y) && x > STERN && !upper(y), 3, 46] },
+      { arc: 'rear', keep: (x) => x < STERN, wear: [(x, y) => face(x, y) && x < STERN, 2, 42] },
+    ],
+  };
+}
+
+function hullParts(): Entry[] {
+  const plates = lancePlates();
+  return [['ln_hull', plates.body], ...compositePlates(plates)];
 }
 
 // ── The tread pods ───────────────────────────────────────────────────────────────────────────

@@ -191,7 +191,7 @@ export function drawProfile(g: Phaser.GameObjects.Graphics, s: BehemothSnapshot,
     const [[x0, y0], [x1, y1]] = L.armor[arc];
     pen.dashLine(x0, y0, x1, y1, TONES[levelOf(s.armor[arc] / c.armor[arc])].line, 0, [3, 2]);
   }
-  for (const arc of ['rear', 'left', 'frontLeft'] as const) pen.part(new Mask().poly(L.armor[arc]), levelOf(s.armor[arc] / c.armor[arc]), time);
+  for (const arc of ['rear', 'left', 'frontLeft'] as const) pen.armor(new Mask().poly(L.armor[arc]), levelOf(s.armor[arc] / c.armor[arc]), time, s.armorFit?.kind);
   pen.runs(hull.edge(), hullEdge);
   // The armor's grade pips (Gen 2, 3): on the deck, just behind where its top edge ends at the nose.
   const top = Math.min(...L.hull.map((p) => p[1]));

@@ -3,7 +3,7 @@ import { OBSTACLE_CLASSES } from '../../content/obstacles';
 import { MATERIALS } from '../../content/terrain';
 import { LIGHT } from '../../content/tuning';
 import { WEAPONS } from '../../content/weapons';
-import { mountPosition } from '../../sim/behemoth';
+import { armorBore, mountPosition } from '../../sim/behemoth';
 import type { SimEvent } from '../../sim/events';
 import type { World } from '../../sim/world';
 import { MONOLITH_BLAST, type Effects } from './effects';
@@ -348,9 +348,11 @@ export const EFFECTS: { [K in Drawn]: Handler<K> } = {
     c.fx.weakSpot(ev.x, ev.y, ev.facing === 'rear');
   },
   behemothHit(ev, c) {
-    c.hull.onHit(ev.arc);
+    // A hit the fitted armor bore (its own kind, on a zone with armor) flashes duller (SPEC §5.7); the sparks are every hit's.
+    const dull = armorBore(ev);
+    c.hull.onHit(ev.arc, dull);
     c.fx.hullHit(ev.x, ev.y, ev.damage);
-    c.hud?.flash(ev.arc);
+    c.hud?.flash(ev.arc, dull);
   },
   componentDamaged(ev, c) {
     c.hud?.flash(ev.component);
@@ -582,7 +584,7 @@ export const EFFECTS: { [K in Drawn]: Handler<K> } = {
     // On the deck where it was set; the part's loss, if it goes, is called as any loss is (`componentDestroyed`).
     c.fx.explosion(ev.x, ev.y, CHARGE_BLAST_LOOK);
     c.fx.hullHit(ev.x, ev.y, 30);
-    c.hull.onHit('top');
+    c.hull.onHit('top', false);
     shake(c, 250, 4);
   },
   // A charge laid ahead (SPEC §7.5): a puff where it went down.

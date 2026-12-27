@@ -2018,6 +2018,14 @@ export const LIGHT = {
   },
 };
 
+/**
+ * A hit on the hull's flash (drawing only; SPEC §5.7, §16 Q105). `dull`: the strength of the flash of a
+ * hit the fitted armor bore (its own kind of damage, on a zone with armor), where a plain hit's is 1: a
+ * struck plate goes that share of the way to white (render/hulls/compositor.ts `whiteOut`), and the HUD
+ * schematic's part that grey where a plain hit draws it white (render/hud/hudSchematic.ts). Same time.
+ */
+export const HIT_FLASH = { dull: 0.5 };
+
 // ── Run and depot ───────────────────────────────────────────────────────────────────────────────
 
 /**

@@ -42,8 +42,8 @@ export interface HullView {
   readonly root: Phaser.GameObjects.Container;
   /** A player weapon fired from `slot` (recoil, heat). */
   onFire(slot: string, weapon: WeaponId): void;
-  /** A hit on an arc (a plate shakes and flashes); 'top' is the whole hull. */
-  onHit(arc: Arc): void;
+  /** A hit on an arc (a plate shakes and flashes); 'top' is the whole hull. `dull`: one the armor bore, a duller flash (`HitFlash`). */
+  onHit(arc: Arc, dull: boolean): void;
   /** Rammed something solid. */
   onRam(): void;
   /**

@@ -196,8 +196,8 @@ export class Hud {
   private readonly schematic: Schematic;
   private readonly display: HudSchematic;
   private readonly driveName: string;
-  /** Remaining highlight time per component id or armor arc, after a hit. */
-  private readonly flashes = new Map<string, number>();
+  /** Remaining highlight time per component id or armor arc, after a hit, and whether it is a hit the armor bore (drawn grey, `HIT_FLASH`). */
+  private readonly flashes = new Map<string, { left: number; dull: boolean }>();
 
   /** The run so far: this battle's number, salvage banked before it, and where it's fought (biome, approach). */
   private readonly run: HudRun;
@@ -327,9 +327,10 @@ export class Hud {
     this.progress = new ProgressBar(scene, layout);
   }
 
-  /** Highlight a component (id) or armor arc on the schematic after a hit. */
-  flash(id: ComponentId | ArmorArc): void {
-    this.flashes.set(id, FLASH_TIME);
+  /** Highlight a component (id) or armor arc on the schematic after a hit; `dull`, a hit the armor bore, grey (never dimming a white one still showing). */
+  flash(id: ComponentId | ArmorArc, dull = false): void {
+    const was = this.flashes.get(id);
+    this.flashes.set(id, { left: FLASH_TIME, dull: dull && (was?.dull ?? true) });
   }
 
   /** `pending`: salvage earned but still flying to the hull (counted once it lands). */
@@ -340,9 +341,9 @@ export class Hud {
     const pad = usingPad();
     this.keyHints.setVisible(this.hintsShown && !pad);
     this.padHints.setVisible(this.hintsShown && pad);
-    for (const [id, t] of this.flashes) {
-      if (t - dt <= 0) this.flashes.delete(id);
-      else this.flashes.set(id, t - dt);
+    for (const [id, f] of this.flashes) {
+      if (f.left - dt <= 0) this.flashes.delete(id);
+      else f.left -= dt;
     }
 
     const bar = (y: number, frac: number, color: number) => {

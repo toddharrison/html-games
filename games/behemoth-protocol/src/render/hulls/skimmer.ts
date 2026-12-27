@@ -6,7 +6,7 @@ import { ownDrive } from '../../sim/depot';
 import { ecmSwitchedOn } from '../../sim/ecm';
 import type { Arc } from '../../sim/events';
 import { Rng } from '../../sim/rng';
-import { FLASH_SECONDS, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, whiteOut } from './compositor';
+import { HitFlash, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, whiteOut } from './compositor';
 import { down, up, type Layout } from '../depotProfile/layout';
 import { Mask } from '../depotProfile/raster';
 import { DIAG, levelOf, TONES } from '../depotProfile/style';
@@ -271,7 +271,7 @@ class SkimmerView implements HullView {
   private readonly glow: Phaser.GameObjects.Image;
   private readonly guns: GunRig;
 
-  private hullFlash = 0;
+  private readonly hullFlash = new HitFlash();
   private hullShake = 0;
   private at: Pose | null = null;
   /** Ground covered (the skirts' flutter), and where the hull was. */
@@ -348,13 +348,13 @@ class SkimmerView implements HullView {
     this.guns.onFire(slot, weapon);
   }
 
-  onHit(arc: Arc): void {
+  onHit(arc: Arc, dull: boolean): void {
     if (arc === 'top') {
-      this.hullFlash = FLASH_SECONDS;
+      this.hullFlash.hit(dull);
       this.hullShake = SHAKE_SECONDS;
       return;
     }
-    this.plates[arc].hit();
+    this.plates[arc].hit(dull);
   }
 
   /** No ram gear to take the jolt: the hull's shake is the hit's. */
@@ -392,11 +392,11 @@ class SkimmerView implements HullView {
 
     const fuse = b.reactorFuse;
     const strobe = fuse !== null && Math.floor(time * (fuse < 0.5 ? 20 : 8)) % 2 === 0;
-    this.hullFlash = Math.max(0, this.hullFlash - dt);
+    const hullFlash = this.hullFlash.step(dt);
     this.hullShake = Math.max(0, this.hullShake - dt);
     if (fuse !== null) this.hullShake = Math.max(this.hullShake, 0.05);
     const hullX = this.hullShake > 0 ? jolt() : 0;
-    const allWhite = this.hullFlash > 0 || strobe;
+    const allWhite = Math.max(hullFlash, strobe ? 1 : 0);
     whiteOut(this.hull, allWhite);
     this.hull.x = hullX;
     for (const arc of ARMOR_ARCS) this.plates[arc].update(fraction(b.armor[arc]), dt, hullX, allWhite, judder);

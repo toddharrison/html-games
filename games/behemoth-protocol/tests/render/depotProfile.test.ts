@@ -3,7 +3,8 @@ import { paramValue } from '../../src/params';
 import { ADDONS } from '../../src/content/addons';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { drawProfile, onHull, PROFILE_BOX, PROFILE_ORIGIN, type ProfileFrame } from '../../src/render/depotProfile';
-import type { Box } from '../../src/render/depotProfile/raster';
+import { Mask, type Box } from '../../src/render/depotProfile/raster';
+import { ARMOR_KINDS, type ArmorKind } from '../../src/content/upgrades';
 import { hullArt } from '../../src/render/hulls';
 import { CHAR_W, LINE_H } from '../../src/render/text/textLayout';
 import { applyWear, practiceBehemoth } from '../../src/sim/practice';
@@ -149,5 +150,53 @@ describe("the depot's profile", () => {
     const empty = recorder();
     draw(fired, {}, empty.g);
     expect(loaded.seen.calls).not.toBe(empty.seen.calls);
+  });
+});
+
+describe("the armor's kind in the profile", () => {
+  /** What each pixel of the screen was last filled with (color and alpha), drawn by `s` at time 0. */
+  function pixels(s: BehemothSnapshot): Map<string, string> {
+    const out = new Map<string, string>();
+    let ink = '';
+    const g = {
+      fillStyle: (c: number, a = 1) => ((ink = `${c}/${a}`), g),
+      fillRect: (x: number, y: number, w: number, h: number) => {
+        for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) out.set(`${x + i},${y + j}`, ink);
+        return g;
+      },
+    };
+    draw(s, {}, g as never);
+    return out;
+  }
+  const fitted = (s: BehemothSnapshot, kind: ArmorKind | null): BehemothSnapshot => ({ ...s, armorFit: kind ? { gen: s.armorFit?.gen ?? 1, kind } : s.armorFit });
+  const differ = (a: Map<string, string>, b: Map<string, string>) => [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k));
+
+  for (const hull of HULLS) {
+    it(`on the ${hull}, each kind draws its plates its own way, inside them only; composite as before; the grade's pips still shown`, () => {
+      // The near side's three plates' insides, on the screen.
+      const L = hullArt(hull).profile.layout;
+      const plates = new Set((['rear', 'left', 'frontLeft'] as const).flatMap((arc) => new Mask().poly(L.armor[arc]).inner().flatMap((b) => Array.from({ length: b.w * b.h }, (_, i) => `${PROFILE_ORIGIN.x + b.x + (i % b.w)},${PROFILE_ORIGIN.y + b.y + Math.floor(i / b.w)}`))));
+      for (const query of [STANDARD.stock, 'seed=5&depot=2&wear=armor:40', 'seed=5&depot=2&wear=armor:20']) {
+        const base = { ...state(query, hull), armorFit: { gen: 3 as const } };
+        const plain = pixels(base);
+        const drawn = ARMOR_KINDS.map((kind) => pixels(fitted(base, kind)));
+        for (const [i, kind] of ARMOR_KINDS.entries()) {
+          const changed = differ(plain, drawn[i]!);
+          expect(changed.length, `${kind} on the ${hull} (${query})`).toBeGreaterThan(20);
+          expect(changed.filter((k) => !plates.has(k)), `${kind} outside the plates`).toEqual([]);
+          for (const [j, other] of ARMOR_KINDS.entries()) if (j > i) expect(differ(drawn[i]!, drawn[j]!).length, `${kind} and ${other}`).toBeGreaterThan(20);
+        }
+        // The pips (Gen 3: two), lit on the deck: the same pixels in every kind.
+        const pips = [...plain].filter(([, ink]) => ink === `${0xe8fdff}/1`).map(([k]) => k);
+        expect(pips.length).toBeGreaterThanOrEqual(8);
+        for (const d of drawn) expect(pips.every((k) => d.get(k) === `${0xe8fdff}/1`)).toBe(true);
+      }
+    });
+  }
+
+  it('a lost plate is drawn as any lost part, on every kind', () => {
+    const base = state('seed=5&depot=2&wear=armor:0');
+    const plain = pixels(base);
+    for (const kind of ARMOR_KINDS) expect(differ(plain, pixels(fitted(base, kind))), kind).toEqual([]);
   });
 });

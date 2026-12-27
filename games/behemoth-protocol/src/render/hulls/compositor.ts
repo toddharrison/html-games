@@ -6,6 +6,7 @@ import { THROWN } from '../oldPictures/placeholder';
 import { armorStage, heatColor, HEAT_VISIBLE } from '../effects/statusFx';
 import type { Ground } from './types';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
+import { HIT_FLASH } from '../../content/tuning';
 
 /**
  * The pieces a hull's battle view is composed of (SPEC §11.2, §11.3), shared by every hull's art in
@@ -18,10 +19,38 @@ type Part = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
 export const SHAKE_SECONDS = 0.12;
 export const FLASH_SECONDS = 0.06;
 
-/** Fills a part white (a hit's flash), or back to its own colors. */
-export function whiteOut(img: Part, on: boolean): void {
-  if (on) img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+/** The grey of a flash at `strength` (0 to 1; 1 is white): the plate's screen tint, the HUD's part (`HIT_FLASH`). */
+export const flashGrey = (strength: number): number => Math.round(255 * strength) * 0x010101;
+
+/**
+ * A hit's flash on a part at `strength` (`HitFlash.step`): 1 fills it white; between 0 and 1 (a hit
+ * the armor bore, `HIT_FLASH.dull`) screens it with that grey, so each pixel goes that share of the
+ * way to white; 0 puts back its own colors.
+ */
+export function whiteOut(img: Part, strength: number): void {
+  if (strength >= 1) img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+  else if (strength > 0) img.setTint(flashGrey(strength)).setTintMode(Phaser.TintModes.SCREEN);
   else img.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+}
+
+/**
+ * A hit's flash, for `FLASH_SECONDS`: white, or dull (`HIT_FLASH.dull`) for a hit the armor bore. A
+ * dull hit never dims a plain flash still showing; a plain hit lights a dull one white.
+ */
+export class HitFlash {
+  private left = 0;
+  private dull = false;
+
+  hit(dull: boolean): void {
+    this.dull = dull && (this.left <= 0 || this.dull);
+    this.left = FLASH_SECONDS;
+  }
+
+  /** Counts down by `dt`; the flash's strength this frame for `whiteOut` (0: none). */
+  step(dt: number): number {
+    this.left = Math.max(0, this.left - dt);
+    return this.left <= 0 ? 0 : this.dull ? HIT_FLASH.dull : 1;
+  }
 }
 
 /** Swap a texture only when it changes (setTexture also resets the frame and size). */
@@ -48,7 +77,7 @@ export class Plate {
   /** The wear overlay's rest position across the hull (it sits at 0 along it). */
   private readonly y: number;
   private shake = 0;
-  private flash = 0;
+  private readonly flash = new HitFlash();
 
   /**
    * @param wear dents and scorch marks (none on the plow, which shows its stub).
@@ -63,20 +92,21 @@ export class Plate {
     this.y = wear?.y ?? 0;
   }
 
-  hit(): void {
+  /** @param dull a hit the armor bore: a duller flash (`HitFlash`). */
+  hit(dull = false): void {
     this.shake = SHAKE_SECONDS;
-    this.flash = FLASH_SECONDS;
+    this.flash.hit(dull);
   }
 
   /**
    * @param integrity what's left of it (0..1), for its wear.
    * @param hullX the whole hull's shake this frame, which the plate rides.
-   * @param white the whole hull flashes (a hit from above, the reactor's strobe).
+   * @param white the whole hull's flash this frame (a hit from above, the reactor's strobe), at its strength for `whiteOut`.
    * @param judder badly damaged treads shake a flank plate across the hull (0 or 1 px).
    */
-  update(integrity: number, dt: number, hullX: number, white: boolean, judder: number): void {
+  update(integrity: number, dt: number, hullX: number, white: number, judder: number): void {
     this.shake = Math.max(0, this.shake - dt);
-    this.flash = Math.max(0, this.flash - dt);
+    const lit = Math.max(white, this.flash.step(dt));
     let dx = hullX;
     let dy = 0;
     if (this.shake > 0) this.axis === 'x' ? (dx += jolt()) : (dy += jolt());
@@ -84,7 +114,6 @@ export class Plate {
     const stage = armorStage(integrity);
     this.wear?.setVisible(stage > 0).setPosition(dx, this.y + dy);
     if (stage > 0) this.wear?.setFrame(stage - 1);
-    const lit = white || this.flash > 0;
     for (const [i, part] of this.parts.entries()) {
       part.setPosition(this.rest[i]!.x + dx, this.rest[i]!.y + dy);
       whiteOut(part, lit);

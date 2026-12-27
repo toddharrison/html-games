@@ -5,7 +5,7 @@ import { addonOf, fraction, hitched, treadIntegrity, type BehemothState } from '
 import { ownDrive } from '../../sim/depot';
 import { ecmSwitchedOn } from '../../sim/ecm';
 import type { Arc } from '../../sim/events';
-import { FLASH_SECONDS, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from './compositor';
+import { HitFlash, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from './compositor';
 import { belt } from '../depotProfile/kit';
 import { down, fore, up, type Layout, type Pt } from '../depotProfile/layout';
 import { Mask } from '../depotProfile/raster';
@@ -197,7 +197,7 @@ class DreadnoughtView implements HullView {
   private readonly plowPlate: Plate | null;
   private readonly glow: Phaser.GameObjects.Image;
   private readonly guns: GunRig;
-  private hullFlash = 0;
+  private readonly hullFlash = new HitFlash();
   private hullShake = 0;
   private at: Pose | null = null;
   /** The rings' angles as last drawn (`drawnMuzzle`). */
@@ -297,13 +297,13 @@ class DreadnoughtView implements HullView {
     this.guns.onFire(slot, weapon);
   }
 
-  onHit(arc: Arc): void {
+  onHit(arc: Arc, dull: boolean): void {
     if (arc === 'top') {
-      this.hullFlash = FLASH_SECONDS;
+      this.hullFlash.hit(dull);
       this.hullShake = SHAKE_SECONDS;
       return;
     }
-    this.plates[arc].hit();
+    this.plates[arc].hit(dull);
   }
 
   onRam(): void {
@@ -332,11 +332,11 @@ class DreadnoughtView implements HullView {
 
     const fuse = b.reactorFuse;
     const strobe = fuse !== null && Math.floor(time * (fuse < 0.5 ? 20 : 8)) % 2 === 0;
-    this.hullFlash = Math.max(0, this.hullFlash - dt);
+    const hullFlash = this.hullFlash.step(dt);
     this.hullShake = Math.max(0, this.hullShake - dt);
     if (fuse !== null) this.hullShake = Math.max(this.hullShake, 0.05);
     const hullX = this.hullShake > 0 ? jolt() : 0;
-    const allWhite = this.hullFlash > 0 || strobe;
+    const allWhite = Math.max(hullFlash, strobe ? 1 : 0);
     whiteOut(this.hull, allWhite);
     this.hull.x = hullX;
     for (const arc of ARMOR_ARCS) this.plates[arc].update(fraction(b.armor[arc]), dt, hullX, allWhite, judder);

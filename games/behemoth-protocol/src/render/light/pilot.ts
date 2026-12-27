@@ -4,6 +4,8 @@ import { createOpenLayer, LONGEST_SHADOW, MAX_LIGHTS, type OpenFrame, type OpenL
 import { battleLayout, PERF_SEED, RESOLUTION, type BattleLayout, type LampKind, type LampLever, type LightLook, type LightRate, type TimeOfDay } from '../../config';
 import { lightQuality, lightRate, noteHandOver, outsideKey, rateSource, setLitSky } from './lightSwitch';
 import { BIOME_IDS, type BiomeId } from '../../content/biomes';
+import type { ChassisId } from '../../content/chassis';
+import type { ArmorKind } from '../../content/upgrades';
 import { stormy } from '../../content/conditions';
 import { CONCEALMENT, LIGHT } from '../../content/tuning';
 import { sightRadius } from '../../sim/conditions';
@@ -12,6 +14,7 @@ import { viewX, viewY } from '../../viewTransform';
 import { hashSeed } from '../../sim/rng';
 import { LIT_POSTS, LIT_ROCKS, litOverlays, litSheet, makeLitSet, MIDDLE, rockChoice, rocksFor, rockSheet, stepSheet, stepsFor, type LitPicture, type LitSheet } from '../lit';
 import { lightOnce, pictureOnce, setOnce, sheetOnce } from '../lit/once';
+import { armorKeys, armorSet } from '../lit/armor';
 import { HEIGHTS } from '../lit/heights';
 import { LOOKS, type Look } from '../looks';
 import { TILE } from '../views/tileFrames';
@@ -126,6 +129,10 @@ export class LightPilot {
   private readonly onceLooks = new Map<string, ReadonlyMap<string, LitPicture>>();
   /** Which pictures a texture holds now: the lit ones, for the light to work over (true), or lit once (false). */
   private readonly holds = new WeakMap<Phaser.Textures.Texture, boolean>();
+  /** The battle hull and the kind of armor its plates are drawn in (`dress`); null: every hull's plates composite's. */
+  private armor: { chassis: ChassisId; kind: ArmorKind } | null = null;
+  /** Which kind's plates a texture holds now (undefined: composite's, or not a plate). */
+  private readonly wears = new WeakMap<Phaser.Textures.Texture, ArmorKind>();
   /** Whether a layer was asked for and the browser has no WebGL2 to make one with. */
   private refused = false;
   private readonly standing = new WeakMap<Phaser.Textures.Frame, Standing>();
@@ -163,9 +170,9 @@ export class LightPilot {
     return rateLine(rateSource(), LIGHT.slowHandOver);
   }
 
-  /** A battle's light, for the scene that draws it, with what the page asks of it (`asked`). */
+  /** A battle's light, for the scene that draws it, with what the page asks of it (`asked`); it keeps the battle hull's plates in its armor's look (`dress`). */
   battle(scene: Phaser.Scene, layout: BattleLayout, world: World, asked: LightAsk = {}): BattleLight {
-    return new BattleLight(this, scene, layout, world, asked);
+    return new BattleLight(this, scene, layout, world, asked, (b) => this.dress(scene.textures, b.chassis.id, b.upgrades.armorFit?.kind));
   }
 
   /**
@@ -185,7 +192,7 @@ export class LightPilot {
     for (const [key, frames] of this.set) {
       const outside = outsideKey(textures, key);
       if (outside !== key) this.put(textures, outside, frames, this.once.get(key)!, false, false);
-      this.put(textures, key, frames, worked ? frames : this.once.get(key)!, worked, litOverlays().has(key));
+      this.boot(textures, key, worked);
     }
     for (const biome of BIOME_IDS) {
       for (const look of LOOKS[biome]) {
@@ -203,6 +210,32 @@ export class LightPilot {
       }
     }
     for (const key of OWN_SHEETS) this.own(textures, key, this.set.get(key)!, worked ? this.set.get(key)! : this.once.get(key)!, worked);
+  }
+
+  /**
+   * The battle hull's plates in the look of its armor (`kind`; undefined: composite), from a battle's
+   * first frame and each frame after (`BattleLight.update`), so the dev console's *Armor* row shows
+   * within the frame: its plate and wear textures take the kind's pictures (lit, or lit once at off),
+   * and their heights stand there. Every other hull's plates go back to composite's, so no battle
+   * shows the kind of one before. The copies for the screens outside the battle stay composite's.
+   * Nothing is done when nothing has changed.
+   */
+  dress(textures: Phaser.Textures.TextureManager, chassis: ChassisId, kind: ArmorKind | undefined): void {
+    const was = this.armor;
+    if (was?.chassis === chassis && was.kind === kind) return;
+    if (!was && !kind) return;
+    this.armor = kind ? { chassis, kind } : null;
+    const worked = lightQuality() !== 'off';
+    for (const key of new Set([...(was ? armorKeys(was.chassis) : []), ...(kind ? armorKeys(chassis) : [])])) this.boot(textures, key, worked);
+  }
+
+  /** A boot texture's pictures put in, as `swap` puts them: the battle hull's plates in its armor's kind (`dress`). */
+  private boot(textures: Phaser.Textures.TextureManager, key: string, worked: boolean): void {
+    const kind = this.armor && armorKeys(this.armor.chassis).has(key) ? this.armor.kind : undefined;
+    const dressed = kind && armorSet(this.armor!.chassis, kind);
+    const lit = dressed ? dressed.lit.get(key)! : this.set.get(key)!;
+    const once = dressed ? dressed.once.get(key)! : this.once.get(key)!;
+    this.put(textures, key, lit, worked ? lit : once, worked, litOverlays().has(key), kind);
   }
 
   /** A look's own sheet (its boulders at their other heights, its steps' bands) lit once, made the first time it is asked for, and kept. */
@@ -234,13 +267,16 @@ export class LightPilot {
    * Lit pictures (`lit`) over the frames of one texture that has been made, each where the old frame
    * of its name and size is, in the colours of `shown` (the same pictures, or the same lit once:
    * `worked` says which, and if the texture holds those already nothing is done). What stands there
-   * is the lit picture's heights either way.
+   * is the lit picture's heights either way. A hull's plate or wear holds the pictures of a kind of
+   * armor (`kind`), and is put again when that changes.
    */
-  private put(textures: Phaser.Textures.TextureManager, key: string, lit: ReadonlyMap<string, LitPicture>, shown: ReadonlyMap<string, LitPicture>, worked: boolean, overlay: boolean): void {
+  private put(textures: Phaser.Textures.TextureManager, key: string, lit: ReadonlyMap<string, LitPicture>, shown: ReadonlyMap<string, LitPicture>, worked: boolean, overlay: boolean, kind?: ArmorKind): void {
     if (!textures.exists(key)) return;
     const tex = textures.get(key);
-    if (this.holds.get(tex) === worked || !(tex instanceof Phaser.Textures.CanvasTexture)) return;
+    if ((this.holds.get(tex) === worked && this.wears.get(tex) === kind) || !(tex instanceof Phaser.Textures.CanvasTexture)) return;
     this.holds.set(tex, worked);
+    if (kind) this.wears.set(tex, kind);
+    else this.wears.delete(tex);
     for (const [name, pic] of lit) {
       if (!tex.has(name)) continue;
       const frame = tex.get(name);
@@ -743,7 +779,10 @@ export class BattleLight {
     private readonly layout: BattleLayout,
     world: World,
     asked: LightAsk = {},
+    /** Puts the hull's plates in its armor's look (`LightPilot.dress`), from the first frame and each after; none for a light made without its pilot. */
+    private readonly dress?: (b: World['behemoth']) => void,
   ) {
+    this.dress?.(world.behemoth);
     this.lamps = new Lamps({ ...asked.lamps });
     this.time = asked.sun ?? (world.condition?.id === 'night' ? 'night' : timeOfDay(world.seed));
     const size = fieldSize(layout);
@@ -762,8 +801,9 @@ export class BattleLight {
   }
 
   /**
-   * Once a frame, after every view has drawn (`drawn`: what they drew that the light follows):
-   * `dt` seconds on for the lights, then the frame's light, at the page's rate (`lightRate()`,
+   * Once a frame, after every view has drawn (`drawn`: what they drew that the light follows), at
+   * every quality: the hull's plates in its armor's look (`dress`, if its pilot gave it), `dt`
+   * seconds on for the lights, then the frame's light, at the page's rate (`lightRate()`,
    * render/light/rate.ts): at every, the heights built, the light worked, and the picture shown, as
    * it always was; at late, the frame before's picture shown first, at its corner, then this
    * frame's built and worked and left for the next; at half, every other frame as at every, and on
@@ -773,6 +813,7 @@ export class BattleLight {
    * afresh when the lever brings the light back), so none is left over.
    */
   update(dt: number, world: World, drawn: Drawn = NOTHING_DRAWN): void {
+    this.dress?.(world.behemoth);
     this.lights.step(dt);
     if (lightQuality() === 'off') {
       for (const image of this.images) image.setVisible(false);

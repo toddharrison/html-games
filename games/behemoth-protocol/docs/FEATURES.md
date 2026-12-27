@@ -73,7 +73,7 @@ Turret and main gun · Ammo counts shots · Weapon roles and loadout · Projecti
 Fire: what burns, spreads, and smokes · Incendiary shells · Railgun and coilgun · The railgun's wake · Arc projector and tesla coil · Ballistic missile launcher and missile erector · BFR cradle · Rocket artillery · Thermobaric launcher · Lasers pinned to their barrels · Bolts and point-defense lines pinned · Reloads land on their tick · Weapon balance pass
 
 ## [6. Damage, power, and the reactor](features/06-damage.md)
-Component damage model · Split front armor · Power · Reactor detonation and self-destruct · Ammo magazine and cook-off · Kinds of damage and what the armor took · Kinds of armor in a battle
+Component damage model · Split front armor · Power · Reactor detonation and self-destruct · Ammo magazine and cook-off · Kinds of damage and what the armor took · Kinds of armor in a battle · A hit the armor bore flashes duller
 
 ## [7. Enemies and AI: the roster, behaviors and navigation, the Chase convoy, the hovercraft, the Hedgehog and the Scorcher](features/07-enemies.md)
 Light tank (skirmisher) · Fairness pass · Enemy roster to 4 and the spawner · Behaviors as data and shared navigation · Smarter Chase convoy and escort roles · Chase convoy, harder: hovercraft escorts that dodge, gun trucks, bridges · Hovercraft raider · The enemy's troops and fixed positions as lit pictures (dynamic light, stage 2) · The enemy's vehicles as lit pictures, with headlights by night (dynamic light, stage 2) · The Hedgehog · The Scorcher · The Hedgehog and the Scorcher, drawn
@@ -139,7 +139,7 @@ The Monolith on screen: the prow, the lead, the banners · The Monolith under th
 Sector map · Events · Events reworked: after battles only, nothing useless, upgrades past the limit, pay for driving on · Sector map art · Callsigns · River battles on the map
 
 ## [10. Depot](features/10-depot.md)
-Depot · Trading actions in · Buying an action · Scrolling For sale list · Fitted weapons greyed out · Resale · Partial repair · Component upgrades (grades and mods) · A weapon of every size, and generations by sector · Outboard tread upgrades and the Auto link · Ram plow in the depot profile · The depot's profile: the exploded view · Depot actions by area, and Rearm all · The panel fits the smallest screen · Playtest bots at the map, the depot, and events · The armor's grade · Kinds of armor
+Depot · Trading actions in · Buying an action · Scrolling For sale list · Fitted weapons greyed out · Resale · Partial repair · Component upgrades (grades and mods) · A weapon of every size, and generations by sector · Outboard tread upgrades and the Auto link · Ram plow in the depot profile · The depot's profile: the exploded view · Depot actions by area, and Rearm all · The panel fits the smallest screen · Playtest bots at the map, the depot, and events · The armor's grade · Kinds of armor · Kinds of armor in the depot's profile
 
 ## [11. Add-ons, trailer, and drones](features/11-addons.md)
 Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Combat drones: losses, blasts, and levers · ECM suite · Deck bays · Add-ons, the trailer, and drones under the light · Amphibious kit
@@ -211,7 +211,7 @@ The col legno, baked · The struck voices, baked
 Hull model · Playtest notes of Dec 10: the Lance's shoulders, the cupola, a main gun a hull · The scale: two world units to a metre
 
 ## [14. Hulls: the art, by chassis](features/14-hull-art.md)
-Hull art by chassis · The shared parts under the light
+Hull art by chassis · The shared parts under the light · Kinds of armor on the plates
 
 ## [14. Hulls: the Lance](features/14-hull-lance.md)
 The Lance · The Lance under the light

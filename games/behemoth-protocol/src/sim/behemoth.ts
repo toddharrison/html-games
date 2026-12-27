@@ -1251,6 +1251,25 @@ export function armorTakenLine(armor: Record<DamageKind, number>): string | null
 }
 
 /**
+ * The hull's hits the fitted armor bore (SPEC §5.7), for the drawing (a duller flash): each
+ * `behemothHit` event of a kind of damage the armor's kind is strong against that landed on a zone
+ * with armor left. Kept off the event and the world, as `taken` is: the trace folds every field of
+ * both. Nothing in the sim reads it.
+ */
+const borne = new WeakSet<SimEvent>();
+
+/** Notes `hit` as borne when the fitted armor is strong against `kind` and `arc`'s zone has armor left (before the hit takes any). */
+export function noteBorne(b: BehemothState, hit: SimEvent, arc: ArmorArc, kind: DamageKind): void {
+  const fit = b.upgrades.armorFit?.kind;
+  if (fit && ARMOR_KIND.kinds[fit].against === kind && b.armor[arc].hp > 0) borne.add(hit);
+}
+
+/** Whether the fitted armor bore this hit (`noteBorne`): false for any other event. */
+export function armorBore(ev: SimEvent): boolean {
+  return borne.has(ev);
+}
+
+/**
  * A hit on an armor arc (SPEC §5.1). The arc's armor absorbs what it can; whatever gets through
  * strikes one internal component, chosen by weighted random from the chassis' exposure table.
  * A `strike` focus sends part of the damage straight to the treads or a hardpoint, past the armor.
@@ -1274,7 +1293,9 @@ export function applyHit(
   catchable = false,
 ): void {
   if (b.destroyed) return;
-  events.push({ type: 'behemothHit', arc, damage, x, y });
+  const hit: SimEvent = { type: 'behemothHit', arc, damage, x, y };
+  events.push(hit);
+  noteBorne(b, hit, arc, kind);
   const direct = strike ? damage * clamp(strike.bypass, 0, 1) : 0;
   if (direct > 0 && strike) {
     const id = strike.target === 'treads' ? pickTreadSet(b, arc, rng) : pickHardpoint(b, arc, rng);

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHASSIS } from '../../src/content/chassis';
 import { LIGHT } from '../../src/content/tuning';
-import { WEAPONS } from '../../src/content/weapons';
+import { WEAPONS, type DamageKind } from '../../src/content/weapons';
 import { DRAWS_NOTHING, drawEvent, EFFECTS, type EffectContext } from '../../src/render/effects/eventEffects';
 import { MONOLITH_BLAST } from '../../src/render/effects/effects';
-import { createBehemoth, mountPosition } from '../../src/sim/behemoth';
+import { applyHit, createBehemoth, mountPosition } from '../../src/sim/behemoth';
+import { Rng } from '../../src/sim/rng';
 import type { SimEvent } from '../../src/sim/events';
 import eventsSource from '../../src/sim/events.ts?raw';
 
@@ -339,10 +340,28 @@ describe('a train', () => {
 
 describe('the hull', () => {
   it('a hit flinches the hull, sparks where it landed, and flashes its arc on the HUD (none in the attract mode)', () => {
-    expect(calls({ type: 'behemothHit', arc: 'rear', damage: 14, ...at })).toEqual(['hull.onHit("rear")', 'fx.hullHit(5, 6, 14)', 'hud.flash("rear")']);
-    expect(calls({ type: 'behemothHit', arc: 'top', damage: 14, ...at }, { hud: false })).toEqual(['hull.onHit("top")', 'fx.hullHit(5, 6, 14)']);
+    expect(calls({ type: 'behemothHit', arc: 'rear', damage: 14, ...at })).toEqual(['hull.onHit("rear", false)', 'fx.hullHit(5, 6, 14)', 'hud.flash("rear", false)']);
+    expect(calls({ type: 'behemothHit', arc: 'top', damage: 14, ...at }, { hud: false })).toEqual(['hull.onHit("top", false)', 'fx.hullHit(5, 6, 14)']);
     expect(calls({ type: 'componentDamaged', component: 'sensors', amount: 3 })).toEqual(['hud.flash("sensors")']);
     expect(calls({ type: 'reloaded', slot: 'turret' })).toEqual(['hud.flash("turret")']);
+  });
+
+  it('a hit the armor bore (as the sim noted it: its own kind, on a zone with armor) reaches the hull and the HUD as dull; any other as plain', () => {
+    /** The `behemothHit` the sim pushes for 10 points of `kind` on the rear of a face-hardened hull with `left` armor there. */
+    const dealt = (kind: DamageKind, left?: number) => {
+      const b = hull();
+      b.upgrades.armorFit = { gen: 1, kind: 'faceHardened' };
+      if (left !== undefined) b.armor.rear.hp = left;
+      const events: SimEvent[] = [];
+      applyHit(b, 'rear', 10, new Rng(1), events, at.x, at.y, kind);
+      return events.find((e) => e.type === 'behemothHit')!;
+    };
+    const drawn = (dull: boolean) => [`hull.onHit("rear", ${dull})`, 'fx.hullHit(5, 6, 10)', `hud.flash("rear", ${dull})`];
+    expect(calls(dealt('kinetic'))).toEqual(drawn(true));
+    expect(calls(dealt('kinetic', 0))).toEqual(drawn(false));
+    expect(calls(dealt('blast'))).toEqual(drawn(false));
+    // The same fields, not the sim's own event: plain.
+    expect(calls({ ...dealt('kinetic') })).toEqual(drawn(false));
   });
 
   it('the trailer: a hit, cut loose, and gone in a ring of scorch with its burnt-out bed', () => {
@@ -369,7 +388,7 @@ describe('the hull', () => {
   });
 
   it("a set charge's blast on the deck, the drones' revive, the reactor going critical, the stop", () => {
-    expect(calls({ type: 'chargeBlast', component: 'reactor', ...at, destroyed: false })).toEqual(['fx.explosion(5, 6, 14)', 'fx.hullHit(5, 6, 30)', 'hull.onHit("top")', 'cam.shake(250, 4)']);
+    expect(calls({ type: 'chargeBlast', component: 'reactor', ...at, destroyed: false })).toEqual(['fx.explosion(5, 6, 14)', 'fx.hullHit(5, 6, 30)', 'hull.onHit("top", false)', 'cam.shake(250, 4)']);
     expect(calls({ type: 'revived', ...at })).toEqual([...Array<string>(12).fill('fx.sparks(5, 6)'), 'cam.flash(200, 120, 255, 230)', 'cam.shake(300, 4)']);
     expect(calls({ type: 'reactorCritical', fuse: 2.5 })).toEqual(['cam.shake(2500, 2)']);
     expect(calls({ type: 'immobilized' })).toEqual(['cam.shake(400, 5)']);

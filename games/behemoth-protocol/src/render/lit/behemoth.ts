@@ -5,6 +5,7 @@ import { HEIGHTS } from './heights';
 import { MOUNTS } from './mounts';
 import { derive, dome, inset, paint, rgbaOf, type LitPainter, type LitPicture, type Rgba } from './picture';
 import type { Entry, LitFamily } from './family';
+import { compositePlates, type HullPlates } from './hulls/kinds';
 import { wearSheet } from './hulls/shared';
 
 /**
@@ -79,25 +80,32 @@ function hull(): LitPicture {
   });
 }
 
-function hullParts(): Entry[] {
+/** The Class II's three plates, cut from its hull along the chevron seams, and their wear (render/lit/hulls/kinds.ts). */
+export function behemothPlates(): HullPlates {
   const { w, h } = BH.hull;
   const body = hull();
   const front = (x: number, y: number) => x > seamX(BH.seams[2], y);
   const rear = (x: number, y: number) => x < seamX(BH.seams[0], y);
   const leftHalf = (y: number) => y + 0.5 < HULL_CY;
-  const cut = (keep: (x: number, y: number) => boolean) => derive(body, (x, y, c, z) => (keep(x, y) ? [c, z] : null));
   const opaque = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && body.rgba[(y * w + x) * 4 + 3]! > 0;
   const face = (x: number, y: number) => opaque(x, y) && opaque(x - 1, y) && opaque(x + 1, y) && opaque(x, y - 1) && opaque(x, y + 1);
   const frontFace = (x: number, y: number) => face(x, y) && x > seamX(BH.seams[2], y) + 1;
-  return [
-    ['bh_hull', body],
-    ['bh_plate_frontLeft', cut((x, y) => front(x, y) && leftHalf(y))],
-    ['bh_plate_frontRight', cut((x, y) => front(x, y) && !leftHalf(y))],
-    ['bh_plate_rear', cut(rear)],
-    ['bh_wear_frontLeft', wearSheet(body, (x, y) => frontFace(x, y) && leftHalf(y), 3, 31)],
-    ['bh_wear_frontRight', wearSheet(body, (x, y) => frontFace(x, y) && !leftHalf(y), 3, 34)],
-    ['bh_wear_rear', wearSheet(body, (x, y) => face(x, y) && x < seamX(BH.seams[0], y) - 1, 3, 32)],
-  ];
+  return {
+    prefix: 'bh',
+    body,
+    surface: deckZ,
+    brick: [3, 2],
+    plates: [
+      { arc: 'frontLeft', keep: (x, y) => front(x, y) && leftHalf(y), wear: [(x, y) => frontFace(x, y) && leftHalf(y), 3, 31] },
+      { arc: 'frontRight', keep: (x, y) => front(x, y) && !leftHalf(y), wear: [(x, y) => frontFace(x, y) && !leftHalf(y), 3, 34] },
+      { arc: 'rear', keep: rear, wear: [(x, y) => face(x, y) && x < seamX(BH.seams[0], y) - 1, 3, 32] },
+    ],
+  };
+}
+
+function hullParts(): Entry[] {
+  const plates = behemothPlates();
+  return [['bh_hull', plates.body], ...compositePlates(plates)];
 }
 
 // ── The tread pods ───────────────────────────────────────────────────────────────────────────

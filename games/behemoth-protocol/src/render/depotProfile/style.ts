@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import type { ArmorKind } from '../../content/upgrades';
 import { hex } from '../palette';
 import { damageLevel } from '../../sim/damageLevel';
 import { linePixels, type Box, type Mask } from './raster';
@@ -61,6 +62,12 @@ export const DIAG = {
   scan: '#bff8ff',
 } as const;
 
+/** `a` modulo `n`, never below 0 (the profile's pixels run negative). */
+const mod = (a: number, n: number): number => ((a % n) + n) % n;
+
+/** Whether a pixel is one of a sparse scatter, the same every frame (one in about `n`). */
+const speck = (x: number, y: number, n: number): boolean => (((x * 73856093) ^ (y * 19349663)) >>> 0) % n === 0;
+
 /** Draws whole-pixel rectangles at an origin. */
 export class Pen {
   constructor(
@@ -94,6 +101,42 @@ export class Pen {
       );
     }
     this.runs(m.edge(), level === 'critical' && Math.floor(time * 2.5) % 2 === 1 ? CRITICAL_FLASH : t.line);
+    return m;
+  }
+
+  /**
+   * An armor plate in its kind's look (SPEC §5.7), in the display's manner: drawn as `part` draws it
+   * (composite, and a lost plate of any kind, are just that), then a kind's face over its inside in
+   * the state's tones, the edge and the halo untouched. Face-hardened: a plain slab darker than
+   * composite's. Reactive: staggered bricks 3 by 2 with a pixel's gap. Ablative: a pale coat with soot
+   * trailing aft (to the left) from the leading edge on every third row, and a few pits.
+   */
+  armor(m: Mask, level: Level, time: number, kind: ArmorKind | undefined): Mask {
+    this.part(m, level, time);
+    if (!kind || level === 'destroyed') return m;
+    const t = TONES[level];
+    // Its inside's pixels, and each row's leading (rightmost) one.
+    const pixels: [number, number][] = [];
+    const lead = new Map<number, number>();
+    for (const b of m.inner()) {
+      for (let y = b.y; y < b.y + b.h; y++) {
+        for (let x = b.x; x < b.x + b.w; x++) pixels.push([x, y]);
+        lead.set(y, Math.max(lead.get(y) ?? -Infinity, b.x + b.w - 1));
+      }
+    }
+    const paint = (color: string, on: (x: number, y: number) => boolean, alpha = 1) => {
+      this.g.fillStyle(hex(color), alpha);
+      for (const [x, y] of pixels) if (on(x, y)) this.g.fillRect(this.ox + x, this.oy + y, 1, 1);
+    };
+    if (kind === 'faceHardened') {
+      paint(DIAG.bg, () => true);
+      paint(t.fill, () => true, 0.5);
+    } else if (kind === 'reactive') {
+      paint(t.mid, (x, y) => mod(y, 3) < 2 && mod(x + 2 * Math.floor(y / 3), 4) < 3);
+    } else {
+      paint(t.mid, () => true);
+      paint(t.fill, (x, y) => (mod(y, 3) === 0 && x > lead.get(y)! - 2 - mod(y, 4)) || speck(x, y, 29));
+    }
     return m;
   }
 

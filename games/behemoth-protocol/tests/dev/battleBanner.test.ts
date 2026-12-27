@@ -600,6 +600,15 @@ describe('what each event says', () => {
     expect(queue).toEqual(['Railway gun up the line\nWatch the red rings', `Field trial passed\n${WEAPONS[trial].name} authorized`, ENEMIES[spotted].callout!.text, ENEMIES[quiet].name]);
   });
 
+  it('the first unit of a generation above Gen 1: its banner in the spec’s words, two lines, waiting in the queue as a sighting does', () => {
+    const w = world();
+    const s = bannerState();
+    const queue: string[] = [];
+    for (const gen of [2, 3] as const) expect(eventCall({ type: 'genSighted', gen }, w, s, queue, null)).toBeNull();
+    expect(queue).toEqual(['Gen 2 units\nTougher, and they hit harder. The enemy can field fewer of them.', 'Gen 3 units\nTougher, and they hit harder. The enemy can field fewer of them.']);
+    for (const call of queue) expect(call.split('\n')).toHaveLength(2);
+  });
+
   it("the armored train's calls, by their flags", () => {
     const w = world();
     const at = { x: 0, y: 0 };

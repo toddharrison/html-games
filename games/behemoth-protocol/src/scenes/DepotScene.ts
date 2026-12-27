@@ -3,11 +3,12 @@ import Phaser from 'phaser';
 import { RESOLUTION } from '../config';
 import { BIOMES } from '../content/biomes';
 import { ADDONS, type AddonDef } from '../content/addons';
-import { ARC_NAMES, CHASSIS, type ChassisDef, type CoreComponent, type DriveKind, type DriveSetDef, type HardpointSlotDef } from '../content/chassis';
-import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_WEAPONS } from '../content/depot';
+import { ARC_NAMES, ARMOR_ARCS, CHASSIS, type ChassisDef, type CoreComponent, type DriveKind, type DriveSetDef, type HardpointSlotDef } from '../content/chassis';
+import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES } from '../content/depot';
 import { isDroneBay, moduleBlurb, moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef } from '../content/trailer';
-import { ARMOR_PARTS, armorArcsOf, GRADES, gradeBlurb, gradeName, trackMax, TRACKS, type TrackId } from '../content/upgrades';
+import { ARMOR_GRADES, ARMOR_PARTS, armorArcsOf, GRADES, gradeBlurb, gradeName, trackMax, TRACKS, type Gen, type TrackId } from '../content/upgrades';
 import { TRIALS } from '../content/trials';
+import { firstGen, genOf, weaponAt, weaponName, weaponPrice, weaponShort } from '../content/weaponGens';
 import { BINDINGS, defaultBinding, SHELL_TYPES, shellsOf, WEAPONS, withShell, type Binding, type WeaponDef, type WeaponId } from '../content/weapons';
 import { integrityColor } from '../render/hud/cutaway';
 import { drawProfile, onHull, PROFILE_BOX, PROFILE_ORIGIN, type ProfileLabel, type ProfilePart } from '../render/depotProfile';
@@ -37,7 +38,7 @@ import {
   loadOf,
   quote,
   shellOf,
-  onBoard,
+  hasAsGood,
   ownDrive,
   slotsOf,
   spentIds,
@@ -70,6 +71,8 @@ type Selection =
   | { kind: 'addon'; index: number }
   | { kind: 'module'; index: number }
   | { kind: 'grade'; index: number }
+  /** The armor's grade for sale (SPEC §8.2a). */
+  | { kind: 'armorGrade' }
   /** The weapon the depot offers on trial (SPEC §9.2). */
   | { kind: 'trial' }
   | null;
@@ -108,8 +111,11 @@ export function roleName(weapon: WeaponDef, slot?: HardpointSlotDef): string {
   return `${ROLE_NAME[b]} (${b === 'space' && !usingPad() ? 'Space' : bindingName(b)})`;
 }
 
+/** What the depot is opened with: the run, and for a practice depot the sector its stock was drawn for (0 for sector 1), which its header names. */
+export type DepotContext = RunContext & { sector?: number };
+
 export class DepotScene extends Phaser.Scene {
-  private ctx!: RunContext;
+  private ctx!: DepotContext;
   private history: RunState[] = [];
   private selection: Selection = null;
   private hover: string | null = null;
@@ -162,7 +168,7 @@ export class DepotScene extends Phaser.Scene {
     super('depot');
   }
 
-  init(data: RunContext): void {
+  init(data: DepotContext): void {
     this.ctx = data;
     this.history = [];
     this.selection = null;
@@ -302,7 +308,7 @@ export class DepotScene extends Phaser.Scene {
     if (action.kind === 'install') this.selection = { kind: 'part', id: action.slot };
     if (action.kind === 'installAddon') this.selection = { kind: 'part', id: next.depot!.addons[action.stock]!.addon };
     if (action.kind === 'installModule') this.selection = { kind: 'part', id: typeof action.bay === 'number' ? bayId(action.bay) : action.bay };
-    if (action.kind === 'installGrade') this.selection = { kind: 'part', id: this.run.depot!.grades[action.stock]!.component };
+    if (action.kind === 'installGrade') this.selection = { kind: 'part', id: 'armor' in action ? 'armor' : this.run.depot!.grades[action.stock]!.component };
     if (action.kind === 'removeAddon') this.selection = null;
     if (action.kind === 'borrow') this.selection = { kind: 'part', id: action.slot };
     this.confirmLeave = false;
@@ -342,7 +348,9 @@ export class DepotScene extends Phaser.Scene {
   /** Leaves the depot (`leaveDepot`: a passed loan not kept goes back, unused actions trade in). */
   private rollOut(): void {
     this.gone = true;
-    this.ctx = { ...this.ctx, run: leaveDepot(this.run) };
+    // A practice depot's sector is its own: the run goes on without it.
+    const { sector: _, ...ctx } = this.ctx;
+    this.ctx = { ...ctx, run: leaveDepot(this.run) };
     checkpoint(this.ctx);
     enterNode(this, this.ctx);
   }
@@ -723,7 +731,7 @@ export class DepotScene extends Phaser.Scene {
     // `total` leaves out actions bought, so they never read as a cache.
     const cache = (run.depot?.total ?? DEPOT.actions) - DEPOT.actions;
     const cacheNote = cache > 0 ? `   Supply ${cache === 1 ? 'cache' : 'caches'}: +${cache} ${cache === 1 ? 'action' : 'actions'}` : '';
-    this.text(14, 37, `Sector ${(run.at?.sector ?? 0) + 1}: ${BIOMES[currentBiome(run)].name}${cacheNote}`, PAL.hudDim, line);
+    this.text(14, 37, `Sector ${(this.ctx.sector ?? run.at?.sector ?? 0) + 1}: ${BIOMES[currentBiome(run)].name}${cacheNote}`, PAL.hudDim, line);
   }
 
   /**
@@ -747,14 +755,14 @@ export class DepotScene extends Phaser.Scene {
       rows.push({ label: `${name.padEnd(24)}${w.size}  ${`${w.mass ?? 0}t`.padStart(4)}  on trial`, price: 'Loan', sold: false, onClick: () => this.select({ kind: 'trial' }) });
     }
     depot.stock.forEach((item, i) => {
-      const w = WEAPONS[item.weapon];
+      const w = weaponAt(item.weapon, item.gen);
       const selected = this.selection?.kind === 'stock' && this.selection.index === i;
-      // A name is clipped to its column, so the columns after it stay in line.
-      const name = clipText(`${selected ? '> ' : ''}${w.name}`, 23);
-      // One the Behemoth already carries is greyed out and says so, so it isn't bought twice by mistake.
-      const fitted = onBoard(this.run.behemoth, item.weapon);
+      // A name is clipped to its column, so the columns after it stay in line; a better make's that would be cut short is its short name.
+      const name = clipText(`${selected ? '> ' : ''}${stockName(item.weapon, item.gen)}`, 23);
+      // One the Behemoth already carries (at this generation or a better one) is greyed out and says so, so it isn't bought twice by mistake.
+      const fitted = this.run.behemoth.hardpoints.some((h) => hasAsGood(h, item.weapon, item.gen));
       const label = `${name.padEnd(24)}${w.size}  ${`${w.mass ?? 0}t`.padStart(4)}  ${fitted ? 'fitted' : bindingName(defaultBinding(w))}`;
-      rows.push({ label, price: DEPOT_WEAPONS[item.weapon]?.price ?? 0, sold: item.sold, dim: fitted, onClick: () => this.select({ kind: 'stock', index: i }) });
+      rows.push({ label, price: weaponPrice(item.weapon, item.gen), sold: item.sold, dim: fitted, onClick: () => this.select({ kind: 'stock', index: i }) });
     });
     depot.addons.forEach((item, i) => {
       const a = ADDONS[item.addon];
@@ -777,6 +785,13 @@ export class DepotScene extends Phaser.Scene {
       const label = `${name.padEnd(26)}${`+${g.mass}t`.padStart(5)}  upgrade`;
       rows.push({ label, price: DEPOT_GRADES[item.component][item.gen].price, sold: item.sold, onClick: () => this.select({ kind: 'grade', index: i }) });
     });
+    // The armor's grade after the core parts'.
+    const armor = depot.armorOffer;
+    if (armor) {
+      const g = ARMOR_GRADES[armor.gen];
+      const name = clipText(`${this.selection?.kind === 'armorGrade' ? '> ' : ''}${gradeName(armor.gen, 'Armor')}`, 25);
+      rows.push({ label: `${name.padEnd(26)}${`+${g.mass}t`.padStart(5)}  upgrade`, price: g.price, sold: armor.sold, onClick: () => this.select({ kind: 'armorGrade' }) });
+    }
 
     const x = 14;
     const w = 300;
@@ -892,6 +907,24 @@ export class DepotScene extends Phaser.Scene {
       return;
     }
 
+    if (sel.kind === 'armorGrade') {
+      const item = run.depot?.armorOffer;
+      if (!item) return;
+      const g = ARMOR_GRADES[item.gen];
+      y = this.para(x, y, gradeName(item.gen, 'Armor'), PAL.glow);
+      y = this.para(x, y, g.blurb, PAL.hudText);
+      y = this.figures(x, y, [`Every zone, +${g.mass} t over Gen 1`, `${g.price} salvage`], 2, '   ');
+      // Every zone as it is now (its Plate on it) against the new armor whole, without the Plate.
+      const plated = ARMOR_PARTS.filter((part) => (s.mods[part]?.plate ?? 0) > 0);
+      const after = fittedChassis({ ...s, armorFit: { gen: item.gen }, mods: Object.fromEntries(Object.entries(s.mods).filter(([part]) => !ARMOR_PARTS.includes(part))) });
+      y = this.figures(x, y, ARMOR_ARCS.map((arc) => `${ARC_NAMES[arc]} ${c.armor[arc]}>${after.armor[arc]}`), 6);
+      const fitted = gradeName(s.armorFit?.gen ?? 1, 'Armor');
+      y = this.para(x, y, plated.length > 0 ? `Arrives whole. The ${fitted} and its Plate sell back.` : `Arrives whole. The ${fitted} sells back.`, PAL.hudDim, plated.length > 0 ? 2 : 6);
+      if (plated.length > 0) y = this.para(x, y, 'Its Plate goes with it and must be bought again.', PAL.amber, 6);
+      this.actionButton(x, y, w, `Replace the ${fitted}`, { kind: 'installGrade', armor: true });
+      return;
+    }
+
     if (sel.kind === 'trial') {
       const offer = run.depot?.trial;
       if (!offer || offer.taken) return;
@@ -907,8 +940,8 @@ export class DepotScene extends Phaser.Scene {
         slotsOf(s)
           .filter((slot) => fits(s, slot.id, offer.weapon))
           .map((slot) => {
-            const cur = s.hardpoints.find((h) => h.slot === slot.id)?.weapon;
-            return { label: cur ? `${slot.name} (for ${WEAPONS[cur].short})` : `${slot.name} (empty)`, action: { kind: 'borrow', slot: slot.id } };
+            const cur = s.hardpoints.find((h) => h.slot === slot.id);
+            return { label: cur?.weapon ? `${slot.name} (for ${weaponShort(cur.weapon, cur.gen)})` : `${slot.name} (empty)`, action: { kind: 'borrow', slot: slot.id } };
           }),
       );
       return;
@@ -917,8 +950,8 @@ export class DepotScene extends Phaser.Scene {
     if (sel.kind === 'stock') {
       const item = run.depot?.stock[sel.index];
       if (!item) return;
-      const weapon = WEAPONS[item.weapon];
-      y = this.weaponInfo(x, y, weapon, `${weapon.size} hardpoint   ${DEPOT_WEAPONS[item.weapon]?.price ?? 0} salvage`);
+      const weapon = weaponAt(item.weapon, item.gen);
+      y = this.weaponInfo(x, y, weapon, `${weapon.size} hardpoint   ${weaponPrice(item.weapon, item.gen)} salvage`);
       y += 4;
       const slots = slotsOf(s).filter((slot) => fits(s, slot.id, item.weapon));
       if (slots.length === 0) {
@@ -931,8 +964,8 @@ export class DepotScene extends Phaser.Scene {
         w,
         'Install on',
         slots.map((slot) => {
-          const cur = s.hardpoints.find((h) => h.slot === slot.id)?.weapon;
-          const label = cur === item.weapon ? `${slot.name} (has one)` : cur ? `${slot.name} (replaces ${WEAPONS[cur].short})` : `${slot.name} (empty)`;
+          const cur = s.hardpoints.find((h) => h.slot === slot.id);
+          const label = hasAsGood(cur, item.weapon, item.gen) ? `${slot.name} (has one)` : cur?.weapon ? `${slot.name} (replaces ${weaponShort(cur.weapon, cur.gen)})` : `${slot.name} (empty)`;
           return { label, action: { kind: 'install', slot: slot.id, stock: sel.index } };
         }),
       );
@@ -943,9 +976,10 @@ export class DepotScene extends Phaser.Scene {
     const id = ownDrive(s).some((d) => d.def.id === sel.id) ? 'treads' : sel.id;
     if (id === 'armor') {
       this.text(x, y, 'Armor', PAL.hudText, { scale: 2 });
+      this.text(x + w, y + 4, `Gen ${s.armorFit?.gen ?? 1}`, PAL.glow, { align: 'right' });
       y += 16;
       const together = s.trailer ? 'All zones and the trailer re-plate together.' : 'All zones re-plate together.';
-      y = this.para(x, y, `Absorbs hits before they reach the parts behind it. ${together}`, PAL.hudDim, 4);
+      if (this.tight < 1) y = this.para(x, y, `Absorbs hits before they reach the parts behind it. ${together}`, PAL.hudDim, 4);
       // Each zone can be plated thicker (an action a level); the two front halves take one plate.
       for (const part of ARMOR_PARTS) {
         const arcs = armorArcsOf(part);
@@ -965,7 +999,12 @@ export class DepotScene extends Phaser.Scene {
         y += 8;
       }
       y = this.para(x, y, `Plate: ${TRACKS.plate.blurb} a level, ${TRACKS.plate.mass} t`, PAL.hudDim, 5);
-      this.actionButton(x, y, w, 'Re-plate all zones', { kind: 'repairArmor' });
+      y = this.actionButton(x, y, w, 'Re-plate all zones', { kind: 'repairArmor' });
+      const offer = run.depot?.armorOffer;
+      // As the grade's own panel says it, before the choice buys it: the Plate goes with the old armor.
+      const plated = ARMOR_PARTS.some((part) => (s.mods[part]?.plate ?? 0) > 0);
+      if (offer && !offer.sold && plated) y = this.para(x, y + 2, 'Its Plate goes with it and must be bought again.', PAL.amber, 0);
+      this.choices(x, y + 2, w, 'Replace with', offer && !offer.sold ? [{ label: gradeName(offer.gen, 'Armor'), action: { kind: 'installGrade', armor: true } }] : []);
       return;
     }
 
@@ -1048,7 +1087,7 @@ export class DepotScene extends Phaser.Scene {
     if (this.tight < 2) y = this.para(x, y, `${slot.size} hardpoint, ${mountDesc(slot)}`, PAL.hudDim, 5);
     else y += 3;
     if (h.weapon) {
-      const weapon = WEAPONS[h.weapon];
+      const weapon = weaponAt(h.weapon, h.gen);
       // Stats are for the shell it's loaded with.
       y = this.weaponInfo(x, y, withShell(weapon, shellOf(s, id)), null, slot);
       const lent = run.loan?.slot === id ? run.loan : null;
@@ -1063,12 +1102,13 @@ export class DepotScene extends Phaser.Scene {
       y = this.bindingRow(x, y, w, slot, weapon);
       y = this.shellRow(x, y, w, slot, weapon);
       y += 4;
-      y = this.actionButton(x, y, w, `Repair ${weapon.short.toLowerCase()}`, { kind: 'repair', component: id });
+      // The panel's title already names the make.
+      y = this.actionButton(x, y, w, `Repair ${shortInline(h.weapon)}`, { kind: 'repair', component: id });
       if (ammoMissing(s, id) !== null) y = this.rearmButtons(x, y, w, id, 'Rearm');
       if (lent) {
-        const held = lent.held.weapon;
-        if (loanPassed(run)) y = this.actionButton(x, y, w, `Keep it${held ? `, sell the ${WEAPONS[held].short.toLowerCase()}` : ''}`, { kind: 'keepLoan' });
-        y = this.actionButton(x, y, w, held ? `Hand back for the ${WEAPONS[held].short.toLowerCase()}` : 'Hand it back', { kind: 'returnLoan' });
+        const held = lent.held.weapon && shortInline(lent.held.weapon, lent.held.gen);
+        if (loanPassed(run)) y = this.actionButton(x, y, w, `Keep it${held ? `, sell the ${held}` : ''}`, { kind: 'keepLoan' });
+        y = this.actionButton(x, y, w, held ? `Hand back for the ${held}` : 'Hand it back', { kind: 'returnLoan' });
       } else y = this.actionButton(x, y, w, 'Remove', { kind: 'remove', slot: id });
     } else {
       this.text(x, y, 'Empty', PAL.hudDim);
@@ -1077,14 +1117,14 @@ export class DepotScene extends Phaser.Scene {
     // The mount's upgrades stay with it whatever weapon it carries (out of room, a lent gun is settled before they show).
     if (this.tight < 2 || run.loan?.slot !== id || !loanPassed(run)) y = this.modRow(x, y, w, id);
     if (addon && !builtIn(s, addon.id)) {
-      const loses = h.weapon ? ` (with ${WEAPONS[h.weapon].short.toLowerCase()})` : '';
+      const loses = h.weapon ? ` (with ${shortInline(h.weapon, h.gen)})` : '';
       y = this.actionButton(x, y, w, `Remove ${ADDONS[addon.id].short.toLowerCase()}${loses}`, { kind: 'removeAddon', addon: addon.id });
     }
 
     // Nothing goes over a lent weapon: it is handed back or kept first.
     const stock = run.loan?.slot === id ? [] : (run.depot?.stock ?? []);
     const options = stock.map((item, i) => ({ item, i })).filter(({ item }) => !item.sold && fits(s, id, item.weapon));
-    this.choices(x, y + 4, w, 'Install', options.map(({ item, i }) => ({ label: WEAPONS[item.weapon].name, action: { kind: 'install', slot: id, stock: i } })));
+    this.choices(x, y + 4, w, 'Install', options.map(({ item, i }) => ({ label: weaponName(item.weapon, item.gen), action: { kind: 'install', slot: id, stock: i } })));
   }
 
   /**
@@ -1201,7 +1241,7 @@ export class DepotScene extends Phaser.Scene {
 
   /** Weapon name, what it's for, and its role and stats. `slot`: where it's mounted, for its role there; none for one for sale. */
   private weaponInfo(x: number, y: number, weapon: WeaponDef, sub: string | null, slot?: HardpointSlotDef): number {
-    y = this.para(x, y, weapon.name, PAL.glow);
+    y = this.para(x, y, weaponName(weapon.id, genOf(weapon)), PAL.glow);
     if (weapon.blurb && this.tight < 1) y = this.para(x, y, weapon.blurb, PAL.hudText);
     y = this.para(x, y, `${roleName(weapon, slot)}, ${weapon.category}, ${weapon.mass ?? 0} t${sub ? `\n${sub}` : ''}`);
     return this.figures(x, y, weaponStats(weapon), 4);
@@ -1359,7 +1399,7 @@ function botSelection(a: DepotAction): Selection | undefined {
     case 'installModule':
       return { kind: 'module', index: a.stock };
     case 'installGrade':
-      return { kind: 'grade', index: a.stock };
+      return 'armor' in a ? { kind: 'armorGrade' } : { kind: 'grade', index: a.stock };
     case 'rearmAll':
     case 'returnLoan':
     case 'keepLoan':
@@ -1377,8 +1417,8 @@ function botActionText(run: RunState, a: DepotAction): string {
   if (a.kind === 'install') item = d?.stock[a.stock]?.weapon;
   if (a.kind === 'installAddon') item = d?.addons[a.stock]?.addon;
   if (a.kind === 'installModule') item = d?.modules[a.stock]?.module;
-  if (a.kind === 'installGrade') item = d?.grades[a.stock] && `${d.grades[a.stock]!.component} gen ${d.grades[a.stock]!.gen}`;
-  const where = Object.entries(rest).flatMap(([k, v]) => (k === 'stock' ? [] : [String(v)]));
+  if (a.kind === 'installGrade') item = 'armor' in a ? d?.armorOffer && `armor gen ${d.armorOffer.gen}` : d?.grades[a.stock] && `${d.grades[a.stock]!.component} gen ${d.grades[a.stock]!.gen}`;
+  const where = Object.entries(rest).flatMap(([k, v]) => (k === 'stock' || k === 'armor' ? [] : [String(v)]));
   return [kind, ...(item ? [item] : []), ...where].join(' ');
 }
 
@@ -1500,12 +1540,33 @@ export function mountDesc(slot: HardpointSlotDef): string {
   return `fires to the ${slot.position}`;
 }
 
+/**
+ * A weapon's name in the For sale list's name column: its name, but a better make's short name where
+ * its name would not fit whole (with the room a selected row's marker takes), so the generation and
+ * the weapon always show ("Gen 3 ballistic", not "Gen 3 ballistic missi.."). A first generation's
+ * name is as it always was, clipped by the column.
+ */
+function stockName(id: WeaponId, gen?: Gen): string {
+  const name = weaponName(id, gen);
+  return gen !== undefined && gen > firstGen(id) && name.length > STOCK_NAME ? weaponShort(id, gen) : name;
+}
+
+/** The For sale list's name column, less a selected row's marker. */
+const STOCK_NAME = 21;
+
+/** A weapon's short name inside a sentence: lower case, with a better make's "Gen" kept as a grade's is ("Repair Gen 2 cannon"). */
+function shortInline(id: WeaponId, gen?: Gen): string {
+  return gen !== undefined && gen > firstGen(id) ? weaponShort(id, gen) : WEAPONS[id].short.toLowerCase();
+}
+
 /** A weapon's figures: damage, rate, range, and ammo or power. */
 function weaponStats(w: WeaponDef): string[] {
   const p = w.projectile;
   const parts: string[] = [];
   if (p.kind === 'intercept') {
     parts.push(`hit ${Math.round(p.chance.missile * 100)}% vs missiles`, `range ${p.range}`);
+    // What a better make of point defense steps (SPEC §8.2a): how fast it fires.
+    if (genOf(w) > firstGen(w.id)) parts.push(`reload ${w.reload}s`);
   } else if (p.kind === 'pulse') {
     parts.push(`stuns ${p.stun}s`, `reach ${p.radius}`, `reload ${w.reload}s`);
   } else {

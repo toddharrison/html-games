@@ -1,10 +1,11 @@
 import { ENEMIES, type EnemyDef, type WaveSide } from '../content/enemies';
+import { enemyAt } from '../content/enemyGens';
 import { LAST_STAND } from '../content/tuning';
 import { joinSiege, leaveSiege } from './ai/besiege';
 import { revealRadius } from './behemoth';
 import { spawnEnemy } from './enemies';
 import { frameRight } from './frame';
-import { drawUnit, entryPoint, liveThreat, mobileMix } from './spawner';
+import { drawUnit, entryPoint, liveThreat, mobileMix, rollGen } from './spawner';
 import type { World } from './world';
 
 /**
@@ -69,7 +70,8 @@ export function waveBudget(wave: number): number {
 
 /**
  * Spawns up to `budget` threat from the battle's mix (the defenders' doctrine), within the
- * live-threat ceiling. Returns units spawned.
+ * live-threat ceiling, each unit's generation rolled on the waves' stream as it comes (SPEC §8.2a) and
+ * paid at it. Returns units spawned.
  */
 function sendWave(w: World, budget: number): number {
   let live = liveThreat(w);
@@ -83,9 +85,11 @@ function sendWave(w: World, budget: number): number {
     const def = ENEMIES[id];
     const at = wavePlacement(w, def);
     if (!at) continue;
-    spawnEnemy(w, id, at.x, at.y);
-    budget -= def.threat;
-    live += def.threat;
+    const gen = rollGen(w.gens, id, Math.min(budget, LAST_STAND.maxThreat - live));
+    spawnEnemy(w, id, at.x, at.y, gen);
+    const cost = enemyAt(id, gen).threat;
+    budget -= cost;
+    live += cost;
     count++;
   }
   return count;

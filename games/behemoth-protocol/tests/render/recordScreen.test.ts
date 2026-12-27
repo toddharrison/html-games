@@ -139,8 +139,8 @@ describe('fits 480×270', () => {
     }
   });
 
-  it('lists all fifteen rows, the Directives’ three each lit on its own', () => {
-    expect(COMMENDATION_ROWS).toHaveLength(15);
+  it('lists all sixteen rows, the Directives’ three each lit on its own', () => {
+    expect(COMMENDATION_ROWS).toHaveLength(16);
     const shared = COMMENDATION_ROWS.find((r) => r.length === 3)!;
     const line = commendationLine({ ...emptyRecord(), earned: [{ id: 'interdiction', run: 1 }] }, shared);
     expect(line.names.map((n) => n.earned)).toEqual([false, true, false]);

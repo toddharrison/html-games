@@ -46,7 +46,7 @@ Terrain preview · Weapon lab · Text audit · The picture desk · Headless scre
 Behemoth movement · Eased steering · Mass and tread capacity · Overload eases to a floor · Camera-follow frame · Vertical scrolling
 
 ## [3. Terrain: chunks, rock, rivers, biomes, features, ground looks](features/03-terrain.md)
-Terrain chunks · Rock outcrops and ridges · Rock can't box a hull in · Rivers (terrain type 6) · Biome × approach recipes · Common terrain features · Biome terrain · Ground looks (seasons) · Run-over woods leave wreckage · Woods, hedges, crops, and lawns under the light · The ground under the light · Roads, walls, bridges, and cars under the light · Rock at different heights · Trenches · Trenches, drawn
+Terrain chunks · Rock outcrops and ridges · Rock can't box a hull in · Rivers (terrain type 6) · Biome × approach recipes · Common terrain features · Biome terrain · Ground looks (seasons) · Run-over woods leave wreckage · Woods, hedges, crops, and lawns under the light · The ground under the light · Roads, walls, bridges, and cars under the light · Rock at different heights · Trenches · Trenches, drawn · Trenches, who digs
 
 ## [3. Terrain: settlements, roads, craters, the way forward, civilian traffic](features/03-settlements-and-roads.md)
 Settlements, roads, cars, and footbridges · Round craters, bridge edges, and painted dunes and drifts · The way forward: a wider lane, wider gaps, a ford on the lane, crossings that lead to it · Civilian traffic
@@ -67,7 +67,7 @@ The river battle's ground (a river the whole length of the field) · The desert'
 Crush and plow · Trees and hedges cost nothing; rubble is easier on the treads · Trailer crush · The trailer meets rock, trains, bridges, and ice · Deflect off rock · Meeting the armored train · Ground box · Turned hit box
 
 ## [5. Weapons and firing: turrets, shells, energy weapons, bindings, the gamepad, the swarm pod, the EMP, the titan, the flamethrower](features/05-weapons.md)
-Turret and main gun · Ammo counts shots · Weapon roles and loadout · Projectile kinds · Main-gun shell types · Depot weapons and lobbed shells · Energy weapons · Turret rings as data · Ripple fire · Bindings and fire control · Gamepad · Swarm missile pod · EMP emitter · EMP kills mines; a longer reach · Titan cannon · Flamethrower
+Turret and main gun · Ammo counts shots · Weapon roles and loadout · Projectile kinds · Main-gun shell types · Depot weapons and lobbed shells · Energy weapons · Turret rings as data · Ripple fire · Bindings and fire control · Gamepad · Swarm missile pod · EMP emitter · EMP kills mines; a longer reach · Titan cannon · Flamethrower · Weapon generations
 
 ## [5. Weapons and firing: fire, incendiary shells, rail and coil guns, arc weapons, missiles, rocket artillery, reloads, the balance pass](features/05-fire-and-heavy-weapons.md)
 Fire: what burns, spreads, and smokes · Incendiary shells · Railgun and coilgun · The railgun's wake · Arc projector and tesla coil · Ballistic missile launcher and missile erector · BFR cradle · Rocket artillery · Thermobaric launcher · Lasers pinned to their barrels · Bolts and point-defense lines pinned · Reloads land on their tick · Weapon balance pass
@@ -79,7 +79,7 @@ Component damage model · Split front armor · Power · Reactor detonation and s
 Light tank (skirmisher) · Fairness pass · Enemy roster to 4 and the spawner · Behaviors as data and shared navigation · Smarter Chase convoy and escort roles · Chase convoy, harder: hovercraft escorts that dodge, gun trucks, bridges · Hovercraft raider · The enemy's troops and fixed positions as lit pictures (dynamic light, stage 2) · The enemy's vehicles as lit pictures, with headlights by night (dynamic light, stage 2) · The Hedgehog · The Scorcher · The Hedgehog and the Scorcher, drawn
 
 ## [7. Enemies and AI: enemy smarts, encounters and the alert clock, fixed defenses, the field battery, the siege tank, the twin siege tank and the barrage tank, the siege tank that catches a braking hull](features/07-encounters.md)
-Enemy smarts · Encounters and the alert clock · Fortress guns, convoy, and hovercraft · Field battery (placed artillery) · Howitzer pit (a Breach wall's lobbing gun) · Siege tank (two turrets, survives a ram) · The twin siege tank and the barrage tank · A siege tank catches a braking hull
+Enemy smarts · Encounters and the alert clock · Fortress guns, convoy, and hovercraft · Field battery (placed artillery) · Howitzer pit (a Breach wall's lobbing gun) · Siege tank (two turrets, survives a ram) · The twin siege tank and the barrage tank · A siege tank catches a braking hull · Enemy generations · Enemy generations, seen
 
 ## [7. Enemies and AI: sappers, gun trucks on guard](features/07-sappers-and-guards.md)
 Sappers · Gun trucks on guard
@@ -109,7 +109,7 @@ Immobilized last stand · Last stand from all sides · Last stand pace: waves so
 Run loop · Battle modes: Breach and Chase · Directives and sector objectives · The last battle pays nothing · A missed objective pays less · Run summary · Run save · Score list
 
 ## [9. Run loop and saves: difficulty, run length and setup, the title attract mode](features/09-difficulty-and-setup.md)
-Difficulty · Run length and the run setup · The hull choice · Title attract mode
+Difficulty · Impossible · Run length and the run setup · The hull choice · Title attract mode
 
 ## [9. Run loop and saves: the service record](features/09-service-record.md)
 The service record · The secret phrase
@@ -139,7 +139,7 @@ The Monolith on screen: the prow, the lead, the banners · The Monolith under th
 Sector map · Events · Events reworked: after battles only, nothing useless, upgrades past the limit, pay for driving on · Sector map art · Callsigns · River battles on the map
 
 ## [10. Depot](features/10-depot.md)
-Depot · Trading actions in · Buying an action · Scrolling For sale list · Fitted weapons greyed out · Resale · Partial repair · Component upgrades (grades and mods) · A weapon of every size, and generations by sector · Outboard tread upgrades and the Auto link · Ram plow in the depot profile · The depot's profile: the exploded view · Depot actions by area, and Rearm all · The panel fits the smallest screen · Playtest bots at the map, the depot, and events
+Depot · Trading actions in · Buying an action · Scrolling For sale list · Fitted weapons greyed out · Resale · Partial repair · Component upgrades (grades and mods) · A weapon of every size, and generations by sector · Outboard tread upgrades and the Auto link · Ram plow in the depot profile · The depot's profile: the exploded view · Depot actions by area, and Rearm all · The panel fits the smallest screen · Playtest bots at the map, the depot, and events · The armor's grade
 
 ## [11. Add-ons, trailer, and drones](features/11-addons.md)
 Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Combat drones: losses, blasts, and levers · ECM suite · Deck bays · Add-ons, the trailer, and drones under the light · Amphibious kit

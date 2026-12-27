@@ -14,7 +14,7 @@ import { ENEMY_TONES, hexOf, noCyan, opaque, top, withTone } from './support';
 vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
 
 /** What the family was to redraw: every old texture these name (its first `pending` list). */
-const OWN = ['ht_*', 'apc_*', 'siege_*', 'mpost_*', 'ml_*', 'radar_*', 'haul_*', 'layer_*', 'guntruck_*', 'hover_*', 'bombtruck_*', 'walker_*', 'pd_mount', 'pd_laser_mount', 'hedgehog_*', 'scorcher_*'];
+const OWN = ['ht_*', 'apc_*', 'siege_*', 'mpost_*', 'ml_*', 'radar_*', 'haul_*', 'layer_*', 'guntruck_*', 'hover_*', 'bombtruck_*', 'walker_*', 'pd_mount', 'pd_laser_mount', 'hedgehog_*', 'scorcher_*', 'gen_bars_*'];
 const oldKeys = [...oldArt().keys()].filter((k) => OWN.some((pattern) => matches(pattern, k)));
 const pic = (key: string): LitPicture => litPicture(key)!;
 
@@ -50,7 +50,7 @@ describe('the enemy’s vehicles as lit pictures', () => {
   it('hold a picture for every key the old art has for them, and none the old art lacks', () => {
     expect(FAMILY.pending).toEqual([]);
     // 40, and 7 since the Hedgehog (body, wreck, its two mounts) and the Scorcher (body, wreck, projector).
-    expect(oldKeys.length).toBe(47);
+    expect(oldKeys.length).toBe(49);
     for (const key of oldKeys) expect(litPicture(key), key).toBeDefined();
     expect(FAMILY.pictures!().map(([key]) => key).sort()).toEqual([...oldKeys].sort());
   });

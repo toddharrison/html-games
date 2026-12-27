@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { WEAPONS, type WeaponId } from '../../src/content/weapons';
-import { POOL } from '../../src/content/tuning';
+import { WEAPONS, type WeaponDef, type WeaponId } from '../../src/content/weapons';
+import { POOL, WEAPON_GENS } from '../../src/content/tuning';
+import { weaponAt } from '../../src/content/weaponGens';
+import { withBenchPatch } from '../../src/dev/bench';
 import { BIOMES } from '../../src/content/biomes';
 import { labConfigs, labScenario, runBattle, runDemolition, runGallery, withPatch, type LabConfig } from '../../src/dev/weaponLab';
 
@@ -25,6 +27,16 @@ describe('weapon lab', () => {
     expect(seen).toEqual({ reload: 9, damage: 1, treads: 7 });
     expect({ reload: WEAPONS.coilgun.reload, damage: (WEAPONS.coilgun.projectile as { damage: number }).damage, treads: POOL.treads }).toEqual(before);
     expect('novel' in WEAPONS.coilgun.projectile).toBe(false);
+  });
+
+  it("a patch reaches a weapon at a higher generation, stepped, in the lab and on the bench, and is gone after (SPEC §8.2a)", () => {
+    const before = weaponAt('coilgun', 3);
+    const damage = (w: WeaponDef) => (w.projectile as { damage: number }).damage;
+    const k = WEAPON_GENS.step[WEAPONS.coilgun.category].damage ** 2;
+    const c: LabConfig = { label: 'spine:coilgun~x', slot: 'spine', weapon: 'coilgun', patch: { weapons: { coilgun: { projectile: { damage: 100 } } } } };
+    expect(withPatch(c, () => damage(weaponAt('coilgun', 3)))).toBe(Math.round(100 * k * 10) / 10);
+    expect(withBenchPatch({ weapons: { coilgun: { projectile: { damage: 100 } } } }, () => damage(weaponAt('coilgun', 3)))).toBe(Math.round(100 * k * 10) / 10);
+    expect(weaponAt('coilgun', 3)).toEqual(before);
   });
 
   it('plays a battle and counts what the weapon under test does', () => {

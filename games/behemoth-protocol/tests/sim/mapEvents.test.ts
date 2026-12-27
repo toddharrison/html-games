@@ -4,6 +4,7 @@ import { DRIVE_ON, MAP_EVENTS, MAP_EVENT_IDS, type MapEventId } from '../../src/
 import { NO_UPGRADES, TRACKS, type Upgrades } from '../../src/content/upgrades';
 import { DEPOT, EVENTS, SECTOR_MAP } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
+import { weaponAt } from '../../src/content/weaponGens';
 import { canChoose, changePart, chooseEventOption, drawOutcome, effectLines, eventOptions, lastEventOutcome, munitionsShare, nextBattles, optionOpen, partShare, rearmAll, shiftThreat } from '../../src/sim/mapEvents';
 import { hashSeed } from '../../src/sim/rng';
 import { enterMapNode, newRun, restoreBehemoth, runWhere, salvageGain, type RunState } from '../../src/sim/run';
@@ -403,6 +404,20 @@ describe('effects', () => {
     rack.ammo = 0;
     rearmAll(s);
     expect(rack.ammo).toBe(WEAPONS[rack.weapon!].ammo);
+  });
+
+  it('rearm fills a stepped munitions weapon to its rounds at its generation, and the share counts that load as full (SPEC §8.2a)', () => {
+    const s = structuredClone(newRun(1).behemoth);
+    const rack = s.hardpoints.find((h) => h.weapon === 'missileRack')!;
+    rack.gen = 3;
+    const full = weaponAt('missileRack', 3).ammo!;
+    expect(full).toBeGreaterThan(WEAPONS.missileRack.ammo!);
+    rack.ammo = 0;
+    rearmAll(s);
+    expect(rack.ammo).toBe(full);
+    expect(munitionsShare(s)).toBe(1);
+    rack.ammo = WEAPONS.missileRack.ammo!;
+    expect(munitionsShare(s)).toBeLessThan(1);
   });
 
   it('reveal clears the fog off the whole sector', () => {

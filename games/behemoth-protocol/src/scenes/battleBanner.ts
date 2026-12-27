@@ -357,7 +357,7 @@ export function eventCall(ev: SimEvent, w: World, s: BannerState, queue: string[
     // Only the battle's first charge laid ahead is called (SPEC §7.5); the rest show by their mark.
     case 'chargeLaid':
       return ev.first ? 'Charge laid ahead\nSteer round it or shoot it' : null;
-    // The battle's first trench in view (SPEC §4.5 "Trenches"): the sim sends it once a battle.
+    // The first trench ever in view (SPEC §4.5 "Trenches"): the sim sends it once ever, a first sighting.
     case 'trenchSighted':
       return "Trenches\nTroops in them can't be crushed. Shell them or burn them out.";
     // A command jeep destroyed (SPEC §7.13): its ring and marks are already out; the call.
@@ -365,6 +365,10 @@ export function eventCall(ev: SimEvent, w: World, s: BannerState, queue: string[
       return COMMAND_LOST_CALL;
     case 'trialPassed':
       queue.push(passedCall(ev.weapon));
+      return null;
+    // The first unit of a generation above Gen 1 ever in view (SPEC §8.2a): queued, as a first sighting is.
+    case 'genSighted':
+      queue.push(`Gen ${ev.gen} units\nTougher, and they hit harder. The enemy can field fewer of them.`);
       return null;
     case 'sighted':
       // Queued, so units met together are each called in turn.

@@ -5,12 +5,14 @@ import { DIFFICULTIES } from '../content/difficulties';
 import { DOCTRINE_IDS, DOCTRINES, type DoctrineId } from '../content/doctrines';
 import { ENEMIES, type EnemyId } from '../content/enemies';
 import { MODES } from '../content/modes';
-import { CONDITION, ENCOUNTER, ENDLESS, SCALE, TERRAIN_GEN } from '../content/tuning';
+import type { Gen } from '../content/upgrades';
+import { CONDITION, ENCOUNTER, ENDLESS, SCALE, TERRAIN_GEN, TRENCH } from '../content/tuning';
 import { hitched, mobile, type BehemothState, type Integrity } from './behemoth';
 import { resetChaser } from './chaser';
 import { battleForces, planDefenders, type Forces } from './encounter';
 import { Rng, hashSeed } from './rng';
 import { newRun, type BehemothSnapshot } from './run';
+import { enemyGens } from './spawner';
 import { START_X, type World, type WorldOptions } from './world';
 
 /**
@@ -22,14 +24,22 @@ import { START_X, type World, type WorldOptions } from './world';
  * stretch's ground), and the alert clock from the top. Crossing a line rearms and repairs the hull
  * (`stepSupplyLine`). There is no extraction line (`World.exitX` is `Infinity`), so nothing ends the
  * world but the reactor. Every draw is on a stream of the run seed's and a line's number: the same
- * seed is the same run, and a Directive battle draws exactly what it always did.
+ * seed is the same run, and a Directive battle draws exactly what it always did. The enemy's
+ * generations (SPEC §8.2a) count the supply lines as sectors: past line n, sector n + 1's odds.
  */
 
 /** `WorldOptions.endless`: what makes a world endless. */
 export interface EndlessOptions {
   /** The supply line the run starts at (a whole number; 0: the run's start). */
   startLine: number;
+  /** Practice (`?dig`): every post that could dig a trench does, or none does, in every stretch; missing, each stretch's doctrine's (SPEC §4.5). */
+  dig?: Dig;
+  /** Practice (`?enemygen`): every unit bought at this generation where the threat can pay it (1: nothing drawn); missing, each line's odds (SPEC §8.2a). */
+  enemyGen?: Gen;
 }
+
+/** Practice's word on trenches (`?dig`, SPEC §4.5): every post that could dig one does, or none does. */
+export type Dig = 'every' | 'none';
 
 /** `World.endless`: an endless world's supply lines. */
 export interface EndlessState {
@@ -41,6 +51,10 @@ export interface EndlessState {
   startLine: number;
   /** The doctrine of the stretch being fought (drawn at the last line; `World.mix` and the encounter's wave split are its). */
   doctrine: DoctrineId;
+  /** `EndlessOptions.dig`, for each stretch's posts as they are laid. */
+  dig?: Dig;
+  /** `EndlessOptions.enemyGen`, for each stretch's posts and the waves. */
+  enemyGen?: Gen;
 }
 
 /** What an endless run is started with in place of what its seed gives (practice). */
@@ -52,6 +66,10 @@ export interface EndlessOverrides {
   condition?: ConditionId | null;
   /** Start at this supply line (default 0), with its threat and its distance. */
   startLine?: number;
+  /** Every post digs or none does (`EndlessOptions.dig`). */
+  dig?: Dig;
+  /** Every unit at this generation (`EndlessOptions.enemyGen`). */
+  enemyGen?: Gen;
 }
 
 /**
@@ -69,9 +87,9 @@ export function endlessWorldOptions(seed: number, hull: ChassisId, frameWidth: n
     frameWidth,
     fieldRows,
     behemoth: over.behemoth ?? newRun(s, hull).behemoth,
-    ...stretchForces(s, biome, startLine),
+    ...stretchForces(s, biome, startLine, over.dig),
     condition: over.condition !== undefined ? over.condition : endlessCondition(s, biome),
-    endless: { startLine },
+    endless: { startLine, ...(over.dig ? { dig: over.dig } : {}), ...(over.enemyGen ? { enemyGen: over.enemyGen } : {}) },
   };
 }
 
@@ -94,12 +112,17 @@ export function endlessDoctrine(seed: number, line: number): DoctrineId {
   return new Rng(hashSeed(seed, 0xe2d0, line)).weighted(DOCTRINE_IDS, (id) => DOCTRINES[id].weight)!;
 }
 
-/** What the stretch past line `line` is fought with: one battle's forces, of its threat and doctrine. */
-function stretchForces(seed: number, biome: BiomeId, line: number): Forces {
-  const forces = battleForces(endlessThreat(line), endlessDoctrine(seed, line), biome, null);
-  // The run's opening stretch is fought, like a run's opening battle (`battleWorldOptions`), without the units kept out of it.
+/**
+ * What the stretch past line `line` is fought with: one battle's forces, of its threat and doctrine, its
+ * posts digging trenches at the doctrine's chance (SPEC §4.5) or as practice says (`dig`).
+ */
+function stretchForces(seed: number, biome: BiomeId, line: number, dig?: Dig): Forces {
+  const doctrine = endlessDoctrine(seed, line);
+  const forces = battleForces(endlessThreat(line), doctrine, biome, null);
+  // The run's opening stretch is fought, like a run's opening battle (`battleWorldOptions`), without the units kept out of it, and with no trench.
   if (line === 0) forces.mix = Object.fromEntries(Object.entries(forces.mix).filter(([id]) => !ENEMIES[id as EnemyId].notFirst));
-  return forces;
+  const chance = dig === 'every' ? 1 : dig === 'none' || line === 0 ? undefined : TRENCH.dig[doctrine];
+  return chance === undefined ? forces : { ...forces, dig: chance };
 }
 
 /** World x of supply line `line` (0: where the run starts). */
@@ -123,10 +146,12 @@ function stretchSpacing(line: number): [number, number] {
  * stretch's, so the same run always has the same posts. Like a battle's, they keep clear of the
  * stretch's far end, so no post stands on a supply line. They come closer together line by line
  * (`stretchSpacing`), and each is smaller by as much as the gap shrank, so the stretch's threat
- * (the ramp's) is met in more places, not doubled.
+ * (the ramp's) is met in more places, not doubled. Its units are bought as it is laid, a stretch
+ * ahead, so their generations are rolled by `gens` (SPEC §8.2a), the odds of the lines crossed by then
+ * (`World.gens`): the posts past line n + 1 by sector n + 1's, laid as line n is crossed.
  */
-export function planStretch(w: World, line: number, from: number): void {
-  const forces = stretchForces(w.seed, w.terrain.recipe.biome, line);
+export function planStretch(w: World, line: number, from: number, dig = w.endless?.dig, gens = w.gens): void {
+  const forces = { ...stretchForces(w.seed, w.terrain.recipe.biome, line, dig), ...(gens ? { gens } : {}) };
   const spacing = stretchSpacing(line);
   const [lo, hi] = ENCOUNTER.defenders.spacing;
   // The posts' mean gap over the battle's: exactly 1 at line 0, whose posts are what they always were.
@@ -137,22 +162,26 @@ export function planStretch(w: World, line: number, from: number): void {
 /**
  * An endless world's supply lines as it starts, with the hull on line `startLine`. The posts of the
  * stretch it is in and of the one after are laid: always a whole stretch ahead, so a post is never
- * late for the frame.
+ * late for the frame. Both, and the waves until the next line, roll their generations by sector
+ * `startLine + 1`'s odds (`World.gens`; none at line 0).
  */
-export function createEndless(w: World, startLine: number): EndlessState {
+export function createEndless(w: World, { startLine, dig, enemyGen }: EndlessOptions): EndlessState {
   const nextX = w.behemoth.x + ENDLESS.lineSpacing;
-  planStretch(w, startLine, w.behemoth.x);
-  planStretch(w, startLine + 1, nextX);
+  const gens = enemyGens(w.seed, startLine + 1, enemyGen);
+  if (gens) w.gens = gens;
+  planStretch(w, startLine, w.behemoth.x, dig, gens);
+  planStretch(w, startLine + 1, nextX, dig, gens);
   // A run started at a later line never passed the city sidings behind it (`stepSidings`).
   w.sidingsTo = Math.max(0, Math.floor(w.frame.left / (TERRAIN_GEN.chunkCols * TERRAIN_GEN.tileSize)));
-  return { line: startLine, nextX, startLine, doctrine: endlessDoctrine(w.seed, startLine) };
+  return { line: startLine, nextX, startLine, doctrine: endlessDoctrine(w.seed, startLine), ...(dig ? { dig } : {}), ...(enemyGen ? { enemyGen } : {}) };
 }
 
 /**
  * The hull's center passing the next supply line while it can move, at any speed (as the extraction
  * line is crossed): it is rearmed and repaired, and the next stretch's fight begins. The threat steps
- * up, the doctrine is drawn again, and the alert clock starts over (wave 1 after its usual delay;
- * what is on the field or already sent stays). Nothing in a world that isn't endless.
+ * up, the doctrine is drawn again, the waves' generations (and the posts of the stretch laid now) are
+ * rolled by the next sector's odds, and the alert clock starts over (wave 1 after its usual delay; what is on the field or already sent
+ * stays). Nothing in a world that isn't endless.
  */
 export function stepSupplyLine(w: World): void {
   const e = w.endless;
@@ -168,6 +197,12 @@ export function stepSupplyLine(w: World): void {
   w.threat = forces.threat;
   w.mix = forces.mix;
   w.encounter.waveScale = forces.waveScale;
+  // The waves' stream goes on from line to line; it is made at the first line that can draw.
+  if (w.gens) w.gens.sector = e.line + 1;
+  else {
+    const gens = enemyGens(w.seed, e.line + 1, e.enemyGen);
+    if (gens) w.gens = gens;
+  }
   const a = w.encounter.alert;
   a.wave = 0;
   a.span = a.next = ENCOUNTER.alert.firstWave / a.pace;

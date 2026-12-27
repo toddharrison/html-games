@@ -5,7 +5,8 @@ import type { DirectiveId } from '../content/directives';
 import { DEPOT_WEAPONS } from '../content/depot';
 import { DEPOT } from '../content/tuning';
 import { moduleMagazines, TRAILER_MODULES, type ModuleId } from '../content/trailer';
-import { GRADES, trackMax, TRACKS, type TrackId, type Upgrades } from '../content/upgrades';
+import { GRADES, trackMax, TRACKS, type Gen, type TrackId, type Upgrades } from '../content/upgrades';
+import { firstGen, gensOf, weaponAt } from '../content/weaponGens';
 import { BINDINGS, SHELL_TYPES, shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
 import { allowedBindings, bayIndex, createBehemoth, deckIndex, defaultBindingFor } from './behemoth';
 import { channelsOf, fits, lendWeapon, slotsOf } from './depot';
@@ -27,6 +28,8 @@ export interface PracticeLoadout {
   deck?: readonly (string | null)[] | null;
   /** Weapon per slot id; `-` empties the slot. */
   weapons: Readonly<Record<string, string>>;
+  /** The generation of the weapon in a slot, by slot id (SPEC §8.2a); one it doesn't come in, or none, is its first. Missing: every weapon at its first. */
+  gens?: Readonly<Record<string, string>>;
   shells: Readonly<Record<string, string>>;
   /** Binding per slot id, in the URL's order; a slot not named keeps what the build gave it. */
   bindings?: Readonly<Record<string, string>>;
@@ -58,11 +61,12 @@ function module(id: string | null): ModuleId | null {
   return id !== null && id in TRAILER_MODULES ? (id as ModuleId) : null;
 }
 
-/** `-` empties a slot (the chassis' own loadout fills every slot otherwise); then the shells and the bindings. */
+/** `-` empties a slot (the chassis' own loadout fills every slot otherwise); then the generations, the shells, and the bindings. */
 function finish(b: BehemothSnapshot, l: PracticeLoadout): BehemothSnapshot {
   for (const h of b.hardpoints) {
     if (l.weapons[h.slot] === '-') Object.assign(h, { weapon: null, ammo: null, shell: null, binding: null });
   }
+  applyGens(b, l.gens ?? {});
   applyShells(b, l.shells);
   applyBindings(b, l.bindings ?? {});
   return b;
@@ -106,6 +110,20 @@ export function practiceBehemoth(l: PracticeLoadout): BehemothSnapshot {
   return finish(snapshotBehemoth(createBehemoth(chassis, loadout, 0, 0, r.addons, r.bays, r.upgrades, r.deck)), l);
 }
 
+/**
+ * Weapons at the generations asked for (SPEC §8.2a), each with its generation's full load; a generation
+ * the slot's weapon doesn't come in (or its first) leaves it at its first. Pods' launchers have none.
+ */
+function applyGens(b: BehemothSnapshot, gens: Readonly<Record<string, string>>): void {
+  for (const [slot, text] of Object.entries(gens)) {
+    const h = b.hardpoints.find((hp) => hp.slot === slot);
+    const gen = Number(text) as Gen;
+    if (!h?.weapon || gen <= firstGen(h.weapon) || !gensOf(h.weapon).includes(gen)) continue;
+    h.gen = gen;
+    h.ammo = weaponAt(h.weapon, gen).ammo ?? null;
+  }
+}
+
 /** Main guns loaded with the shells asked for; ones a gun can't take are ignored. */
 function applyShells(b: BehemothSnapshot, shells: Readonly<Record<string, string>>): void {
   for (const [slot, shell] of Object.entries(shells)) {
@@ -135,11 +153,13 @@ export function applyBindings(b: BehemothSnapshot, bindings: Readonly<Record<str
   }
 }
 
-/** Grades and mods from the practice URL; unknown components, tracks, and levels are dropped. */
+/** Grades (`armor` the armor's, SPEC §8.2a) and mods from the practice URL; unknown components, tracks, and levels are dropped. */
 function practiceUpgrades(grades: Readonly<Record<string, string>>, mods: Readonly<Record<string, string>>): Upgrades {
   const u: Upgrades = { grades: {}, mods: {} };
   for (const [component, gen] of Object.entries(grades)) {
-    if (component in GRADES && (gen === '2' || gen === '3')) u.grades[component as keyof typeof GRADES] = Number(gen) as 2 | 3;
+    if (gen !== '2' && gen !== '3') continue;
+    if (component === 'armor') u.armorFit = { gen: Number(gen) as 2 | 3 };
+    else if (component in GRADES) u.grades[component as keyof typeof GRADES] = Number(gen) as 2 | 3;
   }
   for (const [key, level] of Object.entries(mods)) {
     const dot = key.lastIndexOf('.');

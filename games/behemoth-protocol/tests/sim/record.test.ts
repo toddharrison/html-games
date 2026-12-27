@@ -85,6 +85,7 @@ const CASES: Record<CommendationId, { short: Deed[]; then: Deed }> = {
   longCampaign: { short: [won('decapitation', 2, 'hard'), won('interdiction', 1, 'hard')], then: won('decapitation', 3, 'easy') },
   hardLine: { short: [won('decapitation', 5, 'normal'), won('decapitation', 5, 'easy')], then: won('decapitation', 1, 'hard') },
   hardCampaign: { short: [won('decapitation', 2, 'veryHard'), won('decapitation', 1, 'hard'), won('decapitation', 5, 'normal')], then: won('interdiction', 3, 'hard') },
+  veryHardCampaign: { short: [won('decapitation', 2, 'impossible'), won('decapitation', 1, 'veryHard'), won('decapitation', 5, 'hard')], then: won('breakthrough', 3, 'veryHard') },
   // Two blasts of four are not a blast of five.
   partingGift: { short: [{ kind: 'detonation', kills: 4 }, { kind: 'detonation', kills: 4 }], then: { kind: 'detonation', kills: 5 } },
   endOfTheLine: { short: [{ kind: 'battleWon', mode: 'chase', taken: true }, { kind: 'battleWon', mode: 'pursuit', taken: true }], then: { kind: 'battleWon', mode: 'intercept', taken: false } },
@@ -97,9 +98,9 @@ const CASES: Record<CommendationId, { short: Deed[]; then: Deed }> = {
 };
 
 describe('the commendation table', () => {
-  it('holds seventeen commendations in fifteen rows, each in one row, in the table order', () => {
-    expect(COMMENDATION_IDS).toHaveLength(17);
-    expect(COMMENDATION_ROWS).toHaveLength(15);
+  it('holds eighteen commendations in sixteen rows, each in one row, in the table order', () => {
+    expect(COMMENDATION_IDS).toHaveLength(18);
+    expect(COMMENDATION_ROWS).toHaveLength(16);
     expect(COMMENDATION_ROWS.flat()).toEqual(COMMENDATION_IDS);
     for (const id of COMMENDATION_IDS) expect(COMMENDATIONS[id].id).toBe(id);
   });
@@ -162,7 +163,7 @@ describe('earning a commendation', () => {
   });
 
   it('a sighting identifies at Normal or harder, and nothing at Easy, in a real run or not', () => {
-    expect(IDENTIFIES).toEqual({ easy: false, normal: true, hard: true, veryHard: true });
+    expect(IDENTIFIES).toEqual({ easy: false, normal: true, hard: true, veryHard: true, impossible: true });
     const at = (difficulty: DifficultyId): Deed => ({ kind: 'sighted', kinds: ['hovercraft', 'trainEngine'], difficulty });
     for (const real of [RUN, null]) {
       expect(applyDeed(emptyRecord(), at('easy'), real).record).toEqual(emptyRecord());
@@ -339,14 +340,14 @@ describe('locks in the run setup', () => {
     expect(lockFor(emptyRecord(), { directive: 'breakthrough' }, ['firstExtraction'])?.commendation).toBe('deepStrike');
   });
 
-  it('an empty record opens the Class II, Decapitation, Easy and Normal, and runs of 1 and 3 sectors; it locks the other five hulls, two Directives, Hard, Very hard, and 5 sectors', () => {
+  it('an empty record opens the Class II, Decapitation, Easy and Normal, and runs of 1 and 3 sectors; it locks the other five hulls, two Directives, Hard, Very hard, Impossible, and 5 sectors', () => {
     const empty = emptyRecord();
     expect(HULLS.filter((hull) => lockFor(empty, { hull }) === null)).toEqual(['class2']);
     expect(DIRECTIVE_IDS.filter((directive) => lockFor(empty, { directive }) === null)).toEqual(['decapitation']);
     expect(DIFFICULTY_IDS.filter((difficulty) => lockFor(empty, { difficulty }) === null)).toEqual(['easy', 'normal']);
     expect(HULLS.map((hull) => lockFor(empty, { hull })?.commendation ?? null)).toEqual([null, 'objectiveTaken', 'trainspotter', 'skirtChaser', 'hardLine', 'directiveComplete']);
     expect(DIRECTIVE_IDS.map((directive) => lockFor(empty, { directive })?.commendation ?? null)).toEqual([null, 'firstExtraction', 'deepStrike']);
-    expect(DIFFICULTY_IDS.map((difficulty) => lockFor(empty, { difficulty })?.commendation ?? null)).toEqual([null, null, 'fullMeasure', 'hardCampaign']);
+    expect(DIFFICULTY_IDS.map((difficulty) => lockFor(empty, { difficulty })?.commendation ?? null)).toEqual([null, null, 'fullMeasure', 'hardCampaign', 'veryHardCampaign']);
     expect(SECTOR_MAP.sectorChoices).toEqual([1, 3, 5]);
     expect(SECTOR_MAP.sectorChoices.map((sectors) => lockFor(empty, { sectors })?.commendation ?? null)).toEqual([null, null, 'longCampaign']);
   });
@@ -378,7 +379,7 @@ describe('locks in the run setup', () => {
     expect(isEarned(campaign, 'hardCampaign')).toBe(true);
     expect(lockFor(campaign, { difficulty: 'veryHard' })).toBeNull();
     const veryHard = after([won('decapitation', 3, 'veryHard')]);
-    expect(veryHard.earned).toEqual(['directiveComplete', 'fullMeasure', 'longCampaign', 'hardLine', 'hardCampaign', 'decapitation']);
+    expect(veryHard.earned).toEqual(['directiveComplete', 'fullMeasure', 'longCampaign', 'hardLine', 'hardCampaign', 'veryHardCampaign', 'decapitation']);
     expect(after([won('decapitation', 1, 'veryHard')]).earned).toEqual(['directiveComplete', 'fullMeasure', 'hardLine', 'decapitation']);
     // Nothing below Hard counts toward it.
     expect(isEarned(after([won('decapitation', 5, 'normal')]).record, 'hardCampaign')).toBe(false);

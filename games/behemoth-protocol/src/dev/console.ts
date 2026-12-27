@@ -16,7 +16,7 @@ import { MODES } from '../content/modes';
 import { OBSTACLE_CLASSES } from '../content/obstacles';
 import { MATERIALS } from '../content/terrain';
 import { TRAILER_MODULES } from '../content/trailer';
-import { GRADES, TRACKS } from '../content/upgrades';
+import { ARMOR_GRADES, GRADES, TRACKS, type Gen } from '../content/upgrades';
 import { WEAPONS, type WeaponId } from '../content/weapons';
 import { parseApcLoad, type LampKind, type LampLever, type PageSetup, type SapperSetup, type TimeOfDay } from '../config';
 import { MissionBuilder } from './builder';
@@ -72,6 +72,7 @@ function tweakTables(): Record<string, object> {
     DIRECTIVES,
     MAP_EVENTS,
     GRADES,
+    ARMOR_GRADES,
     TRACKS,
     DEPOT_WEAPONS,
     DEPOT_ADDONS,
@@ -480,6 +481,8 @@ export class DevConsole {
       'lightTank',
     );
     const count = num(1, 1, 1);
+    // The generation it is spawned at (SPEC §8.2a): a regiment's riflemen and a jump pair all at it.
+    const gen = select([['1', 'Gen 1'], ['2', 'Gen 2'], ['3', 'Gen 3']], '1');
     const side = select(['near', 'auto', 'ahead', 'behind', 'left', 'right'], 'near');
     const salvo = num(6, 1, 1);
     const salvoSide = select(['ahead', 'behind', 'left', 'right'], 'ahead');
@@ -561,15 +564,16 @@ export class DevConsole {
         row(unit),
         row(
           count,
+          gen,
           side,
           button(
             'Spawn',
             this.act((_, w) => {
               let n = 0;
-              for (let i = 0; i < Number(count.value); i++) if (devSpawn(w, unit.value as EnemyId, side.value as DevSide)) n++;
+              for (let i = 0; i < Number(count.value); i++) if (devSpawn(w, unit.value as EnemyId, side.value as DevSide, Number(gen.value) as Gen)) n++;
               result.textContent = n > 0 ? `spawned ${n}` : ENEMIES[unit.value as EnemyId].spawn === 'water' ? 'no water in view for it' : 'no ground for it';
             }),
-            'near = on screen ahead; auto = the way the alert clock sends it; or from one side, off screen',
+            'At the generation picked. near = on screen ahead; auto = the way the alert clock sends it; or from one side, off screen',
           ),
           result,
         ),

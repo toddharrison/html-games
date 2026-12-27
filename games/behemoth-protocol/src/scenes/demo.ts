@@ -6,6 +6,7 @@ import { ADDONS, trailerOf, type AddonId } from '../content/addons';
 import { DEPOT_ADDONS, DEPOT_MODULES, DEPOT_WEAPONS } from '../content/depot';
 import { TRAILER_MODULES, type ModuleId } from '../content/trailer';
 import { WEAPONS, type WeaponId } from '../content/weapons';
+import { weaponName } from '../content/weaponGens';
 import { CONDITION } from '../content/tuning';
 import { CHASSIS, type ChassisId, type HardpointSize } from '../content/chassis';
 import { isRingMain } from '../sim/behemoth';
@@ -257,7 +258,7 @@ export function demoCaption(clip: DemoClip): string {
   const slots = slotsOf(b);
   const guns = b.hardpoints.flatMap((h) => {
     const slot = slots.find((s) => s.id === h.slot);
-    return h.weapon && slot && (slot.size === 'L' || isRingMain(slot)) ? [WEAPONS[h.weapon].name] : [];
+    return h.weapon && slot && (slot.size === 'L' || isRingMain(slot)) ? [weaponName(h.weapon, h.gen)] : [];
   });
   // Then what's in its deck bays (the Carrier's drones), by the module's name, a count for several of one.
   const held = (b.deck ?? []).flatMap((bay) => (bay ? [TRAILER_MODULES[bay.module].name] : []));

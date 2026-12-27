@@ -170,6 +170,7 @@ export const NOT_A_KIND = {
   rare: 'how it is bought (`drawUnit`, sim/spawner.ts)',
   ownStream: 'how it is bought (`drawUnit`, sim/spawner.ts)',
   theme: "the music's (`HeatGauge`)",
+  gen: "its generation: figures stepped on a copy of the row, read as any unit's are (`enemyAt`, content/enemyGens.ts)",
 } as const satisfies Partial<Record<OptionalField, string>>;
 
 /** A unit kind: every optional field of `EnemyDef` not in `NOT_A_KIND`, by the block's own name. */

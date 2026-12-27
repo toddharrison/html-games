@@ -1,4 +1,4 @@
-import { APC_ART, BOMB_TRUCK, GUN_TRUCK, HAUL, HEDGEHOG, hedgehogDeck, hedgehogEdge, hedgehogRim, HOVER, HT, LASER_LIGHT, LAYER, ML, MOBILE_POST, PD_MOUNT, RADAR, SCORCHER, SIEGE, WALKER } from '../oldPictures/placeholder';
+import { APC_ART, BOMB_TRUCK, GEN_BARS, GUN_TRUCK, HAUL, HEDGEHOG, hedgehogDeck, hedgehogEdge, hedgehogRim, HOVER, HT, LASER_LIGHT, LAYER, ML, MOBILE_POST, PD_MOUNT, RADAR, SCORCHER, SIEGE, WALKER } from '../oldPictures/placeholder';
 import { PAL } from '../palette';
 import { HEIGHTS } from './heights';
 import { dome, inset, paint, type LitPainter, type LitPicture, type Z } from './picture';
@@ -9,8 +9,8 @@ import type { Entry, LitFamily } from './family';
  * missile launcher, the mobile radar and its dish, the siege tank's hull, turret, and rear gun, the
  * twin's turret and the barrage tank's pod, the mobile command post, the hauler, the mine layer, the
  * gun truck, the hovercraft, the bomb truck, the spider walker (body, both steps, turret), the
- * Hedgehog and its two mounts, the Scorcher and its projector, the two point-defense mounts, and
- * every wreck. Each keeps the old art's shape, size, and pivot
+ * Hedgehog and its two mounts, the Scorcher and its projector, the two point-defense mounts, the
+ * bars any unit above Gen 1 carries beside it (SPEC §8.2a), and every wreck. Each keeps the old art's shape, size, and pivot
  * (render/oldPictures/placeholder.ts), drawn in the same order, so every pixel the old picture paints is painted
  * and no other; each material is one colour (the old lit edges, shaded rows, and lit glacis plates
  * are the hull's own red, and their shape is in the heights); the outline, panel seams, grilles,
@@ -695,6 +695,17 @@ function pointDefense(laser: boolean): LitPicture {
   });
 }
 
+/** A unit's generation bars (`gen_bars_2`, `gen_bars_3`, SPEC §8.2a): one pale bar or two in a dark edge, a low plate standing on nothing (the unit's view says how high it rides). */
+function genBars(gen: 2 | 3): LitPicture {
+  const { w } = GEN_BARS;
+  const h = GEN_BARS.h[gen];
+  const T = HEIGHTS.genBars;
+  return paint(w, h, (p) => {
+    p.rect(0, 0, w, h, OUT, T.edge);
+    for (let y = 1; y < h; y += 2) p.rect(1, y, w - 2, 1, PAL.amberHot, T.bar);
+  });
+}
+
 export function vehiclePictures(): Entry[] {
   return [
     ['ht_body', heavyBody(false)],
@@ -744,6 +755,8 @@ export function vehiclePictures(): Entry[] {
     ['scorcher_gun', scorcherGun()],
     ['pd_mount', pointDefense(false)],
     ['pd_laser_mount', pointDefense(true)],
+    ['gen_bars_2', genBars(2)],
+    ['gen_bars_3', genBars(3)],
   ];
 }
 

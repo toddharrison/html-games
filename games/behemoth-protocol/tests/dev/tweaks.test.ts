@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { ENEMIES } from '../../src/content/enemies';
+import { enemyAt, enemyWeaponAt } from '../../src/content/enemyGens';
+import { weaponAt } from '../../src/content/weaponGens';
+import { WEAPONS, withShell } from '../../src/content/weapons';
 import { leaves, TweakStore, type KeyValueStore } from '../../src/dev/tweaks';
 
 function memory(): KeyValueStore & { data: Map<string, string> } {
@@ -80,5 +84,37 @@ describe('dev console: tweaks', () => {
     const store = memory();
     store.setItem('behemoth-protocol/dev-tweaks', '{not json');
     expect(() => new TweakStore(tables(), store).apply()).not.toThrow();
+  });
+
+  it('reaches every generation: a unit or a weapon stepped after a tweak carries it, as does a gun loaded after it; reset, the table’s own again', () => {
+    const tw = new TweakStore({ ENEMIES, WEAPONS }, memory());
+    const shell = WEAPONS.heavyCannon.projectile;
+    if (shell.kind !== 'shell') throw new Error('the heavy cannon fires shells');
+    const [hp, reload, damage] = [ENEMIES.heavyTank.hp, WEAPONS.heavyCannon.reload, shell.damage];
+    // Made before the tweak, and kept.
+    const before = { tank: enemyAt('heavyTank', 3), gun: weaponAt('heavyCannon', 3), its: enemyWeaponAt(WEAPONS.heavyCannon, 3), ap: withShell(WEAPONS.heavyCannon, 'ap') };
+    try {
+      tw.set('ENEMIES', 'heavyTank.hp', 200);
+      tw.set('WEAPONS', 'heavyCannon.reload', 3);
+      tw.set('WEAPONS', 'heavyCannon.projectile.damage', 100);
+      expect(enemyAt('heavyTank', 3).hp).toBe(320);
+      expect(enemyAt('heavyTank', 3)).not.toBe(before.tank);
+      expect(weaponAt('heavyCannon', 3).reload).toBeGreaterThan(before.gun.reload);
+      expect(weaponAt('heavyCannon', 3).reload / 3).toBeCloseTo(before.gun.reload / reload, 2);
+      const stepped = enemyWeaponAt(WEAPONS.heavyCannon, 3).projectile;
+      expect(stepped.kind === 'shell' && stepped.damage).toBe(130);
+      expect(withShell(WEAPONS.heavyCannon, 'ap').reload).toBe(3);
+      // What was already made keeps what it was made with.
+      expect(before.tank.hp).toBe(Math.round(hp * 1.6));
+    } finally {
+      tw.reset();
+    }
+    expect(ENEMIES.heavyTank.hp).toBe(hp);
+    expect(enemyAt('heavyTank', 3).hp).toBe(Math.round(hp * 1.6));
+    expect(weaponAt('heavyCannon', 3).reload).toBe(before.gun.reload);
+    const back = enemyWeaponAt(WEAPONS.heavyCannon, 3).projectile;
+    expect(back.kind === 'shell' && back.damage).toBe(before.its.projectile.kind === 'shell' && before.its.projectile.damage);
+    expect(withShell(WEAPONS.heavyCannon, 'ap').reload).toBe(reload);
+    expect(shell.damage).toBe(damage);
   });
 });

@@ -189,7 +189,7 @@ describe("the page's setup (config.ts pageSetup)", () => {
     expect(apcFrom(of('apc=run'))).toStrictEqual({ how: 'run', load: null });
     expect(apcFrom(of('apc=drop&apcload=sappers,infantry/jumpTroops'))).toStrictEqual({ how: 'drop', load: { inside: ['sappers', 'infantry'], riders: 'jumpTroops' } });
     expect(devSwitchesFrom(of('god&speed=0.5'))).toStrictEqual({ god: true, freeze: false, nospawns: false, debug: false, speed: 0.5 });
-    expect(loadoutFrom(of('chassis=lance&trailer=missilePod,-&weapons=turret:heavyLaser'))).toStrictEqual({ chassis: 'lance', addons: [], bays: ['missilePod', null], deck: null, weapons: { turret: 'heavyLaser' }, shells: {}, bindings: {}, grades: {}, mods: {} });
+    expect(loadoutFrom(of('chassis=lance&trailer=missilePod,-&weapons=turret:heavyLaser'))).toStrictEqual({ chassis: 'lance', addons: [], bays: ['missilePod', null], deck: null, weapons: { turret: 'heavyLaser' }, shells: {}, bindings: {}, grades: {}, mods: {}, gens: {} });
     // The bot's dev flag is the caller's to say; a `?perf` of the caller's own fills in nothing here.
     expect(botFrom(of('bot=cautious'), false)).toBeNull();
     expect(botFrom(of('bot=cautious'), true)).toBe('cautious');

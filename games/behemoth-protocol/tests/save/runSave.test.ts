@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { clearRun, loadRun, parseRun, RUN_SAVE_KEY, saveRun, serializeRun, type StorageLike } from '../../src/save/runSave';
+import { clearRun, loadRun, parseRun, readBehemoth, RUN_SAVE_KEY, RUN_SAVE_VERSION, saveRun, serializeRun, type StorageLike } from '../../src/save/runSave';
 import { enterMapNode, newRun, restoreBehemoth } from '../../src/sim/run';
 import { generateMap, setRivers } from '../../src/sim/sectorMap';
 import { CHASSIS } from '../../src/content/chassis';
 import { DEPOT } from '../../src/content/tuning';
 import { applyAction, openDepot, quote } from '../../src/sim/depot';
+import { weaponAt } from '../../src/content/weaponGens';
+import { WEAPONS } from '../../src/content/weapons';
+import { practiceTrial } from '../../src/sim/practice';
 
 function memory(): StorageLike & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -346,5 +349,131 @@ describe('run save', () => {
     const store = memory();
     saveRun(newRun(1), store);
     expect([...store.data.keys()]).toEqual([RUN_SAVE_KEY]);
+  });
+});
+
+describe("the armor's grade in the run save (Dec 27, 2026)", () => {
+  /** A run at a depot, its depot's armor offer taken out: a v18 file as the game wrote it before the armor's grade. */
+  const before = () => {
+    const run = { ...newRun(4), battle: 1, salvage: 300, next: 'depot' as const };
+    const { armorOffer: _, ...depot } = openDepot({ seed: run.seed, battle: 1 }, run.behemoth);
+    return { ...run, depot };
+  };
+
+  it('a v18 file from before it loads with Gen 1 armor and no armor for sale, and the version stays 18', () => {
+    const text = JSON.stringify({ version: 18, run: before(), skirts: 37.5 });
+    expect(text).not.toContain('armorFit');
+    expect(text).not.toContain('armorOffer');
+    const loaded = parseRun(text)!;
+    expect(loaded).not.toBeNull();
+    expect(loaded.behemoth.armorFit).toBeUndefined();
+    expect(loaded.depot!.armorOffer).toBeUndefined();
+    expect(restoreBehemoth(loaded.behemoth, 0, 0).armor.rear.max).toBe(CHASSIS.class2.armor.rear);
+    expect(RUN_SAVE_VERSION).toBe(18);
+    expect(JSON.parse(serializeRun(loaded)).version).toBe(18);
+  });
+
+  it('an older version, through the migrations, loads with Gen 1 armor', () => {
+    const { map: _m, at: _a, path: _p, cache: _c, ...old } = { ...newRun(21), battle: 3, salvage: 90, next: 'depot' as const };
+    const loaded = parseRun(JSON.stringify({ version: 8, run: { ...old, depot: { actions: 2, stock: [], addons: [], modules: [], grades: [] } } }))!;
+    expect(loaded.behemoth.armorFit).toBeUndefined();
+    expect(loaded.depot!.armorOffer).toBeUndefined();
+    expect(restoreBehemoth(loaded.behemoth, 0, 0).armor.frontLeft.max).toBe(CHASSIS.class2.armor.frontLeft);
+  });
+
+  it('round-trips the grade and an armor offer, sold or not', () => {
+    for (const sold of [false, true]) {
+      const run = before();
+      run.behemoth.armorFit = { gen: 2 };
+      const withOffer = { ...run, depot: { ...run.depot, armorOffer: { gen: 3 as const, sold } } };
+      const loaded = parseRun(serializeRun(withOffer))!;
+      expect(loaded).toEqual(withOffer);
+      expect(restoreBehemoth(loaded.behemoth, 0, 0).armor.rear.max).toBe(Math.round(CHASSIS.class2.armor.rear * 1.25));
+    }
+  });
+
+  it('refuses a bad grade or a bad offer', () => {
+    for (const gen of [1, 4, '2', null]) {
+      const bad = JSON.parse(serializeRun(before()));
+      bad.run.behemoth.armorFit = { gen };
+      expect(parseRun(JSON.stringify(bad))).toBeNull();
+      const offer = JSON.parse(serializeRun(before()));
+      offer.run.depot.armorOffer = { gen, sold: false };
+      expect(parseRun(JSON.stringify(offer))).toBeNull();
+    }
+    const unsold = JSON.parse(serializeRun(before()));
+    unsold.run.depot.armorOffer = { gen: 2 };
+    expect(parseRun(JSON.stringify(unsold))).toBeNull();
+  });
+
+  it("a survivor's fit carries the grade, and a bad one is refused", () => {
+    const b = { ...newRun(6).behemoth, armorFit: { gen: 3 as const } };
+    expect(readBehemoth(RUN_SAVE_VERSION, JSON.parse(JSON.stringify(b)))).toEqual(b);
+    expect(readBehemoth(RUN_SAVE_VERSION, { ...b, armorFit: { gen: 5 } })).toBeNull();
+  });
+});
+
+describe("weapons' generations in the run save (Dec 27, 2026)", () => {
+  /** A run at a depot: a v18 file as the game wrote it before weapon generations (no weapon or stock item has one). */
+  const before = () => {
+    const run = { ...newRun(4), battle: 1, salvage: 300, next: 'depot' as const };
+    const depot = openDepot({ seed: run.seed, battle: 1 }, run.behemoth);
+    return { ...run, depot: { ...depot, stock: depot.stock.map(({ weapon, sold }) => ({ weapon, sold })) } };
+  };
+  const slot = (run: { behemoth: { hardpoints: { slot: string }[] } }, id: string) => run.behemoth.hardpoints.find((h) => h.slot === id)! as { slot: string; gen?: number; weapon: string | null };
+
+  it('a v18 file from before loads with every weapon at its first generation and none on any stock item, the version still 18', () => {
+    const old = before();
+    expect([...old.behemoth.hardpoints, ...old.depot.stock].some((x) => 'gen' in x)).toBe(false);
+    const text = JSON.stringify({ version: 18, run: old, skirts: 37.5 });
+    const loaded = parseRun(text)!;
+    expect(loaded).not.toBeNull();
+    expect(loaded.behemoth.hardpoints.some((h) => 'gen' in h)).toBe(false);
+    expect(loaded.depot!.stock.some((i) => 'gen' in i)).toBe(false);
+    expect(restoreBehemoth(loaded.behemoth, 0, 0).hardpoints.find((h) => h.slot.id === 'turret')!.weapon).toBe(WEAPONS.heavyCannon);
+    expect(JSON.parse(serializeRun(loaded)).version).toBe(18);
+  });
+
+  it('round-trips generations fitted, held for a loan, and in the stock', () => {
+    const run = before();
+    slot(run, 'turret').gen = 3;
+    slot(run, 'spine').gen = 2;
+    const withStock = { ...run, depot: { ...run.depot, stock: [{ weapon: 'railgun' as const, gen: 3 as const, sold: false }, { weapon: 'autocannon' as const, sold: true }] } };
+    const loaded = parseRun(serializeRun(withStock))!;
+    expect(loaded).toEqual(withStock);
+    expect(restoreBehemoth(loaded.behemoth, 0, 0).hardpoints.find((h) => h.slot.id === 'turret')!.weapon).toBe(weaponAt('heavyCannon', 3));
+    // A loan holding a Gen 2 gun.
+    const lent = practiceTrial({ ...before(), arsenal: undefined }, 'railgun', 999);
+    const held = { ...lent, loan: { ...lent.loan!, held: { ...lent.loan!.held, gen: 2 as const } } };
+    expect(parseRun(serializeRun(held))).toEqual(held);
+  });
+
+  it('refuses a generation the weapon does not come in, or one on an empty slot or a bad stock item', () => {
+    for (const [id, gen] of [['turret', 1], ['turret', 4], ['turret', '3'], ['turret', null]] as const) {
+      const bad = JSON.parse(serializeRun(before()));
+      bad.run.behemoth.hardpoints.find((h: { slot: string }) => h.slot === id).gen = gen;
+      // The heavy cannon has Gen 1: 1 is allowed (its first), the rest are not.
+      expect(parseRun(JSON.stringify(bad)) === null, `${id} ${gen}`).toBe(gen !== 1);
+    }
+    const titan = JSON.parse(serializeRun(before()));
+    Object.assign(titan.run.behemoth.hardpoints.find((h: { slot: string }) => h.slot === 'turret'), { weapon: 'titanCannon', gen: 1 });
+    expect(parseRun(JSON.stringify(titan))).toBeNull();
+    const empty = JSON.parse(serializeRun(before()));
+    Object.assign(empty.run.behemoth.hardpoints.find((h: { slot: string }) => h.slot === 'prow'), { weapon: null, ammo: null, gen: 2 });
+    expect(parseRun(JSON.stringify(empty))).toBeNull();
+    for (const item of [{ weapon: 'railgun', gen: 1, sold: false }, { weapon: 'autocannon', gen: 5, sold: false }, { weapon: 'bfr', gen: 2, sold: false }]) {
+      const bad = JSON.parse(serializeRun(before()));
+      bad.run.depot.stock = [item];
+      expect(parseRun(JSON.stringify(bad)), JSON.stringify(item)).toBeNull();
+    }
+  });
+
+  it("a survivor's fit carries its weapons' generations, and a bad one is refused", () => {
+    const b = structuredClone(newRun(6).behemoth);
+    b.hardpoints.find((h) => h.slot === 'turret')!.gen = 3;
+    expect(readBehemoth(RUN_SAVE_VERSION, JSON.parse(JSON.stringify(b)))).toEqual(b);
+    const bad = structuredClone(b);
+    (bad.hardpoints.find((h) => h.slot === 'turret')! as { gen: unknown }).gen = 7;
+    expect(readBehemoth(RUN_SAVE_VERSION, bad)).toBeNull();
   });
 });

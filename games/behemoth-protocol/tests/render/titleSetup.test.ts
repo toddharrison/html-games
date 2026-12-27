@@ -7,6 +7,7 @@ import { loadoutFrom } from '../../src/config';
 import { PARAM_DEFS, paramValue, paramValues } from '../../src/params';
 import { endlessSummary, HULL_CHOICES, machineHint, NO_EXTRACTION_ENTRY, NO_SURVIVORS, SETUP_ENTRIES, setupCursor, setupHint, setupSummary, startRefusal, stockSummary, survivorEnded, survivorFit, survivorName, survivorSummary, type Machine, type SetupKey } from '../../src/scenes/TitleScene';
 import { practiceRun } from '../../src/sim/practice';
+import { gensOf } from '../../src/content/weaponGens';
 import { emptyRecord, lockFor, withCommendation, withEverything } from '../../src/sim/record';
 import { setDevice } from '../../src/input/gamepad';
 import { wrapText } from '../../src/render/text/textLayout';
@@ -523,6 +524,27 @@ describe('the Select machine window (the user, Dec 22: "it should open the selec
     expect(survivorFit(strider!)).toMatch(/^Hvy laser, .*\. {2}4 add-ons\. {2}Deck: Drones\. {2}1 grade, 1 mod\.$/);
     expect(survivorFit(carrier!)).toMatch(/\. {2}4 add-ons\. {2}Trailer: Bunker, Msl pod, Drones\. {2}Deck: Drones, Hunters, Sentinels\. {2}2 grades, 1 mod\.$/);
     expect(survivorFit(dreadnought!)).toMatch(/^Titan, .*\. {2}7 add-ons\. {2}Trailer: Bunker, Drones, Hunters, Msl pod\. {2}3 grades, 3 mods\.$/);
+  });
+
+  it('a survivor\u2019s fit counts the armor\u2019s grade as one grade beside the core parts\u2019 (SPEC §8.2a)', () => {
+    const stock = sampleSurvivors(4)[3]!;
+    const armored = { ...stock, behemoth: { ...stock.behemoth, armorFit: { gen: 3 as const } } };
+    expect(survivorFit(armored)).toBe('Cannon, Autocannon, AP guns x2, Missiles, PD laser.  1 grade.');
+    const both = { ...armored, behemoth: { ...armored.behemoth, grades: { reactor: 2 as const } } };
+    expect(survivorFit(both)).toBe('Cannon, Autocannon, AP guns x2, Missiles, PD laser.  2 grades.');
+  });
+
+  it('a survivor\u2019s fit names a weapon above its first generation at it, each generation of a kind once, and still fits its two lines (SPEC §8.2a)', () => {
+    const stock = sampleSurvivors(4)[3]!;
+    const hardpoints = stock.behemoth.hardpoints.map((h) => (h.slot === 'turret' || h.slot === 'flankR' ? { ...h, gen: 3 as const } : h));
+    expect(survivorFit({ ...stock, behemoth: { ...stock.behemoth, hardpoints } })).toBe('Gen 3 cannon, Autocannon, AP guns, Gen 3 AP guns, Missiles, PD laser.');
+    // Every survivor's every weapon at Gen 3 (none on the trailer's pods, which have no generations).
+    for (const s of sampleSurvivors(8)) {
+      const all = s.behemoth.hardpoints.map((h) => (h.weapon && gensOf(h.weapon).includes(3) ? { ...h, gen: 3 as const } : h));
+      const fit = survivorFit({ ...s, behemoth: { ...s.behemoth, hardpoints: all } });
+      expect(fit).toMatch(/^Gen 3 /);
+      expect(wrapText(fit, 106).length, fit).toBeLessThanOrEqual(2);
+    }
   });
 });
 

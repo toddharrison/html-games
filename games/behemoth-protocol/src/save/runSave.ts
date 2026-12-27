@@ -13,8 +13,9 @@ import { DEPOT, EVENTS } from '../content/tuning';
 import { GRADES, trackLimit, TRACKS, type TrackId } from '../content/upgrades';
 import { TRAILER_MODULES } from '../content/trailer';
 import { TRIALS } from '../content/trials';
+import { gensOf } from '../content/weaponGens';
 import { BINDINGS, SHELL_TYPES, WEAPONS, type WeaponId } from '../content/weapons';
-import { callsignFor, RUN_NEXT, type BehemothSnapshot, type HardpointSnapshot, type RunState } from '../sim/run';
+import { callsignFor, RUN_NEXT, upgradesOf, type BehemothSnapshot, type HardpointSnapshot, type RunState } from '../sim/run';
 import { generateMap, INTEL_FIELDS, nodeAt, objectiveNode, setObjectiveModes, type MapPos, type SectorMap } from '../sim/sectorMap';
 import { fitChassis } from '../sim/upgrades';
 import { gameStore, SLUG, type StorageLike } from './store';
@@ -53,7 +54,11 @@ export const RUN_SAVE_KEY = `${SLUG}/${RUN_KEY}`;
  * the depot's actions bought (`DepotState.bought`, Dec 22, 2026; missing = none bought there); a
  * river battle on the map (`BattleIntel.river`, Dec 25, 2026; missing = no river, and only `true` is allowed);
  * the figure a Skimmer's skirt sections were saved against (`SaveFile.skirts`, Dec 26, 2026; missing = 25,
- * the figure before then: the sections' points are scaled to the share of the whole they had, `skirtsScaled`).
+ * the figure before then: the sections' points are scaled to the share of the whole they had, `skirtsScaled`);
+ * the armor's grade and a depot's armor for sale (`BehemothSnapshot.armorFit` and `DepotState.armorOffer`, Dec 27,
+ * 2026; missing = Gen 1 armor, and no armor for sale); a weapon's generation, fitted, held for a loan, and in a depot's
+ * stock (`HardpointSnapshot.gen` and `DepotStockItem.gen`, Dec 27, 2026; missing = the weapon's first generation, and
+ * only a generation the weapon comes in is allowed).
  * A survivor's fit (`save/survivors.ts`) is brought forward by these same migrations, as a run that
  * holds nothing but its `behemoth` (`readBehemoth`): a new one must cope with such a run.
  */
@@ -107,7 +112,7 @@ function readRun(file: unknown): RunState | null {
 function skirtsScaled(run: RunState, saved: number): RunState {
   const b = run.behemoth;
   if (b.chassis !== 'skimmer' || saved === SKIRTS) return run;
-  const u = { grades: b.grades, mods: b.mods };
+  const u = upgradesOf(b);
   const fitted = (hp: number) => fitChassis({ ...CHASSIS.skimmer, drive: { ...CHASSIS.skimmer.drive, sets: CHASSIS.skimmer.drive.sets.map((d) => ({ ...d, hp })) } }, u).drive.sets[0]!.hp;
   const now = fitted(SKIRTS);
   const was = fitted(saved);
@@ -393,13 +398,14 @@ function isRun(v: unknown): v is RunState {
       isNum(depot['actions']) &&
       isNum(depot['total']) &&
       Array.isArray(depot['stock']) &&
-      depot['stock'].every((i) => isObject(i) && typeof i['weapon'] === 'string' && i['weapon'] in WEAPONS && typeof i['sold'] === 'boolean') &&
+      depot['stock'].every((i) => isObject(i) && isWeapon(i['weapon']) && isWeaponGen(i['weapon'], i['gen']) && typeof i['sold'] === 'boolean') &&
       Array.isArray(depot['addons']) &&
       depot['addons'].every((i) => isObject(i) && typeof i['addon'] === 'string' && i['addon'] in ADDONS && typeof i['sold'] === 'boolean') &&
       Array.isArray(depot['modules']) &&
       depot['modules'].every((i) => isObject(i) && typeof i['module'] === 'string' && i['module'] in TRAILER_MODULES && typeof i['sold'] === 'boolean') &&
       Array.isArray(depot['grades']) &&
       depot['grades'].every((i) => isObject(i) && isCore(i['component']) && isGen(i['gen']) && typeof i['sold'] === 'boolean') &&
+      (depot['armorOffer'] === undefined || (isObject(depot['armorOffer']) && isGen(depot['armorOffer']['gen']) && typeof depot['armorOffer']['sold'] === 'boolean')) &&
       (depot['trial'] === undefined || (isObject(depot['trial']) && isTrialWeapon(depot['trial']['weapon']) && typeof depot['trial']['taken'] === 'boolean')) &&
       (depot['bought'] === undefined || (isNum(depot['bought']) && depot['bought'] >= 0))
     )
@@ -423,6 +429,8 @@ function isBehemoth(b: unknown): b is BehemothSnapshot {
   const armor = b['armor'];
   if (!isObject(armor) || !ARMOR_ARCS.every((a) => isNum(armor[a]))) return false;
   if (!isUpgrades(b['grades'], b['mods'])) return false;
+  const fit = b['armorFit'];
+  if (fit !== undefined && !(isObject(fit) && isGen(fit['gen']))) return false;
   const addons = b['addons'];
   if (!Array.isArray(addons)) return false;
   if (!addons.every((a) => isObject(a) && typeof a['id'] === 'string' && a['id'] in ADDONS && (a['hp'] === null || isNum(a['hp'])))) return false;
@@ -446,11 +454,14 @@ function isHardpoint(h: unknown): h is HardpointSnapshot {
     (h['weapon'] === null || isWeapon(h['weapon'])) &&
     (h['ammo'] === null || isNum(h['ammo'])) &&
     (h['binding'] === null || (typeof h['binding'] === 'string' && (BINDINGS as readonly string[]).includes(h['binding']))) &&
-    (h['shell'] === null || (typeof h['shell'] === 'string' && h['shell'] in SHELL_TYPES))
+    (h['shell'] === null || (typeof h['shell'] === 'string' && h['shell'] in SHELL_TYPES)) &&
+    (h['gen'] === undefined || (h['weapon'] !== null && isWeaponGen(h['weapon'] as WeaponId, h['gen'])))
   );
 }
 
 const isWeapon = (v: unknown): v is WeaponId => typeof v === 'string' && v in WEAPONS;
+/** A weapon's generation as saved: missing (its first), or one it comes in (`gensOf`). */
+const isWeaponGen = (weapon: WeaponId, gen: unknown): boolean => gen === undefined || gensOf(weapon).includes(gen as never);
 const isTrialWeapon = (v: unknown): boolean => isWeapon(v) && v in TRIALS;
 
 function isArsenal(a: unknown): boolean {

@@ -7,6 +7,7 @@ import { ENEMIES, type EnemyId } from '../content/enemies';
 import { MODES, type BattleModeId } from '../content/modes';
 import { TRAILER_MODULES } from '../content/trailer';
 import { forgetLoadedShells, WEAPONS, type RoundSpec, type WeaponId } from '../content/weapons';
+import { forgetSteppedWeapons } from '../content/weaponGens';
 import { botCommand } from '../input/demoBot';
 import { createDemoWorld, demoClip, demoLoadout, demoRun, type DemoClip } from '../scenes/demo';
 import * as TUNING from '../content/tuning';
@@ -1146,10 +1147,12 @@ export function withBenchPatch<T>(patch: BenchPatch | undefined, fn: () => T): T
     }
     // A gun loaded with a shell is a cached copy of the weapon: drop the copies on the way in and out.
     forgetLoadedShells();
+    forgetSteppedWeapons();
     return fn();
   } finally {
     undo.reverse().forEach((f) => f());
     forgetLoadedShells();
+    forgetSteppedWeapons();
   }
 }
 

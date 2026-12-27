@@ -1,6 +1,6 @@
 import type { AddonDef } from '../content/addons';
 import { ARMOR_ARCS, type AddonMount, type ChassisDef, type CoreComponent, type DriveSetDef, type HardpointSlotDef, type TurretDef } from '../content/chassis';
-import { armorPart, GRADES, TRACKS, type TrackId, type Upgrades } from '../content/upgrades';
+import { ARMOR_GRADES, armorPart, GRADES, TRACKS, type TrackId, type Upgrades } from '../content/upgrades';
 
 /**
  * Component upgrades (SPEC §5.6) applied to a chassis: the Behemoth is built from the *fitted*
@@ -19,9 +19,9 @@ export function modScale(u: Upgrades, part: string, track: TrackId): number {
   return 1 + modLevel(u, part, track) * TRACKS[track].per;
 }
 
-/** Tons the upgrades add: each grade over Gen 1, and every mod level. */
+/** Tons the upgrades add: each grade over Gen 1 (the armor's too), and every mod level. */
 export function upgradeMass(u: Upgrades): number {
-  let mass = 0;
+  let mass = u.armorFit ? ARMOR_GRADES[u.armorFit.gen].mass : 0;
   for (const c of CORE_COMPONENTS) {
     const gen = u.grades[c];
     if (gen) mass += GRADES[c][gen].mass;
@@ -37,7 +37,7 @@ export function upgradeMass(u: Upgrades): number {
  * and Load go on every one of the chassis' own drive sets (as the grade does on add-on sets).
  */
 export function fitChassis(base: ChassisDef, u: Upgrades): ChassisDef {
-  if (Object.keys(u.grades).length === 0 && Object.keys(u.mods).length === 0) return base;
+  if (Object.keys(u.grades).length === 0 && Object.keys(u.mods).length === 0 && !u.armorFit) return base;
   const grade = (c: CoreComponent) => {
     const gen = u.grades[c];
     return gen ? GRADES[c][gen] : null;
@@ -54,6 +54,7 @@ export function fitChassis(base: ChassisDef, u: Upgrades): ChassisDef {
   const f = grade('fireControl');
   const m = grade('magazine');
   const t = grade('treads');
+  const armor = u.armorFit ? ARMOR_GRADES[u.armorFit.gen].armor : 1;
 
   const slot = (def: HardpointSlotDef): HardpointSlotDef => {
     const out: HardpointSlotDef = { ...def, hp: Math.round(def.hp * modScale(u, def.id, 'harden')) };
@@ -96,7 +97,8 @@ export function fitChassis(base: ChassisDef, u: Upgrades): ChassisDef {
       blastRadius: base.reactor.blastRadius * blast,
       blastDamage: base.reactor.blastDamage * blast,
     },
-    armor: Object.fromEntries(ARMOR_ARCS.map((arc) => [arc, Math.round(base.armor[arc] * modScale(u, armorPart(arc), 'plate'))])) as ChassisDef['armor'],
+    // The armor's grade is every zone's; Plate multiplies what it gives.
+    armor: Object.fromEntries(ARMOR_ARCS.map((arc) => [arc, Math.round(base.armor[arc] * armor * modScale(u, armorPart(arc), 'plate'))])) as ChassisDef['armor'],
     turrets: base.turrets.map(ring),
     hardpoints: base.hardpoints.map(slot),
     addonMounts: Object.fromEntries(Object.entries(base.addonMounts).map(([id, def]) => [id, def && mount(def)])),

@@ -5,6 +5,7 @@ import type { BattleLayout } from '../../config';
 import type { ArmorArc } from '../../content/chassis';
 import { isDroneBay } from '../../content/trailer';
 import { SHELL_TYPES, WEAPONS, type Binding } from '../../content/weapons';
+import { genOf, weaponShort } from '../../content/weaponGens';
 import {
   autoGroupFor,
   deckId,
@@ -104,6 +105,37 @@ interface WeaponRow {
   /** The key and name at the left, the status at the right; the name gives way to the status. */
   text: TextRow;
   y: number;
+}
+
+/**
+ * The weapon strip's rows: one per trigger or auto group, identical weapons grouped together. A gun's
+ * generation and shell are part of what it is, so a Gen 3 cannon and a Gen 1 one on the same trigger,
+ * or two on different shells, are rows of their own.
+ */
+export function stripGroups(b: BehemothState): HardpointState[][] {
+  const rows: HardpointState[][] = [];
+  for (const binding of BINDING_ORDER) {
+    const groups = new Map<string, HardpointState[]>();
+    for (const h of b.hardpoints) {
+      // A gun on a turret that's on Auto lists among the autos, whatever its own binding.
+      if (!h.weapon || (firingBinding(b, h) === 'auto' ? 'auto' : h.binding) !== binding) continue;
+      const key = `${h.weapon.id}:${genOf(h.weapon)}:${h.shell ?? ''}`;
+      groups.set(key, [...(groups.get(key) ?? []), h]);
+    }
+    // Autos list in toggle-key order.
+    rows.push(...[...groups.values()].sort((x, y) => autoGroupFor(b, x[0]!) - autoGroupFor(b, y[0]!)));
+  }
+  return rows;
+}
+
+/**
+ * A strip row's name: the weapon's short name at its generation, its shell, and how many. The strip is
+ * narrow, so a generation is written short here alone ("G3 cannon", where everywhere else has "Gen 3 cannon").
+ */
+export function stripName(mounts: readonly HardpointState[]): string {
+  const w = mounts[0]!.weapon!;
+  const shell = mounts[0]!.shell;
+  return `${weaponShort(w.id, genOf(w)).replace(/^Gen /, 'G')}${shell ? ` ${SHELL_TYPES[shell].short}` : ''}${mounts.length > 1 ? ` x${mounts.length}` : ''}`;
 }
 
 /** Top of the weapon strip in the left panel, and the spacing between rows: `ROW_H` with room, down to `ROW_MIN` when a big loadout crowds it. */
@@ -214,21 +246,7 @@ export class Hud {
     this.reactor = row(46, 'Reactor');
     this.power = row(66, 'Power');
 
-    // Weapon strip: one row per trigger or auto group, identical weapons grouped together.
-    const groupsByBinding: HardpointState[][] = [];
-    for (const binding of BINDING_ORDER) {
-      const groups = new Map<string, HardpointState[]>();
-      for (const h of b.hardpoints) {
-        // A gun on a turret that's on Auto lists among the autos, whatever its own binding.
-        if (!h.weapon || (firingBinding(b, h) === 'auto' ? 'auto' : h.binding) !== binding) continue;
-        // A gun's shell is part of what it is: different shells get their own rows.
-        const key = `${h.weapon.id}:${h.shell ?? ''}`;
-        groups.set(key, [...(groups.get(key) ?? []), h]);
-      }
-      // Autos list in toggle-key order.
-      const ordered = [...groups.values()].sort((x, y) => autoGroupFor(b, x[0]!) - autoGroupFor(b, y[0]!));
-      groupsByBinding.push(...ordered);
-    }
+    const groupsByBinding = stripGroups(b);
 
     // Key hints for the keyboard and mouse, or the pad's (the same number of lines), whichever
     // was used last. Laid out first: the weapon strip takes the room that's left above them.
@@ -265,11 +283,8 @@ export class Hud {
     this.rowH = Math.max(ROW_MIN, Math.min(ROW_H, Math.floor(stripRoom / Math.max(1, groupsByBinding.length))));
     this.rowBar = this.rowH >= 12 ? 8 : 6;
     for (const mounts of groupsByBinding) {
-      const w = mounts[0]!.weapon!;
-      const shell = mounts[0]!.shell;
-      const name = `${w.short}${shell ? ` ${SHELL_TYPES[shell].short}` : ''}${mounts.length > 1 ? ` x${mounts.length}` : ''}`;
       const y = STRIP_Y + this.rows.length * this.rowH;
-      this.rows.push({ mounts, name, text: row(y, '', PAL.hudText), y });
+      this.rows.push({ mounts, name: stripName(mounts), text: row(y, '', PAL.hudText), y });
     }
 
     // The right panel is headed with the Behemoth's callsign, over the machine itself: drawn at

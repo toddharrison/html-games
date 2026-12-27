@@ -1,7 +1,9 @@
 import { ENEMIES, type EnemyDef, type EnemyId, type WaveSide } from '../content/enemies';
+import { enemyAt, enemyGenOdds } from '../content/enemyGens';
 import { isWet, MATERIALS } from '../content/terrain';
 import { LAST_STAND, SPAWNER } from '../content/tuning';
-import type { Rng } from './rng';
+import type { Gen } from '../content/upgrades';
+import { Rng, hashSeed } from './rng';
 import { frameRight } from './frame';
 import { riverSpot } from './boat';
 import { ashore, bankAt, keptAshore, landNear, landRows } from './banks';
@@ -9,6 +11,7 @@ import { bayEntry } from './monolith';
 import type { World } from './world';
 import type { Enemy } from './entities';
 import { firstHook, kindsOf } from './unitKinds';
+import { startsInTrench } from './trenches';
 
 /**
  * Where units enter the field, shared by the defenders, the alert clock's waves (`encounter.ts`),
@@ -40,6 +43,43 @@ export function drawUnit(rng: Rng, mix: Partial<Record<EnemyId, number>>, room: 
     if (rare.chance(sum(odd) / sum(ids))) return rare.weighted(odd, weight) ?? null;
   }
   return rng.weighted(ids.filter((id) => !ENEMIES[id].rare), weight) ?? null;
+}
+
+/**
+ * How a battle's units get their generations (SPEC §8.2a): by `sector`'s odds (`enemyGenOdds`), or all
+ * at `force` (practice). `rng` is the stream the alert clock's and the last stand's rolls are made on
+ * (none when forced: nothing is drawn); a post rolls on a stream of its own (`planDefenders`). Absent
+ * wherever no unit can be above Gen 1 (sector 1, or forced to 1), so nothing is drawn or kept there.
+ */
+export interface EnemyGens {
+  sector: number;
+  force?: Gen;
+  rng?: Rng;
+}
+
+/** The salts of the generations' streams: a battle's posts' (with the post's index) and its waves'. */
+export const GEN_SALT = { posts: 0x6e47, waves: 0x6e48 };
+
+/** A battle's generations from its sector (1 and up; missing, 1) and a forced generation; undefined where every unit is Gen 1. */
+export function enemyGens(seed: number, sector = 1, force?: Gen): EnemyGens | undefined {
+  if (force === 1 || (force === undefined && sector <= 1)) return undefined;
+  return force ? { sector, force } : { sector, rng: new Rng(hashSeed(seed, GEN_SALT.waves)) };
+}
+
+const GENS: readonly Gen[] = [1, 2, 3];
+
+/**
+ * The generation of a purchase (a unit by its id, or anything else by its price at each generation), once
+ * it has been drawn as it always was (by its Gen 1 price): the forced one, or one rolled on `rng` by the
+ * sector's odds; then, where `room` (threat) can't pay its price there, the highest below it that it
+ * can, Gen 1 at worst. Gen 1, with nothing drawn, without `gens`.
+ */
+export function rollGen(gens: EnemyGens | undefined, what: EnemyId | ((gen: Gen) => number), room: number, rng = gens?.rng): Gen {
+  if (!gens) return 1;
+  const price = typeof what === 'string' ? (g: Gen) => enemyAt(what, g).threat : what;
+  let gen = gens.force ?? rng!.weighted(GENS, (g) => enemyGenOdds(gens.sector, g))!;
+  while (gen > 1 && price(gen) > room) gen = (gen - 1) as Gen;
+  return gen;
 }
 
 /** The cheapest unit a mix draws (its threat), or Infinity for none. */
@@ -82,16 +122,18 @@ export function liveThreat(w: World): number {
 
 /**
  * A random cover tile between `from` and `to` (world x) that's ahead of the frame, so troops are
- * already dug in when the Behemoth gets there. Null if there's none.
+ * already dug in when the Behemoth gets there. Not a trench for a unit that doesn't start in one
+ * (`def`, `startsInTrench`: a sapper team). Null if there's none.
  */
-export function coverSpot(w: World, from: number, to: number): { x: number; y: number } | null {
+export function coverSpot(w: World, from: number, to: number, def: EnemyDef): { x: number; y: number } | null {
   const t = w.terrain;
   const ts = t.tileSize;
   const c0 = Math.floor(Math.max(from, frameRight(w.frame) + SPAWNER.coverBand[0]) / ts);
   const c1 = Math.floor(to / ts);
+  const takesTrench = startsInTrench(def);
   const tiles: { c: number; r: number }[] = [];
   for (let c = c0; c <= c1; c++) {
-    for (let r = 0; r < t.rows; r++) if (t.isCover(c, r)) tiles.push({ c, r });
+    for (let r = 0; r < t.rows; r++) if (t.isCover(c, r) && (takesTrench || t.tile(c, r)!.mat !== 'trench')) tiles.push({ c, r });
   }
   if (tiles.length === 0) return null;
   const { c, r } = w.rng.pick(tiles);

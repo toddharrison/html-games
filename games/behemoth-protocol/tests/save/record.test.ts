@@ -74,7 +74,7 @@ const locked = (r: ServiceRecord, released: readonly CommendationId[] = []) => [
   ...SECTOR_MAP.sectorChoices.filter((sectors) => lockFor(r, { sectors }, released)),
   ...(lockFor(r, { noExtraction: true }, released) ? ['noExtraction'] : []),
 ];
-const EVERY_LOCK = ['lance', 'strider', 'skimmer', 'dreadnought', 'carrier', 'interdiction', 'breakthrough', 'hard', 'veryHard', 5, 'noExtraction'];
+const EVERY_LOCK = ['lance', 'strider', 'skimmer', 'dreadnought', 'carrier', 'interdiction', 'breakthrough', 'hard', 'veryHard', 'impossible', 5, 'noExtraction'];
 
 describe('the service record save', () => {
   it('saves to its own namespaced, versioned key and reads back what it wrote', () => {

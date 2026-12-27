@@ -29,7 +29,8 @@ import { DIAG, levelOf, Pen, TONES, type Level } from './style';
  * stock item fits shows a dashed ghost riding the axis into the socket; a scan line sweeps the
  * display; the reactor's core beats and a critical edge flashes. Empty slots and bays are dashed
  * outlines on their axes. Grade pips (Gen 2, 3) sit over a core part's top-right corner (the
- * treads': on the belt by the front). It redraws every frame.
+ * treads': on the belt by the front; the armor's: on the hull's deck, just behind the nose). It
+ * redraws every frame.
  *
  * Files: index.ts (the drawing), layout.ts (the shape of a hull's layout; the trailer's row), kit.ts
  * (weapons, modules, tread belts), style.ts (colors, the pen), raster.ts (whole-pixel shapes,
@@ -192,6 +193,10 @@ export function drawProfile(g: Phaser.GameObjects.Graphics, s: BehemothSnapshot,
   }
   for (const arc of ['rear', 'left', 'frontLeft'] as const) pen.part(new Mask().poly(L.armor[arc]), levelOf(s.armor[arc] / c.armor[arc]), time);
   pen.runs(hull.edge(), hullEdge);
+  // The armor's grade pips (Gen 2, 3): on the deck, just behind where its top edge ends at the nose.
+  const top = Math.min(...L.hull.map((p) => p[1]));
+  const deckEnd = Math.max(...L.hull.filter((p) => p[1] === top).map((p) => p[0]));
+  for (let i = 1; i < (s.armorFit?.gen ?? 1); i++) pen.rect(deckEnd - 3 - 3 * i, top + 3, 2, 2, DIAG.bright);
   if (f.selected === 'armor' || f.hover === 'armor') {
     const xs = L.hull.map((p) => p[0]);
     const ys = L.hull.map((p) => p[1]);

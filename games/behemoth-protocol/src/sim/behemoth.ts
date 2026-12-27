@@ -2,6 +2,7 @@ import { ADDONS, hasIntegrity, trailerOf, type AddonDef, type AddonId, type Trai
 import { ARMOR_ARCS, CHASSIS, type ArmorArc, type ChassisDef, type CoreComponent, type HardpointSlotDef, type TurretDef } from '../content/chassis';
 import { isDroneBay, moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
 import { NO_UPGRADES, type Upgrades } from '../content/upgrades';
+import { genOf, weaponAt } from '../content/weaponGens';
 import { DEGRADE, DETONATION, FIRE_CONTROL, MAGAZINE, MASS, MOVEMENT, RAM, TRAILER, WADING } from '../content/tuning';
 import { defaultBinding, shellsOf, WEAPONS, withShell, type Binding, type ShellType, type StrikeFocus, type WeaponDef } from '../content/weapons';
 import type { SimEvent } from './events';
@@ -983,7 +984,8 @@ export function revealRadius(b: BehemothState): number {
  */
 export function loadShell(h: HardpointState, shell: ShellType | null): void {
   if (!h.weapon) return;
-  const base = WEAPONS[h.weapon.id];
+  // The gun at its own generation (a stepped gun carries it), unloaded.
+  const base = weaponAt(h.weapon.id, genOf(h.weapon));
   const ok = shell !== null && shellsOf(base).indexOf(shell) > 0;
   h.shell = ok ? shell : null;
   h.weapon = withShell(base, h.shell);

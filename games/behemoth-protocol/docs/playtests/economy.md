@@ -15,3 +15,21 @@ Notes and results for the open task "Playtest and tune the economy" ([TODO.md](.
 - Salvage and ammo: encounter kill salvage is ~20% below the old spawner (§16 Q22); missiles are ~4× more plentiful per rearm since ammo counts shots; terrain costs 10–25 tread HP a battle (§16 Q16)
 - Threat: the siege tank is rare at sector 1 (§16 Q30); most field batteries die before their second volley (§16 Q29); hovercraft die on open ground before a pass lands
 - Feel: the hull's ~41° turn; smoke volume, the tread pod's white flash, heat rates (`HEAT_PER_SHOT`); thin ice is a ford in practice
+
+## Hard, Very hard, and Impossible on the autopilot (Dec 27, 2026)
+
+Measured as the Impossible difficulty was built (SPEC §3 "Difficulty", §15 "Impossible (Dec 27)", §16 Q106). Forty seeded three-sector runs a difficulty (seeds 1 to 40, each its seed's Directive), a stock Class II on the autopilot's standard style, by the run bench's own loop (`~/.claude/projects/-Users-todd-Projects-html-games/behemoth-impossible/out/measure.mjs`, its table in `out/table.md`). Two other builders were changing battles in the same tree at the time (trenches dug by posts, the armor's grade), so these are numbers of the tree as it stood that hour. Nothing was tuned to them.
+
+| | Hard | Very hard | Impossible |
+|---|---|---|---|
+| Runs won / failed / destroyed | 0 / 0 / 40 | 0 / 0 / 40 | 0 / 0 / 40 |
+| Mean sector reached | 1.30 | 1.13 | 1.07 |
+| Runs reaching sector 3 | 4 | 0 | 0 |
+| Battles won a run | 2.83 | 1.98 | 1.70 |
+| Battles won of fought, sectors 1, 2, 3 | 95 of 127, 16 of 20, 2 of 6 | 74 of 109, 5 of 10, none | 68 of 105, 0 of 3, none |
+| Armor lost in a battle won | 31% | 32% | 37% |
+| Treads lost in a battle won | 35% | 37% | 37% |
+| Mean battle won | 112 s | 110 s | 110 s |
+| Mean sector-1 threat | 8.37 | 9.41 | 10.81 |
+
+The autopilot completed no run on any of the three, so it cannot say how hard Impossible is for a player who has beaten Very hard. Each step up shortens its runs. In the battles it does win, Impossible costs a little more armor and the same treads and time, so the extra threat shows as fewer battles survived, not as harder wins.

@@ -7,6 +7,7 @@ import { ARMOR_ARCS } from '../content/chassis';
 import { ENEMIES } from '../content/enemies';
 import { DEPOT, DIRECTIVE } from '../content/tuning';
 import { WEAPONS } from '../content/weapons';
+import { weaponName } from '../content/weaponGens';
 import { CALLSIGNS } from '../content/callsigns';
 import { DIFFICULTIES } from '../content/difficulties';
 import { DIRECTIVES } from '../content/directives';
@@ -492,7 +493,8 @@ export class MapScene extends Phaser.Scene {
         // Weapons are drawn on a stream of their own, so this is what the depot will sell.
         const { stock, trial } = openDepot(this.run, this.run.behemoth, depotKey(pos), pos.sector);
         t('Weapons for sale', PAL.hudDim);
-        for (const item of stock) t(WEAPONS[item.weapon].name, PAL.hudText, 4);
+        // At its generation: the widest, "Gen 3 ballistic missile launcher", is 32 of the line's 38 characters.
+        for (const item of stock) t(weaponName(item.weapon, item.gen), PAL.hudText, 4);
         if (trial) {
           t('On trial', PAL.hudDim);
           t(WEAPONS[trial.weapon].name, PAL.amber, 4);

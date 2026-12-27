@@ -1,6 +1,7 @@
 import { DOCTRINES } from '../content/doctrines';
 import { MODES } from '../content/modes';
 import type { EnemyId } from '../content/enemies';
+import type { Gen } from '../content/upgrades';
 import { BOATS, CAMERA, ENCOUNTER, PURSUIT, RUN, SPAWNER, TERRAIN_GEN, TRAIN } from '../content/tuning';
 import {
   hitched,
@@ -20,7 +21,7 @@ import type { ConditionId } from '../content/conditions';
 import { stepDrones } from './drones';
 import { groundMix, leash, waveMix } from './boat';
 import { farBankMost } from './banks';
-import { createEncounter, homeMix, REGIMENT_SALT, stepEncounter, type EncounterState } from './encounter';
+import { createEncounter, holdLine, homeMix, REGIMENT_SALT, stepEncounter, type EncounterState } from './encounter';
 import { createEndless, endlessLineX, stepSupplyLine, type EndlessOptions, type EndlessState } from './endless';
 import { stepReactor } from './detonation';
 import { endVolleys, stepEnemies } from './enemies';
@@ -54,6 +55,7 @@ import { paySalvage } from './salvage';
 import { stepRadars } from './radar';
 import { stepLeftLanes } from './laser';
 import { stepTrenchCall } from './trenches';
+import { enemyGens, type EnemyGens } from './spawner';
 
 /** The whole battle state plus the fixed-step update that advances it. */
 
@@ -74,6 +76,12 @@ export interface WorldOptions {
   /** The doctrine's split between posts and waves (multipliers, default 1; `battleForces`). */
   postScale?: number;
   waveScale?: number;
+  /**
+   * Trenches (SPEC §4.5 "Where they are"): the chance a post with troops on foot that start in one digs
+   * it (`Forces.dig`), and a Breach's line has one (`holdLine`), whatever the chance. Missing: nothing digs
+   * (a run's opening battle, `?dig=none`, the attract mode, the tests).
+   */
+  dig?: number;
   /** Distance from the start to the extraction line (default `RUN.battleLength`). */
   battleLength?: number;
   /** The battle's mode and strength (SPEC §4.4); default a plain Assault. */
@@ -89,6 +97,10 @@ export interface WorldOptions {
    * no discoveries are called (tests, the attract mode).
    */
   discovered?: readonly EnemyId[];
+  /** A trench has been seen before (`save/discoveries.ts`), so its banner, a first sighting, is not made again. Read only with `discovered`. */
+  trenchSeen?: boolean;
+  /** The enemy's generations above Gen 1 seen before (`save/discoveries.ts`), so each one's banner, a first sighting, is not made again (SPEC §8.2a). Read only with `discovered`. */
+  gensSeen?: readonly Gen[];
   /** The run's difficulty bonus on salvage earned (×, default 1; `DIFFICULTIES`). */
   salvageScale?: number;
   /**
@@ -112,6 +124,14 @@ export interface WorldOptions {
    * §W4, `placeFarBank`), in place of what its threat buys (`farBankMost`). No effect on a battle with no river.
    */
   farBank?: number;
+  /**
+   * The sector the enemy's generations are rolled by (SPEC §8.2a; 1 and up): a run's battle's node's,
+   * or practice's (`?sector`). Missing or 1: every unit Gen 1, and nothing drawn. An endless world reads
+   * its supply lines instead (`EndlessOptions`).
+   */
+  sector?: number;
+  /** Practice (`?enemygen`): every unit bought from the threat at this generation, where the threat can pay it; 1: nothing drawn. Missing: the sector's odds. */
+  enemyGen?: Gen;
 }
 
 /** A river battle's river as asked for: on, its side the seed's, or starting down the left or the right of the screen. */
@@ -175,10 +195,17 @@ export interface World {
   chargeCalled?: true;
   /**
    * A trench dug this battle (`sim/trenches.ts`): the world x of the nearest not yet in view, which the
-   * banner waits on (`stepTrenchCall`), or `'called'` once it has gone up (once a battle). Absent in a
-   * battle with no trench.
+   * banner waits on (`stepTrenchCall`), or `'called'` once it has gone up, or from the start when one has
+   * been seen before (`WorldOptions.trenchSeen`: once ever). Absent in a battle with no trench.
    */
   trenchCall?: number | 'called';
+  /**
+   * The enemy's generations above Gen 1 whose banner is not to be made (SPEC §8.2a): those seen before
+   * (`WorldOptions.gensSeen`, once ever) and those called this battle (`sight`, sim/enemies.ts). Put on
+   * the world at its start only where a unit above Gen 1 can be bought (`gens`, or an endless run that
+   * can come to them), and otherwise by the first such unit in view; absent while there is none.
+   */
+  genCall?: Gen[];
   /** The drones' once-a-battle revive: drone-seconds of work done while it's under way. */
   revive: { work: number } | null;
   /** The revive has been used this battle (it worked). */
@@ -210,6 +237,8 @@ export interface World {
   condition: ConditionState | null;
   /** Unit kinds seen so far this run, this battle's included (SPEC §7.4 callouts, §9 first sight). */
   sighted: EnemyId[];
+  /** What the enemy's generations are rolled by as units are bought (SPEC §8.2a, `rollGen`); absent where every unit is Gen 1 (sector 1, or forced to 1). */
+  gens?: EnemyGens;
   /** Unit kinds ever met, this battle's included; null when discoveries aren't called (SPEC §9). */
   discovered: EnemyId[] | null;
   stats: BattleStats;
@@ -297,6 +326,7 @@ export function createWorld(opts: WorldOptions): World {
   // Beside a rail line it starts in the lane, on the line's wide side; beside a river, in the lane on the land side.
   const behemoth = restoreBehemoth(opts.behemoth ?? newRun(opts.seed).behemoth, startX, terrain.hasLine || recipe.river ? terrain.laneY(START_X) : terrain.height / 2);
   const frame = createFrame({ ...CAMERA, width: opts.frameWidth }, frameFocus(behemoth), behemoth.chassis.speed.cruise);
+  const gens = enemyGens(opts.seed, opts.sector, opts.enemyGen);
   const world: World = {
     seed: opts.seed,
     tick: 0,
@@ -339,7 +369,7 @@ export function createWorld(opts: WorldOptions): World {
     mix: mode.train ? mode.train.waves : waveMix(mix),
     encounter: createEncounter(
       opts.seed,
-      { threat, mix, postScale: (opts.postScale ?? 1) * mode.posts, waveScale: opts.waveScale ?? 1, alertPace: opts.alertPace ?? 1, ...(farBank > 0 ? { farBank } : {}) },
+      { threat, mix, postScale: (opts.postScale ?? 1) * mode.posts, waveScale: opts.waveScale ?? 1, alertPace: opts.alertPace ?? 1, ...(farBank > 0 ? { farBank } : {}), ...(opts.dig !== undefined ? { dig: opts.dig } : {}), ...(gens ? { gens } : {}) },
       startX,
       // An endless world's posts are laid a stretch at a time (`createEndless`): none here.
       endless ? startX : exitX,
@@ -352,8 +382,13 @@ export function createWorld(opts: WorldOptions): World {
     lastStand: null,
     endless: null,
     condition: createCondition(opts.condition ?? null, opts.seed),
+    ...(gens ? { gens } : {}),
     sighted: [...(opts.sighted ?? [])],
     discovered: opts.discovered ? [...opts.discovered] : null,
+    // A trench seen before calls nothing (`trenchDug`); otherwise the field is there only once one is dug.
+    ...(opts.discovered && opts.trenchSeen ? { trenchCall: 'called' as const } : {}),
+    // The generations seen before, only where one can be bought (a dev spawn above Gen 1 elsewhere calls its banner again, once a battle).
+    ...(opts.discovered && opts.gensSeen?.length && (gens || (opts.endless && opts.endless.enemyGen !== 1)) ? { genCall: [...opts.gensSeen] } : {}),
     trial: startTrial(opts.trial),
     stats: { kills: 0, blastKills: 0, salvage: 0, blastBest: null },
     salvageScale: opts.salvageScale ?? 1,
@@ -365,7 +400,9 @@ export function createWorld(opts: WorldOptions): World {
   if (mode.monolith) openOnMonolith(world, (world.monolith = createMonolith(world, spec?.monolith)));
   ensureTerrain(world);
   world.cityGun = planCityGun(world, startX, opts.cityGun);
-  if (endless) world.endless = createEndless(world, endless.startLine);
+  // A Breach line's trench, held by the troops of the post nearest it (SPEC §4.5), in a battle that digs.
+  if (opts.dig !== undefined && world.objective.fortress) holdLine(world.encounter.posts, world.objective.fortress.x);
+  if (endless) world.endless = createEndless(world, endless);
   if (spec) startObjective(world, spec);
   return world;
 }

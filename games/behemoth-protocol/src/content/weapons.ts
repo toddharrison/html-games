@@ -370,7 +370,8 @@ export function shellsOf(weapon: WeaponDef): ShellType[] {
   return Object.keys(weapon.shells ?? {}) as ShellType[];
 }
 
-const loaded = new Map<string, WeaponDef>();
+/** The loaded guns, by the gun they were loaded from (a weapon's generations are different guns) and shell. */
+const loaded = new Map<WeaponDef, Map<ShellType, WeaponDef>>();
 
 /**
  * The gun loaded with a shell: the same weapon firing that shell's projectile. Cached, so each
@@ -379,11 +380,12 @@ const loaded = new Map<string, WeaponDef>();
 export function withShell(weapon: WeaponDef, shell: ShellType | null): WeaponDef {
   const spec = shell === null ? undefined : weapon.shells?.[shell];
   if (!spec || spec === weapon.projectile) return weapon;
-  const key = `${weapon.id}:${shell}`;
-  let w = loaded.get(key);
+  let guns = loaded.get(weapon);
+  if (!guns) loaded.set(weapon, (guns = new Map()));
+  let w = guns.get(shell!);
   if (!w) {
     w = { ...weapon, projectile: spec };
-    loaded.set(key, w);
+    guns.set(shell!, w);
   }
   return w;
 }

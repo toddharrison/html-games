@@ -7,7 +7,8 @@ import { MAP_EVENTS, type EventEffect, type EventPart } from '../content/mapEven
 import { MODES } from '../content/modes';
 import { TRAILER_MODULES } from '../content/trailer';
 import { DEPOT } from '../content/tuning';
-import { gradeName, TRACKS } from '../content/upgrades';
+import { gradeName, TRACKS, type Gen } from '../content/upgrades';
+import { weaponName, weaponPrice } from '../content/weaponGens';
 import { WEAPONS, type WeaponId } from '../content/weapons';
 import { allowedBindings, bayId, deckId } from '../sim/behemoth';
 import {
@@ -231,9 +232,9 @@ function wantsOf(run: RunState, step: DepotStep, p: DepotPolicy): Want[] {
     case 'bind':
       // A gun the battle bot fires only in close goes onto Auto, where it fires at any range.
       return slotsOf(s).flatMap((def): Want[] => {
-        const weapon = s.hardpoints.find((h) => h.slot === def.id)?.weapon;
-        if (!weapon || bindingOf(s, def.id) !== 'rmb' || !allowedBindings(WEAPONS[weapon], def).includes('auto')) return [];
-        return [{ action: { kind: 'bind', slot: def.id, binding: 'auto' }, why: line(`${WEAPONS[weapon].name} onto Auto`) }];
+        const h = s.hardpoints.find((hp) => hp.slot === def.id);
+        if (!h?.weapon || bindingOf(s, def.id) !== 'rmb' || !allowedBindings(WEAPONS[h.weapon], def).includes('auto')) return [];
+        return [{ action: { kind: 'bind', slot: def.id, binding: 'auto' }, why: line(`${weaponName(h.weapon, h.gen)} onto Auto`) }];
       });
     case 'guns':
       return guns(run.depot!, s, p);
@@ -264,8 +265,8 @@ function partName(part: string): string {
 
 /** A hardpoint's weapon or a bay's module, by its id, for a line. */
 function thingName(s: BehemothSnapshot, id: string): string {
-  const weapon = s.hardpoints.find((h) => h.slot === id)?.weapon;
-  if (weapon) return WEAPONS[weapon].name;
+  const h = s.hardpoints.find((hp) => hp.slot === id);
+  if (h?.weapon) return weaponName(h.weapon, h.gen);
   const bay = bayPart(s, id);
   return bay ? TRAILER_MODULES[bay.module].name : id;
 }
@@ -301,7 +302,7 @@ function repairs(s: BehemothSnapshot): Want[] {
     const share = 1 - missing / max;
     by.armor.push({ action: { kind: 'repairArmor' }, why: line(`Re-plates armor (${pct(share)})`), max, share });
   }
-  for (const h of s.hardpoints) if (h.weapon) add('guns', part(h.slot, WEAPONS[h.weapon].name));
+  for (const h of s.hardpoints) if (h.weapon) add('guns', part(h.slot, weaponName(h.weapon, h.gen)));
   for (const id of bayIds(s)) {
     const bay = bayPart(s, id);
     if (bay && bay.hp !== null) add('bays', part(id, TRAILER_MODULES[bay.module].name));
@@ -316,9 +317,9 @@ function bayIds(s: BehemothSnapshot): string[] {
   return [...trailer, ...deck].filter((id) => hasBay(s, id));
 }
 
-/** What a weapon is worth, by its depot price (a weapon no depot sells is never swapped out). */
-function worth(weapon: WeaponId): number {
-  return DEPOT_WEAPONS[weapon]?.price ?? Infinity;
+/** What a weapon is worth, by its depot price at its generation (a weapon no depot sells is never swapped out). */
+function worth(weapon: WeaponId, gen?: Gen): number {
+  return weapon in DEPOT_WEAPONS ? weaponPrice(weapon, gen) : Infinity;
 }
 
 const pointDefense = (weapon: WeaponId) => WEAPONS[weapon].projectile.kind === 'intercept';
@@ -332,15 +333,16 @@ function guns(depot: DepotState, s: BehemothSnapshot, p: DepotPolicy): Want[] {
   const empty: (Want & { gain: number })[] = [];
   const better: (Want & { gain: number })[] = [];
   for (const def of slotsOf(s)) {
-    const fitted = s.hardpoints.find((h) => h.slot === def.id)?.weapon ?? null;
+    const h = s.hardpoints.find((hp) => hp.slot === def.id);
+    const fitted = h?.weapon ?? null;
     // A gun bought here stays: swapping it again at the same depot pays twice for one slot.
     if (fitted && depot.stock.some((i) => i.sold && i.weapon === fitted)) continue;
     depot.stock.forEach((item, stock) => {
       if (item.sold || !fits(s, def.id, item.weapon) || item.weapon === fitted) return;
-      const price = worth(item.weapon);
-      const want = { action: { kind: 'install', slot: def.id, stock } as DepotAction, why: line(`Buys ${WEAPONS[item.weapon].name}`), buy: true };
+      const price = worth(item.weapon, item.gen);
+      const want = { action: { kind: 'install', slot: def.id, stock } as DepotAction, why: line(`Buys ${weaponName(item.weapon, item.gen)}`), buy: true };
       if (!fitted) empty.push({ ...want, gain: price });
-      else if (pointDefense(fitted) === pointDefense(item.weapon) && price > worth(fitted) && price >= worth(fitted) * p.betterBy) better.push({ ...want, gain: price - worth(fitted) });
+      else if (pointDefense(fitted) === pointDefense(item.weapon) && price > worth(fitted, h?.gen) && price >= worth(fitted, h?.gen) * p.betterBy) better.push({ ...want, gain: price - worth(fitted, h?.gen) });
     });
   }
   const bays: (Want & { gain: number })[] = [];

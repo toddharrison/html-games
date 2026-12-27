@@ -1,6 +1,7 @@
 import type { ArmorArc } from '../content/chassis';
 import type { DoctrineId } from '../content/doctrines';
 import type { EnemyId, Facing } from '../content/enemies';
+import type { Gen } from '../content/upgrades';
 import type { ObstacleClass } from '../content/obstacles';
 import type { MaterialId, TileState } from '../content/terrain';
 import type { WeaponId } from '../content/weapons';
@@ -253,6 +254,8 @@ export type SimEvent =
   | { type: 'radarTrack'; id: number; x: number; y: number; first?: true }
   /** The battle's first trench came into view (SPEC §4.5 "Trenches"): the banner, once a battle. */
   | { type: 'trenchSighted' }
+  /** The first unit of a generation above Gen 1 ever came into view (SPEC §8.2a): its banner, once ever. */
+  | { type: 'genSighted'; gen: Gen }
   /** A mini-boss came into view for the first time (`EnemyDef.callout`). */
   | { type: 'sighted'; enemy: EnemyId; x: number; y: number }
   /** A battery's volley went up: its target zone is marked, the first round lands in `flight` s (SPEC §7). */

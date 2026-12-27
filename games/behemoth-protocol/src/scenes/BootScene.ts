@@ -17,6 +17,7 @@ import { MAP_EVENT_IDS } from '../content/mapEvents';
 import { endlessScore } from '../sim/endless';
 import type { EndlessSummary } from './endless';
 import { enterNode, randomSeed, showSummary, type RunContext } from './flow';
+import type { DepotContext } from './DepotScene';
 import { page } from './page';
 import { drawn, step } from '../startup/screen';
 import { warmShaders } from '../startup/warm';
@@ -144,12 +145,13 @@ export class BootScene extends Phaser.Scene {
       // Straight into the run's opening battle (the map comes after it).
       run = enterMapNode(run, reachable(run.map, null)[0]!);
       const depot = v.depot;
-      // Two battles to a sector, for what the depot stocks (generations rise with the sector).
+      // Two battles to a sector, for what the depot stocks (generations rise with the sector), unless `?sector` names the one the odds are read from; its header names that sector.
+      let sector: number | undefined;
       if (depot !== null) {
-        const sector = Math.floor((depot - 1) / 2);
+        sector = v.sector !== null ? v.sector - 1 : Math.floor((depot - 1) / 2);
         run = { ...run, battle: depot, next: 'depot', salvage: salvage ?? PRACTICE_DEPOT_SALVAGE, depot: openDepot({ ...run, battle: depot }, run.behemoth, depot, sector) };
       }
-      const ctx: RunContext = { run, persist: false };
+      const ctx: DepotContext = { run, persist: false, sector };
       enterNode(this, ctx);
     } else {
       this.scene.start('title');

@@ -1,8 +1,11 @@
 import { stormy, type ConditionId } from '../content/conditions';
 import { ENEMIES, type EnemyDef, type EnemyId, type WaveSide } from '../content/enemies';
+import { enemyGenOf, enemyName } from '../content/enemyGens';
 import { MATERIALS } from '../content/terrain';
+import type { Gen } from '../content/upgrades';
 import { CHASER, CONDITION, FIRE, SPAWNER, TERRAIN_GEN, TRENCH } from '../content/tuning';
 import { WEAPONS, type ShellSpec } from '../content/weapons';
+import { firstGen, genOf, weaponName } from '../content/weaponGens';
 import { baySites, hullBox, hullToWorld, mapArcs, mountPosition, mountWorldAngle, towedFootprint, type ComponentId, type Integrity } from './behemoth';
 import { warn } from './chaser';
 import { createCondition } from './conditions';
@@ -29,7 +32,7 @@ import { pullOut, standPost } from './objective';
 import { spawnPool } from './pools';
 import { blast } from './trailer';
 import { hashSeed, Rng } from './rng';
-import { digTrench, trenchDug } from './trenches';
+import { digTrench, trenchDug, trenchPlaces } from './trenches';
 import type { World } from './world';
 
 /**
@@ -44,8 +47,11 @@ export type DevSide = 'auto' | 'near' | WaveSide;
 /** Sim seconds from switching to a storm until its first squall starts building. */
 const STORM_SOON = 2;
 
-/** Spawns a unit; null if there was no ground to put it on (for a boat: no water it floats on in view). */
-export function devSpawn(w: World, id: EnemyId, side: DevSide): Enemy | null {
+/**
+ * Spawns a unit at a generation (SPEC §8.2a; missing, Gen 1: a regiment's riflemen and a jump pair all at
+ * it); null if there was no ground to put it on (for a boat: no water it floats on in view).
+ */
+export function devSpawn(w: World, id: EnemyId, side: DevSide, gen?: Gen): Enemy | null {
   const def = ENEMIES[id];
   let at: { x: number; y: number } | null = null;
   if (side === 'auto') {
@@ -55,7 +61,7 @@ export function devSpawn(w: World, id: EnemyId, side: DevSide): Enemy | null {
     at = entryPoint(w, def, side);
   }
   at ??= nearSpot(w, def);
-  return at ? spawnEnemy(w, id, at.x, at.y) : null;
+  return at ? spawnEnemy(w, id, at.x, at.y, gen) : null;
 }
 
 /** Open ground on screen, well ahead of the hull; for a boat, the water it floats on nearest there, in view and not under the hull. */
@@ -264,7 +270,8 @@ export function devBreakWall(w: World, at: readonly { x: number; y: number }[] =
   if (!e) return plan ? 'No wall gun standing there (they are placed as the frame comes within 110 of the wall)' : 'No Breach wall';
   destroyEnemy(w, e, 'shot');
   const left = w.enemies.filter((o) => o.alive && Math.abs(o.x - x) < 0.5 && spots.some((y) => Math.abs(o.y - y) < 0.5)).length;
-  return `Destroyed the ${ENEMIES[e.def.id].name.toLowerCase()} at ${Math.round(e.y)} across; ${left} standing`;
+  const gen = enemyGenOf(e.def);
+  return `Destroyed the ${gen > 1 ? enemyName(e.def.id, gen) : e.def.name.toLowerCase()} at ${Math.round(e.y)} across; ${left} standing`;
 }
 
 /** How far ahead of the hull's middle *Drop ahead* looks for a bridge (the ground is laid that far for it). */
@@ -580,17 +587,9 @@ export function devTrench(w: World, squads: number): string {
   const tiles = digTrench(t, col, 0, t.rows - 1, w.events);
   if (tiles.length === 0) return 'No ground to dig ahead';
   trenchDug(w, tiles);
-  const lane = t.laneY((col + 0.5) * ts);
-  const mid = tiles.reduce((best, [, r], i) => (Math.abs((r + 0.5) * ts - lane) < Math.abs((tiles[best]![1] + 0.5) * ts - lane) ? i : best), 0);
-  let placed = 0;
-  for (let k = 0; placed < squads && k <= 2 * tiles.length; k++) {
-    const i = mid + (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * TRENCH.spacing;
-    const tile = tiles[i];
-    if (!tile) continue;
-    const at = { x: (tile[0] + 0.5) * ts, y: (tile[1] + 0.5) * ts };
-    spawnEnemy(w, 'infantry', at.x, at.y).ai.anchor = at;
-    placed++;
-  }
+  const places = trenchPlaces(tiles, t.laneY((col + 0.5) * ts), ts, squads);
+  for (const at of places) spawnEnemy(w, 'infantry', at.x, at.y).ai.anchor = at;
+  const placed = places.length;
   return `Trench ahead: ${tiles.length} tiles, ${placed === 0 ? 'empty' : `${placed} ${placed === 1 ? 'squad' : 'squads'} in it`}`;
 }
 
@@ -823,7 +822,7 @@ export function devLasers(w: World): string {
     const p = mountPosition(b, h);
     const angle = mountWorldAngle(b, h);
     shootBeam(w, weapon, p.x + Math.cos(angle) * weapon.muzzle, p.y + Math.sin(angle) * weapon.muzzle, angle, { slot: h.slot.id });
-    fired.push(weapon.name.toLowerCase());
+    fired.push(genOf(weapon) > firstGen(weapon.id) ? weaponName(weapon.id, genOf(weapon)) : weapon.name.toLowerCase());
   }
   return fired.length ? `Fired: ${fired.join(', ')}` : 'No working laser fitted';
 }

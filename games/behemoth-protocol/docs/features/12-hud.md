@@ -8,7 +8,7 @@ Arrows at the field edges for off-screen enemies (left/right edges too during th
 
 ## Schematic HUD
 `M1` · `initial` · `playtest: approved` · SPEC §10
-Components colored by integrity (`damageLevel`, shared with statusFx), hit flashes, power gauge, weapon strip. The right panel (the schematic's size, and the list of parts under it) was redesigned on Dec 10: the next entry.
+Components colored by integrity (`damageLevel`, shared with statusFx), hit flashes, power gauge, weapon strip (a gun above its first generation by its short name with its generation written short, `G3 cannon AP x2`, the strip's own form, and a row of its own beside the same gun at another generation: §5 "Weapon generations"). The right panel (the schematic's size, and the list of parts under it) was redesigned on Dec 10: the next entry.
 - **Limits:** the schematic and the depot profile place add-ons by hand per chassis (`ADDON_BOX`, `SLOT_BOX`, `TRAILER_BOX`, the profile's `LAYOUTS` in render/depotProfile/layout.ts); Class I/III will need their own. The power readout shows output (`+10/S`), not net of the drones' drain. Add-ons, the trailer view, and the weapon strip are built at battle start (they only change at depots).
 - **Gotcha:** the schematic's boxes, its part names, and the battle sprites are each hull's art now (FEATURES §14 [Hull art by chassis](14-hull-art.md)): the box tables named above are the Class II's `SCHEMATIC` in `render/hulls/class2.ts`, `BehemothView` is its `Class2View` (built on the shared `GunRig`, `Plate`, and `TreadPods`), and its plates and their wear are painted there. A part with no box in its hull's schematic isn't shown.
 

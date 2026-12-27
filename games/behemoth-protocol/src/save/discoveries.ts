@@ -1,4 +1,5 @@
 import { ENEMIES, type EnemyId } from '../content/enemies';
+import type { Gen } from '../content/upgrades';
 import { gameStore, SLUG, type StorageLike } from './store';
 
 /**
@@ -6,6 +7,10 @@ import { gameStore, SLUG, type StorageLike } from './store';
  * like the special units do, the first time they are spotted"): the unit kinds ever met, so each
  * one's callout (`per: 'first'`) is made once ever. Versioned JSON in localStorage beside the run
  * save and the scores; kept across runs. The start of the first-sight achievements (SPEC §9, §16 Q32).
+ * Beside the kinds, whether a trench has ever been seen (`trench`, SPEC §4.5 "Trenches"), so its banner
+ * is made once ever too: an optional field, so the version is the same and a file without it is one
+ * that has seen none. The same for the enemy's generations above Gen 1 (`gens`, SPEC §8.2a): the ones
+ * whose banner has gone up, each once ever. The service record reads only the kinds.
  */
 
 const KEY = 'discovered';
@@ -40,6 +45,33 @@ export function loadDiscoveries(storage?: StorageLike | null): EnemyId[] {
 /** Adds kinds to the saved list (what's there is kept). */
 export function saveDiscoveries(ids: readonly EnemyId[], storage?: StorageLike | null): void {
   const had = loadDiscoveries(storage);
-  const units = [...had, ...ids.filter((id) => !had.includes(id))];
-  gameStore(storage).set(KEY, { version: DISCOVERIES_VERSION, units });
+  write([...had, ...ids.filter((id) => !had.includes(id))], loadTrenchSeen(storage), loadGensSeen(storage), storage);
+}
+
+/** Whether a trench has ever been seen (its banner made). */
+export function loadTrenchSeen(storage?: StorageLike | null): boolean {
+  const f = gameStore(storage).get<{ version?: unknown; trench?: unknown } | null>(KEY, null);
+  return f?.version === DISCOVERIES_VERSION && f.trench === true;
+}
+
+/** Notes that a trench has been seen (the kinds and the generations are kept). */
+export function saveTrenchSeen(storage?: StorageLike | null): void {
+  write(loadDiscoveries(storage), true, loadGensSeen(storage), storage);
+}
+
+/** The enemy's generations above Gen 1 ever seen (their banners made); a file without the field has seen none. */
+export function loadGensSeen(storage?: StorageLike | null): Gen[] {
+  const f = gameStore(storage).get<{ version?: unknown; gens?: unknown } | null>(KEY, null);
+  if (f?.version !== DISCOVERIES_VERSION || !Array.isArray(f.gens)) return [];
+  return f.gens.filter((g): g is Gen => g === 2 || g === 3);
+}
+
+/** Notes that a generation has been seen (what is there is kept). */
+export function saveGenSeen(gen: Gen, storage?: StorageLike | null): void {
+  const had = loadGensSeen(storage);
+  write(loadDiscoveries(storage), loadTrenchSeen(storage), had.includes(gen) ? had : [...had, gen], storage);
+}
+
+function write(units: readonly EnemyId[], trench: boolean, gens: readonly Gen[], storage?: StorageLike | null): void {
+  gameStore(storage).set(KEY, { version: DISCOVERIES_VERSION, units, ...(trench ? { trench } : {}), ...(gens.length > 0 ? { gens } : {}) });
 }

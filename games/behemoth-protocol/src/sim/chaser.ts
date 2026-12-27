@@ -1,4 +1,5 @@
 import { ENEMIES, type EnemyId } from '../content/enemies';
+import { enemyAt, enemyGenOf } from '../content/enemyGens';
 import { CHASER } from '../content/tuning';
 import { mobile, speedLimits, type PlayerCommand } from './behemoth';
 import { spawnEnemy } from './enemies';
@@ -127,11 +128,11 @@ function entry(w: World, kind: EnemyId): { x: number; y: number } | null {
 /**
  * Its kind's def with the top speed held to `CHASER.pace` × the hull's present cruise (its own where
  * that is less), so every way it moves keeps to it, and the role's inset from the frame's foot in place
- * of its kind's (which is for holding ahead). Remade each step from `ENEMIES`, so the dev console's
- * edits to its kind reach it. With the hull stopped (the last stand) it has its own speed.
+ * of its kind's (which is for holding ahead). Remade each step from `ENEMIES` (at its generation,
+ * `enemyAt`), so the dev console's edits to its kind reach it. With the hull stopped (the last stand) it has its own speed.
  */
 function pace(w: World, e: Enemy): void {
-  const own = ENEMIES[e.def.id];
+  const own = enemyAt(e.def.id, enemyGenOf(e.def));
   const b = w.behemoth;
   const maxSpeed = mobile(b) ? Math.min(own.maxSpeed, CHASER.pace * speedLimits(b).cruise) : own.maxSpeed;
   e.def = { ...own, maxSpeed, behavior: { ...own.behavior, rearInset: CHASER.role.rearInset } };

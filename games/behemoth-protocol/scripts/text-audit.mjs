@@ -73,6 +73,7 @@ const DEPOT_STAGE = `
       addons: Object.keys(DEPOT_ADDONS).map((addon) => ({ addon, sold })),
       modules: Object.keys(DEPOT_MODULES).map((module) => ({ module, sold })),
       grades: Object.entries(DEPOT_GRADES).flatMap(([component, gens]) => Object.keys(gens).map((gen) => ({ component, gen: Number(gen), sold }))),
+      armorOffer: { gen: 2, sold },
     },
   });
   // Worn all over, so every repair has something to say.
@@ -107,6 +108,28 @@ const DEPOT_STAGE = `
     for (const [kind, list] of [['stock', run.depot.stock], ['addon', run.depot.addons], ['module', run.depot.modules], ['grade', run.depot.grades]]) {
       list.forEach((item, index) => state(name + ' ' + kind + ' ' + (item.weapon ?? item.addon ?? item.module ?? item.component + item.gen), () => { open(); d.select({ kind, index }); }));
     }
+    state(name + ' armor grade', () => { open(); d.select({ kind: 'armorGrade' }); });
+  }
+  // The armor's grade over Plate on every zone (the warning that the Plate goes), and a Gen 3 offer over a Gen 2 armor with Plate.
+  const plated = (run, fit) => ({ ...run, behemoth: { ...run.behemoth, ...fit, mods: { ...run.behemoth.mods, 'armor.front': { plate: 3 }, 'armor.left': { plate: 3 }, 'armor.right': { plate: 3 }, 'armor.rear': { plate: 3 } } } });
+  for (const [name, run] of [['plated', plated(runs.rich, {})], ['plated gen 2', plated({ ...runs.rich, depot: { ...runs.rich.depot, armorOffer: { gen: 3, sold: false } } }, { armorFit: { gen: 2 } })]]) {
+    const open = () => { d.ctx = { ...d.ctx, run }; d.history = []; d.confirmLeave = false; };
+    state(name + ' armor grade', () => { open(); d.select({ kind: 'armorGrade' }); });
+    state(name + ' part armor', () => { open(); d.select({ kind: 'part', id: 'armor' }); });
+  }
+  // Weapon generations (SPEC §8.2a): every weapon for sale at Gen 3 (the widest name, "Gen 3 ballistic missile
+  // launcher", in the list and its panel), and every weapon fitted at Gen 3 (its panel, its Install list).
+  const stepped = (() => {
+    const r = stocked(worn(base));
+    const b = structuredClone(r.behemoth);
+    for (const h of b.hardpoints) if (h.weapon && DEPOT_WEAPONS[h.weapon]) h.gen = 3;
+    return { ...r, behemoth: b, depot: { ...r.depot, stock: r.depot.stock.map((i) => ({ ...i, gen: 3 })) } };
+  })();
+  {
+    const open = () => { d.ctx = { ...d.ctx, run: stepped }; d.history = []; d.confirmLeave = false; };
+    state('stepped nothing selected', () => { open(); d.stockScroll = 0; d.select(null); });
+    for (const id of d.parts.map((p) => p.id)) state('stepped part ' + id, () => { open(); d.select({ kind: 'part', id }); });
+    stepped.depot.stock.forEach((item, index) => state('stepped stock ' + item.weapon, () => { open(); d.select({ kind: 'stock', index }); }));
   }
 `;
 
@@ -190,6 +213,8 @@ const MAP_STAGE = `
   const run = m.ctx.run;
   const nodes = run.map.sectors[m.sector].nodes;
   for (const n of nodes) state('intel node ' + n.id + ' ' + n.kind, () => { m.hover = { sector: m.sector, node: n.id }; m.drawIntel(); });
+  // Each depot as if it were the next choice, so its weapons for sale show, at their generations (SPEC §8.2a).
+  for (const n of nodes.filter((n) => n.kind === 'depot')) state('intel node ' + n.id + ' depot near', () => { const options = m.options; m.options = [{ sector: m.sector, node: n.id }]; m.hover = m.options[0]; m.drawIntel(); m.options = options; });
   const battle = nodes.find((n) => n.kind === 'battle');
   const at = { sector: m.sector, node: battle.id };
   // A missed objective says what it cost (the longest figure the extraction pay could lose).
@@ -307,12 +332,12 @@ const TITLE_LOCKS_STAGE = `
     state('setup hull ' + h, () => { t.choose(0); t.setHull(h); t.setFocus(SETUP_ENTRIES); });
     if (h !== 'class2') state('setup hull ' + h + ' refused', () => { t.choose(0); t.setHull(h); t.startRun(); });
   }
-  // Last, so the states above keep the setup's Normal and 3 sectors. Hard, Very hard, and 5 are the ones locked.
+  // Last, so the states above keep the setup's Normal and 3 sectors. Hard, Very hard, Impossible, and 5 are the ones locked.
   const { DIFFICULTY_IDS } = await load('/src/content/difficulties.ts');
   const { SECTOR_MAP } = await load('/src/content/tuning.ts');
   for (const d of DIFFICULTY_IDS) {
     state('setup difficulty ' + d, () => { t.choose(0); t.setHull('class2'); t.setDifficulty(d); t.setFocus(SETUP_ENTRIES + 1); });
-    if (d === 'hard' || d === 'veryHard') state('setup difficulty ' + d + ' refused', () => { t.choose(0); t.setHull('class2'); t.setDifficulty(d); t.startRun(); });
+    if (d !== 'easy' && d !== 'normal') state('setup difficulty ' + d + ' refused', () => { t.choose(0); t.setHull('class2'); t.setDifficulty(d); t.startRun(); });
   }
   for (const n of SECTOR_MAP.sectorChoices) {
     state('setup sectors ' + n, () => { t.choose(0); t.setHull('class2'); t.setDifficulty('normal'); t.setSectors(n); t.setFocus(SETUP_ENTRIES + 2); });
@@ -373,10 +398,10 @@ const TITLE_SAVES = `(async () => {
   const { saveRun } = await import('/src/save/runSave.ts');
   const { SCORES_KEY, SCORES_VERSION } = await import('/src/save/scores.ts');
   // The longest difficulty's name, in the continue line and the score list's Level column.
-  const run = newRun(7, 'class2', [], {}, [], undefined, 'decapitation', 'veryHard', 5);
+  const run = newRun(7, 'class2', [], {}, [], undefined, 'decapitation', 'impossible', 5);
   saveRun({ ...run, callsign: 'Glasya-Labolas', battle: 47, salvage: 123456 });
   const outcomes = ['won', 'failed', 'destroyed'];
-  const scores = Array.from({ length: 10 }, (_, i) => ({ callsign: i % 2 ? 'Mephistopheles' : 'Glasya-Labolas', score: 12345678 - i * 1111111, outcome: outcomes[i % 3], reached: 5, sectors: 5, directive: 'decapitation', difficulty: ['normal', 'veryHard'][i % 2], seed: i, date: '2026-11-24' }));
+  const scores = Array.from({ length: 10 }, (_, i) => ({ callsign: i % 2 ? 'Mephistopheles' : 'Glasya-Labolas', score: 12345678 - i * 1111111, outcome: outcomes[i % 3], reached: 5, sectors: 5, directive: 'decapitation', difficulty: ['normal', 'impossible'][i % 2], seed: i, date: '2026-11-24' }));
   localStorage.setItem(SCORES_KEY, JSON.stringify({ version: SCORES_VERSION, scores }));
 })()`;
 
@@ -472,6 +497,30 @@ const SAPPER_STAGE = `
   state('charge laid', async () => { devSappers(w, 'laid'); await frames(2); });
   // The first trench in view (SPEC §4.5 "Trenches"): one dug ahead with squads, its banner called at once.
   state('trench banner', async () => { devTrench(w, 3); w.trenchCall = 0; await frames(2); });
+`;
+
+/**
+ * Enemy generations (SPEC §8.2a): each generation's first-sight banner (the sim's event put through the
+ * banner's own words) over a Gen 2 and a Gen 3 heavy weapons team (the widest name, "Gen 3 heavy weapons
+ * team", is the dev console's, not the screen's: no unit's name is drawn on the battlefield) with their bars.
+ * Enemies held and the hull unhurt, so each state stays as staged.
+ */
+const GENS_STAGE = `
+  const b = scene('battle');
+  const w = b.world;
+  const { devSpawn, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { eventCall } = await load('/src/scenes/battleBanner.ts');
+  setInvulnerable(w, true);
+  w.dev.frozen = true;
+  for (const gen of [2, 3]) {
+    state('gen ' + gen + ' banner', async () => {
+      devSpawn(w, 'weaponsTeam', 'near', gen);
+      const queue = [];
+      eventCall({ type: 'genSighted', gen }, w, b.banner, queue, null);
+      b.objectiveShown = { at: w.time, text: queue[0] };
+      await frames(2);
+    });
+  }
 `;
 
 /**
@@ -792,6 +841,10 @@ const visits = [
   ...['won', 'failed', 'destroyed'].map((o) => ({ name: `summary ${o}`, path: `/?seed=3&summary=${o}&sectors=5`, stage: SUMMARY_STAGE })),
   ...['won', 'destroyed'].map((o) => ({ name: `summary commendations ${o}`, path: `/?seed=3&summary=${o}&sectors=5&commend=firstExtraction,objectiveTaken,skirtChaser,deepStrike`, stage: SUMMARY_COMMEND_STAGE })),
   { name: 'battle stock hull', path: '/?seed=3', stage: BATTLE_STAGE },
+  // Weapon generations on the HUD's strip (SPEC §8.2a): a stepped gun on every trigger, a Gen 1 and a Gen 3 of the AP guns
+  // on one, and the widest rows (a Gen 3 howitzer on incendiary, two Gen 3 autocannon on one trigger).
+  { name: 'battle stepped weapons', path: '/?seed=3&gens=turret:3,prow:2,spine:3,flankR:3,pd:2&shells=turret:canister', stage: BATTLE_STAGE },
+  { name: 'battle stepped widest', path: '/?seed=3&weapons=turret:siegeHowitzer,prow:autocannon,spine:autocannon&shells=turret:incendiary&gens=turret:3,prow:3,spine:3', stage: BATTLE_STAGE },
   ...['breach', 'chase', 'intercept', 'gauntlet'].map((mode) => ({
     name: `battle ${mode} full hull`,
     path: `/?seed=4&mode=${mode}&objective=1&directive=${mode === 'chase' ? 'interdiction' : 'decapitation'}&condition=thunderstorm&biome=wasteland&${FULL}`,
@@ -819,6 +872,9 @@ const visits = [
   // Sappers' calls (SPEC §7.5), on the hull with the most mounts named and on the one with the longest names.
   { name: 'battle sappers full hull', path: `/?seed=3&${FULL}`, stage: SAPPER_STAGE },
   { name: 'battle sappers dreadnought', path: '/?seed=3&chassis=dreadnought', stage: SAPPER_STAGE },
+  // Enemy generations' first-sight banners (SPEC §8.2a), beside the stock hull and the widest.
+  { name: 'battle enemy generations', path: '/?seed=3', stage: GENS_STAGE },
+  { name: 'battle enemy generations dreadnought', path: '/?seed=3&chassis=dreadnought', stage: GENS_STAGE },
   // Jump troops' first-sight banner (SPEC §7.7), beside the stock hull and the widest.
   { name: 'battle jump troops', path: '/?seed=3', stage: JUMP_STAGE },
   { name: 'battle jump troops dreadnought', path: '/?seed=3&chassis=dreadnought', stage: JUMP_STAGE },

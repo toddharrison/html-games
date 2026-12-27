@@ -41,9 +41,9 @@ describe('difficulty content', () => {
     expect(DIFFICULTY_IDS).toContain(DEFAULT_DIFFICULTY);
   });
 
-  it('Very hard is Hard with 15% more threat and the same salvage, listed last', () => {
+  it('Very hard is Hard with 15% more threat and the same salvage, listed after Hard', () => {
     expect(DIFFICULTIES.veryHard).toEqual({ id: 'veryHard', name: 'Very hard', salvage: 1, threat: 1.15, finalMode: true });
-    expect(DIFFICULTY_IDS).toEqual(['easy', 'normal', 'hard', 'veryHard']);
+    expect(DIFFICULTY_IDS).toEqual(['easy', 'normal', 'hard', 'veryHard', 'impossible']);
     expect(difficultyBrief('veryHard')).toBe('defenders +15%');
   });
 

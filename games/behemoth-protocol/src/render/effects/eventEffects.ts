@@ -165,6 +165,7 @@ export const DRAWS_NOTHING = {
   trainStopped: 'the banner and the sound',
   convoyAlarm: 'the banner',
   trenchSighted: 'the banner; the terrain view draws the trench from its tiles',
+  genSighted: "the scene's own bookkeeping (the generation saved as seen), the banner; the unit views draw each unit's generation bars from its def",
   boarded: "the banner and the sound; the unit views draw the team on the deck from its state",
   chargeSet: "the banner and the sound; the charge views draw the set charge from the world's state",
   commandLost: 'the banner and the sound',

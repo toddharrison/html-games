@@ -1,9 +1,11 @@
 import { ENEMIES, type EnemyId } from '../content/enemies';
+import type { Gen } from '../content/upgrades';
 import type { Enemy } from './entities';
 import { inFrame } from './frame';
 import { Rng, hashSeed } from './rng';
 import { spawnEnemy } from './enemies';
 import { ashore, keptAshore, landNear } from './banks';
+import { rollGen } from './spawner';
 import type { World } from './world';
 
 /**
@@ -74,8 +76,9 @@ export function commanded(w: World, e: Enemy): boolean {
  * a wave that pays for one always fields it. On a river battle it cannot cross the channel, so every
  * place it is put is on the land side (`ashore`, sim/banks.ts), and in place of where the first of them
  * stands (a post of boats alone: on the water) it is on the land nearest their middle (`landNear`).
+ * `gen`: its generation (SPEC §8.2a; missing, Gen 1).
  */
-export function placeJeep(w: World, units: readonly { x: number; y: number }[]): Enemy {
+export function placeJeep(w: World, units: readonly { x: number; y: number }[], gen?: Gen): Enemy {
   const def = ENEMIES.commandJeep;
   const d = def.behavior;
   const back = d.kind === 'commander' ? d.back : 0;
@@ -91,18 +94,19 @@ export function placeJeep(w: World, units: readonly { x: number; y: number }[]):
     for (const k of [0, 1, -1, 2, -2]) {
       const x = cx + ux * along - uy * k * back * 0.5;
       const y = cy + uy * along + ux * k * back * 0.5;
-      if (y >= def.radius && y <= t.height - def.radius && t.speedAt(x, y, def.mobility) > 0 && (!ashoreOnly || ashore(t, def, x, y))) return spawnEnemy(w, def.id, x, y);
+      if (y >= def.radius && y <= t.height - def.radius && t.speedAt(x, y, def.mobility) > 0 && (!ashoreOnly || ashore(t, def, x, y))) return spawnEnemy(w, def.id, x, y, gen);
     }
   }
   const at = (ashoreOnly && landNear(t, def, cx, cy)) || units[0]!;
-  return spawnEnemy(w, def.id, at.x, at.y);
+  return spawnEnemy(w, def.id, at.x, at.y, gen);
 }
 
 /**
  * A unit an alert wave sent: the wave's first that a jeep would command rolls once for one, at
  * `CommandDef.wave` × the jeep's weight in the battle's mix, on a stream of the wave's own (so a
  * battle that buys none draws as it did), if there's `room` (threat) for it and no live jeep already
- * reaches the unit. Put down behind the unit. Returns the jeep bought, for the wave to pay.
+ * reaches the unit. Put down behind the unit, its generation rolled on the waves' stream (SPEC §8.2a).
+ * Returns the jeep bought, for the wave to pay.
  */
 export function waveJeep(w: World, unit: Enemy, room: number): Enemy | null {
   const def = ENEMIES.commandJeep;
@@ -111,5 +115,5 @@ export function waveJeep(w: World, unit: Enemy, room: number): Enemy | null {
   if (odds <= 0 || a.jeep === a.wave || room < def.threat || !commandable(unit)) return null;
   if (w.enemies.some((j) => j.alive && j.def.command && Math.hypot(j.x - unit.x, j.y - unit.y) <= j.def.command.radius)) return null;
   a.jeep = a.wave;
-  return new Rng(hashSeed(w.seed, JEEP_SALT.waves, a.wave)).chance(odds) ? placeJeep(w, [unit]) : null;
+  return new Rng(hashSeed(w.seed, JEEP_SALT.waves, a.wave)).chance(odds) ? placeJeep(w, [unit], rollGen(w.gens, def.id, room)) : null;
 }

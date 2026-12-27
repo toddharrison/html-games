@@ -6,7 +6,9 @@
  */
 import type { GuardDef, StalkerDef } from './behaviors';
 import type { BiomeId } from './biomes';
+import type { DoctrineId } from './doctrines';
 import type { EnemyId, WaveSide } from './enemies';
+import type { WeaponCategory } from './weapons';
 
 // ── Movement ────────────────────────────────────────────────────────────────────────────────────
 
@@ -2207,6 +2209,12 @@ export const DEPOT = {
   /** Higher-grade core components for sale per depot (inclusive range; SPEC §5.6). */
   gradeStock: [0, 2] as const,
   /**
+   * The chance a depot offers an armor grade (SPEC §8.2a; at most one, above the armor fitted, its
+   * generation by `ARMOR_GRADES` weight times the sector's odds). Provisional: 0.2 puts it in about
+   * as many depots as any one core part's grade on a stock hull (about 20%).
+   */
+  armorStock: 0.2,
+  /**
    * What a depot stocks by how far the run has got (user's call, Nov 2026: generations offered
    * rise gradually over the sectors): a row per sector (the last row serves every later one), each
    * the multiplier on the stock weight of Gen 1, Gen 2, and Gen 3 goods (`gen` in content/depot.ts;
@@ -2257,6 +2265,52 @@ export const DEPOT = {
    */
   resale: 0.65,
 };
+
+/**
+ * Weapon generations (SPEC §8.2a, the director's figures, provisional; `content/weaponGens.ts`): each
+ * generation above a weapon's first is one step by its category, two steps applied twice. A step gives
+ * more and costs more than it gives, in what the category lives on (the user, Dec 27, 2026: "better
+ * generations of weapons should not use less power, but the curve of increasing effect vs power should
+ * decrease", "same for other weapons, diminishing returns", "mass is fine for ballistic and munitions"):
+ * power for an energy weapon, tonnes for a ballistic or munitions one. Each figure multiplies the one in
+ * the weapon's table (1: not stepped). `damage` is every figure of harm it deals; a weapon with none steps
+ * what it has in place of it by the same factor (point defense fires that much faster, the EMP stuns that
+ * much longer). `price`: the depot's price, a step.
+ */
+export const WEAPON_GENS = {
+  step: {
+    ballistic: { damage: 1.15, reload: 0.9, power: 1, ammo: 1, mass: 1.4 },
+    energy: { damage: 1.25, reload: 1, power: 1.4, ammo: 1, mass: 1.1 },
+    munitions: { damage: 1.15, reload: 1, power: 1, ammo: 1.1, mass: 1.4 },
+  } satisfies Record<WeaponCategory, { damage: number; reload: number; power: number; ammo: number; mass: number }>,
+  price: 1.5,
+};
+
+/**
+ * Enemy generations (SPEC §8.2a, the director's figures, provisional; `content/enemyGens.ts`): every unit a
+ * battle buys from its threat is rolled a generation as it is bought, by its sector's odds. Each figure is
+ * by generation, Gen 1 first, and multiplies the unit's own: `hp` its hit points, `damage` every figure of
+ * harm of every weapon it fires, `threat` what it costs the battle's budget (rounded up to a quarter, so a
+ * higher generation always costs more), `salvage` what its kill pays. Speed, reach, facings, and behaviour
+ * are not stepped.
+ */
+export const ENEMY_GENS = {
+  hp: [1, 1.3, 1.6],
+  damage: [1, 1.15, 1.3],
+  threat: [1, 1.3, 1.6],
+  salvage: [1, 1.3, 1.6],
+  /**
+   * The odds by sector, sector 1 first: a weight on each generation, Gen 1 first (0: never). The last row
+   * holds for sector 5 and every one after; an endless run reads the row one past its supply lines.
+   */
+  odds: [
+    [1, 0, 0],
+    [1, 0.4, 0],
+    [1, 0.8, 0.3],
+    [0.9, 1, 0.6],
+    [0.7, 1, 0.9],
+  ],
+} as const;
 
 /**
  * Gamepad (SPEC §4.3): a standard-mapping controller drives the battle twin-stick style and works
@@ -2323,4 +2377,23 @@ export const TRENCH = {
   squads: { max: 8, lever: 3 },
   /** Tiles between squads put in a trench, spread either side of the one on the lane. */
   spacing: 3,
+  /**
+   * Who digs (SPEC §4.5 "Where they are"): the chance a post with troops on foot that start in a trench
+   * (squads, heavy weapons teams, a regiment) digs one, by the defenders' doctrine, rolled on a stream of
+   * its own a post at a time (`planDefenders`). Never in a run's opening battle (`battleWorldOptions`), nor
+   * in the endless run's opening stretch.
+   */
+  dig: { entrenched: 0.85, combined: 0.35, longGuns: 0.35, armoredFist: 0, raiders: 0 } satisfies Record<DoctrineId, number>,
+  /**
+   * A post's trench (`digPost`): `before` tiles on the hull's side of the post's line; as long as its
+   * squads need at `spacing` (or a regiment's line), with `spare` tiles more past each end; where its tile
+   * on the lane can't be dug, the columns up to `search` either way are tried for one where it can.
+   */
+  post: { before: 2, spare: 2, search: 3 },
+  /**
+   * A Breach line's trench (`holdLine`, `digPost`): the troops on foot of the post planned nearest it hold
+   * it, if that post is within `reach` of it (world units) and comes in while the trench is still past the
+   * frame. Dug one column behind the wall's bunker row, the whole field across.
+   */
+  line: { reach: 600 },
 };

@@ -1,11 +1,13 @@
 import { isWet } from '../content/terrain';
 import { ENEMIES, type EnemyDef, type Served } from '../content/enemies';
+import type { Gen } from '../content/upgrades';
 import { enemyCanSee } from './conditions';
 import { spawnEnemy } from './enemies';
 import { ashore, keptAshore } from './banks';
 import type { Enemy } from './entities';
 import { inFrame } from './frame';
 import { Rng, hashSeed } from './rng';
+import { rollGen } from './spawner';
 import { legged } from './strider';
 import type { World } from './world';
 
@@ -97,9 +99,9 @@ export function parkSpots(w: World, gun: { x: number; y: number }, park: number)
 /**
  * A radar put down beside a gun it serves (a post's, a wave's, the dev lever's): where it would park, a
  * line to the hull if it can. Null with no ground round the gun. On a river battle it cannot cross the
- * channel, so only a spot on the land side counts (`ashore`, sim/banks.ts).
+ * channel, so only a spot on the land side counts (`ashore`, sim/banks.ts). `gen`: its generation (SPEC §8.2a; missing, Gen 1).
  */
-export function placeRadar(w: World, gun: Enemy): Enemy | null {
+export function placeRadar(w: World, gun: Enemy, gen?: Gen): Enemy | null {
   const def = ENEMIES.mobileRadar;
   const b = def.behavior;
   const park = b.kind === 'spotter' ? b.park : 0;
@@ -107,7 +109,7 @@ export function placeRadar(w: World, gun: Enemy): Enemy | null {
   const spots = parkSpots(w, gun, park).filter((s) => radarGround(w, def, gun.x + s.dx, gun.y + s.dy) && (!ashoreOnly || ashore(w.terrain, def, gun.x + s.dx, gun.y + s.dy)));
   const s = spots.find((o) => lineToHull(w, gun.x + o.dx, gun.y + o.dy)) ?? spots[0];
   if (!s) return null;
-  const e = spawnEnemy(w, def.id, gun.x + s.dx, gun.y + s.dy);
+  const e = spawnEnemy(w, def.id, gun.x + s.dx, gun.y + s.dy, gen);
   e.vx = 0;
   (e.ai.radar ??= {}).spot = { ...s, of: gun.id };
   return e;
@@ -117,7 +119,7 @@ export function placeRadar(w: World, gun: Enemy): Enemy | null {
  * A gun an alert wave sent: one it serves buys a radar beside it at `RadarDef.wave` × the radar's
  * weight in the battle's mix (rolled on a stream of the gun's own, so a battle that buys none draws
  * as it did), if there's `room` (threat) for it and no live radar already serves it. Returns the
- * radar bought, for the wave to pay.
+ * radar bought, its generation rolled on the waves' stream (SPEC §8.2a), for the wave to pay.
  */
 export function waveRadar(w: World, gun: Enemy, room: number): Enemy | null {
   const def = ENEMIES.mobileRadar;
@@ -126,5 +128,5 @@ export function waveRadar(w: World, gun: Enemy, room: number): Enemy | null {
   if (odds <= 0 || !radar.serves[gun.def.id] || room < def.threat) return null;
   if (w.enemies.some((r) => r.alive && r.def.radar && Math.hypot(r.x - gun.x, r.y - gun.y) <= r.def.radar.reach)) return null;
   if (!new Rng(hashSeed(w.seed, 0x4ad1, gun.id)).chance(odds)) return null;
-  return placeRadar(w, gun);
+  return placeRadar(w, gun, rollGen(w.gens, def.id, room));
 }

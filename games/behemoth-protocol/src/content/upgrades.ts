@@ -80,6 +80,27 @@ export function gradeBlurb(g: GradeDef, drive: DriveKind): string {
   return g.drives?.[drive] ?? g.blurb;
 }
 
+export interface ArmorGradeDef {
+  /** Multiplier on every armor zone's Gen 1 armor (Plate multiplies what this gives). */
+  armor: number;
+  /** Tons over the Gen 1 armor. */
+  mass: number;
+  price: number;
+  /** Relative odds of a depot's armor offer being this grade (times the sector's odds for its generation). */
+  weight: number;
+  blurb: string;
+}
+
+/**
+ * The armor's grades (SPEC §8.2a, provisional): one grade for every zone, as the treads' grade is
+ * every set's. A depot sells at most one (`DEPOT.armorStock`); it arrives whole, and the old armor's
+ * Plate goes with it. Gen 1 is the chassis' own and sold nowhere.
+ */
+export const ARMOR_GRADES: Record<UpgradeGen, ArmorGradeDef> = {
+  2: { armor: 1.25, mass: 12, price: 160, weight: 2, blurb: 'Thicker plate on every zone, nose to tail.' },
+  3: { armor: 1.5, mass: 24, price: 280, weight: 2, blurb: 'Layered plate: half again the armor, everywhere.' },
+};
+
 /** Mod tracks. */
 export type TrackId = 'harden' | 'traverse' | 'plate' | 'capacitor' | 'load' | 'channel' | 'breaker';
 
@@ -145,9 +166,19 @@ export type Grades = Partial<Record<CoreComponent, UpgradeGen>>;
 /** Mod levels by part id (a core component, a hardpoint slot, or `armorPart(arc)`), then track. */
 export type Mods = Record<string, Partial<Record<TrackId, number>>>;
 
+/**
+ * The hull's armor as fitted (SPEC §8.2a): a part of its own, not a core component. Missing = the
+ * Gen 1 armor the chassis comes with. A record so more can join the generation later.
+ */
+export interface ArmorFit {
+  gen: UpgradeGen;
+}
+
 export interface Upgrades {
   grades: Grades;
   mods: Mods;
+  /** The armor's grade, when it is over Gen 1 (`ARMOR_GRADES`); missing = Gen 1. */
+  armorFit?: ArmorFit;
 }
 
 export const NO_UPGRADES: Upgrades = { grades: {}, mods: {} };

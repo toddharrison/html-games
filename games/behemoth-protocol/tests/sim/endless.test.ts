@@ -327,11 +327,12 @@ describe('the ramp', () => {
     };
     const laid = (ps: DefenderPost[]) => ps.reduce((s, p) => s + threatOf(p.units), 0);
     // Twelve seeds a line (six until the Hedgehog and the Scorcher moved the mixes: line 20's six then came to 0.74, its twelve to 0.79).
+    // Both at Gen 1 (`enemyGen: 1`): the battle's planner has no sector here, and a higher generation buys fewer units (SPEC §8.2a).
     for (const line of [5, 10, 20]) {
       let ours = 0;
       let theirs = 0;
       for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
-        ours += laid(stretchPosts(quiet(seed, 'class2', { startLine: line }))[0]);
+        ours += laid(stretchPosts(quiet(seed, 'class2', { startLine: line, enemyGen: 1 }))[0]);
         theirs += laid(battle(seed, line));
       }
       expect(ours / theirs, `line ${line}`).toBeGreaterThan(0.75);

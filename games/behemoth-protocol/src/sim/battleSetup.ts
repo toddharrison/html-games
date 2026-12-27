@@ -5,6 +5,9 @@ import type { DoctrineId } from '../content/doctrines';
 import { ENEMIES, type EnemyId } from '../content/enemies';
 import type { BattleModeId } from '../content/modes';
 import type { TrainCarId } from '../content/trainCars';
+import { TRENCH } from '../content/tuning';
+import type { Gen } from '../content/upgrades';
+import type { Dig } from './endless';
 import type { MonolithSetup } from './monolith';
 import { battleAlertPace, battleCondition, battleEnemy, battleLength, battleObjective, battleRecipe, battleSeed, currentBattle, salvageScale, type RunState } from './run';
 import { battleTrial } from './trials';
@@ -36,10 +39,20 @@ export interface BattleOverrides {
   post?: 'mobile' | 'static';
   /** Unit kinds ever met (`save/discoveries.ts`); missing, no discovery is called. */
   discovered?: readonly EnemyId[];
+  /** A trench has been seen before (`save/discoveries.ts`), so its banner is not made again. */
+  trenchSeen?: boolean;
+  /** The enemy's generations above Gen 1 seen before (`save/discoveries.ts`), so their banners are not made again. */
+  gensSeen?: readonly Gen[];
+  /** Every post that could dig a trench does, and a Breach's line has one, or nothing digs (SPEC §4.5); missing, the doctrine's chance, never in a run's opening battle. */
+  dig?: Dig;
   /** A city battle's railway gun for certain (where it can stand) or none (`WorldOptions.cityGun`); missing, the battle's own draw. */
   cityGun?: 'on' | 'off';
   /** The battle fought beside a river down the field (`WorldOptions.river`): an Assault only; missing, the node's (`BattleIntel.river`: on, its side the seed's) or none. */
   river?: RiverSide;
+  /** The sector the enemy's generations are rolled by (SPEC §8.2a; 1 and up, `?sector`); missing, the run's node's sector. */
+  sector?: number;
+  /** Every unit bought from the threat at this generation where the threat can pay it (`?enemygen`; 1: nothing drawn); missing, the sector's odds. */
+  enemyGen?: Gen;
 }
 
 /**
@@ -55,6 +68,10 @@ export function battleWorldOptions(run: RunState, frameWidth: number, fieldRows:
   // A run's opening battle is fought without the units kept out of it (`EnemyDef.notFirst`: sappers,
   // SPEC §7.5), so it stays the plain fight it was. A practice mix (`over.mix`) fields what it says.
   if (run.battle === 0) enemy.mix = Object.fromEntries(Object.entries(enemy.mix).filter(([id]) => !ENEMIES[id as EnemyId].notFirst));
+  // Trenches (SPEC §4.5): the doctrine's posts dig at its chance, and a Breach's line digs, but not in a run's opening battle.
+  const dig = over.dig === 'every' ? 1 : over.dig === 'none' || run.battle === 0 ? undefined : TRENCH.dig[over.doctrine ?? currentBattle(run).doctrine];
+  // Enemy generations (SPEC §8.2a): by the odds of the node's sector, or practice's.
+  const sector = over.sector ?? (run.at?.sector ?? 0) + 1;
   return {
     seed: battleSeed(run),
     recipe,
@@ -70,8 +87,13 @@ export function battleWorldOptions(run: RunState, frameWidth: number, fieldRows:
     condition: battleCondition(run, over.condition),
     sighted: run.sighted,
     ...(over.discovered ? { discovered: over.discovered } : {}),
+    ...(over.trenchSeen ? { trenchSeen: true } : {}),
+    ...(over.gensSeen?.length ? { gensSeen: over.gensSeen } : {}),
+    ...(dig !== undefined ? { dig } : {}),
     ...(over.cityGun ? { cityGun: over.cityGun } : {}),
     ...(river ? { river } : {}),
+    ...(sector > 1 ? { sector } : {}),
+    ...(over.enemyGen ? { enemyGen: over.enemyGen } : {}),
     salvageScale: salvageScale(run),
     trial: battleTrial(run),
   };

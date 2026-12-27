@@ -3,7 +3,8 @@ import { ARMOR_ARCS, CHASSIS, HARDPOINT_SIZES, type ChassisDef, type CoreCompone
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_TRACKS, DEPOT_WEAPONS } from '../content/depot';
 import { moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
 import { DEPOT } from '../content/tuning';
-import { armorArcsOf, trackLimit, trackMax, TRACKS, type Gen, type PartKind, type TrackId, type UpgradeGen } from '../content/upgrades';
+import { ARMOR_GRADES, ARMOR_PARTS, armorArcsOf, trackLimit, trackMax, TRACKS, type Gen, type PartKind, type TrackId, type UpgradeGen } from '../content/upgrades';
+import { firstGen, gensOf, weaponAt, weaponPrice } from '../content/weaponGens';
 import { shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
 import {
   allowedBindings,
@@ -26,6 +27,7 @@ import {
 import { hashSeed, Rng } from './rng';
 import {
   restoreBehemoth,
+  upgradesOf,
   type AddonSnapshot,
   type BaySnapshot,
   type BehemothSnapshot,
@@ -43,6 +45,8 @@ import { CORE_COMPONENTS, fitAddon, fitChassis } from './upgrades';
 
 export interface DepotStockItem {
   weapon: WeaponId;
+  /** Its generation (SPEC §8.2a): written only above the weapon's first (`firstGen`); missing = its first. */
+  gen?: Gen;
   sold: boolean;
 }
 
@@ -63,6 +67,12 @@ export interface DepotGradeItem {
   sold: boolean;
 }
 
+/** A higher grade of the hull's armor for sale (SPEC §8.2a): at most one a depot. */
+export interface DepotArmorItem {
+  gen: UpgradeGen;
+  sold: boolean;
+}
+
 export interface DepotState {
   /** Actions left. */
   actions: number;
@@ -74,6 +84,8 @@ export interface DepotState {
   modules: DepotModuleItem[];
   /** Core components above the grade fitted. */
   grades: DepotGradeItem[];
+  /** The armor above the grade fitted, if this depot has one (SPEC §8.2a); missing for none. */
+  armorOffer?: DepotArmorItem;
   /** The weapon it offers on trial (SPEC §9.2), and whether it has been taken; missing for none. */
   trial?: { weapon: WeaponId; taken: boolean };
   /** Actions bought here (Buy action), which set the next one's price (`actionPrice`); missing for none. Not in `total`. */
@@ -114,6 +126,8 @@ export type DepotAction =
   | { kind: 'shell'; slot: string; shell: ShellType }
   /** Replace a core component with a higher grade from the stock; the old one sells back (SPEC §5.6). */
   | { kind: 'installGrade'; stock: number }
+  /** Replace the armor with the depot's armor grade: every zone whole, the old armor and its Plate sell back, the Plate goes (SPEC §8.2a). */
+  | { kind: 'installGrade'; armor: true }
   /** Buy the next level of a mod track on a part (a core component, hardpoint slot, or `armorPart(arc)`). */
   | { kind: 'mod'; part: string; track: TrackId }
   /** Take the weapon on trial, on this slot: the depot holds what was there (SPEC §9.2). Free, and takes no action. */
@@ -164,8 +178,13 @@ export function genOdds(sector: number, gen: Gen = 1): number {
  *   the one in tow. Modules are offered only when there's a bay to put them in: a trailer in tow or
  *   for sale here, or a deck bay. Add-ons, modules, and grades are each drawn on a stream of their
  *   own, so the weapons on sale don't depend on them.
+ * - **The armor's grade** (SPEC §8.2a): with `DEPOT.armorStock`'s chance, one armor grade above the
+ *   one fitted, weighted by the sector's odds. Its own stream too, so every other item is as it was.
  * - **Trials** (SPEC §9.2): only weapons the run has open are sold, and with any still closed that fits
  *   the hull, one is offered on trial (`trialPool`) unless one on loan is still being tried. Its own stream too.
+ * - **A weapon's generation** (SPEC §8.2a): once the weapons are drawn as above, each one's generation is
+ *   rolled among those it comes in (`gensOf`), weighted by the sector's odds, on a stream of its own, so
+ *   every item is the one it was. The trial's weapon is its first generation.
  */
 export function openDepot(run: Pick<RunState, 'seed' | 'battle' | 'arsenal' | 'loan'>, s?: BehemothSnapshot, key: number = run.battle, sector = 0): DepotState {
   const odds = (gen?: Gen) => genOdds(sector, gen);
@@ -183,6 +202,12 @@ export function openDepot(run: Pick<RunState, 'seed' | 'battle' | 'arsenal' | 'l
   weapons.push(...draw(rng, sold.filter((id) => !weapons.includes(id)), count - weapons.length, weaponWeight));
   const sizeOrder = (id: WeaponId) => HARDPOINT_SIZES.indexOf(WEAPONS[id].size!);
   weapons.sort((a, b) => sizeOrder(a) - sizeOrder(b));
+  // Each weapon's generation, on a stream of its own.
+  const genRng = new Rng(hashSeed(run.seed, 0x6e17, key));
+  const stock = weapons.map((weapon): DepotStockItem => {
+    const gen = genRng.weighted(gensOf(weapon), odds) ?? firstGen(weapon);
+    return { weapon, ...(gen > firstGen(weapon) ? { gen } : {}), sold: false };
+  });
 
   const arng = new Rng(hashSeed(run.seed, 0xadd0, key));
   const chassis = s ? CHASSIS[s.chassis] : null;
@@ -212,20 +237,25 @@ export function openDepot(run: Pick<RunState, 'seed' | 'battle' | 'arsenal' | 'l
   const closed = s && run.arsenal && (!run.loan || loanPassed(run)) ? trialPool(run.arsenal, (id) => s.hardpoints.some((h) => fits(s, h.slot, id))) : [];
   const trial = closed.length > 0 ? new Rng(hashSeed(run.seed, 0x7e1a, key)).pick(closed) : null;
   const grades = draw(grng, pool, grng.int(DEPOT.gradeStock[0], DEPOT.gradeStock[1]), (g) => DEPOT_GRADES[g.component][g.gen].weight * odds(g.gen));
+  // The armor above the grade fitted: at most one, on a stream of its own, so nothing else moves.
+  const armorRng = new Rng(hashSeed(run.seed, 0xa4e0, key));
+  const armorGens = gens.filter((gen) => gen > (s?.armorFit?.gen ?? 1) && odds(gen) > 0);
+  const armorGen = armorRng.chance(DEPOT.armorStock) ? armorRng.weighted(armorGens, (gen) => ARMOR_GRADES[gen].weight * odds(gen)) : null;
   return {
     actions: DEPOT.actions,
     total: DEPOT.actions,
-    stock: weapons.map((weapon) => ({ weapon, sold: false })),
+    stock,
     addons: addons.map((addon) => ({ addon, sold: false })),
     modules: modules.map((module) => ({ module, sold: false })),
     grades: grades.map((g) => ({ ...g, sold: false })),
+    ...(armorGen ? { armorOffer: { gen: armorGen, sold: false } } : {}),
     ...(trial ? { trial: { weapon: trial, taken: false } } : {}),
   };
 }
 
 /** The snapshot's chassis with its upgrades applied: integrity maxima and ratings come from here. */
 export function fittedChassis(s: BehemothSnapshot): ChassisDef {
-  return fitChassis(CHASSIS[s.chassis], { grades: s.grades, mods: s.mods });
+  return fitChassis(CHASSIS[s.chassis], upgradesOf(s));
 }
 
 /**
@@ -334,6 +364,19 @@ function coreResale(s: BehemothSnapshot, component: CoreComponent): number {
   return resale(s, component, (gen ? DEPOT_GRADES[component][gen].price : 0) + modsSpent(s, component));
 }
 
+/**
+ * Resale value of the hull's armor (SPEC §8.2a): its grade's price and the Plate on every zone (Gen 1
+ * isn't sold anywhere), scaled by the integrity the zones have left over their maxima.
+ */
+function armorResale(s: BehemothSnapshot): number {
+  const gen = s.armorFit?.gen;
+  const price = (gen ? ARMOR_GRADES[gen].price : 0) + ARMOR_PARTS.reduce((sum, part) => sum + modsSpent(s, part), 0);
+  const max = fittedChassis(s).armor;
+  const left = ARMOR_ARCS.reduce((sum, arc) => sum + Math.min(max[arc], Math.max(0, s.armor[arc])), 0);
+  const whole = ARMOR_ARCS.reduce((sum, arc) => sum + max[arc], 0);
+  return Math.floor(price * DEPOT.resale * (left / whole));
+}
+
 /** Every hardpoint slot the Behemoth has, mounts', deck pods, and trailer pods included. */
 export function slotsOf(s: BehemothSnapshot): HardpointSlotDef[] {
   return hardpointSlots(
@@ -378,7 +421,7 @@ export function trailerDef(s: BehemothSnapshot): TrailerAddon | null {
 
 /** An add-on as fitted to this Behemoth: a tread set's integrity and capacity include its upgrades, and so do the plow's integrity and its Breaker. */
 export function addonDef(s: BehemothSnapshot, id: AddonId): AddonDef {
-  return fitAddon(ADDONS[id], { grades: s.grades, mods: s.mods });
+  return fitAddon(ADDONS[id], upgradesOf(s));
 }
 
 function slotDef(s: BehemothSnapshot, id: string): HardpointSlotDef | undefined {
@@ -436,7 +479,7 @@ export function ammoMissing(s: BehemothSnapshot, slot: string): number | null {
   const stock = bay && moduleLoads(bayModule(s, slot)!);
   if (bay && stock != null) return Math.max(0, stock - (bay.loads ?? 0)) + magazinesMissing(bay);
   const h = hardpoint(s, slot);
-  const full = h?.weapon ? WEAPONS[h.weapon].ammo : undefined;
+  const full = h?.weapon ? weaponAt(h.weapon, h.gen).ammo : undefined;
   if (!h || full === undefined || h.ammo === null) return null;
   return Math.max(0, full - h.ammo);
 }
@@ -452,9 +495,14 @@ export function fits(s: BehemothSnapshot, slot: string, weapon: WeaponId): boole
   return def !== undefined && def.position !== 'trailer' && def.position !== 'deck' && w.size === def.size && allowedBindings(w, def).length > 0;
 }
 
-/** Whether the Behemoth already carries this weapon on some hardpoint (the depot shows it dimmed). */
+/** Whether the Behemoth already carries this weapon on some hardpoint, at any generation (a depot's sure pick of a size avoids it). */
 export function onBoard(s: BehemothSnapshot, weapon: WeaponId): boolean {
   return s.hardpoints.some((h) => h.weapon === weapon);
+}
+
+/** Whether a hardpoint already has this weapon at this generation or a better one: nothing an install there would buy (the depot shows such an offer dimmed). */
+export function hasAsGood(h: HardpointSnapshot | undefined, weapon: WeaponId, gen?: Gen): boolean {
+  return h?.weapon === weapon && (gen ?? firstGen(weapon)) <= (h.gen ?? firstGen(weapon));
 }
 
 /** The shell a main gun is loaded with: its choice, or its default. Null for an empty slot or a gun with no choice. */
@@ -532,7 +580,7 @@ function rearm(s: BehemothSnapshot, slot: string): void {
     return;
   }
   const h = hardpoint(s, slot)!;
-  h.ammo = WEAPONS[h.weapon!].ammo ?? null;
+  h.ammo = weaponAt(h.weapon!, h.gen).ammo ?? null;
 }
 
 /** Salvage per round when rearming a weapon (a pod's comes from its module). */
@@ -553,10 +601,10 @@ function resale(s: BehemothSnapshot, id: string, price: number | undefined): num
   return Math.floor((price ?? 0) * DEPOT.resale * condition);
 }
 
-/** Resale value of the weapon in a slot (0 for an empty slot or one depots don't sell, like a pod's launcher). */
+/** Resale value of the weapon in a slot, at its generation (0 for an empty slot or one depots don't sell, like a pod's launcher). */
 function weaponResale(s: BehemothSnapshot, slot: string): number {
-  const weapon = hardpoint(s, slot)?.weapon;
-  return weapon ? resale(s, slot, DEPOT_WEAPONS[weapon]?.price) : 0;
+  const h = hardpoint(s, slot);
+  return h?.weapon ? resale(s, slot, weaponPrice(h.weapon, h.gen)) : 0;
 }
 
 /** Resale value of the module in a bay, by component id (a pod's launcher comes with it; a pod's condition is its hardpoint's). */
@@ -754,6 +802,14 @@ export function quote(run: RunState, action: DepotAction): Quote {
       break;
     }
     case 'installGrade': {
+      if ('armor' in action) {
+        const item = depot.armorOffer;
+        if (!item || item.sold) return no('Sold');
+        const fitted = s.armorFit?.gen ?? 1;
+        if (item.gen <= fitted) return no(`Gen ${fitted} fitted`);
+        salvage = ARMOR_GRADES[item.gen].price - armorResale(s);
+        break;
+      }
       const item = depot.grades[action.stock];
       if (!item || item.sold) return no('Sold');
       const fitted = s.grades[item.component] ?? 1;
@@ -779,9 +835,9 @@ export function quote(run: RunState, action: DepotAction): Quote {
       if (!slotDef(s, action.slot)) return no('No such slot');
       if (run.loan?.slot === action.slot) return no('On loan');
       if (!fits(s, action.slot, item.weapon)) return no('Wrong size');
-      // Swapping a weapon for its twin buys nothing a repair and rearm don't, for far more.
-      if (hardpoint(s, action.slot)?.weapon === item.weapon) return no('Fitted');
-      salvage = (DEPOT_WEAPONS[item.weapon]?.price ?? 0) - weaponResale(s, action.slot);
+      // Swapping a weapon for its twin (or for an older make of it) buys nothing a repair and rearm don't, for far more.
+      if (hasAsGood(hardpoint(s, action.slot), item.weapon, item.gen)) return no('Fitted');
+      salvage = weaponPrice(item.weapon, item.gen) - weaponResale(s, action.slot);
       break;
     }
   }
@@ -828,6 +884,7 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       h.ammo = null;
       h.binding = null;
       h.shell = null;
+      delete h.gen;
       break;
     }
     case 'repair': {
@@ -922,7 +979,7 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
     case 'install': {
       const item = depot.stock[action.stock]!;
       item.sold = true;
-      fitWeapon(s, action.slot, item.weapon);
+      fitWeapon(s, action.slot, item.weapon, item.gen);
       break;
     }
     case 'borrow':
@@ -939,6 +996,16 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       loan = null;
       break;
     case 'installGrade': {
+      if ('armor' in action) {
+        const item = depot.armorOffer!;
+        item.sold = true;
+        // The new armor arrives whole; every zone's Plate went with the old one (the trailer's armor is not a zone).
+        s.armorFit = { gen: item.gen };
+        for (const part of ARMOR_PARTS) delete s.mods[part];
+        const max = fittedChassis(s).armor;
+        for (const arc of ARMOR_ARCS) s.armor[arc] = max[arc];
+        break;
+      }
       const item = depot.grades[action.stock]!;
       item.sold = true;
       // The new part arrives whole; the old one's mods went with it. Add-on tread sets run the
@@ -962,15 +1029,17 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
   return { ...run, salvage: run.salvage - q.salvage, behemoth: s, depot, ...(loan === run.loan ? {} : { loan }) };
 }
 
-/** Fits a weapon on a slot of `s`, in place, over whatever is there. */
-function fitWeapon(s: BehemothSnapshot, slot: string, weapon: WeaponId): void {
+/** Fits a weapon (at a generation; missing = its first) on a slot of `s`, in place, over whatever is there. */
+function fitWeapon(s: BehemothSnapshot, slot: string, weapon: WeaponId, gen?: Gen): void {
   const h = hardpoint(s, slot)!;
   const def = slotDef(s, slot)!;
   // A turret that may go on Auto keeps it across a swap, if the new gun and the channels allow (SPEC §5.5).
   const keep = def.autoChannels !== undefined && h.weapon !== null && h.binding === 'auto';
-  // A new weapon arrives in working order with a full load, on its default trigger.
-  const w = WEAPONS[weapon];
+  // A new weapon arrives in working order with a full load (its generation's), on its default trigger.
+  const w = weaponAt(weapon, gen);
   h.weapon = weapon;
+  if (gen !== undefined && gen > firstGen(weapon)) h.gen = gen;
+  else delete h.gen;
   h.hp = def.hp;
   h.ammo = w.ammo ?? null;
   h.binding = null;
@@ -981,7 +1050,7 @@ function fitWeapon(s: BehemothSnapshot, slot: string, weapon: WeaponId): void {
   }
 }
 
-/** Lends a weapon on a slot of `s`, in place: what was there is held. */
+/** Lends a weapon, at its first generation, on a slot of `s`, in place: what was there is held, its generation with it. */
 export function lendWeapon(s: BehemothSnapshot, slot: string, weapon: WeaponId): Loan {
   const held = { ...hardpoint(s, slot)! };
   fitWeapon(s, slot, weapon);
@@ -991,15 +1060,17 @@ export function lendWeapon(s: BehemothSnapshot, slot: string, weapon: WeaponId):
 /** What the depot held goes back on its slot of `s`, in place, as it was. */
 function refitHeld(s: BehemothSnapshot, loan: Loan): void {
   const h = hardpoint(s, loan.slot);
-  if (h) Object.assign(h, loan.held);
+  if (!h) return;
+  delete h.gen;
+  Object.assign(h, loan.held);
 }
 
 /** What keeping a lent weapon costs: its share of the price, less what the one held for it sells for (it can pay out). The depot's warning before it goes back says it too. */
 export function keepPrice(s: BehemothSnapshot, loan: Loan): number {
-  const { weapon, hp } = loan.held;
+  const { weapon, hp, gen } = loan.held;
   const max = slotDef(s, loan.slot)?.hp ?? hp;
-  const back = weapon ? Math.floor((DEPOT_WEAPONS[weapon]?.price ?? 0) * DEPOT.resale * Math.min(1, hp / max)) : 0;
-  return Math.ceil((DEPOT_WEAPONS[loan.weapon]?.price ?? 0) * DEPOT.trialPrice) - back;
+  const back = weapon ? Math.floor(weaponPrice(weapon, gen) * DEPOT.resale * Math.min(1, hp / max)) : 0;
+  return Math.ceil(weaponPrice(loan.weapon) * DEPOT.trialPrice) - back;
 }
 
 /** The run rolling out: a lent weapon whose trial is passed goes back; one still on trial stays. */

@@ -1,3 +1,5 @@
+import type { Gen } from '../../content/upgrades';
+import { firstGen, weaponName } from '../../content/weaponGens';
 import { WEAPONS, type WeaponId } from '../../content/weapons';
 import { keepPrice, slotsOf } from '../../sim/depot';
 import type { RunState } from '../../sim/run';
@@ -44,14 +46,19 @@ export function loanWarning(run: RunState): LoanWarning | null {
   const loan = run.loan;
   if (!run.depot || !loan || !loanPassed(run)) return null;
   const mount = slotsOf(run.behemoth).find((h) => h.id === loan.slot)?.name ?? loan.slot;
-  return warningWords(loan.weapon, mount, loan.held.weapon, keepPrice(run.behemoth, loan), run.salvage);
+  return warningWords(loan.weapon, mount, loan.held.weapon, keepPrice(run.behemoth, loan), run.salvage, loan.held.gen);
 }
 
-/** The warning's words: for `weapon` lent on `mount` over `held` (null: the mount was empty), keeping it at `cost`, with `salvage` on hand. */
-export function warningWords(weapon: WeaponId, mount: string, held: WeaponId | null, cost: number, salvage: number): LoanWarning {
+/**
+ * The warning's words: for `weapon` lent on `mount` over `held` (null: the mount was empty) at its generation
+ * `heldGen` (missing: its first), keeping it at `cost`, with `salvage` on hand. A lent weapon is its first generation.
+ */
+export function warningWords(weapon: WeaponId, mount: string, held: WeaponId | null, cost: number, salvage: number, heldGen?: Gen): LoanWarning {
   const on = inline(mount);
   // A plural name ("Anti-personnel guns", "Pod missiles") goes back as "go".
-  const back = held ? `Your ${inline(WEAPONS[held].name)} ${WEAPONS[held].name.endsWith('s') ? 'go' : 'goes'} back on the ${on}.` : `The ${on} is left empty.`;
+  // A better make keeps its "Gen" as a grade's name does ("Your Gen 2 autocannon goes back").
+  const name = held && (heldGen !== undefined && heldGen > firstGen(held) ? weaponName(held, heldGen) : inline(WEAPONS[held].name));
+  const back = name ? `Your ${name} ${name.endsWith('s') ? 'go' : 'goes'} back on the ${on}.` : `The ${on} is left empty.`;
   const canKeep = salvage >= cost;
   return {
     title: `${WEAPONS[weapon].name}: trial passed`,

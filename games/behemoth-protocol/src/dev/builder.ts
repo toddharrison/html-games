@@ -4,6 +4,7 @@ import { MAP_EVENTS } from '../content/mapEvents';
 import { MODES, type BattleModeId } from '../content/modes';
 import { TRAILER_MODULES } from '../content/trailer';
 import { TRAIN_CAR_IDS, TRAIN_CARS } from '../content/trainCars';
+import { gensOf } from '../content/weaponGens';
 import { SHELL_TYPES, WEAPONS, type Binding, type ShellType } from '../content/weapons';
 import { PARAM_DEFS, PARAM_GROUPS, PASSTHROUGH_KEYS, paramDef, paramValue, type ParamDef, type ParamGroup, type WidgetId } from '../params';
 import { gameStore } from '../save/store';
@@ -423,7 +424,15 @@ function loadoutWidget(c: Ctx): HTMLElement {
     return h('td', {}, s, refused);
   };
 
-  // Weapons, shells, and bindings by slot
+  // A slot's weapon generation in `?gens` (null: its first, dropped from the address).
+  const setGen = (slot: string, gen: string | null) => {
+    const next = { ...paramValue('gens', c.p) };
+    if (gen === null) delete next[slot];
+    else next[slot] = gen;
+    c.set('gens', encodePairs(next));
+  };
+
+  // Weapons, their generations, shells, and bindings by slot
   const slotTable = h(
     'table',
     {},
@@ -433,12 +442,23 @@ function loadoutWidget(c: Ctx): HTMLElement {
         [['-', '— empty'], ...r.options.map((id): [string, string] => [id, `${WEAPONS[id].name}${id === r.stock ? '  (stock)' : ''}`])],
         r.weapon ?? '-',
       );
-      // A weapon fitted comes in on its default, as at the depot.
+      // A weapon fitted comes in on its default, as at the depot, and at its first generation.
       weapon.addEventListener('change', () => {
         const bindings = current().bindings;
         delete bindings[r.id];
+        setGen(r.id, null);
         write({ weapons: { ...current().weapons, [r.id]: weapon.value }, bindings });
       });
+      // Its generation (SPEC §8.2a): only the ones it comes in, its first plainly.
+      const gens = r.weapon ? gensOf(r.weapon) : [];
+      const gen =
+        gens.length > 1
+          ? (() => {
+              const s = select(gens.map((g): [string, string] => [String(g), `Gen ${g}`]), paramValue('gens', c.p)[r.id] ?? String(gens[0]));
+              s.addEventListener('change', () => (setGen(r.id, s.value === String(gens[0]) ? null : s.value), c.rebuild()));
+              return s;
+            })()
+          : h('span', { class: 'hint' }, '');
       const shell =
         r.shells.length > 1
           ? (() => {
@@ -447,13 +467,14 @@ function loadoutWidget(c: Ctx): HTMLElement {
               return s;
             })()
           : h('span', { class: 'hint' }, '');
-      return h('tr', {}, h('td', { class: 'k', title: r.id }, `${r.name} (${r.size})`), h('td', {}, weapon), h('td', {}, shell), bindingCell(r));
+      return h('tr', {}, h('td', { class: 'k', title: r.id }, `${r.name} (${r.size})`), h('td', {}, weapon, gen), h('td', {}, shell), bindingCell(r));
     }),
   );
 
   // Grades
   const grades = paramValue('grades', c.p);
-  const gradePicks = CORE_COMPONENTS.map((comp) => {
+  // The armor's grade beside the core parts' (SPEC §8.2a): the same row, key `armor`.
+  const gradePicks = [...CORE_COMPONENTS, 'armor'].map((comp) => {
     const s = select([['1', 'Gen 1'], ['2', 'Gen 2'], ['3', 'Gen 3']], grades[comp] ?? '1');
     s.addEventListener('change', () => {
       const next = { ...paramValue('grades', c.p), [comp]: s.value };
@@ -499,7 +520,7 @@ function loadoutWidget(c: Ctx): HTMLElement {
     h('div', { class: 'sub' }, 'Trailer'),
     h('div', { class: 'row' }, trailerPick, ...bays),
     ...(deck.length > 0 ? [h('div', { class: 'sub' }, 'Deck bays'), h('div', { class: 'row' }, ...deckPicks)] : []),
-    h('div', { class: 'sub' }, 'Weapons (by slot), shells, and what fires them'),
+    h('div', { class: 'sub' }, 'Weapons (by slot), their generations, shells, and what fires them'),
     slotTable,
     h('div', { class: 'sub' }, 'Grades'),
     h('div', { class: 'row' }, ...gradePicks),

@@ -4,7 +4,7 @@ import { MODES, type BattleModeId } from '../content/modes';
 import type { WeaponId } from '../content/weapons';
 import { eraseSaves, loadLocksOpen, loadRecord, saveLocksOpen, saveRecord, storedRecord } from '../save/record';
 import { page as openedPage } from './page';
-import { applyDeed, emptyRecord, erasedRecord, isSeen, markViewed, mergeRecords, withCommendation, withEverything, withWeapon, type Deed, type ServiceRecord } from '../sim/record';
+import { applyDeed, creditProven, emptyRecord, erasedRecord, isSeen, markViewed, mergeRecords, withCommendation, withEverything, withWeapon, type Deed, type ServiceRecord } from '../sim/record';
 
 /**
  * The page's service record (SPEC §9.1): loaded once, kept in memory for the page's life (so a
@@ -41,11 +41,13 @@ export function pageRecord(): ServiceRecord {
   const { grant, revoke } = commend;
   overridden = whole !== undefined || grant.length + revoke.length > 0;
   const made = !overridden && !storedRecord();
-  let r = whole === 'fresh' ? emptyRecord() : whole === 'all' ? withEverything(loadRecord()) : loadRecord();
+  const loaded = whole === 'fresh' ? emptyRecord() : loadRecord();
+  // What the record already proves is earned now, before the title shows (`creditProven`).
+  let r = whole === 'all' ? withEverything(loaded) : creditProven(loaded);
   if (whole === 'all') for (const id of COMMENDATION_IDS.filter(isHeld)) released.add(id);
-  // Made from the older saves: kept, so it is made once. Discoveries made after it (a kind first seen
-  // at Easy) are never credited to it.
-  if (made) saveRecord(r);
+  // Made from the older saves, or given what it proves: kept, so it is done once. Discoveries made after
+  // it (a kind first seen at Easy) are never credited to it.
+  if (!overridden && (made || r !== loaded)) saveRecord(r);
   for (const id of grant) {
     r = withCommendation(r, id, true);
     if (isHeld(id)) released.add(id);

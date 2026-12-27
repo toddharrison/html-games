@@ -8,6 +8,7 @@ import { DEPOT_WEAPONS } from '../content/depot';
 import { TRAILER_MODULES } from '../content/trailer';
 import * as TUNING from '../content/tuning';
 import { forgetLoadedShells, WEAPONS, type WeaponDef, type RoundSpec, type ShellType, type TargetClass, type WeaponId } from '../content/weapons';
+import { forgetSteppedWeapons } from '../content/weaponGens';
 import { demoCommand } from '../input/demoBot';
 import { loadOf } from '../sim/depot';
 import { battleForces } from '../sim/encounter';
@@ -211,11 +212,13 @@ export function withPatch<T>(c: LabConfig, fn: () => T): T {
   for (const [name, p] of Object.entries(c.patch?.tuning ?? {})) undo.push(merge((TUNING as Record<string, unknown>)[name] as Record<string, unknown>, p));
   // A gun loaded with a shell is a cached copy of the weapon: drop the copies on the way in and out.
   forgetLoadedShells();
+  forgetSteppedWeapons();
   try {
     return fn();
   } finally {
     undo.reverse().forEach((f) => f());
     forgetLoadedShells();
+    forgetSteppedWeapons();
   }
 }
 

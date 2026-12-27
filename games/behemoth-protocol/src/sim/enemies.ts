@@ -1,4 +1,6 @@
 import { ENEMIES, type EnemyId, type EnemyTurretDef, type Facing, type GunTarget } from '../content/enemies';
+import { enemyAt, enemyGenOf, enemyWeaponAt } from '../content/enemyGens';
+import type { Gen } from '../content/upgrades';
 import { CONCEALMENT, ENEMY, FIRE, PURSUIT, RAM } from '../content/tuning';
 import { WEAPONS, type WeaponDef } from '../content/weapons';
 import { behaviorBand } from '../content/behaviors';
@@ -29,17 +31,29 @@ import { anyKind, firstHook, kindsOf, type KindHooks } from './unitKinds';
  */
 
 /**
- * One unit bought at (x, y). What that puts on the field is its kind's to say (`fields`: an infantry
- * regiment is all its riflemen, jump troops a pair, the first of them handed back); any other is the
- * one unit.
+ * One unit bought at (x, y), at generation `gen` (SPEC §8.2a; missing, Gen 1). What that puts on the
+ * field is its kind's to say (`fields`: an infantry regiment is all its riflemen, jump troops a pair, the
+ * first of them handed back, every one of them at `gen`); any other is the one unit.
  */
-export function spawnEnemy(w: World, id: EnemyId, x: number, y: number): Enemy {
-  const def = ENEMIES[id];
+export function spawnEnemy(w: World, id: EnemyId, x: number, y: number, gen: Gen = 1): Enemy {
+  const def = enemyAt(id, gen);
   const fields = firstHook(kindsOf(def), 'fields');
-  return fields ? fields(w, def, x, y, (ax, ay) => makeEnemy(w, id, ax, ay)) : makeEnemy(w, id, x, y);
+  return fields ? fields(w, def, x, y, (ax, ay) => makeEnemy(w, id, ax, ay, gen)) : makeEnemy(w, id, x, y, gen);
 }
 
-function makeEnemy(w: World, id: EnemyId, x: number, y: number): Enemy {
+/**
+ * A unit made at Gen 1 put at `gen` (SPEC §8.2a): its stepped definition (`enemyAt`), its hit points
+ * full at that, and its gun and every turret's stepped (`enemyWeaponAt`). As each unit is made, and for
+ * a post's gun truck guard, which `postGuard` (sim/objective.ts) makes.
+ */
+export function toGen(e: Enemy, gen: Gen): void {
+  e.def = enemyAt(e.def.id, gen);
+  e.hp = e.def.hp;
+  e.weapon = e.def.weapon ? enemyWeaponAt(WEAPONS[e.def.weapon], gen) : null;
+  for (const g of e.guns) g.weapon = enemyWeaponAt(WEAPONS[g.def.weapon], gen);
+}
+
+function makeEnemy(w: World, id: EnemyId, x: number, y: number, gen: Gen): Enemy {
   const def = ENEMIES[id];
   const b = w.behemoth;
   const e: Enemy = {
@@ -80,6 +94,7 @@ function makeEnemy(w: World, id: EnemyId, x: number, y: number): Enemy {
       anchor: null,
     },
   };
+  if (gen > 1) toGen(e, gen);
   // What a unit of its kind starts with (a masked unit, its cover on).
   for (const k of kindsOf(def)) k.starts?.(w, e);
   // Under a live Monolith's prow: it's rolling out of a bay (SPEC §4.4), faster than the Monolith comes on.
@@ -185,10 +200,16 @@ export function stepEnemies(w: World, dt: number): void {
 /**
  * A unit comes into view for the first time: its kind joins the run's sighted list, and a callout
  * is made for each mini-boss, for the first of a biome unit's kind in the run (SPEC §7.4), or for
- * the first of any other kind ever met (a discovery: `World.discovered`, SPEC §9).
+ * the first of any other kind ever met (a discovery: `World.discovered`, SPEC §9). The first unit
+ * ever met of a generation above Gen 1 puts up that generation's banner too (`World.genCall`, SPEC §8.2a).
  */
 function sight(w: World, e: Enemy): void {
   e.ai.sighted = true;
+  const gen = enemyGenOf(e.def);
+  if (gen > 1 && w.discovered && !w.genCall?.includes(gen)) {
+    (w.genCall ??= []).push(gen);
+    w.events.push({ type: 'genSighted', gen });
+  }
   const id = e.def.id;
   const first = !w.sighted.includes(id);
   if (first) w.sighted.push(id);

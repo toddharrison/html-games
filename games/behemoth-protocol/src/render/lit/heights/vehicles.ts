@@ -114,5 +114,8 @@ export const spiderWalker = stood(SMALL, { under: 2.2, rim: 3, top: 4, root: 3, 
 /** A point-defense mount, standing on nothing (what carries it says how high it rides: render/views/unitViews.ts): its ring and dome, its barrels or lens housing. */
 export const pointDefense = stood(SMALL, { ring: 1, dome: 1.6, barrel: 1.3 });
 
+/** A unit's generation bars (render/views/unitViews.ts), standing on nothing (they ride at the unit's height): the dark edge, a bar. */
+export const genBars = { edge: 0.4, bar: 0.8 } as const;
+
 /** How high each carrier's point-defense mount rides (render/views/unitViews.ts), by enemy id: on the APC's deck at its front, the hauler's cargo box, the mine layer's hull, the gun truck's cab roof, the walker's rim. */
 export const pdRide = { apc: apc.deck, hauler: hauler.box, mineLayer: mineLayer.hull, gunTruck: gunTruck.cab, spiderWalker: spiderWalker.rim } as const;

@@ -1,3 +1,4 @@
+import { enemyGenOf, enemyWeaponAt } from '../content/enemyGens';
 import { DEGRADE, ENEMY, EVASION, FIRE_CONTROL, LAY_DEG_PER_SEC, RIPPLE_GAP } from '../content/tuning';
 import { WEAPONS, type BeamSpec, type InterceptSpec, type MissileSpec, type PulseSpec, type RoundSpec, type ShellSpec, type WeaponDef } from '../content/weapons';
 import {
@@ -685,6 +686,7 @@ export function trackable(e: Enemy): boolean {
  * Enemy point defense (`EnemyDef.pointDefense`): each gun takes on the player's shell or missile
  * nearest it that's still closing and whose path passes within its unit's radius + `ENEMY.pdMargin`,
  * missiles first; a hit chance by kind, less as the unit is hurt. Bullets and beams it can't stop.
+ * A unit above Gen 1 fires it faster (`enemyWeaponAt`, SPEC §8.2a); its odds are its kind's.
  */
 export function stepEnemyPointDefense(w: World, dt: number): void {
   for (const e of w.enemies) {
@@ -692,7 +694,7 @@ export function stepEnemyPointDefense(w: World, dt: number): void {
     if (!id || !e.alive) continue;
     e.ai.pdReload = Math.max(0, (e.ai.pdReload ?? 0) - dt);
     if (e.ai.pdReload > 0) continue;
-    const weapon = WEAPONS[id];
+    const weapon = enemyWeaponAt(WEAPONS[id], enemyGenOf(e.def));
     const spec = weapon.projectile;
     if (spec.kind !== 'intercept') continue;
     let target: Projectile | null = null;

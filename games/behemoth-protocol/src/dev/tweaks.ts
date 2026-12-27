@@ -1,7 +1,13 @@
+import { forgetSteppedEnemies } from '../content/enemyGens';
+import { forgetSteppedWeapons } from '../content/weaponGens';
+import { forgetLoadedShells } from '../content/weapons';
+
 /**
  * Live edits to the tuning and content tables (dev console, `console.ts`). Tables are edited in
  * place, so the sim sees the new number on its next read; the changes are kept in `localStorage`
- * and put back on the next load. Only number and boolean leaves can be edited.
+ * and put back on the next load. Only number and boolean leaves can be edited. The copies made
+ * from the tables (a unit or a weapon at a generation, a gun loaded with a shell) are dropped after
+ * every change, so the next one made carries it; what is already on the field keeps what it has.
  */
 
 export const TWEAKS_KEY = 'behemoth-protocol/dev-tweaks';
@@ -116,7 +122,11 @@ export class TweakStore {
     this.save();
   }
 
+  /** After every change (`apply`, `set`, `reset`): the copies made from the tables dropped, and the changes kept. */
   private save(): void {
+    forgetSteppedEnemies();
+    forgetSteppedWeapons();
+    forgetLoadedShells();
     try {
       if (this.count() === 0) this.store?.removeItem(TWEAKS_KEY);
       else this.store?.setItem(TWEAKS_KEY, JSON.stringify(this.overrides));

@@ -75,6 +75,7 @@ Encounters use a **threat budget**, shaped by the node's approach, biome, and th
 | Combined arms | A balanced mix; usually defends objectives |
 
 - *M3 first pass (implemented, `content/doctrines.ts`):* combined arms, armored fist, entrenched, mobile raiders, and long guns, each a weighted mix of the four M1 units (heavy tanks; infantry; light tanks; missile launchers) plus hovercraft for the raiders (a river crossing doubles their odds again), field batteries for the long guns (a few for entrenched and combined arms), and siege tanks for the armored fist (rarely, combined arms), and the map's defender intel names it. Objectives and the opening battle are combined arms. A doctrine also **splits its force** between posts and alert waves (§7): entrenched holds bigger posts but reinforces at half strength; raiders hold smaller posts and send bigger waves. Later units join the mixes as they arrive; doctrines don't shape terrain yet (entrenched could bring more minefields and fortified lines).
+- **Generations** (Gen 2 and Gen 3 units, bought from threat at a higher price, from sector 2 on) are §8.2a, a draft of Dec 27, 2026, being built in sections. They are not the elite variants below.
 - **Elite variants** roll on units more often in later sectors and at higher Protocol levels: *veteran* (accurate), *armored*, *shielded*, *camouflaged*, *volatile* (explodes on death), *commander* (buffs nearby units). They get a visual marker such as a colored outline or pennant.
 
 ## 7.1 The Monolith (in place of enemy Behemoths)

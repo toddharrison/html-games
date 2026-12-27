@@ -1,5 +1,7 @@
 import type { CarrierDef } from '../content/behaviors';
 import { ENEMIES, type EnemyDef, type EnemyId } from '../content/enemies';
+import { enemyAt, enemyGenOf } from '../content/enemyGens';
+import type { Gen } from '../content/upgrades';
 import type { RoundSpec } from '../content/weapons';
 import { dropPoint } from './ai/carrier';
 import { spawnEnemy } from './enemies';
@@ -7,7 +9,7 @@ import type { Enemy } from './entities';
 import { inFrame } from './frame';
 import { damageEnemy } from './projectiles';
 import { hashSeed, Rng } from './rng';
-import { entryPoint } from './spawner';
+import { entryPoint, rollGen } from './spawner';
 import type { World } from './world';
 
 /**
@@ -32,11 +34,13 @@ import type { World } from './world';
 export interface ApcLoad {
   inside: EnemyId[];
   riders: EnemyId | null;
+  /** The generation of the APC and everyone it carries, one purchase (SPEC §8.2a); missing = Gen 1. */
+  gen?: Gen;
 }
 
-/** An APC's whole price: its own threat and its load's. */
+/** An APC's whole price: its own threat and its load's, at its generation. */
 export function apcPrice(load: ApcLoad): number {
-  return ['apc' as EnemyId, ...load.inside, ...(load.riders ? [load.riders] : [])].reduce((t, id) => t + ENEMIES[id].threat, 0);
+  return ['apc' as EnemyId, ...load.inside, ...(load.riders ? [load.riders] : [])].reduce((t, id) => t + enemyAt(id, load.gen).threat, 0);
 }
 
 /** The kinds of `table` that `mix` fields. */
@@ -80,14 +84,14 @@ export function fitLoad(load: ApcLoad, room: number): ApcLoad | null {
   return apcPrice(l) <= room + 1e-9 ? l : null;
 }
 
-/** An APC put down at (x, y) with its load: the teams inside, the riders on its deck. */
+/** An APC put down at (x, y) with its load: the teams inside, the riders on its deck, all at the load's generation. */
 export function fieldApc(w: World, load: ApcLoad, x: number, y: number): Enemy {
-  const e = spawnEnemy(w, 'apc', x, y);
+  const e = spawnEnemy(w, 'apc', x, y, load.gen);
   const b = w.behemoth;
   e.ai.apc = { phase: 'run', t: 0, inside: [...load.inside], riders: [], side: y > b.y ? 1 : y < b.y ? -1 : e.ai.orbitDir, seen: 0 };
   if (load.riders) {
     const from = w.enemies.length;
-    spawnEnemy(w, load.riders, x, y);
+    spawnEnemy(w, load.riders, x, y, load.gen);
     for (const r of w.enemies.slice(from)) {
       r.ai.carrier = e.id;
       e.ai.apc.riders.push(r.id);
@@ -102,8 +106,9 @@ export function fieldApc(w: World, load: ApcLoad, x: number, y: number): Enemy {
  * it carries inside does at `ApcDef.wave` × the APC's weight in the battle's mix, rolled on a stream
  * of its own (so a battle that buys none draws as it did), as the first team of a load drawn there,
  * cut to `room` (threat). It drives in from ahead (from a side it would mostly come in level with the
- * hull or behind it, too late to get ahead). Returns the load it came with, for the wave to pay; null
- * when it doesn't.
+ * hull or behind it, too late to get ahead), its generation and its load's rolled on the waves' stream
+ * once it can (SPEC §8.2a). Returns the load it came with, its generation on it, for the wave to pay;
+ * null when it doesn't.
  */
 export function waveApc(w: World, id: EnemyId, room: number): ApcLoad | null {
   const a = ENEMIES.apc.apc!;
@@ -115,8 +120,10 @@ export function waveApc(w: World, id: EnemyId, room: number): ApcLoad | null {
   if (!load) return null;
   const at = entryPoint(w, ENEMIES.apc, 'ahead');
   if (!at) return null;
-  fieldApc(w, load, at.x, at.y);
-  return load;
+  const gen = rollGen(w.gens, (g) => apcPrice({ ...load, gen: g }), room);
+  const bought = gen > 1 ? { ...load, gen } : load;
+  fieldApc(w, bought, at.x, at.y);
+  return bought;
 }
 
 /** Its riders still on its deck (the dead and the gone dropped from its list). */
@@ -202,10 +209,10 @@ function unload(w: World, e: Enemy): void {
   team.heading = team.turret = e.heading + Math.PI;
 }
 
-/** A team of `kind` let out of the APC onto the first of `spots` (hull space) it can stand on, in sight a while. */
+/** A team of `kind` let out of the APC onto the first of `spots` (hull space) it can stand on, in sight a while, of the APC's generation. */
 function letOut(w: World, e: Enemy, kind: EnemyId, spots: readonly { x: number; y: number }[]): Enemy {
   const at = spotBy(w, e, ENEMIES[kind], spots);
-  const team = spawnEnemy(w, kind, at.x, at.y);
+  const team = spawnEnemy(w, kind, at.x, at.y, enemyGenOf(e.def));
   setDown(e, team, at);
   w.events.push({ type: 'apcUnload', id: e.id, unit: kind, team: team.id, x: at.x, y: at.y });
   return team;
@@ -322,7 +329,7 @@ function discharge(w: World, e: Enemy): void {
  * in sim/unitKinds.ts).
  */
 export function insideThreat(e: Enemy): number {
-  return e.ai.apc?.inside.reduce((t, id) => t + ENEMIES[id].threat, 0) ?? 0;
+  return e.ai.apc?.inside.reduce((t, id) => t + enemyAt(id, enemyGenOf(e.def)).threat, 0) ?? 0;
 }
 
 /**

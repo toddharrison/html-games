@@ -25,7 +25,7 @@ vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, Ble
 /** A texture's size, its pixels, and its frames with their rectangles. */
 const pin = (tex: OldTexture) => hashOf(`${tex.w}x${tex.h}`, tex.rgba, [...tex.frames].map(([name, f]) => `${name}:${f.x},${f.y},${f.w},${f.h}`).join(' '));
 
-/** Every texture the boot makes (`generatePlaceholderArt` and each hull's own): 437 of them, 611 pictures counting a sheet's frames (424 and 598 before the Hedgehog's four and the Scorcher's three; 431 and 605 before the amphibious kit's six). */
+/** Every texture the boot makes (`generatePlaceholderArt` and each hull's own): 439 of them, 613 pictures counting a sheet's frames (424 and 598 before the Hedgehog's four and the Scorcher's three; 431 and 605 before the amphibious kit's six; 437 and 611 before the enemy's generation bars' two). */
 const BOOT: Record<string, string> = {
   mapicons_temperate: '39bbba7e',
   mapicons_arctic: '234cefa5',
@@ -319,6 +319,9 @@ const BOOT: Record<string, string> = {
   guntruck_turret: '1bde2050',
   trap_shut: 'c1f9c249',
   trap_open: 'b60559cb',
+  // A unit's generation bars (SPEC §8.2a): one bar, and two.
+  gen_bars_2: '5d72aaa3',
+  gen_bars_3: 'bf361935',
   trap_wreck: '1065645f',
   walker_body: 'cedf7a08',
   walker_step_a: '5846b8cc',
@@ -547,8 +550,8 @@ describe('the old art, pinned', { timeout: 60_000 }, () => {
   it('every texture the boot makes is what it was', () => {
     const art = oldArt();
     expect(Object.fromEntries([...art].map(([key, tex]) => [key, pin(tex)]))).toEqual(BOOT);
-    expect(art.size).toBe(437);
-    expect([...art.values()].reduce((n, tex) => n + Math.max(1, tex.frames.size), 0)).toBe(611);
+    expect(art.size).toBe(439);
+    expect([...art.values()].reduce((n, tex) => n + Math.max(1, tex.frames.size), 0)).toBe(613);
   });
 
   it('both terrain sheets of every biome and look are what they were', () => {

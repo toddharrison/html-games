@@ -2,6 +2,7 @@ import { alongside, ambusher, blocker, carrier, charge, commander, convoy, fixed
 import type { BiomeId } from './biomes';
 import type { ObstacleClass } from './obstacles';
 import type { UnitMobility } from './terrain';
+import type { Gen } from './upgrades';
 import type { TargetClass, WeaponId } from './weapons';
 
 /**
@@ -317,6 +318,11 @@ export interface EnemyDef {
    * the barrage tank are heard as the siege tank, its stinger, march, and fall. Missing = its own.
    */
   theme?: EnemyId;
+  /**
+   * Its generation (SPEC §8.2a): set only on a copy of a row stepped above Gen 1 (`enemyAt`,
+   * content/enemyGens.ts), never in the table. Missing = Gen 1.
+   */
+  gen?: Gen;
 }
 
 /**

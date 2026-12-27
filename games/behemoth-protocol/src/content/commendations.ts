@@ -22,6 +22,7 @@ export type CommendationId =
   | 'longCampaign'
   | 'hardLine'
   | 'hardCampaign'
+  | 'veryHardCampaign'
   | 'partingGift'
   | 'endOfTheLine'
   | 'decapitation'
@@ -89,6 +90,13 @@ export const COMMENDATIONS: Record<CommendationId, CommendationDef> = {
     authorizes: { difficulty: 'veryHard' },
     goal: { counts: 'directives', need: 1, minSectors: 3, minDifficulty: 'hard' },
   },
+  veryHardCampaign: {
+    id: 'veryHardCampaign',
+    name: 'Very hard campaign',
+    deed: 'Complete a Directive of three sectors or more on Very hard or harder',
+    authorizes: { difficulty: 'impossible' },
+    goal: { counts: 'directives', need: 1, minSectors: 3, minDifficulty: 'veryHard' },
+  },
   partingGift: { id: 'partingGift', name: 'Parting gift', deed: 'Destroy 5 enemies with one reactor detonation', authorizes: null, goal: { counts: 'blast', need: 5 } },
   endOfTheLine: { id: 'endOfTheLine', name: 'End of the line', deed: 'Win an Intercept', authorizes: null, goal: { counts: 'battles', need: 1, mode: 'intercept' } },
   decapitation: { id: 'decapitation', name: 'Decapitation', deed: 'Complete the Decapitation Directive', authorizes: null, goal: { counts: 'directives', need: 1, directive: 'decapitation' } },
@@ -113,6 +121,7 @@ export const COMMENDATION_ROWS: readonly (readonly CommendationId[])[] = [
   ['longCampaign'],
   ['hardLine'],
   ['hardCampaign'],
+  ['veryHardCampaign'],
   ['partingGift'],
   ['endOfTheLine'],
   ['decapitation', 'interdiction', 'breakthrough'],

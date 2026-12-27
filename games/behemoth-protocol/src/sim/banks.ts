@@ -1,4 +1,5 @@
 import { ENEMIES, type EnemyDef } from '../content/enemies';
+import type { Gen } from '../content/upgrades';
 import { floats, hoverable, isWet, MATERIALS, walkerSpeed } from '../content/terrain';
 import { FAR_BANK, WALKER } from '../content/tuning';
 import { spawnEnemy } from './enemies';
@@ -133,13 +134,13 @@ function farBankSpot(w: World, def: EnemyDef, x: number): { x: number; y: number
 /**
  * A far-bank gun (SPEC §W4) bought by a post met at world x, dug in where `farBankSpot` finds it, facing
  * the river (its front toward the land side across the water). No guard and no radar: neither could reach
- * it. Null with no place, and the threat it cost is not spent on anything else.
+ * it. Null with no place, and the threat it cost is not spent on anything else. `gen`: its generation (SPEC §8.2a; missing, Gen 1).
  */
-export function placeFarBank(w: World, x: number): Enemy | null {
+export function placeFarBank(w: World, x: number, gen?: Gen): Enemy | null {
   const def = ENEMIES[FAR_BANK.unit];
   const at = farBankSpot(w, def, x);
   if (!at) return null;
-  const e = spawnEnemy(w, def.id, at.x, at.y);
+  const e = spawnEnemy(w, def.id, at.x, at.y, gen);
   e.heading = (-w.terrain.waterwaySideAt(at.x) * Math.PI) / 2;
   return e;
 }

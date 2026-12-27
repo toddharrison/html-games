@@ -87,7 +87,7 @@ export type Deed =
  * The difficulties a sighting identifies a kind at (SPEC §9.1; the user, Dec 15: "only normal should
  * give credit for discoveries"): Normal and harder. On Easy nothing is identified.
  */
-export const IDENTIFIES: Record<DifficultyId, boolean> = { easy: false, normal: true, hard: true, veryHard: true };
+export const IDENTIFIES: Record<DifficultyId, boolean> = { easy: false, normal: true, hard: true, veryHard: true, impossible: true };
 
 /**
  * An endless run's battle threat from which a sighting identifies (SPEC §3.2: "once the ramp has
@@ -365,6 +365,17 @@ export function creditFromOldSaves(discovered: readonly EnemyId[], scores: reado
     };
   }
   return { ...r, earned: COMMENDATION_IDS.filter((id) => holds(r, COMMENDATIONS[id].goal)).map((id) => ({ id, run: null })) };
+}
+
+/**
+ * The record as it loads, with every commendation its counts already prove credited, with no run (the
+ * user, Dec 27, 2026: "credit commendations on load"): one added to the table after its deed was done is
+ * open at once. Only real runs fill those counts, but a sighting counts outside one too, so a goal that
+ * counts kinds still waits for the next real deed (`applyDeed`). The same record back when nothing is new.
+ */
+export function creditProven(record: ServiceRecord): ServiceRecord {
+  const proven = COMMENDATION_IDS.filter((id) => COMMENDATIONS[id].goal.counts !== 'kinds' && !isEarned(record, id) && holds(record, COMMENDATIONS[id].goal));
+  return proven.length === 0 ? record : { ...record, earned: [...record.earned, ...proven.map((id) => ({ id, run: null }))] };
 }
 
 /** Dev: every kind identified, every commendation earned, and every weapon authorized, over what the record holds. */

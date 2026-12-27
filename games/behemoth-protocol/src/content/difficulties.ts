@@ -18,11 +18,14 @@
  *
  * **Very hard** (the user, Dec 15, 2026: "a very hard mode that adds more point buy for the enemy")
  * is Hard with 15% more threat and Hard's salvage. A first guess, never run through the autopilots.
+ *
+ * **Impossible** (the user, Dec 27, 2026: "an impossible difficulty level, unlocked by very hard") is
+ * Hard with 35% more threat and Hard's salvage, nothing else scaled (SPEC §16 Q106, provisional).
  */
 
-export type DifficultyId = 'easy' | 'normal' | 'hard' | 'veryHard';
+export type DifficultyId = 'easy' | 'normal' | 'hard' | 'veryHard' | 'impossible';
 /** Easiest first, as the picker lists them (and as "or harder" reads them). */
-export const DIFFICULTY_IDS: readonly DifficultyId[] = ['easy', 'normal', 'hard', 'veryHard'];
+export const DIFFICULTY_IDS: readonly DifficultyId[] = ['easy', 'normal', 'hard', 'veryHard', 'impossible'];
 
 export interface DifficultyDef {
   id: DifficultyId;
@@ -52,6 +55,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
   normal: { id: 'normal', name: 'Normal', salvage: 1.125, threat: 0.925, finalMode: true },
   hard: { id: 'hard', name: 'Hard', salvage: 1, threat: 1, finalMode: true },
   veryHard: { id: 'veryHard', name: 'Very hard', salvage: 1, threat: 1.15, finalMode: true },
+  impossible: { id: 'impossible', name: 'Impossible', salvage: 1, threat: 1.35, finalMode: true },
 };
 
 /** What the run setup opens on, every time (user's call, Nov 2026). */

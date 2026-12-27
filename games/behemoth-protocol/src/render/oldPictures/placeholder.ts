@@ -2141,6 +2141,8 @@ export const BOMB_TRUCK = { body: { w: 16, h: 10 } };
 export const GUN_TRUCK = { body: { w: 13, h: 8 }, turret: { w: 8, h: 4 }, pivotX: 2 };
 /** A convoy vehicle's point-defense mount (`pd_mount`): size and pivot. */
 export const PD_MOUNT = { w: 7, h: 5, pivotX: 2 };
+/** A unit's generation bars (`gen_bars_2`, `gen_bars_3`, SPEC §8.2a): how wide, and how tall with one bar and with two. */
+export const GEN_BARS = { w: 6, h: { 2: 3, 3: 5 } } as const;
 export const TRAPDOOR = { size: 14 };
 /** `gait`: the body frames a stride cycles through, and the world units walked per frame. */
 export const WALKER = { body: 20, turret: { w: 13, h: 7 }, pivotX: 4, gait: { frames: ['walker_step_a', 'walker_body', 'walker_step_b', 'walker_body'], stride: 6 } };
@@ -2766,6 +2768,13 @@ function makeObjectiveUnits(scene: Phaser.Scene): void {
     p.disc(PD_MOUNT.pivotX + 0.5, c, 2.4, PAL.outline);
     p.disc(PD_MOUNT.pivotX + 0.5, c, 1.5, PAL.steelDark, PAL.steelMid);
   });
+  // A unit's generation (SPEC §8.2a): one bar for Gen 2, two for Gen 3, each pale in a dark edge, drawn beside the unit and never turned.
+  for (const gen of [2, 3] as const) {
+    canvasTexture(scene, `gen_bars_${gen}`, GEN_BARS.w, GEN_BARS.h[gen], (p) => {
+      p.rect(0, 0, GEN_BARS.w, GEN_BARS.h[gen], PAL.outline);
+      for (let y = 1; y < GEN_BARS.h[gen]; y += 2) p.rect(1, y, GEN_BARS.w - 2, 1, PAL.amberHot);
+    });
+  }
   canvasTexture(scene, 'haul_wreck', HAUL.body.w, HAUL.body.h, (p) => haulBody(p, true));
 
   // Mine layer: a small tracked vehicle with a dispenser chute at the tail.

@@ -4,7 +4,7 @@ import { TRAIN_CARS } from '../content/trainCars';
 import { BattleAudio } from '../audio/battleAudio';
 import { toggleMute } from '../audio/mute';
 import { battleLayout, RESOLUTION, type BattleLayout } from '../config';
-import { loadDiscoveries, saveDiscoveries } from '../save/discoveries';
+import { loadDiscoveries, loadGensSeen, loadTrenchSeen, saveDiscoveries, saveGenSeen, saveTrenchSeen } from '../save/discoveries';
 import { Controls } from '../input/controls';
 import { GroundMarks } from '../render/hulls/compositor';
 import { hullArt } from '../render/hulls';
@@ -63,6 +63,7 @@ import { battleWorldOptions } from '../sim/battleSetup';
 import { endlessWorldOptions } from '../sim/endless';
 import { DIRECTIVES, type DirectiveGoal } from '../content/directives';
 import { ENEMIES, type EnemyId } from '../content/enemies';
+import type { Gen } from '../content/upgrades';
 import { FONT_KEY, fontText } from '../render/text/pixelFont';
 import { updateText, uiText } from '../render/text/uiText';
 import { hex, PAL } from '../render/palette';
@@ -101,10 +102,11 @@ export interface BattleDev {
   readonly light: Pick<BattleLight, 'time' | 'look' | 'tests' | 'lamps'> | null;
 }
 
-/** The unit kinds already met, for the world (`?discoveries=` overrides the save). */
-function discoveredFor(asked: 'fresh' | 'all' | undefined): { discovered?: EnemyId[] } {
+/** The unit kinds already met, whether a trench has been seen, and the enemy's generations seen, for the world (`?discoveries=` overrides the save). */
+function discoveredFor(asked: 'fresh' | 'all' | undefined): { discovered?: EnemyId[]; trenchSeen?: boolean; gensSeen?: Gen[] } {
   if (asked === 'all') return {};
-  return { discovered: asked === 'fresh' ? [] : loadDiscoveries() };
+  if (asked === 'fresh') return { discovered: [] };
+  return { discovered: loadDiscoveries(), trenchSeen: loadTrenchSeen(), gensSeen: loadGensSeen() };
 }
 
 /**
@@ -269,7 +271,7 @@ export class TopDownBattleScene extends Phaser.Scene {
       prerollDemo(this.world, demo, this.posts, this.buildings, this.search);
     } else if (endless) {
       // No extraction (SPEC §3.2): the run's hull as it starts, on the seed's ground and weather, or a practice URL's, from its supply line.
-      const over = { behemoth: run.behemoth, biome: recipe.biome, condition: v.condition, startLine: v.endless ?? 0 };
+      const over = { behemoth: run.behemoth, biome: recipe.biome, condition: v.condition, startLine: v.endless ?? 0, dig: v.dig, enemyGen: v.enemygen };
       this.world = createWorld({ ...endlessWorldOptions(run.seed, run.behemoth.chassis, height, this.layout.fieldTiles, over), ...discoveredFor(v.discoveries) });
       this.applyUrlSetup();
     } else {
@@ -288,6 +290,9 @@ export class TopDownBattleScene extends Phaser.Scene {
         cityGun: v.citygun,
         river: v.river,
         condition: v.condition,
+        dig: v.dig,
+        sector: v.sector ?? undefined,
+        enemyGen: v.enemygen,
         ...discoveredFor(v.discoveries),
       });
       // Practice: the gun trucks on guard forced on or off (SPEC §7.6), a laser tower on every Breach wall (SPEC §7.11), and a river battle's far-bank guns (SPEC §W4).
@@ -1113,6 +1118,14 @@ export class TopDownBattleScene extends Phaser.Scene {
       case 'sighted':
         // A discovery is saved at once (never by the performance report's page); its call is queued.
         if (ENEMIES[ev.enemy].callout?.per === 'first' && !page().values.perf) saveDiscoveries([ev.enemy]);
+        break;
+      case 'trenchSighted':
+        // The trench's banner is a first sighting too (SPEC §4.5): saved at once, so it is made once ever.
+        if (!page().values.perf) saveTrenchSeen();
+        break;
+      case 'genSighted':
+        // So is a generation's (SPEC §8.2a): saved at once, so each is made once ever.
+        if (!page().values.perf) saveGenSeen(ev.gen);
         break;
     }
   }

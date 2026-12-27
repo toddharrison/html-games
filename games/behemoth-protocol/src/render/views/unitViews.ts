@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import type { EnemyDef } from '../../content/enemies';
 import { WEAPONS } from '../../content/weapons';
 import { gunPivot, muzzleAt, telegraph } from '../../sim/enemies';
 import type { Enemy, EnemyGun, Projectile } from '../../sim/entities';
@@ -20,6 +21,15 @@ import { viewAngle, viewX, viewY } from '../../viewTransform';
 
 /** Units are drawn at depth 3, their turrets just over that; troops riding a train car or an APC go over both. */
 const RIDER_DEPTH = 3.2;
+/** A unit's generation bars go over every unit, so none is drawn over by its own turret or the next unit. */
+const BARS_DEPTH = 3.25;
+/** How far a unit's generation bars sit from the middle of its picture, up and to the left on screen, past half its longest side (px). */
+const BARS_CLEAR = 3;
+
+/** The picture of a unit's generation bars (SPEC §8.2a): one bar at Gen 2, two at Gen 3; none at Gen 1. */
+export function genBarsKey(def: EnemyDef): string | null {
+  return def.gen !== undefined && def.gen > 1 ? `gen_bars_${def.gen}` : null;
+}
 /** How dark a tall emplacement's shadow lies on the ground (`EnemyArt.tall`). */
 const TALL_SHADOW_ALPHA = 0.5;
 /** A boat (`EnemyArt.afloat`) is under way, with its bow wave and wake, at this speed or more (world units a second). */
@@ -69,6 +79,8 @@ class EnemyView {
   private readonly glint: Phaser.GameObjects.Image;
   /** Troops riding a train car: the sandbagged nest they're in, made the first time they're seen riding. */
   private nest: Phaser.GameObjects.Image | null = null;
+  /** A unit above Gen 1: its generation's bars (`genBarsKey`), made only for one, and made again if its generation is set after the view (`toGen`). */
+  private bars: Phaser.GameObjects.Image | null = null;
   /** A unit drawn by a look of its own (jump troops, by their height): its kind's `looks` (render/views/kindDraws.ts), kept as the view is made. */
   private readonly looks: KindDraws['looks'];
   /** A unit that leaves the ground (jump troops): its shadow (its own silhouette, made by its kind's `made`), which it rises off in the air. Shown only where the light is not worked (at off): the light throws the figure's own. */
@@ -170,7 +182,13 @@ class EnemyView {
     // Troops riding an APC's deck are drawn over it the same way, with no nest.
     const deck = e.ai.carrier !== undefined;
     this.body.setDepth(e.ai.riding || deck ? RIDER_DEPTH : 3);
-    lightPilot()?.rides(this.body, rideOf(e, w, deck, kinds));
+    const ride = rideOf(e, w, deck, kinds);
+    lightPilot()?.rides(this.body, ride);
+    const bars = genBarsKey(e.def);
+    if (bars !== (this.bars?.texture.key ?? null)) {
+      this.bars?.destroy();
+      this.bars = bars ? this.body.scene.add.image(0, 0, bars).setDepth(BARS_DEPTH) : null;
+    }
     if (e.ai.riding) {
       this.nest ??= this.body.scene.add.image(0, 0, 'rider_nest').setDepth(RIDER_DEPTH - 0.05);
       this.nest.setPosition(x, y).setRotation(viewAngle(at.heading)).setAlpha(shown).setVisible(!buried && shown > 0);
@@ -221,6 +239,12 @@ class EnemyView {
       const muzzle = WEAPONS[e.def.pointDefense!].muzzle;
       this.pdMuzzle = { x: px + Math.cos(aim) * muzzle, y: py + Math.sin(aim) * muzzle };
     }
+    // Its generation's bars beside it, clear of its picture whichever way it faces, at the height it rides.
+    if (this.bars) {
+      const off = Math.round(Math.max(this.body.width, this.body.height) * 0.36) + BARS_CLEAR;
+      this.bars.setPosition(this.body.x - off, this.body.y - off);
+      lightPilot()?.rides(this.bars, ride);
+    }
     // Telegraph: the glint grows and brightens as the shot approaches.
     showGlint(this.glint, e, e.def.aimTime, at.x, at.y, at.turret, tell, tallOf(ENEMY_ART[e.def.id])?.lift);
     // Extra turrets ride the hull at their pivots (their angles aren't interpolated).
@@ -245,7 +269,8 @@ class EnemyView {
     const fade = e.hidden ? -dt / COVER_FADE.out : dt / COVER_FADE.in;
     this.visibility = eased ? shown : Phaser.Math.Clamp(this.visibility + fade, 0, 1);
     const shaded = lightQuality() === 'off' && inTrench(w, e);
-    for (const img of [this.body, ...(this.turret ? [this.turret] : []), ...(this.column ? [this.column] : []), ...(this.pd ? [this.pd] : []), ...this.extra.map((v) => v.img)]) {
+    // The bars go with it (and are hidden with its guns while a masked unit is drawn as what it pretends to be).
+    for (const img of [this.body, ...(this.turret ? [this.turret] : []), ...(this.column ? [this.column] : []), ...(this.pd ? [this.pd] : []), ...this.extra.map((v) => v.img), ...(this.bars ? [this.bars] : [])]) {
       if (this.flash > 0 || strobe) img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
       else if (shaded) img.setTint(TRENCH_SHADE).setTintMode(Phaser.TintModes.MULTIPLY);
       else img.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
@@ -263,6 +288,7 @@ class EnemyView {
   destroy(): void {
     this.body.destroy();
     this.nest?.destroy();
+    this.bars?.destroy();
     this.shadow?.destroy();
     this.column?.destroy();
     this.tallShadow?.destroy();

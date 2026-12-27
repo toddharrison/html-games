@@ -532,8 +532,9 @@ describe('it lasts', () => {
 });
 
 describe('the banner', () => {
-  it('once a battle, as the first trench comes into view; a second trench calls nothing', () => {
+  it('a first sighting: as the first trench comes into view, with the first sightings on; a second trench calls nothing', () => {
     const w = world();
+    w.discovered = [];
     expect(devTrench(w, 0)).toMatch(/^Trench ahead/);
     const at = w.trenchCall as number;
     expect(at).toBeGreaterThan(frameRight(w.frame));
@@ -546,6 +547,20 @@ describe('the banner', () => {
     devTrench(w, 0);
     steps(w, 60 * 4, { throttle: 1 }, log);
     expect(log.filter((e) => e.type === 'trenchSighted')).toHaveLength(1);
+  });
+
+  it('once ever: never when one has been seen before, nor with the first sightings off', () => {
+    const seen = createWorld({ seed: 1, frameWidth: 480, fieldRows: ROWS, discovered: [], trenchSeen: true });
+    expect(seen.trenchCall).toBe('called');
+    expect('trenchCall' in createWorld({ seed: 1, frameWidth: 480, fieldRows: ROWS, trenchSeen: true })).toBe(false);
+    expect('trenchCall' in createWorld({ seed: 1, frameWidth: 480, fieldRows: ROWS, discovered: [], trenchSeen: false })).toBe(false);
+    for (const w of [world(), Object.assign(world(), { discovered: [] as EnemyId[], trenchCall: 'called' as const })]) {
+      const off = w.discovered === null;
+      devTrench(w, 0);
+      expect(w.trenchCall).toBe(off ? undefined : 'called');
+      const log = steps(w, 60 * 6, { throttle: 1 });
+      expect(log.filter((e) => e.type === 'trenchSighted')).toEqual([]);
+    }
   });
 
   it('never in a battle with no trench, and the world has no trench field', () => {

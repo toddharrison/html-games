@@ -13,7 +13,8 @@ import type { EventReport } from './mapEvents';
 import { battleForces, type Forces } from './encounter';
 import { moduleLoads, moduleMagazines, type ModuleId } from '../content/trailer';
 import { DEPOT, DIRECTIVE, RUN, SECTOR_MAP } from '../content/tuning';
-import { NO_UPGRADES, type Grades, type Mods, type Upgrades } from '../content/upgrades';
+import { NO_UPGRADES, type ArmorFit, type Gen, type Grades, type Mods, type Upgrades } from '../content/upgrades';
+import { firstGen, genOf, weaponAt } from '../content/weaponGens';
 import { WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
 import {
   allowedBindings,
@@ -56,6 +57,11 @@ export interface HardpointSnapshot {
   binding: Binding | null;
   /** The shell a main gun is loaded with (SPEC §6.2); null = its default (or no choice). */
   shell: ShellType | null;
+  /**
+   * Its weapon's generation (SPEC §8.2a; save version 18, without a version of its own): written only
+   * above the weapon's first (`firstGen`); missing = its first.
+   */
+  gen?: Gen;
 }
 
 export interface AddonSnapshot {
@@ -113,6 +119,8 @@ export interface BehemothSnapshot {
   grades: Grades;
   /** Mod levels by part id (SPEC §5.6). */
   mods: Mods;
+  /** The armor's grade over Gen 1 (SPEC §8.2a; save version 18, without a version of its own); missing = Gen 1. */
+  armorFit?: ArmorFit;
 }
 
 export interface BattleReport {
@@ -271,13 +279,23 @@ export function snapshotBehemoth(b: BehemothState): BehemothSnapshot {
         ammo: h.ammo,
         binding: h.weapon && h.binding !== defaultBindingFor(h.weapon, h.slot) ? h.binding : null,
         shell: h.shell,
+        ...(h.weapon && genOf(h.weapon) > firstGen(h.weapon.id) ? { gen: genOf(h.weapon) } : {}),
       })),
     addons: b.addons.filter((a) => t || a.def.kind !== 'trailer').map((a) => ({ id: a.def.id, hp: a.integrity?.hp ?? null })),
     trailer: t && { armor: t.armor.hp, bays: t.bays.map(snapshotBay) },
     ...(b.deck.length > 0 ? { deck: b.deck.map(snapshotBay) } : {}),
     grades: structuredClone(b.upgrades.grades),
     mods: structuredClone(b.upgrades.mods),
+    ...(b.upgrades.armorFit ? { armorFit: { ...b.upgrades.armorFit } } : {}),
   };
+}
+
+/**
+ * The upgrades a snapshot is fitted with, as `fitChassis` and `createBehemoth` take them: its grades,
+ * mods, and the armor's grade (present only over Gen 1, so a hull with Gen 1 armor is built as before).
+ */
+export function upgradesOf(s: BehemothSnapshot): Upgrades {
+  return { grades: s.grades, mods: s.mods, ...(s.armorFit ? { armorFit: s.armorFit } : {}) };
 }
 
 function snapshotBay(bay: BayState | null): BaySnapshot | null {
@@ -304,7 +322,7 @@ function restoreBay(bay: BayState | null, saved: BaySnapshot | null | undefined,
 /** A fresh battle-ready Behemoth with the snapshot's damage, weapons, and ammo. */
 export function restoreBehemoth(s: BehemothSnapshot, x: number, y: number): BehemothState {
   const chassis = CHASSIS[s.chassis];
-  const loadout = Object.fromEntries(s.hardpoints.filter((h) => h.weapon).map((h) => [h.slot, WEAPONS[h.weapon!]]));
+  const loadout = Object.fromEntries(s.hardpoints.filter((h) => h.weapon).map((h) => [h.slot, weaponAt(h.weapon!, h.gen)]));
   const b = createBehemoth(
     chassis,
     loadout,
@@ -312,7 +330,7 @@ export function restoreBehemoth(s: BehemothSnapshot, x: number, y: number): Behe
     y,
     s.addons.map((a) => a.id),
     s.trailer?.bays.map((bay) => bay?.module ?? null) ?? [],
-    { grades: s.grades, mods: s.mods },
+    upgradesOf(s),
     s.deck?.map((bay) => bay?.module ?? null) ?? [],
   );
   const set = (i: { hp: number; max: number }, hp: number) => (i.hp = Math.max(0, Math.min(i.max, hp)));

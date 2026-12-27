@@ -4,6 +4,7 @@ import { hullWidth } from '../behemoth';
 import type { Enemy } from '../entities';
 import { clamp } from '../math';
 import { coverNear } from '../regiment';
+import { inTrench } from '../trenches';
 import type { World } from '../world';
 import type { Goal } from './nav';
 
@@ -19,7 +20,8 @@ const SCATTER_PAST = 4;
  * the pack the regiment arrived in, he holds where he stands and fires; after each spell of it, out of place, he rushes a short way toward his place
  * (`AiMemory.rushing`: no fire on the way), into cover there if there is any, and holds again. In the
  * hull's path ahead of it, he scatters out of it at once. He never closes on the hull to board it or
- * charge it: his place is off its path.
+ * charge it: his place is off its path. In a trench he holds it (SPEC §4.5 "Trenches"): no rush, and
+ * no scattering, since nothing of the hull's crushes him there; passed, he is left behind in it.
  */
 export function skirmishLine(e: Enemy, d: SkirmishLineDef, w: World, dt: number): Goal {
   const ai = e.ai;
@@ -36,7 +38,8 @@ export function skirmishLine(e: Enemy, d: SkirmishLineDef, w: World, dt: number)
     delete ai.fan;
     hold();
   }
-  const away = scatter(e, d, w);
+  const dug = inTrench(w, e);
+  const away = dug ? null : scatter(e, d, w);
   if (away) {
     ai.rushing = true;
     ai.anchor = away;
@@ -57,7 +60,7 @@ export function skirmishLine(e: Enemy, d: SkirmishLineDef, w: World, dt: number)
       hold();
     }
   } else if (ai.retargetIn <= 0) {
-    const to = bound(e, d, w);
+    const to = dug ? null : bound(e, d, w);
     ai.retargetIn = to ? d.rushTime : w.rng.range(...d.hold);
     if (to) {
       ai.anchor = to;

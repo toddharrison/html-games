@@ -132,6 +132,7 @@ export class LightPilot {
   private readonly stills = new WeakMap<object, Declared>();
   private readonly riding = new WeakMap<object, number>();
   private readonly covering = new WeakSet<object>();
+  private readonly beneath = new WeakMap<object, Thing>();
   private blends: { light: number; added: number } | null = null;
 
   constructor(
@@ -340,6 +341,20 @@ export class LightPilot {
     return this.covering.has(o);
   }
 
+  /**
+   * A view says that `o` is drawn under `over`, another part of the same container (a barrel under
+   * its turret): where `over` is drawn, `o` is not seen and stands nothing, so it throws no shadow and
+   * shades nothing from there; past it, `o` stands as ever. Once, when it is made.
+   */
+  drawnUnder(o: object, over: object): void {
+    this.beneath.set(o, over as Thing);
+  }
+
+  /** What `o` is drawn under, if a view said so. */
+  drawnUnderOf(o: object): Thing | undefined {
+    return this.beneath.get(o);
+  }
+
   /** What the terrain said of `o`, if it is a picture that never moves. */
   stillOf(o: object): Declared | undefined {
     return this.stills.get(o);
@@ -462,7 +477,7 @@ export function probeFrame(): OpenFrame {
 }
 
 /** What the pilot tells a frame's build of a thing Phaser draws. */
-type Reader = Pick<LightPilot, 'heightsOf' | 'vary' | 'stillOf' | 'rideOf' | 'groundOf' | 'coversOf'>;
+type Reader = Pick<LightPilot, 'heightsOf' | 'vary' | 'stillOf' | 'rideOf' | 'groundOf' | 'coversOf' | 'drawnUnderOf'>;
 
 /** What a still picture was when its heights were last set: while it is the same, nothing is worked. */
 interface Kept {
@@ -615,8 +630,9 @@ export class FieldBuild {
   /**
    * Places what `o` stands in the field: its own picture's heights (tiled across a tile sprite's
    * area), or a container's parts in the order they are drawn, each `ride` game pixels higher than
-   * its picture says; covering what is under it if it or its container `covers`. Drawn at an alpha
-   * (its own times its container's, `alpha`), it stands that share of its height and its ride.
+   * its picture says; covering what is under it if it or its container `covers`; nothing where the
+   * part it is drawn under (`drawnUnder`) is drawn. Drawn at an alpha (its own times its
+   * container's, `alpha`), it stands that share of its height and its ride.
    */
   private stand(o: Thing, parent: Affine, ride: number, on: Footing, covers: boolean, alpha: number): void {
     alpha *= drawnAlpha(o);
@@ -633,7 +649,10 @@ export class FieldBuild {
     const s = alpha < 1 ? { ...standingAt(pic, alpha), overlay: pic.overlay } : pic;
     this.moved++;
     const tile = o.type === 'TileSprite' ? { w: o.width!, h: o.height!, at: tiling(o) } : undefined;
+    const over = this.lit.drawnUnderOf(o);
+    const hider = over?.frame && drawnAlpha(over) > 0 ? this.lit.heightsOf(over.frame) : undefined;
     place(this.field, s, placing(parent, o, tile ? tile.w : s.w, tile ? tile.h : s.h), {
+      ...(hider ? { behind: { pic: hider, m: placing(parent, over!, hider.w, hider.h) } } : {}),
       on: covers ? undefined : on,
       cover: covers,
       tile,

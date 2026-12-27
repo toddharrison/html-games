@@ -1,4 +1,4 @@
-import { BARRAGE, CONCEALMENT, SWARM } from '../content/tuning';
+import { BARRAGE, CONCEALMENT, SWARM, TRENCH } from '../content/tuning';
 import type { BeamSpec, ProjectileSpec, RoundSpec, ShellSpec, TargetClass, WeaponDef } from '../content/weapons';
 import { applyHit, hitArc, hitched, hullBox, inTrailer } from './behemoth';
 import { aloft, onHull, reachedBy, sealed, type Enemy, type Projectile, type Reach } from './entities';
@@ -13,6 +13,7 @@ import { legged } from './strider';
 import { shieldShare, shootCharge } from './sappers';
 import { hitTrailer, hullBlast, mineAt, trailerMineAt, triggerMine } from './trailer';
 import { trialKill } from './trials';
+import { inTrench } from './trenches';
 import { hitDeck } from './apc';
 import { anyKind, firstHook, kindsOf } from './unitKinds';
 import type { World } from './world';
@@ -443,8 +444,11 @@ function ownBlast(w: World, x: number, y: number, r: number, damage: number): vo
 /**
  * Share of the damage a unit avoids where it stands: troops on foot use cover (SPEC §4.5). Troops
  * riding a train car have its parapet, whatever ground the train is passing over; troops riding an APC, nothing.
+ * In a trench (`inTrench`, SPEC §4.5 "Trenches") a direct hit (`from` a direction, or not given) loses
+ * `TRENCH.protection`, and a burst, a shell from above, or fire nothing: they are the answer to one.
  */
-export function coverProtection(w: World, e: Enemy): number {
+export function coverProtection(w: World, e: Enemy, from?: HitFrom): number {
+  if (inTrench(w, e)) return typeof from === 'string' ? 0 : TRENCH.protection;
   if (e.ai.riding) return e.ai.parapet ?? 0;
   // On an APC's deck there is none (SPEC §7.10).
   if (e.ai.carrier !== undefined) return 0;
@@ -491,7 +495,7 @@ export function damageEnemy(w: World, e: Enemy, spec: RoundSpec, amount: number,
   if (kinds.some((k) => k.ignores?.(w, e, cause)) || (sealed(e) && !(by && reachedBy(e, by)))) return;
   // What its kind says a hit deals it (`takes`: any hit at all kills a rifleman), in place of the common figure.
   const takes = firstHook(kinds, 'takes');
-  const dealt = takes ? takes(w, e, amount) : amount * damageMultiplier(spec, e.def.targetClass) * facingMultiplier(w, e, spec, from) * (1 - coverProtection(w, e));
+  const dealt = takes ? takes(w, e, amount) : amount * damageMultiplier(spec, e.def.targetClass) * facingMultiplier(w, e, spec, from) * (1 - coverProtection(w, e, from));
   w.probe?.(e, spec, Math.min(Math.max(0, e.hp), dealt));
   e.hp -= dealt;
   e.exposed = Math.max(e.exposed, CONCEALMENT.afterHit);

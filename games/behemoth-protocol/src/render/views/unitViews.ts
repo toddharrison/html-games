@@ -3,12 +3,14 @@ import { WEAPONS } from '../../content/weapons';
 import { gunPivot, muzzleAt, telegraph } from '../../sim/enemies';
 import type { Enemy, EnemyGun, Projectile } from '../../sim/entities';
 import { shieldFacing, shieldUp } from '../../sim/sappers';
+import { inTrench } from '../../sim/trenches';
 import type { World } from '../../sim/world';
 import { pose, type Interp } from '../interp';
 import { JUMP_LOOK } from './jumpView';
 import { drawsOf, firstDraw, type KindDraws } from './kindDraws';
 import { lightPilot, lightQuality } from '../light/lightSwitch';
 import { trainRide } from '../lit/heights/trains';
+import { trench } from '../lit/heights/trenches';
 import { apc, pdRide } from '../lit/heights/vehicles';
 import { byNight, COVER_FADE, onFade, revealed } from '../reveal';
 import { ENEMY_ART, INFANTRY, PD_MOUNT, type EnemyArt } from '../oldPictures/placeholder';
@@ -26,6 +28,12 @@ const UNDER_WAY = 4;
 const UNDER_DECK = 0.45;
 /** A boat's wake lies on the water just under the boat. */
 const WAKE_DEPTH = 2.95;
+/**
+ * Where the light is not worked (quality off), troops standing in a trench are drawn in the ditch's
+ * shade, multiplied by this: a picture lit once can't be lowered, and the light, where it is worked,
+ * lowers them instead (`trench.troops`, `rideOf`) and throws the bank's shadow over them.
+ */
+const TRENCH_SHADE = 0x787884;
 
 /**
  * How a tall emplacement is stood up the screen (`EnemyArt.tall`). With the lit pictures in (every
@@ -43,12 +51,13 @@ function roofOf(e: Enemy, w: World): number {
 
 /**
  * Under the light pilot, how much higher than its picture says a unit stands (render/light/pilot.ts
- * `rides`; docs/features/12-light-pilot.md "A thing that rides"): troops riding an APC's deck or a train car's roof; and
+ * `rides`; docs/features/12-light-pilot.md "A thing that rides"): troops riding an APC's deck or a train car's roof,
+ * or lower, troops standing in a trench (`inTrench`: heads and weapons over its bank); and
  * what its kind says in place of that (`rides`, render/views/kindDraws.ts: a sapper team climbing
  * the hull's side or on its deck, a jump trooper in the air).
  */
 function rideOf(e: Enemy, w: World, deck: boolean, kinds: readonly KindDraws[]): number {
-  const on = deck ? apc.deck : e.ai.riding ? roofOf(e, w) : 0;
+  const on = deck ? apc.deck : e.ai.riding ? roofOf(e, w) : inTrench(w, e) ? trench.troops : 0;
   return firstDraw(kinds, 'rides')?.(e, w, on) ?? on;
 }
 
@@ -235,8 +244,10 @@ class EnemyView {
     // Concealed units melt into the trees, and pop out quickly when spotted; by night, and out of a squall, they come and go with their share.
     const fade = e.hidden ? -dt / COVER_FADE.out : dt / COVER_FADE.in;
     this.visibility = eased ? shown : Phaser.Math.Clamp(this.visibility + fade, 0, 1);
+    const shaded = lightQuality() === 'off' && inTrench(w, e);
     for (const img of [this.body, ...(this.turret ? [this.turret] : []), ...(this.column ? [this.column] : []), ...(this.pd ? [this.pd] : []), ...this.extra.map((v) => v.img)]) {
       if (this.flash > 0 || strobe) img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+      else if (shaded) img.setTint(TRENCH_SHADE).setTintMode(Phaser.TintModes.MULTIPLY);
       else img.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
       img.setAlpha(this.visibility * shade).setVisible(this.visibility > 0 && !buried && !(covered && img !== this.body));
     }

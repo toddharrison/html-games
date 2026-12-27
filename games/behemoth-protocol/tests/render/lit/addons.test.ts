@@ -26,7 +26,7 @@ const pic = (name: string): LitPicture => {
 };
 
 /** What the family was to redraw: every old picture these name, frame by frame. */
-const PATTERNS = ['bh_plow*', 'bh_hitch', 'bh_panel*', 'bh_radome*', 'bh_sponson', 'tr_*', 'drone', 'drone_sentinel', 'drone_hunter'];
+const PATTERNS = ['bh_plow*', 'bh_hitch', 'bh_panel*', 'bh_radome*', 'bh_sponson', 'am_*', 'tr_*', 'drone', 'drone_sentinel', 'drone_hunter'];
 const OLD = [...oldArt()]
   .filter(([key]) => PATTERNS.some((pattern) => matches(pattern, key)))
   .flatMap(([key, tex]) => (tex.frames.size ? [...tex.frames.keys()].map((f) => ({ name: `${key}#${f}`, key, frame: f as string | undefined })) : [{ name: key, key, frame: undefined }]));
@@ -127,6 +127,23 @@ describe('the add-ons, the trailer, and the drones as lit pictures', () => {
     expect(top(pic('bh_radome'))).toBeLessThanOrEqual(A.dome);
     expect(A.collar).toBeGreaterThan(B.deck);
     expect(top(pic('bh_plow'))).toBeGreaterThan(B.prow);
+  });
+
+  it('stand the amphibious kit beside a tread pod: its float under the track, its brackets on it, the screw’s mouth sunk in its housing', () => {
+    const A = HEIGHTS.addons;
+    const floats = [...OWN.keys()].filter((n) => n.startsWith('am_float_'));
+    // The Class II's and Carrier's two pods, the Lance's (both 24 long), the Dreadnought's two.
+    expect(floats.sort()).toEqual(['am_float_18', 'am_float_36', 'am_float_52', 'am_float_58', 'am_float_78']);
+    for (const name of floats) {
+      const p = pic(name);
+      const rows = (y: number) => opaque(p).filter((i) => Math.floor(i / p.w) === y).map((i) => p.height[i]!);
+      expect(Math.max(...rows(1)), name).toBeLessThan(B.track);
+      expect(Math.min(...rows(p.h - 1)), name).toBeGreaterThan(B.track);
+    }
+    const screw = pic('am_screw');
+    expect(top(screw)).toBeCloseTo(A.screw, 5);
+    expect(screw.height[2 * screw.w + 1]).toBeCloseTo(A.mouth, 5);
+    expect(A.screw).toBeLessThan(B.track);
   });
 
   it('are the player’s: no picture’s main tone is the enemy’s red, and the steel is one gunmetal (the radome’s shell its own pale)', () => {

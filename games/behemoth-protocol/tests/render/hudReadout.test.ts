@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { boundsOf, hullArt, SCHEMATIC_MID, schematicBoxes, schematicScale } from '../../src/render/hulls';
 import { endlessTally } from '../../src/render/hud/hud';
-import { ENDLESS } from '../../src/content/tuning';
+import { SCALE } from '../../src/content/tuning';
 import { endlessWorldOptions, stepSupplyLine } from '../../src/sim/endless';
 import { createWorld, START_X } from '../../src/sim/world';
 import { charsIn } from '../../src/render/text/textLayout';
@@ -41,25 +41,25 @@ describe("the HUD's schematic", () => {
 describe("an endless run's tally (render/hud/hud.ts)", () => {
   it('counts the salvage earned (what scores, not the kills), the distance covered, and down to the next supply line, where a battle counts to the exit', () => {
     const w = createWorld(endlessWorldOptions(5, 'class2', 324, 21));
-    expect(endlessTally(w, 0)).toEqual(['Salvage 0', 'Distance 0m', 'Line 1 in 500m']);
-    w.behemoth.x = START_X + 432.1 * ENDLESS.unitsPerMetre;
+    expect(endlessTally(w, 0)).toEqual(['Salvage 0', 'Distance 0m', 'Line 1 in 2500m']);
+    w.behemoth.x = START_X + 432.1 * SCALE.unitsPerMetre;
     w.stats.kills = 57;
     w.stats.salvage = 1234;
-    expect(endlessTally(w, 0)).toEqual(['Salvage 1,234', 'Distance 432m', 'Line 1 in 68m']);
+    expect(endlessTally(w, 0)).toEqual(['Salvage 1,234', 'Distance 432m', 'Line 1 in 2068m']);
     // Salvage still flying to the hull is counted when it lands, as in a battle.
     expect(endlessTally(w, 34)[0]).toBe('Salvage 1,200');
     expect(endlessTally(w, 0).join(' ')).not.toMatch(/Kills/);
-    // Over it: the next one, 500 m on.
+    // Over it: the next one, 2,500 m on.
     w.behemoth.x = w.endless!.nextX;
     stepSupplyLine(w);
-    expect(endlessTally(w, 0)[2]).toBe('Line 2 in 500m');
+    expect(endlessTally(w, 0)[2]).toBe('Line 2 in 2500m');
   });
 
   it('fits the narrowest right panel at the farthest a run will go', () => {
     const w = createWorld(endlessWorldOptions(5, 'class2', 324, 21, { startLine: 400 }));
     w.stats.salvage = 12345678;
-    w.behemoth.x += 499.9 * ENDLESS.unitsPerMetre;
-    expect(endlessTally(w, 0)[1]).toBe('Distance 200,499m');
+    w.behemoth.x += 2499.9 * SCALE.unitsPerMetre;
+    expect(endlessTally(w, 0)[1]).toBe('Distance 1,002,499m');
     expect(endlessTally(w, 0)[0]).toBe('Salvage 12,345,678');
     // The right panel at 480: 96 px less its margins.
     for (const line of endlessTally(w, 0)) expect(line.length, line).toBeLessThanOrEqual(charsIn(96 - 12));

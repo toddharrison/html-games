@@ -16,6 +16,7 @@ import * as rock from './heights/rock';
 import * as skimmer from './heights/skimmer';
 import * as strider from './heights/strider';
 import * as trains from './heights/trains';
+import * as trenches from './heights/trenches';
 import * as troops from './heights/troops';
 import * as vehicles from './heights/vehicles';
 import * as woods from './heights/woods';
@@ -53,4 +54,5 @@ export const HEIGHTS = {
   ...roads,
   ...posts,
   ...hazards,
+  ...trenches,
 } as const;

@@ -2,6 +2,7 @@ import type { BiomeId } from '../content/biomes';
 import type { ChassisId } from '../content/chassis';
 import type { ConditionId } from '../content/conditions';
 import { DOCTRINES } from '../content/doctrines';
+import { ENDLESS, SCALE } from '../content/tuning';
 import { loadEndlessBest, offerEndlessBest, type EndlessBest } from '../save/endless';
 import type { StorageLike } from '../save/store';
 import { endlessDistance, endlessScore, type EndlessScore } from '../sim/endless';
@@ -64,6 +65,21 @@ export interface EndlessSummary {
    * (for a run that didn't count, the best as it stands, read and left alone).
    */
   best: { counted: boolean; beaten: boolean; previous: EndlessBest | null };
+}
+
+/**
+ * The summary's score, part by part (SPEC §3.2), each as a label and its value in metres: the
+ * distance, the salvage at a point's worth, and the blast kills at a kill's worth (each worth shown
+ * in metres by `SCALE`, as the parts are).
+ */
+export function endlessScoreRows(e: EndlessSummary): [label: string, value: string][] {
+  const sc = e.score;
+  const worth = (units: number) => units / SCALE.unitsPerMetre;
+  return [
+    ['Distance', `${grouped(sc.distance)} m`],
+    [`Salvage ${grouped(e.salvage)} x ${worth(ENDLESS.salvage)}`, `${grouped(sc.salvage)} m`],
+    [`Blast kills ${grouped(e.blast.kills)} x ${worth(ENDLESS.blastKill)}`, `${grouped(sc.blast)} m`],
+  ];
 }
 
 /**

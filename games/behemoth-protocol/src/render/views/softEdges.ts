@@ -21,8 +21,8 @@ export type SoftClass = 'ground' | 'deep' | 'shallow' | 'ice' | 'thinIce' | 'for
 /** The radius of a rounded corner (pixels): half a tile, so each corner's quarter circle is centered on the tile. */
 export const ROUND = TERRAIN_GEN.tileSize / 2;
 
-/** Materials whose tiles show the painted ground (ground, unseen and swept mines, craters, traps). */
-export const SHOWS_GROUND = new Set<Tile['mat']>(['ground', 'mine', 'crater', 'tankTrap', 'bunker', 'wall', 'wreck']);
+/** Materials whose tiles show the painted ground (ground, unseen and swept mines, craters, trenches, traps). */
+export const SHOWS_GROUND = new Set<Tile['mat']>(['ground', 'mine', 'crater', 'tankTrap', 'bunker', 'wall', 'wreck', 'trench']);
 
 /** Tile frames that have rounded versions (`<frame>.r<mask>`). */
 export const SOFT_FRAMES = ['ice0', 'ice1', 'thinIce_intact', 'thinIce_damaged', 'forest_floor', 'hedge_floor'] as const;

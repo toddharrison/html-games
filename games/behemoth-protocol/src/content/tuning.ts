@@ -57,6 +57,12 @@ export const WADING = {
   fullAt: 0.35,
   /** Deceleration (units/s²) while the hull is over its water speed cap. */
   drag: 45,
+  /**
+   * With the amphibious kit (SPEC §5.5, §15 "The amphibious kit (Dec 26)"): how far up from the
+   * speed water holds the hull to it goes toward the next one, in deep water from minimum toward
+   * cruise and in shallow water from cruise toward top. 0 is no help, 1 the next speed in full.
+   */
+  amphib: 0.5,
 };
 
 /** Glancing off immovable terrain (SPEC §4.2): the Behemoth slides along it but keeps moving. */
@@ -625,12 +631,16 @@ export const ENCOUNTER = {
  *   or three. Never two at one post.
  * - `afloat`: the most shallow-draft boats on the water at once. A post's or a wave's boat beyond
  *   it is not fielded (such a boat keeps pace with the hull, so it is never left behind as a land
- *   unit is). A deep draft is not counted: it belongs to its stretch, and its limit is one to a stretch.
- * - `stretch`: a deep-draft boat and its stretch of deep water (the river between two bars it
- *   cannot pass: a ford, a shoal). It keeps `margin` columns inside each end of it, where the
- *   channel is at least two tiles wide. A post's is put in the first stretch from the post's line
- *   on that the hull has not reached and that holds no other, if its place there is within `ahead`
- *   columns of the line; else it is not fielded.
+ *   unit is). A deep draft is not counted: the posts' allowance is its limit, and it is never made
+ *   in a stretch that holds one.
+ * - `shallows`: a deep draft's pace over shallows (a ford, a shoal, the bank strip), as a share of
+ *   its speed on deep water (the user, Dec 26, 2026: "larger ships being able to traverse shallow
+ *   water, but at a slower speed"). The whole boat is slowed by the tile under its middle.
+ * - `stretch`: where a deep-draft boat is made: a stretch of deep water (the river between two bars:
+ *   a ford, a shoal). A post's is put in the first stretch from the post's line on that the hull has
+ *   not reached and that holds no other, at least `margin` columns inside either end (where the
+ *   channel is at least two tiles wide), if its place there is within `ahead` columns of the line;
+ *   else it is not fielded. Once made it is not held to its stretch: it follows the hull over the bars.
  * - `wreck`: a road bridge fallen into the river (the user's ruling, Dec 25, 2026: it blocks boats
  *   while it is on the screen and for a short while after). Its wreckage blocks every boat from
  *   wherever it lies ahead until it is more than `open` behind the view's trailing edge, then none.
@@ -646,6 +656,7 @@ export const BOATS = {
   mix: { patrolBoat: 0.2, gunboat: 0.25 } as Partial<Record<EnemyId, number>>,
   posted: { gunboat: 0.18 } as Partial<Record<EnemyId, number>>,
   afloat: 3,
+  shallows: 0.5,
   stretch: { margin: 2, ahead: 48 },
   wreck: { clear: 2, open: 64 },
   leash: 300,
@@ -2013,6 +2024,14 @@ export const LIGHT = {
  */
 export const SCORE = { kill: 10, salvage: 1, battle: 100, objective: 250, won: 1000, keep: 10, shown: 5 };
 
+/**
+ * The world's scale (SPEC §5.0): world units to a metre. Every figure in metres the game shows or
+ * keeps (the exit, the Pursuit's lead, the endless run's distance, supply lines, and score) is worked
+ * from this one number; every distance the game plays by stays in world units. Two since Dec 26, 2026
+ * (ten before, which made the Class II 6.4 m long): a tile is 8 m and the Class II 32 m by 20 m.
+ */
+export const SCALE = { unitsPerMetre: 2 };
+
 /** Run-level tuning (SPEC §3). What a battle pays and how hard it is come from its map node. */
 export const RUN = {
   /**
@@ -2054,10 +2073,8 @@ export const DIRECTIVE = {
  * number of its own) and never stops.
  */
 export const ENDLESS = {
-  /** World units from one supply line to the next: 500 m (10 units are a metre, as the HUD counts). */
+  /** World units from one supply line to the next: 2,500 m at `SCALE`. */
   lineSpacing: 5000,
-  /** World units to a metre of distance. */
-  unitsPerMetre: 10,
   /** Threat added at every supply line, without a cap (2.5 since Dec 22, five times the 0.5 it was built with: the user's). */
   threatStep: 2.5,
   /**
@@ -2073,10 +2090,13 @@ export const ENDLESS = {
   repair: 0.35,
   /**
    * The score, in metres (SPEC §3.2): what a point of salvage the run banked is worth (kills score
-   * nothing of their own), and what each enemy the final blast takes is worth.
+   * nothing of their own), and what each enemy the final blast takes is worth, as a distance in world
+   * units, shown in metres by `SCALE` like the distance itself: 3.75 m and 250 m at two units a metre
+   * (0.75 m and 50 m on the old scale of ten). So the scale moves every term of the score alike and
+   * a run is worth what it was against another.
    */
-  salvage: 0.75,
-  blastKill: 50,
+  salvage: 7.5,
+  blastKill: 500,
   /** Survivors kept for it (SPEC §3.2 "Survivors"): the latest this many; one more pushes the oldest off. Provisional (§16 Q93). */
   survivors: 8,
 };
@@ -2280,4 +2300,27 @@ export const STEREO = {
   screen: 1,
   /** How far a close blast's big layers spread across both ears: 0 keeps every sound a single point. */
   width: 1,
+};
+
+/**
+ * Trenches (SPEC §4.5 "Trenches", `sim/trenches.ts`): dug ground a tile wide across the field. Troops
+ * on foot in one are hidden as in a wood, take `protection` of direct fire off (a burst, a lobbed
+ * shell, and fire do all of theirs), and are passed over by everything of the player's that crushes.
+ */
+export const TRENCH = {
+  /** Share of a direct hit's damage a unit in a trench avoids (a wood's is 0.3, a building's 0.6). */
+  protection: 0.5,
+  /**
+   * What a trench tile is worth to troops choosing cover, as a share of protection on `COVER.preference`'s
+   * scale: over a bunker's 0.8, so it is the best cover there is (a wood is 0.3, a building 0.6).
+   */
+  prefer: 1,
+  /** The most kinks a dug trench has (one up to this many, by a hash of its place), each a step of one column. */
+  kinks: 2,
+  /** The dev console's lever and `?trench`: how far past the frame's leading edge the trench is dug. */
+  ahead: 48,
+  /** The most squads `?trench` puts in it, and what the lever's *with squads* puts. */
+  squads: { max: 8, lever: 3 },
+  /** Tiles between squads put in a trench, spread either side of the one on the lane. */
+  spacing: 3,
 };

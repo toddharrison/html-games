@@ -18,6 +18,7 @@ import { canvasTexture } from '../painter';
 import { PAL } from '../palette';
 import { BH, css, derive, makeStub, makeTreadSheet, makeTreadWreck, makeWear, pixelsOf, shape } from '../oldPictures/placeholder';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
+import { kitImages, kitSchematic, paintKit } from './amphib';
 import { GunRig } from './gunRig';
 import type { Ground, HullArt, HullView, Muzzle, PieceArt, Schematic } from './types';
 
@@ -30,7 +31,7 @@ import type { Ground, HullArt, HullView, Muzzle, PieceArt, Schematic } from './t
  */
 
 /** Sizes: the hull (texture), a tread pod, the outboard pod, the turrets, and the plow. */
-const DN = {
+export const DN = {
   hull: { w: 84, h: 40 },
   /** One of the four pods: fore ones centered at +x, aft at −x, on each side at ±y. */
   pod: { w: 42, h: 13, x: 23, y: 21.5 },
@@ -133,6 +134,7 @@ function textures(scene: Phaser.Scene): void {
   makeTreadWreck(scene, 'dn_tread', pod.w, pod.h);
   makeTreadSheet(scene, 'dn_tread_outer', outer.w, outer.h, BH.tread.frames);
   makeTreadWreck(scene, 'dn_tread_outer', outer.w, outer.h);
+  paintKit(scene, [pod.w, outer.w]);
   const span = 2 * (pod.x + pod.w / 2);
   const aftEnd = pod.w - 5;
   const foreStart = span - pod.w + 5;
@@ -224,6 +226,9 @@ class DreadnoughtView implements HullView {
     // each piece (two a pod, in pod order) to where its pod really sits.
     specs.forEach((spec, i) => this.pods.thrown.slice(2 * i, 2 * i + 2).forEach((t) => (t.x += spec.sprite.x)));
     const sideWear = SIDES.map((side) => scene.add.image(0, side * pod.y, 'dn_wear_side', 0).setFlipY(side > 0).setVisible(false));
+    // The amphibious kit, on the outermost pods: fore and aft down each side, or the one long outboard pod.
+    const kitPods = outer.length > 0 ? outer.map((p) => ({ x: p.x, y: p.y, w: DN.outer.w, h: DN.outer.h })) : inner.map(({ sprite: p }) => ({ x: p.x, y: p.y, w: pod.w, h: pod.h }));
+    const kit = kitImages(scene, addonOf(b, 'amphibKit') ? kitPods : []);
     this.hull = scene.add.image(0, 0, 'dn_hull');
     const plate = (key: 'frontLeft' | 'frontRight' | 'rear') => scene.add.image(0, 0, `dn_plate_${key}`);
     const wear = (key: 'frontLeft' | 'frontRight' | 'rear') => scene.add.image(0, 0, `dn_wear_${key}`, 0).setVisible(false);
@@ -236,7 +241,7 @@ class DreadnoughtView implements HullView {
     this.radome = radomeAt ? scene.add.image(radomeAt.x, radomeAt.y, 'bh_radome') : null;
     const hitchAt = b.trailer ? b.chassis.addonMounts[b.trailer.def.id]?.hitch : undefined;
     this.hitch = hitchAt ? scene.add.image(hitchAt.x - 1, hitchAt.y, 'bh_hitch').setOrigin(0, 0.5).setVisible(hitched(b) !== null) : null;
-    const flank = (i: 0 | 1) => new Plate([...inner.filter((p) => p.side === SIDES[i]).map((p) => p.sprite), ...(outer[i] ? [outer[i]] : [])], sideWear[i]!, 'y');
+    const flank = (i: 0 | 1) => new Plate([...inner.filter((p) => p.side === SIDES[i]).map((p) => p.sprite), ...(outer[i] ? [outer[i]] : []), ...kit[i]], sideWear[i]!, 'y');
     this.plates = {
       frontLeft: new Plate([leftPlate], leftWear, 'x'),
       frontRight: new Plate([rightPlate], rightWear, 'x'),
@@ -264,6 +269,8 @@ class DreadnoughtView implements HullView {
       ...outer,
       ...inner.map((p) => p.sprite),
       ...sideWear,
+      ...kit[0],
+      ...kit[1],
       ...(this.hitch ? [this.hitch] : []),
       this.hull,
       rearPlate,
@@ -454,6 +461,7 @@ const SCHEMATIC: Schematic = {
       { x: 43, y: 5, w: 4, h: 52 },
     ],
     ecmSuite: [{ x: 6, y: 5, w: 3, h: 3 }],
+    amphibKit: kitSchematic(-7, 42, 7, 57),
     turret: [{ x: 11, y: 8, w: 14, h: 11 }],
     aftTurret: [{ x: 11, y: 37, w: 14, h: 11 }],
     battL1: [{ x: 4, y: 16, w: 3, h: 3 }],
@@ -473,7 +481,16 @@ const SCHEMATIC: Schematic = {
     coax: [{ x: 26, y: 9, w: 3, h: 4 }],
     twinTurret: [{ x: 18, y: 8, w: 7, h: 11 }],
   },
-  refits: { twinTurret: { turret: [{ x: 11, y: 8, w: 7, h: 11 }] } },
+  refits: { twinTurret: { turret: [{ x: 11, y: 8, w: 7, h: 11 }] }, outerTreads: {
+      // Over the outboard pods' outer edge, and the screws under their rear: outside them it would not fit the panel doubled.
+      amphibKit: [
+        { x: -11, y: 7, w: 1, h: 50 },
+        { x: -11, y: 57, w: 3, h: 3 },
+        { x: 46, y: 7, w: 1, h: 50 },
+        { x: 44, y: 57, w: 3, h: 3 },
+      ],
+    },
+  },
   trailer: { bar: { x: 17, y: 63, w: 2, h: 3 } },
 };
 
@@ -606,6 +623,7 @@ const LAYOUT: Layout = {
     // The running gear: the four sets (drawn by `TREADS_PIECE`), the outboard pair below them.
     treads: { box: { x: 40, y: 134, w: 196, h: 16 }, socket: { x: 40, y: 118, w: 196, h: 1 }, axis: [[154, 133], [154, 119]], out: down, slide: 2 },
     outerTreads: { box: { x: 48, y: 152, w: 180, h: 14 }, socket: { x: 48, y: 150, w: 180, h: 1 }, axis: [[0, 0], [0, 0]], out: down, slide: 2 },
+    amphibKit: { box: { x: 12, y: 152, w: 30, h: 14 }, socket: { x: 37, y: 139, w: 2, h: 6 }, axis: [[42, 158], [38, 146]], out: down, slide: 2 },
   },
   seams: [78, 150, 190],
   light: [237, 107],

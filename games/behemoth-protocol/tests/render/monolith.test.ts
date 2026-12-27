@@ -12,9 +12,10 @@ vi.mock('phaser', () => ({ default: { BlendModes: { ADD: 1 }, TintModes: { FILL:
 describe("the HUD's lead", () => {
   const CEILING = 312;
 
-  it('reads in meters (a tenth of a world unit), any lead at all at least one', () => {
-    expect(leadReadout(312, CEILING, false)).toMatchObject({ label: 'Lead', value: '32m', fill: 1 });
-    expect(leadReadout(150, CEILING, false).value).toBe('15m');
+  it('reads in whole metres (two world units a metre), rounded up, any lead at all at least one', () => {
+    expect(leadReadout(312, CEILING, false)).toMatchObject({ label: 'Lead', value: '156m', fill: 1 });
+    expect(leadReadout(150, CEILING, false).value).toBe('75m');
+    expect(leadReadout(151, CEILING, false).value).toBe('76m');
     expect(leadReadout(0.4, CEILING, false).value).toBe('1m');
   });
 

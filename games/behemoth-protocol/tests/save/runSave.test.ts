@@ -131,6 +131,68 @@ describe('run save', () => {
     expect(restoreBehemoth(loaded.behemoth, 0, 0).trailer!.bays[0]!.magazines).toBe(40);
   });
 
+  it('loads a Skimmer run saved with the ballistic missile launcher in its turret (its start until Dec 26, 2026) with the launcher, at version 18', () => {
+    // As the game wrote a stock Skimmer's run before the siege howitzer: the launcher, a few missiles fired.
+    const old = { ...newRun(5, 'skimmer', [], { turret: 'ballisticMissile' }), battle: 2, next: 'map' as const };
+    old.behemoth.hardpoints.find((h) => h.slot === 'turret')!.ammo = 3;
+    const text = serializeRun(old);
+    expect(JSON.parse(text).version).toBe(18);
+    const loaded = parseRun(text)!;
+    expect(loaded).toEqual(old);
+    const turret = restoreBehemoth(loaded.behemoth, 0, 0).hardpoints.find((h) => h.slot.id === 'turret')!;
+    expect(turret.weapon!.id).toBe('ballisticMissile');
+    expect(turret.ammo).toBe(3);
+    // A new one starts with the siege howitzer.
+    expect(newRun(5, 'skimmer').behemoth.hardpoints.find((h) => h.slot === 'turret')!.weapon).toBe('siegeHowitzer');
+  });
+
+  describe('a Skimmer run saved before its skirts were 37.5 a section (Dec 26, 2026)', () => {
+    /** As the game wrote it with 25 a section (`whole` with its mods), with no `skirts`: one whole, one at 20, one at 0.5, one lost. */
+    const before = (mods = {}, whole = 25) => {
+      const run = { ...newRun(5, 'skimmer'), battle: 2, next: 'map' as const };
+      run.behemoth.treads = whole;
+      run.behemoth.drive = [20, 0.5, 0];
+      run.behemoth.mods = mods;
+      return JSON.stringify({ version: 18, run });
+    };
+    const sections = (text: string) => {
+      const b = restoreBehemoth(parseRun(text)!.behemoth, 0, 0);
+      return [b.treads, ...b.drive].map((i) => [i.hp, i.max]);
+    };
+
+    it('writes the figure a section has now beside the run, at version 18', () => {
+      const file = JSON.parse(serializeRun(newRun(5, 'skimmer')));
+      expect(file.version).toBe(18);
+      expect(file.skirts).toBe(37.5);
+    });
+
+    it('loads each section at the share of its whole it had: 25 as 37.5, 20 as 30, 0.5 as 0.75, a lost one lost', () => {
+      expect(sections(before())).toEqual([[37.5, 37.5], [30, 37.5], [0.75, 37.5], [0, 37.5]]);
+    });
+
+    it('carries Harden on the skirts through at the same share (35 a section with Harden 2 then, 53 now)', () => {
+      expect(sections(before({ treads: { harden: 2 } }, 35))).toEqual([[53, 53], [(20 * 53) / 35, 53], [(0.5 * 53) / 35, 53], [0, 53]]);
+    });
+
+    it('scales once: loaded and saved again, by either way of writing, it loads as it was loaded', () => {
+      const loaded = parseRun(before())!;
+      expect(parseRun(serializeRun(loaded))).toEqual(loaded);
+      const store = memory();
+      expect(saveRun(loaded, store)).toBe(true);
+      expect(JSON.parse(store.data.get(RUN_SAVE_KEY)!).skirts).toBe(37.5);
+      expect(loadRun(store)).toEqual(loaded);
+    });
+
+    it('loads a save that has the figure as written, and any other hull as written', () => {
+      const now = { ...newRun(5, 'skimmer'), battle: 2, next: 'map' as const };
+      now.behemoth.drive = [20, 0.5, 0];
+      expect(parseRun(serializeRun(now))).toEqual(now);
+      const strider = { ...newRun(5, 'strider'), battle: 2, next: 'map' as const };
+      strider.behemoth.drive = [20, 0.5, 0];
+      expect(parseRun(JSON.stringify({ version: 18, run: strider }))).toEqual(strider);
+    });
+  });
+
   it('migrates a version 17 save: a Strider and a Skimmer gain the cupola, empty, where the hull has it', () => {
     for (const hull of ['strider', 'skimmer'] as const) {
       const now = { ...newRun(5, hull), battle: 1, next: 'map' as const };

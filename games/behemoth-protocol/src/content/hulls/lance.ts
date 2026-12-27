@@ -93,6 +93,7 @@ export const LANCE: ChassisDef = {
     // The prow: built in (`builtIn`), the plow's blade over the nose.
     ramPlow: { anchors: [{ x: 30, y: -4 }, { x: 30, y: 4 }, { x: 33, y: 0 }] },
     outerTreads: { widen: 8, anchors: [-26, -8, 10].flatMap((x) => [-1, 1].map((side) => ({ x, y: side * 24 }))) },
+    amphibKit: { anchors: [-1, 1].map((side) => ({ x: -38, y: side * 9.5 })) },
     // One M mount on the stern, over the hitch, covering the rear half-circle.
     tailSponson: {
       hardpoint: slot('tailSponson', 'Tail sponson', 'M', 'rear', 40, { rear: 3 }, [-29, 0], [180, 90]),

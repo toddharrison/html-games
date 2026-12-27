@@ -74,7 +74,7 @@ export function legGround(t: Terrain, fp: Rect): Underfoot {
   }
   // `groundAt`'s tag is a wading one (a drift's, a dune's) when it capped the speed: the legs ignore those.
   const label = water > 0.05 ? WADE : ground.cruise + ground.min > 0.05 ? null : ground.label;
-  return { cruise: water, min: 0, wear: 0, grip: ground.grip, label };
+  return { cruise: water, min: 0, wear: 0, shallows: water, waterWear: 0, grip: ground.grip, label };
 }
 
 /** The HUD's tag for a legged hull in water, as shallows read for any hull. */

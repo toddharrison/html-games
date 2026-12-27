@@ -112,7 +112,8 @@ const DEPOT_STAGE = `
 
 /**
  * Field trials at the depot (SPEC §9.2): every weapon with one that fits the hull, offered, on loan
- * part way, on loan and passed (with and without the salvage to keep it), and leaving with it.
+ * part way, on loan and passed (with and without the salvage to keep it), leaving with it, and the
+ * warning a roll-out stops at (with the held gun, salvage short, and over an empty mount).
  */
 const DEPOT_TRIAL_STAGE = `
   const { TRIAL_IDS, TRIALS } = await load('/src/content/trials.ts');
@@ -120,7 +121,7 @@ const DEPOT_TRIAL_STAGE = `
   const { openDepot } = await load('/src/sim/depot.ts');
   const d = scene('depot');
   const base = d.ctx.run;
-  const open = (run) => { d.ctx = { ...d.ctx, run }; d.history = []; d.confirmLeave = false; };
+  const open = (run) => { d.ctx = { ...d.ctx, run }; d.history = []; d.confirmLeave = false; d.warning = null; };
   const at = (run) => ({ ...run, depot: openDepot(run, run.behemoth, 1, 3) });
   for (const id of TRIAL_IDS) {
     const offered = at(practiceTrial(base, id, null));
@@ -131,6 +132,12 @@ const DEPOT_TRIAL_STAGE = `
       if (!run.loan) continue;
       state(name + ' ' + id, () => { open(run); d.select({ kind: 'part', id: run.loan.slot }); });
       if (name === 'passed') state('leaving ' + id, () => { open(run); d.selection = null; d.confirmLeave = true; d.refresh(); });
+      // The warning a roll-out stops at while the weapon is neither kept nor handed back: with the held gun, salvage short, and over an empty mount.
+      if (name !== 'begun') state('warning ' + name + ' ' + id, () => { open(run); d.selection = null; d.warning = 'stay'; d.refresh(); });
+      if (name === 'passed') {
+        const empty = { ...run, loan: { ...run.loan, held: { ...run.loan.held, weapon: null, ammo: null } } };
+        state('warning empty mount ' + id, () => { open(empty); d.selection = null; d.warning = 'stay'; d.refresh(); });
+      }
     }
   }
 `;
@@ -448,13 +455,13 @@ const SUMMARY_BOT_STAGE = botStage('summary', '');
 
 /**
  * Sappers (SPEC §7.5): a team aboard going for each part it can (the banner names the part), a
- * charge set (its banner, and the fuse round the part on the schematic), and a charge laid ahead.
- * Enemies held and the hull unhurt, so each state stays as staged.
+ * charge set (its banner, and the fuse round the part on the schematic), and a charge laid ahead;
+ * beside them a trench's first-sight banner (SPEC §4.5 "Trenches"). Enemies held and the hull unhurt, so each state stays as staged.
  */
 const SAPPER_STAGE = `
   const b = scene('battle');
   const w = b.world;
-  const { devSappers, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { devSappers, devTrench, setInvulnerable } = await load('/src/sim/dev.ts');
   const { sapperTargetKind } = await load('/src/sim/sappers.ts');
   setInvulnerable(w, true);
   w.dev.frozen = true;
@@ -463,6 +470,8 @@ const SAPPER_STAGE = `
   for (const id of parts) state('boarders for ' + id, async () => { devSappers(w, 'aboard', id); await frames(2); });
   state('charge set', async () => { devSappers(w, 'set'); await frames(2); });
   state('charge laid', async () => { devSappers(w, 'laid'); await frames(2); });
+  // The first trench in view (SPEC §4.5 "Trenches"): one dug ahead with squads, its banner called at once.
+  state('trench banner', async () => { devTrench(w, 3); w.trenchCall = 0; await frames(2); });
 `;
 
 /**
@@ -680,7 +689,9 @@ const TITLE_PHRASE_STAGE = `
 /**
  * An endless battle (SPEC §3.2): a battle's states with the endless tally on the HUD, then a supply
  * line crossed (its banner), the tally's salvage at its widest, the longest banner a line can call, and the death message's endless
- * line at its longest. The hull can't be hurt, so it stays put for each.
+ * line at its longest. The hull can't be hurt, so it stays put for each. The death line's distance is the
+ * farthest a real run shows: from line 400, just short of line 401, 1,002,499 m at two units a metre
+ * (`SCALE`; it was 200,499 on the old scale of ten).
  */
 const ENDLESS_BATTLE_STAGE = `${BATTLE_STAGE}
   const { devSupplyLine, setInvulnerable } = await load('/src/sim/dev.ts');
@@ -690,7 +701,7 @@ const ENDLESS_BATTLE_STAGE = `${BATTLE_STAGE}
   state('supply line crossed', async () => { live(); devSupplyLine(b.world); await frames(4); });
   state('the most salvage a tally shows', async () => { live(); b.world.stats.salvage = 12345678; await frames(4); });
   state('the longest supply line call', () => { live(); b.objectiveShown = { at: b.world.time, text: supplyLineCall({ type: 'supplyLine', line: 1234, x: 0, rearmed: 0, repaired: 25, threat: 0, doctrine: 'raiders' }) }; });
-  state('the death message', () => { b.statusMessage = () => 'Reactor detonated\\nGlasya-Labolas is lost\\n1234 destroyed in the blast\\nHeld out 999s against 99 waves\\nRun over at 200,499 m, 1234 supply lines crossed\\nEnter - run summary   R - restart'; });
+  state('the death message', () => { b.statusMessage = () => 'Reactor detonated\\nGlasya-Labolas is lost\\n1234 destroyed in the blast\\nHeld out 999s against 99 waves\\nRun over at 1,002,499 m, 1234 supply lines crossed\\nEnter - run summary   R - restart'; });
 `;
 
 /**
@@ -702,9 +713,16 @@ const ENDLESS_SUMMARY_STAGE = `
   const s = scene('summary');
   const data = s.summaryData;
   const { COMMENDATION_IDS } = await load('/src/content/commendations.ts');
+  const { endlessScore } = await load('/src/sim/endless.ts');
+  const { ENDLESS, SCALE } = await load('/src/content/tuning.ts');
   const e = data.endless;
-  const previous = { ...e.best.previous, score: 12345678, callsign: 'Glasya-Labolas' };
-  const long = { ...e, callsign: 'Glasya-Labolas', hull: 'dreadnought', biome: 'wasteland', condition: 'thunderstorm', distance: 200499, startLine: 400, lines: 1234, kills: 123456, salvage: 1234567, time: 35999, blast: { kills: 1234, best: 'heavyTank', stand: { time: 999, waves: 99 } }, score: { distance: 200499, salvage: 925925, blast: 61700, total: 1188124 }, best: { counted: true, beaten: true, previous } };
+  // The longest a real summary shows, not longer (tests/render/metres.test.ts): a run from line 400 stopped just
+  // short of line 401, with 999,999 salvage (its row, 34 characters, fills the three-column width at 480 exactly;
+  // 1,234,567 would clip the row's label) and 1,234 blast kills, scored by the game's own rule. Its best is that score.
+  const far = { distance: (401 * ENDLESS.lineSpacing) / SCALE.unitsPerMetre - 1, salvage: 999999, blastKills: 1234 };
+  const score = endlessScore(far);
+  const previous = { ...e.best.previous, score: score.total, callsign: 'Glasya-Labolas' };
+  const long = { ...e, callsign: 'Glasya-Labolas', hull: 'dreadnought', biome: 'wasteland', condition: 'thunderstorm', distance: far.distance, startLine: 400, lines: 1234, kills: 123456, salvage: far.salvage, time: 35999, blast: { kills: far.blastKills, best: 'heavyTank', stand: { time: 999, waves: 99 } }, score, best: { counted: true, beaten: true, previous } };
   const as = (best, more = {}) => restart('summary', { ...data, endless: { ...long, best }, ...more });
   state('as it is', () => {});
   state('long names, new best', () => as(long.best));
@@ -716,10 +734,18 @@ const ENDLESS_SUMMARY_STAGE = `
   state('every commendation, with the still', () => as(long.best, { shot: 'font_pixel', earned: COMMENDATION_IDS }));
 `;
 
-/** The longest endless best there could be on the title: the widest numbers, callsign, and hull. */
+/**
+ * The longest endless best there could be on the title: the widest numbers (the farthest real run's, as the endless
+ * summary's stage has it: 1,002,499 m and its score), callsign, and hull. Written as the game writes one, with the
+ * scale its metres are counted at (`save/endless.ts`), so it is read as written.
+ */
 const ENDLESS_BEST = `(async () => {
   const { ENDLESS_KEY, ENDLESS_VERSION } = await import('/src/save/endless.ts');
-  localStorage.setItem(ENDLESS_KEY, JSON.stringify({ version: ENDLESS_VERSION, best: { score: 12345678, distance: 123456, callsign: 'Glasya-Labolas', hull: 'dreadnought', seed: 7, date: '2026-12-15' } }));
+  const { endlessScore } = await import('/src/sim/endless.ts');
+  const { ENDLESS, SCALE } = await import('/src/content/tuning.ts');
+  const distance = (401 * ENDLESS.lineSpacing) / SCALE.unitsPerMetre - 1;
+  const score = endlessScore({ distance, salvage: 999999, blastKills: 1234 }).total;
+  localStorage.setItem(ENDLESS_KEY, JSON.stringify({ version: ENDLESS_VERSION, unitsPerMetre: SCALE.unitsPerMetre, best: { score, distance, callsign: 'Glasya-Labolas', hull: 'dreadnought', seed: 7, date: '2026-12-15' } }));
 })()`;
 
 /** The hulls besides the Class II (`CHASSIS` order). */

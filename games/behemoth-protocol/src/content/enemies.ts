@@ -320,10 +320,11 @@ export interface EnemyDef {
 }
 
 /**
- * A boat (SPEC §W4, `sim/boat.ts`). Its `draft` says what water it floats on: 'shallow' anywhere there
- * is water (the channel, the shallows along a bank, a ford, a shoal), 'deep' in the deep channel
- * only, so a ford or a shoal stops it. Its `EnemyDef.mobility` says the same to the terrain
- * ('shallowDraft', 'deepDraft': the two must agree). Its top speed is `pace` × the hull's own rated
+ * A boat (SPEC §W4, `sim/boat.ts`). Both drafts float anywhere there is water (the channel, the
+ * shallows along a bank, a ford, a shoal); its `draft` says how fast: 'shallow' at its full speed
+ * everywhere, 'deep' at its full speed on deep water and slowed on shallows (`BOATS.shallows`). Its
+ * `EnemyDef.mobility` says the same to the terrain ('shallowDraft', 'deepDraft': the two must
+ * agree). Its top speed is `pace` × the hull's own rated
  * top speed (`ChassisDef.speed.top`, undamaged), and never more than its `EnemyDef.maxSpeed`: over 1
  * it keeps up with whichever hull it meets (the patrol boat), and under about a half it is slower
  * than that hull at cruise, so it is passed (the gunboat; every hull's cruise is 0.55 to 0.57 of its
@@ -1662,11 +1663,11 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   },
   gunboat: {
     // The second boat (SPEC §W4, the roster's own; the river's section 3, Dec 25, 2026): a bunker on
-    // the water. It holds a stretch of the deep channel between two bars it cannot pass (a ford, a
-    // shoal), is met ahead, fires into the flank that faces the river as the hull comes on and goes
-    // by, and is left behind (`holdStretch`). About a heavy tank's strength, with the heavy tank's
-    // armor, gun, price, and salvage, a little tougher; a medium obstacle to a hull that wades out to
-    // it, as a heavy tank is. It does not dodge and does not move off. Every number provisional (the
+    // the water. It waits in a stretch of the deep channel ahead, is met there, fires into the flank
+    // that faces the river as the hull comes on and goes by, and follows it down the river, slowed
+    // over the fords and shoals (the user, Dec 26, 2026), until it is left behind (`holdStretch`).
+    // About a heavy tank's strength, with the heavy tank's armor, gun, price, and salvage, a little
+    // tougher; a medium obstacle to a hull that wades out to it, as a heavy tank is. It does not dodge and does not move off. Every number provisional (the
     // bench prices it in the river's section 5).
     id: 'gunboat',
     name: 'Gunboat',
@@ -1694,7 +1695,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     spawn: 'water',
     threat: 2,
     salvage: 12,
-    callout: { text: 'Gunboats\nThey hold the deep water. Pass them or sink them.', per: 'first' },
+    callout: { text: 'Gunboats\nSlow in the shallows. Outrun them or sink them.', per: 'first' },
     // Four tenths of the hull's top speed, about 0.7 of its cruise: every hull at cruise draws away
     // from it. It opens fire once it bears 50° off the hull's bow (the flank's arc begins at 45°): for a
     // hull on its lane that is the hull's middle within about 100 of level with it.

@@ -25,7 +25,7 @@ vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, Ble
 /** A texture's size, its pixels, and its frames with their rectangles. */
 const pin = (tex: OldTexture) => hashOf(`${tex.w}x${tex.h}`, tex.rgba, [...tex.frames].map(([name, f]) => `${name}:${f.x},${f.y},${f.w},${f.h}`).join(' '));
 
-/** Every texture the boot makes (`generatePlaceholderArt` and each hull's own): 431 of them, 605 pictures counting a sheet's frames (424 and 598 before the Hedgehog's four and the Scorcher's three). */
+/** Every texture the boot makes (`generatePlaceholderArt` and each hull's own): 437 of them, 611 pictures counting a sheet's frames (424 and 598 before the Hedgehog's four and the Scorcher's three; 431 and 605 before the amphibious kit's six). */
 const BOOT: Record<string, string> = {
   mapicons_temperate: '39bbba7e',
   mapicons_arctic: '234cefa5',
@@ -48,6 +48,13 @@ const BOOT: Record<string, string> = {
   bh_radome: '44175e53',
   bh_radome_off: '0ccdd728',
   bh_sponson: '62157fed',
+  // The amphibious kit's (render/hulls/amphib.ts, painted by the tracked hulls): a float for each pod length, and the screw's housing.
+  am_float_58: 'a3c450bb',
+  am_float_52: '16ad73ed',
+  am_float_18: '6ceb3fbf',
+  am_float_36: 'ef4ed823',
+  am_float_78: '235cb4c9',
+  am_screw: 'ea8e3e3e',
   bh_glow: 'c04d8551',
   bh_turret: 'ee3b56ad',
   bh_turret_dorsal: '6cdfb952',
@@ -464,37 +471,37 @@ const BOOT: Record<string, string> = {
   cv_hatch: 'de41db7c',
 };
 
-/** Both terrain sheets of every biome and look (14370 frames in all). Recorded again in the river's section 3: every tile sheet gained the road bridges' wrecks (`sunk_deck0`–`3`, a light bridge's; `sunk_slab0`–`3`, a girder bridge's), packed last; every other frame on them is as it was. */
+/** Both terrain sheets of every biome and look (15330 frames in all). Recorded again in the river's section 3: every tile sheet gained the road bridges' wrecks (`sunk_deck0`–`3`, a light bridge's; `sunk_slab0`–`3`, a girder bridge's), packed last; every other frame on them is as it was. Recorded again for the trench's pictures (14370 frames before): every tile sheet gained a trench's 64 pieces (`tr.<links>.<v>`, 16 runs by 4 variants), packed after the wrecks; every other frame on them, and every overlay sheet, is as it was. */
 const SHEETS: Record<string, string> = {
-  tiles_temperate_spring: '7eba3eb9',
+  tiles_temperate_spring: '0b755c36',
   clumps_temperate_spring: '722d0bf2',
-  tiles_temperate_summer: 'bb647ed5',
+  tiles_temperate_summer: '4d63ba59',
   clumps_temperate_summer: 'ac8c0ae0',
-  tiles_temperate_autumn: 'e6bab5dd',
+  tiles_temperate_autumn: 'b629ed65',
   clumps_temperate_autumn: '8ea915a6',
-  tiles_arctic_deepSnow: '9fa4aaf9',
+  tiles_arctic_deepSnow: '809526aa',
   clumps_arctic_deepSnow: 'b04e52bb',
-  tiles_arctic_windswept: 'a447f264',
+  tiles_arctic_windswept: '4d7617b6',
   clumps_arctic_windswept: '176b2877',
-  tiles_arctic_thaw: '893148a6',
+  tiles_arctic_thaw: 'c2ea7036',
   clumps_arctic_thaw: '261377f7',
-  tiles_industrial_cinders: 'fef7a434',
+  tiles_industrial_cinders: '565e57c1',
   clumps_industrial_cinders: 'b19898fc',
-  tiles_industrial_rust: 'f6b16858',
+  tiles_industrial_rust: 'd3b5b653',
   clumps_industrial_rust: 'dc99cb98',
-  tiles_industrial_chemical: 'd8390ef0',
+  tiles_industrial_chemical: '4dbf90e4',
   clumps_industrial_chemical: '9956a388',
-  tiles_desert_paleSand: 'c8bfaf2a',
+  tiles_desert_paleSand: '6829b02d',
   clumps_desert_paleSand: '8184f0d5',
-  tiles_desert_redSand: '70033b76',
+  tiles_desert_redSand: '0384fac4',
   clumps_desert_redSand: '41fffdeb',
-  tiles_desert_hamada: '0e8d2a12',
+  tiles_desert_hamada: 'dee71689',
   clumps_desert_hamada: 'bcc75a75',
-  tiles_wasteland_ash: 'ee3fb065',
+  tiles_wasteland_ash: '75e679a3',
   clumps_wasteland_ash: '05a224a8',
-  tiles_wasteland_rustDust: '6fbf73a1',
+  tiles_wasteland_rustDust: '7ee0715c',
   clumps_wasteland_rustDust: 'f89c6fa4',
-  tiles_wasteland_toxic: 'cc0a768c',
+  tiles_wasteland_toxic: '0a8a0919',
   clumps_wasteland_toxic: 'd1070338',
 };
 
@@ -540,8 +547,8 @@ describe('the old art, pinned', { timeout: 60_000 }, () => {
   it('every texture the boot makes is what it was', () => {
     const art = oldArt();
     expect(Object.fromEntries([...art].map(([key, tex]) => [key, pin(tex)]))).toEqual(BOOT);
-    expect(art.size).toBe(431);
-    expect([...art.values()].reduce((n, tex) => n + Math.max(1, tex.frames.size), 0)).toBe(605);
+    expect(art.size).toBe(437);
+    expect([...art.values()].reduce((n, tex) => n + Math.max(1, tex.frames.size), 0)).toBe(611);
   });
 
   it('both terrain sheets of every biome and look are what they were', () => {
@@ -555,7 +562,7 @@ describe('the old art, pinned', { timeout: 60_000 }, () => {
       }
     }
     expect(got).toEqual(SHEETS);
-    expect(frames).toBe(14370);
+    expect(frames).toBe(15330);
   });
 
   it('the ground painter paints what it painted, in every look', () => {

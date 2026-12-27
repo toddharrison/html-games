@@ -402,16 +402,16 @@ export interface PatrolDef extends Common {
 }
 
 /**
- * A boat that holds a stretch of the river (SPEC §W4, the gunboat; `sim/ai/holdStretch.ts`): the
- * deep water between two bars it cannot pass (a ford, a shoal), less `BOATS.stretch.margin` at each
- * end. It waits where it was put, mid-channel, until the hull comes up; from `lead` before the hull's
- * middle is level with it, its place is `lead` ahead of that middle, mid-channel, and it goes down
- * the river beside the hull for as long as its stretch and its speed allow. It never comes back up
- * the river, and it stops at the end of its stretch and is left behind. It does not move off for a
- * hull that wades in: while the hull's middle is on the river's water, or on a deck over it, it holds
- * where it is. Round a hull stopped for its last stand it closes to the point of its stretch
- * nearest that place, up the river too. A fallen span between it and its place holds it where it
- * is while its wreck blocks boats. On water that is no river battle's deep water (a lake the dev lever put it on) it stays put.
+ * A boat made in a stretch of the river's deep water (SPEC §W4, the gunboat; `sim/ai/holdStretch.ts`).
+ * It waits where it was put, mid-channel, until the hull comes up; from `lead` before the hull's
+ * middle is level with it, its place is `lead` ahead of that middle, mid-channel (the middle of the
+ * river over a ford or a shoal), and it goes down the river beside the hull and on after it over the
+ * bars, slowed on them (`BOATS.shallows`), until it falls behind and is dropped. It never comes back
+ * up the river but round a hull stopped for its last stand, when it closes on that place, over a bar
+ * if one is between. It does not move off for a hull that wades in: while the hull's middle is on the
+ * river's water, or on a deck over it, it holds where it is. A fallen span between it and its place
+ * holds it where it is while its wreck blocks boats. On water that is no river battle's (a lake the
+ * dev lever put it on) it stays put.
  */
 export interface HoldStretchDef extends Common {
   kind: 'holdStretch';

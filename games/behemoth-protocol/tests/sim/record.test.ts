@@ -842,6 +842,13 @@ describe('every lock open (SPEC §9.1 "The secret phrase")', () => {
       for (const w of carried) expect(resumedArsenal(lance, record, 'lance', false).open).toContain(w);
     });
 
+    it('keeps the ballistic missile launcher on a Skimmer run, which it no longer starts with, and not on another hull’s', () => {
+      const skimmer = { ...run, open: [...run.open, 'ballisticMissile' as WeaponId] };
+      expect(lockFor(record, { hull: 'skimmer' })).not.toBeNull();
+      expect(resumedArsenal(skimmer, record, 'skimmer', false).open).toContain('ballisticMissile');
+      expect(resumedArsenal(skimmer, record, 'class2', false).open).not.toContain('ballisticMissile');
+    });
+
     it('the same arsenal back when nothing changes', () => {
       expect(resumedArsenal(run, record, 'class2', false)).toBe(run);
       const opened = resumedArsenal(run, record, 'class2', true);

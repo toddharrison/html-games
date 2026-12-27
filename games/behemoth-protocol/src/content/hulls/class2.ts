@@ -90,6 +90,8 @@ export const CLASS2: ChassisDef = {
     ramPlow: { anchors: [{ x: 30, y: -9 }, { x: 31, y: 9 }, { x: 33, y: 0 }] },
     // A second pair of pods outside the first: the hull goes from 40 to 56 units wide.
     outerTreads: { widen: 8, anchors: [-18, 0, 18].flatMap((x) => [-1, 1].map((side) => ({ x, y: side * 24 }))) },
+    // Floats along the pods and a screw at the rear of each side's (render/hulls/amphib.ts): no width of its own.
+    amphibKit: { anchors: [-1, 1].map((side) => ({ x: -31, y: side * 14.5 })) },
     // Sponsons ride on the inner tread pods, ahead of the flank mounts, and cover that side
     // and a little forward.
     sponsonL: {

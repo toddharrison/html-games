@@ -77,6 +77,8 @@ export const DEPOT_ADDONS: Partial<Record<AddonId, DepotAddon>> = {
   heavyTrailer: { price: 220, weight: 2, gen: 2 },
   superTrailer: { price: 300, weight: 2, gen: 3 },
   ecmSuite: { price: 130, weight: 1.5 },
+  // Priced and offered as the outboard treads are; only a hull on treads has a mount for it.
+  amphibKit: { price: 200, weight: 2 },
 };
 
 export interface DepotModule {

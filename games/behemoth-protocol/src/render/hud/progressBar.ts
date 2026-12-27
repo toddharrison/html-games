@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { BattleLayout } from '../../config';
+import { SCALE } from '../../content/tuning';
 import { START_X, type World } from '../../sim/world';
 import { hex, PAL } from '../palette';
 import { textWidth } from '../text/textLayout';
@@ -14,9 +15,9 @@ import { updateText, uiText } from '../text/uiText';
  * mode, which has no HUD, has none; neither has the endless run, which has no line.
  */
 
-/** The right panel's `Exit Nm`: whole metres to the extraction line, rounded up, never below 0. */
+/** The right panel's `Exit Nm`: whole metres (`SCALE`) to the extraction line, rounded up, never below 0. */
 export function exitMetres(w: World): number {
-  return Math.max(0, Math.ceil((w.exitX - w.behemoth.x) / 10));
+  return Math.max(0, Math.ceil((w.exitX - w.behemoth.x) / SCALE.unitsPerMetre));
 }
 
 /** How far along the battle is (0 at the start, 1 at the line and once extracted) and the metres left; null with no line (the endless run). */

@@ -2,6 +2,7 @@ import { ENEMIES } from '../content/enemies';
 import { OBSTACLE_CLASSES, type ObstacleClass } from '../content/obstacles';
 import { DEFLECT, RAM, TRAIN } from '../content/tuning';
 import {
+  amphibious,
   breaksRock,
   damageArmor,
   damageTreads,
@@ -30,6 +31,7 @@ import { boxBounds, circleIntersectsBox, clamp, rectIntersectsBox, type Box, typ
 import { feet, footCrushes, legged, legGround, stepsOver } from './strider';
 import type { Terrain, Underfoot } from './terrain';
 import { wearTrailer } from './trailer';
+import { inTrench } from './trenches';
 import { plowVehicle, trainBodies, trainStrikes, type TrainBody } from './train';
 import { kindsOf } from './unitKinds';
 import type { World } from './world';
@@ -179,8 +181,9 @@ function crushUnder(w: World, box: Box, dt: number, by: Rammer): void {
 
   for (const e of w.enemies) {
     // An armored train's vehicles are `meetTrain`'s. A sapper team on the hull is out of the treads'
-    // reach (SPEC §7.5), and so is a unit in the air (SPEC §7.7).
-    if (!e.alive || e.train || onHull(e) || aloft(e) || !circleIntersectsBox(box, e.x, e.y, e.def.radius * RAM.crushRadius)) continue;
+    // reach (SPEC §7.5), and so is a unit in the air (SPEC §7.7), and troops in a trench: the box, a
+    // foot, skirts, and the trailer pass over them for nothing (SPEC §4.5 "Trenches").
+    if (!e.alive || e.train || onHull(e) || aloft(e) || !circleIntersectsBox(box, e.x, e.y, e.def.radius * RAM.crushRadius) || inTrench(w, e)) continue;
     // Nor is a unit its kind says the box passes over (`passes`: a boat under a bridge, `underDeck`, sim/boat.ts).
     if (kindsOf(e.def).some((k) => k.passes?.(w, e, box))) continue;
     if (feet && e.def.obstacle !== 'heavy' && !e.def.ramDamage) {
@@ -368,17 +371,18 @@ function deflectOffBody(w: World, body: TrainBody, cx: number, cy: number, was: 
  * deep water (by distance, so a slow, crippled hull isn't worn down faster), and what the hull is
  * in (water, drifts, ice) is refreshed for the next step's speed cap and traction. Skirts skim it
  * all (SPEC §5.5): no cap, no wear, and full traction, wherever they are. Legs wade any water at
- * cruise with no wear, and step over drifts and dunes (`legGround`).
+ * cruise with no wear, and step over drifts and dunes (`legGround`). Treads with the amphibious kit
+ * take no wear from a river's water (its cap is `wadingCap`'s).
  */
 function ford(w: World, dt: number): void {
   const b = w.behemoth;
-  const wear = (b.wading.wear / 100) * Math.hypot(b.vx, b.vy) * dt;
+  const wear = ((amphibious(b) ? b.wading.wear - b.wading.waterWear : b.wading.wear) / 100) * Math.hypot(b.vx, b.vy) * dt;
   if (wear > 0) damageTreads(b, wear, w.events);
   b.wading = skimming(b) ? SKIMMED : legged(b) ? legGround(w.terrain, groundFootprint(b)) : w.terrain.groundAt(groundFootprint(b));
 }
 
 /** What a skimming hull has under it, whatever the ground: nothing that holds it back. */
-const SKIMMED: Underfoot = { cruise: 0, min: 0, wear: 0, grip: 1, label: null };
+const SKIMMED: Underfoot = { cruise: 0, min: 0, wear: 0, shallows: 0, waterWear: 0, grip: 1, label: null };
 
 /**
  * `impact`: how hard it's met, as a share of cruise speed (default the hull's own speed: the obstacle

@@ -76,6 +76,42 @@ describe('the hulls (SPEC §5.5)', () => {
     }
   });
 
+  it('each starts with its own fit, and only the Skimmer starts with the siege howitzer (since Dec 26, 2026)', () => {
+    expect(Object.fromEntries(Object.entries(CHASSIS).map(([id, c]) => [id, c.loadout]))).toEqual({
+      class2: { turret: 'heavyCannon', prow: 'autocannon', spine: 'missileRack', flankL: 'apGuns', flankR: 'apGuns', pd: 'pdLaser' },
+      lance: { casemate: 'arcProjector', faceL: 'autocannon', faceR: 'missileRack', bowL: 'apGuns', bowR: 'apGuns', shoulderL: 'autocannon', shoulderR: 'autocannon', pd: 'pdLaser' },
+      strider: { turret: 'heavyLaser', cupola: 'apGuns', chin: 'autocannon', pd: 'pdLaser', flankL: 'apGuns', flankR: 'apGuns' },
+      skimmer: { turret: 'siegeHowitzer', cupola: 'apGuns', pd: 'pdLaser', flankL: 'apGuns', flankR: 'apGuns' },
+      dreadnought: {
+        turret: 'titanCannon',
+        aftTurret: 'heavyCannon',
+        battLM: 'autocannon',
+        battRM: 'autocannon',
+        battL1: 'apGuns',
+        battL2: 'apGuns',
+        battL3: 'apGuns',
+        battR1: 'apGuns',
+        battR2: 'apGuns',
+        battR3: 'apGuns',
+        pd: 'pdLaser',
+        pdAft: 'pdLaser',
+      },
+      carrier: { island: 'autocannon', flankL: 'apGuns', flankR: 'apGuns', pd: 'pdLaser', pdAft: 'pdLaser' },
+    });
+    expect(Object.values(CHASSIS).filter((c) => Object.values(c.loadout).includes('siegeHowitzer')).map((c) => c.id)).toEqual(['skimmer']);
+  });
+
+  it('each drive set has its own integrity, the Skimmer’s skirts 37.5 a section since Dec 26, 2026 (25 before)', () => {
+    expect(Object.fromEntries(Object.entries(CHASSIS).map(([id, c]) => [id, c.drive.sets.map((d) => d.hp)]))).toEqual({
+      class2: [100],
+      lance: [100],
+      strider: [25, 25, 25, 25],
+      skimmer: [37.5, 37.5, 37.5, 37.5],
+      dreadnought: [60, 60, 60, 60],
+      carrier: [100],
+    });
+  });
+
   it("each keeps its first drive set and the one-set fields in step, and its drive and built-in ids clear of its slots", () => {
     for (const c of Object.values(CHASSIS)) {
       const first = c.drive.sets[0]!;

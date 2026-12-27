@@ -184,7 +184,7 @@ function previewSummary(run: RunState, outcome: 'won' | 'failed' | 'destroyed') 
 
 /** A made-up endless summary for `?summary=endless` (practice): a run that beat the best before it, on the biome asked for (`?biome=`). */
 function previewEndless(run: RunState, biome: BiomeId | undefined): EndlessSummary {
-  const [distance, kills, salvage, blastKills] = [5818, 330, 2310, 14];
+  const [distance, kills, salvage, blastKills] = [29090, 330, 2310, 14];
   return {
     callsign: run.callsign,
     hull: run.behemoth.chassis,
@@ -199,7 +199,7 @@ function previewEndless(run: RunState, biome: BiomeId | undefined): EndlessSumma
     time: 1534,
     blast: { kills: blastKills, best: 'heavyTank', stand: { time: 23, waves: 2 } },
     score: endlessScore({ distance, salvage, blastKills }),
-    best: { counted: true, beaten: true, previous: { score: 6215, distance: 3870, callsign: 'Marchosias', hull: 'dreadnought', seed: 11, date: '2026-12-15' } },
+    best: { counted: true, beaten: true, previous: { score: 31075, distance: 19350, callsign: 'Marchosias', hull: 'dreadnought', seed: 11, date: '2026-12-15' } },
   };
 }
 

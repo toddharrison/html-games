@@ -101,6 +101,11 @@ export function firstFit(options: readonly string[], max: number): string {
   return options.find((o) => o.length <= max) ?? clipText(options.at(-1) ?? '', max);
 }
 
+/** A part's name inside a sentence: lowercased, but an initialism kept ("the ECM suite"). */
+export function inline(name: string): string {
+  return name.replace(/^\S+/, (w) => (w.length > 1 && w === w.toUpperCase() ? w : w.toLowerCase())).replace(/ \S+/g, (w) => w.toLowerCase());
+}
+
 /**
  * A label and a value sharing one line of `max` characters, the value at the right. The value is
  * kept whole (it's the number) and the label is clipped to leave a space between them.

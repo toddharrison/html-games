@@ -27,7 +27,7 @@ import type { World } from './world';
 export function crossesChannel(def: EnemyDef): boolean {
   if (def.maxSpeed <= 0) return false;
   const m = def.mobility;
-  if (m === 'shallowDraft' || m === 'deepDraft') return floats(m, 'water');
+  if (m === 'shallowDraft' || m === 'deepDraft') return floats('water');
   if (m === 'hover') return hoverable('water');
   if (m === 'walker') return walkerSpeed('water', 'intact', WALKER.climb) > 0;
   return MATERIALS.water.speed[m === 'ski' ? 'foot' : m].intact > 0;

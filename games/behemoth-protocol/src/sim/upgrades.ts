@@ -42,7 +42,12 @@ export function fitChassis(base: ChassisDef, u: Upgrades): ChassisDef {
     const gen = u.grades[c];
     return gen ? GRADES[c][gen] : null;
   };
-  const hp = (c: CoreComponent, hp: number) => Math.round(hp * (grade(c)?.hp ?? 1) * modScale(u, c, 'harden'));
+  // What a grade or Harden multiplies is whole points; what nothing multiplies keeps its figure as
+  // written (a Skimmer's skirt section, 37.5, stays 37.5 on a hull upgraded elsewhere).
+  const hp = (c: CoreComponent, hp: number) => {
+    const k = (grade(c)?.hp ?? 1) * modScale(u, c, 'harden');
+    return k === 1 ? hp : Math.round(hp * k);
+  };
   const r = grade('reactor');
   const blast = r?.blast ?? 1;
   const s = grade('sensors');

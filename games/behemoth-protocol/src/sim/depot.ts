@@ -1,4 +1,4 @@
-import { ADDONS, trailerOf, type AddonDef, type AddonId, type TrailerAddon } from '../content/addons';
+import { ADDONS, hasIntegrity, trailerOf, type AddonDef, type AddonId, type TrailerAddon } from '../content/addons';
 import { ARMOR_ARCS, CHASSIS, HARDPOINT_SIZES, type ChassisDef, type CoreComponent, type DriveSetDef, type HardpointSlotDef } from '../content/chassis';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_TRACKS, DEPOT_WEAPONS } from '../content/depot';
 import { moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
@@ -406,7 +406,7 @@ export function damageOf(s: BehemothSnapshot, component: string): { missing: num
   }
   const addon = addonPart(s, component);
   const def = addon && addonDef(s, addon.id);
-  if (addon && def && def.kind !== 'mount' && addon.hp !== null) return { missing: Math.max(0, def.hp - addon.hp), max: def.hp };
+  if (addon && def && hasIntegrity(def) && addon.hp !== null) return { missing: Math.max(0, def.hp - addon.hp), max: def.hp };
   const bay = bayPart(s, component);
   if (bay && bay.hp !== null) {
     const max = TRAILER_MODULES[bay.module].hp;
@@ -843,7 +843,7 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
         // Only the outboard treads repair partway besides the drive.
         const part = addonPart(s, action.component)!;
         const def = addonDef(s, part.id);
-        if (def.kind !== 'mount') part.hp = Math.min(def.hp, (part.hp ?? 0) + q.partial);
+        if (hasIntegrity(def)) part.hp = Math.min(def.hp, (part.hp ?? 0) + q.partial);
       } else if (action.component === 'sensors') s.sensors = c.sensorsHp;
       else if (action.component === 'fireControl') s.fireControl = c.fireControl.hp;
       else if (action.component === 'magazine') s.magazine = c.magazine.hp;
@@ -855,7 +855,7 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       } else {
         const part = addonPart(s, action.component)!;
         const def = addonDef(s, part.id);
-        part.hp = def.kind === 'mount' ? null : def.hp;
+        part.hp = hasIntegrity(def) ? def.hp : null;
       }
       break;
     }
@@ -871,7 +871,7 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
         s.trailer = { armor: def.armor, bays: def.bays.map((_, i) => s.trailer?.bays[i] ?? null) };
         break;
       }
-      s.addons.push({ id: def.id, hp: def.kind === 'mount' ? null : def.hp });
+      s.addons.push({ id: def.id, hp: hasIntegrity(def) ? def.hp : null });
       const slot = c.addonMounts[def.id]?.hardpoint;
       if (slot) s.hardpoints.push({ slot: slot.id, weapon: null, hp: slot.hp, ammo: null, binding: null, shell: null });
       if (def.kind === 'trailer') s.trailer = { armor: def.armor, bays: def.bays.map(() => null) };
@@ -994,8 +994,8 @@ function refitHeld(s: BehemothSnapshot, loan: Loan): void {
   if (h) Object.assign(h, loan.held);
 }
 
-/** What keeping a lent weapon costs: its share of the price, less what the one held for it sells for (it can pay out). */
-function keepPrice(s: BehemothSnapshot, loan: Loan): number {
+/** What keeping a lent weapon costs: its share of the price, less what the one held for it sells for (it can pay out). The depot's warning before it goes back says it too. */
+export function keepPrice(s: BehemothSnapshot, loan: Loan): number {
   const { weapon, hp } = loan.held;
   const max = slotDef(s, loan.slot)?.hp ?? hp;
   const back = weapon ? Math.floor((DEPOT_WEAPONS[weapon]?.price ?? 0) * DEPOT.resale * Math.min(1, hp / max)) : 0;
@@ -1042,7 +1042,7 @@ function partMax(s: BehemothSnapshot, c: ChassisDef, id: string): number | null 
   if (isCore(id)) return coreMax(c, id);
   const addon = addonPart(s, id);
   const def = addon && addonDef(s, addon.id);
-  if (def && def.kind !== 'mount') return def.hp;
+  if (def && hasIntegrity(def)) return def.hp;
   // A shared front plate: both halves are the same size, so either gives the ratio.
   const arc = armorArcsOf(id)[0];
   if (arc) return c.armor[arc];

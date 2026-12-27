@@ -8,7 +8,7 @@ import { SHORE } from '../views/ground';
 import { cutCorner, SOFT_FRAMES, softFrame } from '../views/softEdges';
 import { PAL } from '../palette';
 import { damageTile, drawCar, drawFootbridge, drawHall, drawRoad, drawStructure, drawTree, drawWall } from './structureArt';
-import { BEND_W, BENDS, type BendKind, CLUMP, CLUMP_FRAMES, CRATER_SIZES, CRATER_VARIANTS, frameName, TILE, TILE_FRAMES, type ClumpFrame, type TileFrame } from '../views/tileFrames';
+import { BEND_W, BENDS, type BendKind, CLUMP, CLUMP_FRAMES, CRATER_SIZES, CRATER_VARIANTS, frameName, TILE, TILE_FRAMES, TRENCH_VARIANTS, trenchPart, type ClumpFrame, type TileFrame, type TrenchPart } from '../views/tileFrames';
 
 /**
  * Procedural placeholder terrain (SPEC §11.1): a tile sheet and a raised-overlay sheet per biome and
@@ -170,6 +170,10 @@ function tilePieces(biome: BiomeId, pal: Pal): Piece[] {
   // among the others would move every one after it (and what some of them paint past their edges with it).
   for (let v = 0; v < 4; v++) out.push(single(frameName.sunkDeck(v), TILE, (p) => sunkBridge(p, new Rng(6980 + v), pal, 'deck', v)));
   for (let v = 0; v < 4; v++) out.push(single(frameName.sunkSlab(v), TILE, (p) => sunkBridge(p, new Rng(6990 + v), pal, 'slab', v)));
+  // A trench's pieces (SPEC §4.5 "Trenches"), after those for the same reason.
+  for (let links = 0; links < 16; links++) {
+    for (let v = 0; v < TRENCH_VARIANTS; v++) out.push(single(frameName.trench(links, v), TILE, (p) => trench(p, links, v, new Rng(7700 + links * 7 + v), pal)));
+  }
   return out;
 }
 
@@ -449,6 +453,41 @@ function crater(p: Painter, size: number, rng: Rng, pal: Pal): void {
       else if (size > 1 && d > r * 0.62) color = roll < 0.06 ? pal.ash : pal.hole;
       else color = roll < 0.05 ? pal.ash : (x + y) & 1 ? pal.hole : pal.dirtDark;
       p.px(x, y, color);
+    }
+  }
+}
+
+/**
+ * A piece of a trench (`frameName.trench`, its shape `trenchPart`): a ditch zigzagging across the
+ * field, its floor dark and its far wall in shadow, the bank of spoil thrown up on the near side (the
+ * side the hull comes from, down the screen) lit along its inner face and crest and shaded down its
+ * outer slope, a low parados along the far side, earth flung round it, and the ground's own colour
+ * (snow, sand, ash) lying back over the spoil here and there. Some pieces have a duckboard down the
+ * floor or two sandbags on the crest. Over the painted ground, which shows round it.
+ */
+function trench(p: Painter, links: number, v: number, rng: Rng, pal: Pal): void {
+  const colour: Record<TrenchPart, (roll: number) => string> = {
+    floor: (r) => (r < 0.3 ? pal.hole : pal.dirtDark),
+    shade: (r) => (r < 0.25 ? pal.dirtDark : pal.hole),
+    face: (r) => (r < 0.2 ? pal.rubble : pal.dirt),
+    crest: (r) => (r < 0.15 ? pal.rubble : pal.dirt),
+    slope: (r) => (r < 0.2 ? pal.rubbleDark : pal.dirtDark),
+    lip: (r) => (r < 0.25 ? pal.rubble : pal.dirt),
+    fleck: () => pal.dirt,
+    board: () => PAL.plank,
+    gap: () => PAL.plankDark,
+    bag: () => PAL.sand,
+    seam: () => PAL.sandDark,
+  };
+  for (let y = 0; y < TILE; y++) {
+    for (let x = 0; x < TILE; x++) {
+      const [roll, dust] = [rng.next(), rng.next()];
+      const at = trenchPart(links, v, x, y, roll);
+      if (!at) continue;
+      // A sandbag's lower half, away from the light, in its shade.
+      const below = at.part === 'bag' && trenchPart(links, v, x, y + 1, 0)?.part !== 'bag';
+      const spoil = at.part === 'crest' || at.part === 'slope' || at.part === 'lip';
+      p.px(x, y, below ? PAL.sandDark : spoil && dust < 0.15 ? pal.grassLight : colour[at.part](roll));
     }
   }
 }

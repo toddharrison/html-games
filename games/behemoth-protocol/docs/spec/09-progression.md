@@ -71,7 +71,7 @@ The Strider's deed was *Threat library* (identify 10 kinds) as first built; one 
 - It is **free and takes no action**. It goes on any mount it fits, whole and fully loaded, and the depot **holds the gun it replaces**, as it was.
 - It stays on until its goal is met, past further depots if need be. A lent weapon can't be sold or covered over; it can be handed back at any depot, and the held gun goes back on.
 - The battle opens with the weapon's name and its goal, the HUD counts it, and the banner calls it when it is passed. The depot adds one line on how to use the weapon. **The offer says plainly that it is a loan** (the user, Dec 19, 2026: "when someone selects a field trial, the text should be clear that they want it back or you have to buy it after the trial"): its price reads *Loan*, not *Free*, and its panel says that once the goal is met it is bought at half price or handed back, the held gun waiting at the depot.
-- At the next depot after it is passed the player **keeps it for half its price**, less what the held gun sells for, or **hands it back**. Rolling out without choosing hands it back. Neither takes an action. That depot also offers the next trial.
+- At the next depot after it is passed the player **keeps it for half its price**, less what the held gun sells for, or **hands it back**. Rolling out without choosing hands it back, and **the depot warns first** (the user, Dec 26, 2026: "a warning modal that let's you know if you're going to lose a test weapon that was approved so it's not a surprise"): rolling out with a passed trial's weapon neither kept nor handed back stops at a warning that names the weapon, what goes back on its mount, what keeping it costs now, and that it stays authorized, with three choices: keep it and roll out, hand it back and roll out, or stay (§15 "A warning before a passed trial's weapon goes back (Dec 26)"). Neither takes an action. That depot also offers the next trial.
 - Trials are never required. Losing the lent weapon in battle costs nothing, and the count carries over, between battles and between runs, won or lost.
 
 **Which is offered.** The simplest first (the tiers below), only one that fits a mount the hull has, and one already begun before any other.
@@ -93,7 +93,7 @@ The Strider's deed was *Threat library* (identify 10 kinds) as first built; one 
 | 3 | Plasma thrower | Destroy 5 enemies |
 | 3 | EMP emitter | Disable 6 vehicles |
 
-**A hull brings its guns.** Opening a hull (§9.1) authorizes what it comes with: the Lance the arc projector, the Strider the heavy laser, the Skimmer the ballistic missile launcher.
+**A hull brings its guns.** Opening a hull (§9.1) authorizes what it comes with: the Lance the arc projector, the Strider the heavy laser, the Skimmer the ballistic missile launcher. The Skimmer has started with the siege howitzer since Dec 26, 2026, which is open from the start, and opening it still authorizes the launcher it came with before: nothing a record had is taken away (mine, provisional: §16 Q98).
 
 **The service record** has a third page, *Field trials*: the fourteen weapons, each with its goal, how far along it is, and, once authorized, what it is for. The run summary lists what the run authorized. *Erase record* closes them all again.
 

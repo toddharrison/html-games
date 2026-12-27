@@ -145,6 +145,7 @@ describe('the pilot: a tiled picture, and a picture that covers what it is over'
     stillOf: (o: object) => stills.get(o),
     rideOf: (o: object) => rides.get(o) ?? 0,
     coversOf: (o: object) => covering.has(o),
+    drawnUnderOf: () => undefined,
     groundOf: (said: { heights?: Float32Array; width?: number }) => (said.heights && said.width ? { w: said.width, h: said.heights.length / said.width, levels: levelsOf(said.heights, LIGHT.top) } : undefined),
   } as unknown as ConstructorParameters<typeof FieldBuild>[0];
   /** A frame whose lit picture is `w` × `h`, each pixel `at(x, y)` game pixels high. */

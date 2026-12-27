@@ -63,6 +63,7 @@ export const CARRIER: ChassisDef = {
   addonMounts: {
     ramPlow: { anchors: [{ x: 30, y: -9 }, { x: 31, y: 9 }, { x: 33, y: 0 }] },
     outerTreads: { widen: 8, anchors: [-18, 0, 18].flatMap((x) => [-1, 1].map((side) => ({ x, y: side * 24 }))) },
+    amphibKit: { anchors: [-1, 1].map((side) => ({ x: -31, y: side * 14.5 })) },
     // On the inner tread pods: the left one level with the fore bay, the right one ahead of the island.
     sponsonL: {
       hardpoint: slot('sponsonL', 'Left sponson', 'M', 'left', 40, { left: 2.5, frontLeft: 1 }, [12, -17], [-75, 95]),

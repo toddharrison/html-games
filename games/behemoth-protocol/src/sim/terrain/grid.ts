@@ -1,4 +1,4 @@
-import { floats, hoverable, isLine, MATERIALS, skiable, walkerSpeed, type MaterialId, type TileState, type UnitMobility } from '../../content/terrain';
+import { draftSpeed, hoverable, isLine, MATERIALS, skiable, walkerSpeed, type MaterialId, type TileState, type UnitMobility } from '../../content/terrain';
 import type { EnemyId } from '../../content/enemies';
 import type { ObstacleClass } from '../../content/obstacles';
 import { BEARING, SKI, TERRAIN_GEN, WALKER } from '../../content/tuning';
@@ -51,6 +51,9 @@ export interface Underfoot {
   min: number;
   /** Area-weighted tread wear per 100 units driven. */
   wear: number;
+  /** The part of `cruise` that is a river's shallow water, and of `wear` that is a river's water (the amphibious kit's). */
+  shallows: number;
+  waterWear: number;
   /** Area-weighted traction (1 = full). */
   grip: number;
   /** The HUD's speed tag for what it's in (FORD, WADE, DRIFT, ICE), or null on firm ground. */
@@ -186,7 +189,7 @@ export class Terrain {
    * under each kind of speed cap, the tread wear, the traction, and the HUD's tag.
    */
   groundAt(fp: Rect): Underfoot {
-    const out: Underfoot = { cruise: 0, min: 0, wear: 0, grip: 1, label: null };
+    const out: Underfoot = { cruise: 0, min: 0, wear: 0, shallows: 0, waterWear: 0, grip: 1, label: null };
     const area = (fp.x1 - fp.x0) * (fp.y1 - fp.y0);
     if (area <= 0) return out;
     let tag: { label: string; share: number; deep: boolean } | null = null;
@@ -208,6 +211,10 @@ export class Terrain {
         if (!wade) continue;
         out[wade.cap] += share;
         out.wear += share * wade.wear;
+        if (wade.water) {
+          if (wade.cap === 'cruise') out.shallows += share;
+          out.waterWear += share * wade.wear;
+        }
         // Deep water names the tag over anything shallow; otherwise the biggest share does.
         const deep = wade.cap === 'min';
         if (!tag || (deep && !tag.deep) || (deep === tag.deep && share > tag.share)) tag = { label: wade.label, share, deep };
@@ -389,7 +396,7 @@ export class Terrain {
   speedAt(x: number, y: number, mobility: UnitMobility): number {
     const t = this.tileAt(x, y);
     // A boat is on water or nowhere (SPEC §W4): off the field, and where no ground is laid, there is none.
-    if (mobility === 'shallowDraft' || mobility === 'deepDraft') return t && floats(mobility, t.mat, t.under) ? 1 : 0;
+    if (mobility === 'shallowDraft' || mobility === 'deepDraft') return t ? draftSpeed(mobility, t.mat, t.under) : 0;
     if (!t) return 1;
     if (mobility === 'hover') return hoverable(t.mat) ? 1 : MATERIALS[t.mat].speed.tracked[t.state];
     if (mobility === 'ski') return skiable(t.mat) ? 1 : MATERIALS[t.mat].speed.foot[t.state] * SKI.offSnow;

@@ -1,9 +1,10 @@
 import type { EnemyDef } from '../content/enemies';
-import { COVER, TERRAIN_GEN } from '../content/tuning';
+import { COVER, TERRAIN_GEN, TRENCH } from '../content/tuning';
 import { hitched, hullBox, trailerBox } from './behemoth';
 import type { Enemy } from './entities';
 import type { KillCause } from './events';
 import { circleIntersectsBox, clamp } from './math';
+import { trenchAt } from './trenches';
 import type { World } from './world';
 
 /**
@@ -140,7 +141,9 @@ export function firing(w: World, e: Enemy): boolean {
 
 /**
  * The nearest cover within `reach` of (x, y) where `ok` lets a rifleman stand: a tile that conceals or
- * shelters troops, at a spot jittered within it as a squad's is (`COVER.jitter`). Null if none.
+ * shelters troops, at a spot jittered within it as a squad's is (`COVER.jitter`). A trench counts as
+ * nearer by what it is worth (`TRENCH.prefer` on `COVER.preference`'s scale): the best cover there is
+ * (SPEC §4.5 "Trenches"). Null if none.
  */
 export function coverNear(w: World, x: number, y: number, reach: number, ok: (x: number, y: number) => boolean): { x: number; y: number } | null {
   const t = w.terrain;
@@ -153,7 +156,8 @@ export function coverNear(w: World, x: number, y: number, reach: number, ok: (x:
       const cx = (c + 0.5) * ts + w.rng.range(-COVER.jitter, COVER.jitter);
       const cy = (row + 0.5) * ts + w.rng.range(-COVER.jitter, COVER.jitter);
       const d = Math.hypot(cx - x, cy - y);
-      if (d <= reach && d < near && ok(cx, cy)) [at, near] = [{ x: cx, y: cy }, d];
+      const rank = trenchAt(t, cx, cy) ? d - COVER.preference * TRENCH.prefer : d;
+      if (d <= reach && rank < near && ok(cx, cy)) [at, near] = [{ x: cx, y: cy }, rank];
     }
   }
   return at;

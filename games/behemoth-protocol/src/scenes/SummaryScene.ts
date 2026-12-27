@@ -12,10 +12,9 @@ import { charsIn, fitText } from '../render/text/textLayout';
 import { below, updateText, uiRow, uiText, type TextStyle } from '../render/text/uiText';
 import { hex, PAL } from '../render/palette';
 import { announceLines, trialLines } from '../sim/record';
-import { ENDLESS } from '../content/tuning';
 import { clock, type RunSummary } from '../sim/run';
 import { runScore } from '../sim/scores';
-import { grouped, type EndlessSummary } from './endless';
+import { endlessScoreRows, grouped, type EndlessSummary } from './endless';
 import type { EndlessSummaryData, SummaryData } from './flow';
 import { fitCamera } from './screen';
 import { keyLabel } from '../input/gamepad';
@@ -212,12 +211,9 @@ export class SummaryScene extends Phaser.Scene {
 
     // The score, part by part, and the endless best.
     y = top;
-    const sc = e.score;
-    row(mx, 'Distance', `${grouped(sc.distance)} m`);
-    row(mx, `Salvage ${grouped(e.salvage)} x ${ENDLESS.salvage}`, `${grouped(sc.salvage)} m`);
-    row(mx, `Blast kills ${grouped(e.blast.kills)} x ${ENDLESS.blastKill}`, `${grouped(sc.blast)} m`);
+    for (const [label, value] of endlessScoreRows(e)) row(mx, label, value);
     y += 4;
-    row(mx, 'Score', grouped(sc.total), PAL.glow);
+    row(mx, 'Score', grouped(e.score.total), PAL.glow);
     const b = e.best;
     const old = b.previous ? grouped(b.previous.score) : 'none';
     if (!b.counted) {

@@ -11,6 +11,7 @@ import { canvasTexture } from '../painter';
 import { PAL } from '../palette';
 import { BH, css, derive, makeWear, pixelsOf, shape } from '../oldPictures/placeholder';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
+import { kitImages, kitSchematic, paintKit } from './amphib';
 import { GunRig } from './gunRig';
 import type { Ground, HullArt, HullView, Muzzle, Schematic } from './types';
 
@@ -91,6 +92,8 @@ function textures(scene: Phaser.Scene): void {
   makeWear(scene, 'bh_wear_frontLeft', w, h, (x, y) => frontFace(x, y) && leftHalf(y), 3, 31);
   makeWear(scene, 'bh_wear_frontRight', w, h, (x, y) => frontFace(x, y) && !leftHalf(y), 3, 34);
   makeWear(scene, 'bh_wear_rear', w, h, (x, y) => face(x, y) && x < seam(BH.seams[0], y) - 1, 3, 32);
+  // The amphibious kit on the stock and outboard pods (the Carrier's are these too).
+  paintKit(scene, [BH.tread.w, BH.outerTread.w]);
 }
 
 /**
@@ -139,6 +142,9 @@ class Class2View implements HullView {
       ...inner.map((sprite, i) => ({ sprite, key: 'bh_tread', set: 'treads', shape: i === 0 ? 'a' : 'b' }) as const),
       ...outer.map((sprite, i) => ({ sprite, key: 'bh_tread_outer', set: 'outerTreads', shape: i === 0 ? 'b' : 'a' }) as const),
     ]);
+    // The amphibious kit, on the outermost pods.
+    const kitPods = outer.length > 0 ? outer.map((p) => ({ x: p.x, y: p.y, ...BH.outerTread })) : inner.map((p) => ({ x: p.x, y: p.y, w: BH.tread.w, h: BH.tread.h }));
+    const kit = kitImages(scene, addonOf(b, 'amphibKit') ? kitPods : []);
     const sideWear = inner.map((t) => scene.add.image(0, t.y, 'bh_wear_side', 0).setFlipY(t.flipY).setVisible(false));
     this.hull = scene.add.image(0, 0, 'bh_hull');
     const plate = (key: 'frontLeft' | 'frontRight' | 'rear') => scene.add.image(0, 0, `bh_plate_${key}`);
@@ -154,7 +160,7 @@ class Class2View implements HullView {
     const hitchAt = b.trailer ? b.chassis.addonMounts[b.trailer.def.id]?.hitch : undefined;
     this.hitch = hitchAt ? scene.add.image(hitchAt.x - 1, hitchAt.y, 'bh_hitch').setOrigin(0, 0.5).setVisible(hitched(b) !== null) : null;
     // Parts sit at their own offset across the hull; the plate shakes them all together.
-    const flank = (i: 0 | 1) => new Plate([inner[i]!, ...(outer[i] ? [outer[i]] : [])], sideWear[i]!, 'y');
+    const flank = (i: 0 | 1) => new Plate([inner[i]!, ...(outer[i] ? [outer[i]] : []), ...kit[i]], sideWear[i]!, 'y');
     this.plates = {
       frontLeft: new Plate([leftPlate], leftWear, 'x'),
       frontRight: new Plate([rightPlate], rightWear, 'x'),
@@ -177,6 +183,8 @@ class Class2View implements HullView {
       sideWear[0]!,
       inner[1]!,
       sideWear[1]!,
+      ...kit[0],
+      ...kit[1],
       ...(this.hitch ? [this.hitch] : []),
       this.hull,
       rearPlate,
@@ -307,6 +315,8 @@ const SCHEMATIC: Schematic = {
       { x: 38, y: 5, w: 4, h: 46 },
     ],
     ecmSuite: [{ x: 8, y: 9, w: 3, h: 3 }],
+    // The amphibious kit's floats outside the treads, its screws at their rear (outside the outboard pods while they're fitted).
+    amphibKit: kitSchematic(-2, 37, 7, 51),
     // The mounts. The sponsons ride on the treads.
     prow: [{ x: 12, y: 9, w: 12, h: 3 }],
     turret: [{ x: 12, y: 16, w: 12, h: 10 }],
@@ -323,7 +333,7 @@ const SCHEMATIC: Schematic = {
     twinTurret: [{ x: 19, y: 16, w: 5, h: 10 }],
   },
   // A twin turret: the two main guns share the turret's box, the first on the left.
-  refits: { twinTurret: { turret: [{ x: 12, y: 16, w: 5, h: 10 }] } },
+  refits: { twinTurret: { turret: [{ x: 12, y: 16, w: 5, h: 10 }] }, outerTreads: { amphibKit: kitSchematic(-8, 43, 7, 51) } },
   trailer: { bar: { x: 17, y: 57, w: 2, h: 3 } },
 };
 
@@ -457,6 +467,8 @@ const LAYOUT: Layout = {
     // The running gear, dropped below.
     treads: { box: { x: 40, y: 132, w: 196, h: 14 }, socket: { x: 40, y: 118, w: 196, h: 1 }, axis: [[0, 0], [0, 0]], out: down, slide: 2 },
     outerTreads: { box: { x: 48, y: 150, w: 180, h: 14 }, socket: { x: 48, y: 146, w: 180, h: 1 }, axis: [[0, 0], [0, 0]], out: down, slide: 2 },
+    // The amphibious kit, dropped below the treads' rear end.
+    amphibKit: { box: { x: 12, y: 150, w: 30, h: 14 }, socket: { x: 37, y: 136, w: 2, h: 6 }, axis: [[42, 156], [38, 143]], out: down, slide: 2 },
   },
   seams: [66, 112, 160],
   light: [233, 109],

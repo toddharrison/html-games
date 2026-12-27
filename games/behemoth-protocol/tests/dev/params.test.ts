@@ -372,14 +372,14 @@ describe('the new params', () => {
     expect(paramValue('mode', new URLSearchParams('mode=pursuit'))).toBe('pursuit');
     expect(options('mode')).toContain('pursuit');
     expect(monolithFrom(paramValues(new URLSearchParams('mode=pursuit')))).toBeUndefined();
-    expect(monolithFrom(paramValues(new URLSearchParams('lead=12&monolith=1.5')))).toEqual({ lead: 120, pace: 1.5 });
+    expect(monolithFrom(paramValues(new URLSearchParams('lead=60&monolith=1.5')))).toEqual({ lead: 120, pace: 1.5 });
     // 0 is a lead too: caught at once.
     expect(monolithFrom(paramValues(new URLSearchParams('lead=0')))).toEqual({ lead: 0 });
     expect(monolithFrom(paramValues(new URLSearchParams('monolith=1.1')))).toEqual({ pace: 1.1 });
     expect(monolithFrom(paramValues(new URLSearchParams('rocket=8&battery=0')))).toEqual({ battery: 0, rocket: 8 });
     // Its batteries and bays: the seconds between volleys and releases, 0 for none.
     expect(monolithFrom(paramValues(new URLSearchParams('battery=5&bays=0')))).toEqual({ battery: 5, bays: 0 });
-    expect(monolithFrom(paramValues(new URLSearchParams('lead=8&monolith=1&battery=0')))).toEqual({ lead: 80, pace: 1, battery: 0 });
+    expect(monolithFrom(paramValues(new URLSearchParams('lead=40&monolith=1&battery=0')))).toEqual({ lead: 80, pace: 1, battery: 0 });
     expect(monolithFrom(paramValues(new URLSearchParams('lead=&monolith=fast')))).toBeUndefined();
     // Plain values, so the builder draws them itself; alone they do nothing, so they don't make a practice run.
     for (const k of ['lead', 'monolith']) {
@@ -443,7 +443,7 @@ describe("?dev and ?terrain: the page's own, rows with no control (cleanup step 
   it('neither makes a practice run, and the practice params are the ones they were', () => {
     expect(PRACTICE_KEYS).not.toContain('dev');
     expect(PRACTICE_KEYS).not.toContain('terrain');
-    expect(PRACTICE_KEYS).toEqual(['objective', 'map', 'depot', 'event', 'summary', 'endless', 'survivor', 'seed', 'difficulty', 'sectors', 'directive', 'maprivers', 'salvage', 'mode', 'strength', 'threat', 'guard', 'post', 'pace', 'biome', 'citygun', 'river', 'approach', 'condition', 'sun', 'fire', 'squall', 'lamps', 'doctrine', 'mix', 'farbank', 'sappers', 'jumptroops', 'radar', 'laser', 'apc', 'apcload', 'regiment', 'jeep', 'chaser', 'spawn', 'chassis', 'addons', 'trailer', 'deck', 'weapons', 'trial', 'trialcount', 'shells', 'bindings', 'grades', 'mods', 'wear', 'immobilize', 'cookoff', 'perf']);
+    expect(PRACTICE_KEYS).toEqual(['objective', 'map', 'depot', 'event', 'summary', 'endless', 'survivor', 'seed', 'difficulty', 'sectors', 'directive', 'maprivers', 'salvage', 'mode', 'strength', 'threat', 'guard', 'post', 'pace', 'biome', 'citygun', 'river', 'approach', 'condition', 'sun', 'fire', 'squall', 'lamps', 'doctrine', 'mix', 'farbank', 'sappers', 'jumptroops', 'radar', 'laser', 'apc', 'apcload', 'regiment', 'trench', 'jeep', 'chaser', 'spawn', 'chassis', 'addons', 'trailer', 'deck', 'weapons', 'trial', 'trialcount', 'shells', 'bindings', 'grades', 'mods', 'wear', 'immobilize', 'cookoff', 'perf']);
   });
 
   it('the builder draws no control for them, and they are the only rows it skips', () => {

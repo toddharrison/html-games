@@ -28,7 +28,7 @@ import { lampedSpots } from '../render/light/searchLamps';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devApc, devBfr, devBlast, devBreakWall, devChaser, devDropSpan, devJeep, devRegiment, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
+import { devApc, devBfr, devBlast, devBreakWall, devChaser, devDropSpan, devJeep, devRegiment, devTrench, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -242,8 +242,9 @@ export class DevConsole {
   /** How far the hull has come: of the battle's length, or in an endless run the distance, the last supply line, and the next one's distance. */
   private distanceLine(w: World): string {
     const e = w.endless;
-    if (!e) return `${Math.round((w.behemoth.x - 70) / 10)} m of ${Math.round((w.exitX - 70) / 10)}`;
-    return `${endlessDistance(w)} m  line ${e.line}, next in ${Math.max(0, Math.ceil((e.nextX - w.behemoth.x) / 10))} m`;
+    const m = TUNING.SCALE.unitsPerMetre;
+    if (!e) return `${Math.round((w.behemoth.x - 70) / m)} m of ${Math.round((w.exitX - 70) / m)}`;
+    return `${endlessDistance(w)} m  line ${e.line}, next in ${Math.max(0, Math.ceil((e.nextX - w.behemoth.x) / m))} m`;
   }
 
   /** A Pursuit's Monolith for the status readout: its lead, pace, and whether it's on the machine. */
@@ -251,7 +252,7 @@ export class DevConsole {
     const m = w.monolith;
     if (!m) return '';
     const lead = pursuitLead(w);
-    return `\nmonolith ${lead === null ? 'destroyed' : `lead ${Math.round(lead / 10)} m of ${Math.round(m.ceiling / 10)}  ${m.pace.toFixed(1)} u/s${m.caught ? '  CAUGHT' : ''}  volley ${isFinite(m.volleyIn) ? `${Math.max(0, m.volleyIn).toFixed(0)} s (warns ${m.warning.toFixed(1)})` : 'off'}  rocket ${isFinite(m.rocketIn) ? `${Math.max(0, m.rocketIn).toFixed(0)} s (warns ${m.rocketWarning.toFixed(1)})` : 'off'}  bays ${isFinite(m.bayIn) ? `${Math.max(0, m.bayIn).toFixed(0)} s` : 'off'}`}  post ${w.objective.command?.state ?? 'none'}`;
+    return `\nmonolith ${lead === null ? 'destroyed' : `lead ${Math.round(lead / TUNING.SCALE.unitsPerMetre)} m of ${Math.round(m.ceiling / TUNING.SCALE.unitsPerMetre)}  ${m.pace.toFixed(1)} u/s${m.caught ? '  CAUGHT' : ''}  volley ${isFinite(m.volleyIn) ? `${Math.max(0, m.volleyIn).toFixed(0)} s (warns ${m.warning.toFixed(1)})` : 'off'}  rocket ${isFinite(m.rocketIn) ? `${Math.max(0, m.rocketIn).toFixed(0)} s (warns ${m.rocketWarning.toFixed(1)})` : 'off'}  bays ${isFinite(m.bayIn) ? `${Math.max(0, m.bayIn).toFixed(0)} s` : 'off'}`}  post ${w.objective.command?.state ?? 'none'}`;
   }
 
   // ── Panel ───────────────────────────────────────────────────────────────────────────────────
@@ -417,7 +418,9 @@ export class DevConsole {
     this.syncs.push(() => {
       const w = this.world;
       const c = w && part.value ? component(w.behemoth, part.value) : null;
-      partLine.textContent = c ? `${Math.round(c.hp)}/${c.max}` : '';
+      // To a tenth where it isn't whole (a Skimmer's skirt section holds 37.5).
+      const tenths = (n: number) => String(Math.round(n * 10) / 10);
+      partLine.textContent = c ? `${tenths(c.hp)}/${tenths(c.max)}` : '';
     });
     return section(
       'Behemoth',
@@ -521,6 +524,9 @@ export class DevConsole {
     // The infantry regiment (SPEC §7.12): its line put down across the field ahead, in view or at the post line.
     const regimentLine = h('span', { class: 'hint' });
     const regiment = (where: Parameters<typeof devRegiment>[1], tip: string) => button(where, this.act((_, w) => void (regimentLine.textContent = devRegiment(w, where))), tip);
+    // A trench (SPEC §4.5 "Trenches"): dug across the field just past the frame's leading edge, empty or with squads in it.
+    const trenchLine = h('span', { class: 'hint' });
+    const trench = (label: string, squads: number, tip: string) => button(label, this.act((_, w) => void (trenchLine.textContent = devTrench(w, squads))), tip);
     // The mobile command post (SPEC §7.9): the battle's own (or a bare one) parked in view, or every parked one set running.
     const postLine = h('span', { class: 'hint' });
     const post = (order: Parameters<typeof devMobilePost>[1], tip: string) => button(order, this.act((_, w) => void (postLine.textContent = devMobilePost(w, order))), tip);
@@ -609,6 +615,12 @@ export class DevConsole {
           regiment('near', "An infantry regiment's line across the field 150 ahead of the hull, in view, coming into reach (each press adds one)"),
           regiment('post', "An infantry regiment's line just past the frame's leading edge, where a post's units come on (each press adds one)"),
           regimentLine,
+        ),
+        row(
+          'Trench',
+          trench('empty', 0, "A trench across the field just past the frame's leading edge, with no one in it (each press digs one)"),
+          trench('squads', TUNING.TRENCH.squads.lever, `A trench across the field just past the frame's leading edge, with ${TUNING.TRENCH.squads.lever} infantry squads in it, hidden until the sensors reach them (each press digs one)`),
+          trenchLine,
         ),
         row(
           'Command jeep',

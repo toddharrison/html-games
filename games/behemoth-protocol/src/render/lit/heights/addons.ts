@@ -22,6 +22,19 @@ export const addons = {
   dome: 11.5,
   /** A sponson housing, hung off a tread pod: its top level with the deck, so the gun on it stands as on the deck. */
   sponson: 8,
+  /**
+   * The amphibious kit, beside a tread pod (whose track's top run is at 5): a float along the pod's outer edge, its middle
+   * row a little under the track and its edges rounded off below that, a strap round it standing proud, and a bracket over
+   * the pod's outer row standing on the track; the screw's housing at the pod's rear, its walls at the float's height, its
+   * mouth sunk between them and the blades standing edge on in it.
+   */
+  float: 4.4,
+  floatEdge: 3.8,
+  strap: 0.3,
+  bracket: 5.2,
+  screw: 4.4,
+  mouth: 1.5,
+  blade: 3.2,
 } as const;
 
 /**

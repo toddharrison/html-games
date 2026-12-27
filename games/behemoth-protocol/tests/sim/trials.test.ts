@@ -3,6 +3,7 @@ import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { DEPOT_WEAPONS } from '../../src/content/depot';
 import { OPEN_WEAPONS, TRIAL_IDS, TRIALS } from '../../src/content/trials';
 import { WEAPONS, type RoundSpec, type WeaponId } from '../../src/content/weapons';
+import { parseRecord } from '../../src/save/record';
 import { parseRun, serializeRun } from '../../src/save/runSave';
 import { applyAction, fits, openDepot, quote, type DepotAction } from '../../src/sim/depot';
 import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
@@ -61,6 +62,27 @@ describe('the table', () => {
       const all = arsenalOf({ ...emptyRecord(), earned: ['objectiveTaken', 'trainspotter', 'skirtChaser', 'directiveComplete', 'hardLine'].map((id) => ({ id: id as never, run: null })) });
       for (const id of Object.values(c.loadout)) expect(all.open, c.id).toContain(id);
     }
+  });
+
+  it('opening the Skimmer still authorizes the ballistic missile launcher it started with until Dec 26, 2026, on a new record and on one saved before, and its depots sell it', () => {
+    expect(Object.values(CHASSIS.skimmer.loadout)).not.toContain('ballisticMissile');
+    expect(START.open).not.toContain('ballisticMissile');
+    // The siege howitzer it starts with now was open from the start, and still is.
+    expect(OPEN_WEAPONS).toContain('siegeHowitzer');
+    expect(START.open).toContain('siegeHowitzer');
+    const opened = arsenalOf(withCommendation(emptyRecord(), 'skirtChaser', true));
+    expect(opened.open).toContain('ballisticMissile');
+    // A record as the game saved it before the change: the Skimmer opened by its commendation, nothing else.
+    const saved = parseRecord(JSON.stringify({ version: 1, kills: { hovercraft: 10 }, earned: [{ id: 'skirtChaser', run: 4 }] }))!;
+    expect(arsenalOf(saved).open).toContain('ballisticMissile');
+    expect(arsenalOf(saved).open).toEqual(opened.open);
+    // A run on that arsenal, in any hull, is sold it at its depots, as before.
+    const run = { ...newRun(5, 'class2'), arsenal: arsenalOf(saved) };
+    let sold = 0;
+    for (let key = 1; key <= 60; key++) if (openDepot(run, run.behemoth, key, key % 5).stock.some((i) => i.weapon === 'ballisticMissile')) sold++;
+    expect(sold).toBeGreaterThan(0);
+    const closed = { ...newRun(5, 'class2'), arsenal: structuredClone(START) };
+    for (let key = 1; key <= 60; key++) expect(openDepot(closed, closed.behemoth, key, key % 5).stock.map((i) => i.weapon)).not.toContain('ballisticMissile');
   });
 });
 

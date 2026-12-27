@@ -16,6 +16,7 @@ import { TRIALS } from '../content/trials';
 import { BINDINGS, SHELL_TYPES, WEAPONS, type WeaponId } from '../content/weapons';
 import { callsignFor, RUN_NEXT, type BehemothSnapshot, type HardpointSnapshot, type RunState } from '../sim/run';
 import { generateMap, INTEL_FIELDS, nodeAt, objectiveNode, setObjectiveModes, type MapPos, type SectorMap } from '../sim/sectorMap';
+import { fitChassis } from '../sim/upgrades';
 import { gameStore, SLUG, type StorageLike } from './store';
 
 /**
@@ -50,7 +51,9 @@ export const RUN_SAVE_KEY = `${SLUG}/${RUN_KEY}`;
  * (`BehemothSnapshot.deck`, Dec 2026; missing = every deck bay empty); field trials (`RunState.arsenal`
  * and `loan`, the depot's `trial`, Dec 16, 2026; missing = every weapon for sale, nothing on trial);
  * the depot's actions bought (`DepotState.bought`, Dec 22, 2026; missing = none bought there); a
- * river battle on the map (`BattleIntel.river`, Dec 25, 2026; missing = no river, and only `true` is allowed).
+ * river battle on the map (`BattleIntel.river`, Dec 25, 2026; missing = no river, and only `true` is allowed);
+ * the figure a Skimmer's skirt sections were saved against (`SaveFile.skirts`, Dec 26, 2026; missing = 25,
+ * the figure before then: the sections' points are scaled to the share of the whole they had, `skirtsScaled`).
  * A survivor's fit (`save/survivors.ts`) is brought forward by these same migrations, as a run that
  * holds nothing but its `behemoth` (`readBehemoth`): a new one must cope with such a run.
  */
@@ -59,10 +62,17 @@ export const RUN_SAVE_VERSION = 18;
 interface SaveFile {
   version: number;
   run: RunState;
+  /** The integrity a Skimmer's skirt section has as it comes (`CHASSIS.skimmer`), as the run was saved. */
+  skirts?: number;
 }
 
+/** A skirt section's integrity as the Skimmer comes now. */
+const SKIRTS = CHASSIS.skimmer.drive.sets[0]!.hp;
+/** A save without `skirts` is from before Dec 26, 2026, when a skirt section had 25. */
+const SKIRTS_BEFORE = 25;
+
 export function serializeRun(run: RunState): string {
-  const file: SaveFile = { version: RUN_SAVE_VERSION, run };
+  const file: SaveFile = { version: RUN_SAVE_VERSION, run, skirts: SKIRTS };
   return JSON.stringify(file);
 }
 
@@ -86,7 +96,23 @@ function migrated(v: unknown, run: unknown): unknown {
 function readRun(file: unknown): RunState | null {
   if (!isObject(file)) return null;
   const run = migrated(file['version'], file['run']);
-  return isRun(run) ? run : null;
+  return isRun(run) ? skirtsScaled(run, isNum(file['skirts']) ? file['skirts'] : SKIRTS_BEFORE) : null;
+}
+
+/**
+ * A Skimmer's skirt sections, saved against a section of `saved` integrity, at the share of the whole
+ * each had (SPEC §15 "The Skimmer's skirts 50% tougher (Dec 26)"): its grade and Harden on them carried
+ * through, as `fitChassis` makes the figure. Any other run, or one saved against today's figure, as written.
+ */
+function skirtsScaled(run: RunState, saved: number): RunState {
+  const b = run.behemoth;
+  if (b.chassis !== 'skimmer' || saved === SKIRTS) return run;
+  const u = { grades: b.grades, mods: b.mods };
+  const fitted = (hp: number) => fitChassis({ ...CHASSIS.skimmer, drive: { ...CHASSIS.skimmer.drive, sets: CHASSIS.skimmer.drive.sets.map((d) => ({ ...d, hp })) } }, u).drive.sets[0]!.hp;
+  const now = fitted(SKIRTS);
+  const was = fitted(saved);
+  const scale = (hp: number) => (hp * now) / was;
+  return { ...run, behemoth: { ...b, treads: scale(b.treads), ...(b.drive ? { drive: b.drive.map(scale) } : {}) } };
 }
 
 /**
@@ -328,7 +354,7 @@ export function loadRun(storage?: StorageLike | null): RunState | null {
 
 /** Returns whether the save was written (storage can be full, blocked, or missing). */
 export function saveRun(run: RunState, storage?: StorageLike | null): boolean {
-  const file: SaveFile = { version: RUN_SAVE_VERSION, run };
+  const file: SaveFile = { version: RUN_SAVE_VERSION, run, skirts: SKIRTS };
   return gameStore(storage).set(RUN_KEY, file);
 }
 

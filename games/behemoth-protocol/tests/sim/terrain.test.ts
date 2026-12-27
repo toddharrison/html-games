@@ -230,11 +230,15 @@ describe('rivers', () => {
     const deep = t.groundAt({ x0: dc * ts, x1: (dc + 1) * ts, y0: dr * ts, y1: (dr + 1) * ts });
     expect(deep.min).toBeCloseTo(1);
     expect(deep.wear).toBeGreaterThan(0);
+    // All of it a river's water's, which the amphibious kit floats on; none of it shallows.
+    expect(deep.waterWear).toBe(deep.wear);
+    expect(deep.shallows).toBe(0);
     const [sc, sr] = find('shallows');
     const half = t.groundAt({ x0: sc * ts, x1: (sc + 1) * ts, y0: (sr + 0.5) * ts, y1: (sr + 1) * ts });
     expect(half.cruise).toBeCloseTo(1);
+    expect(half.shallows).toBe(half.cruise);
     expect(half.wear).toBe(0);
     const dry = t.groundAt({ x0: 0, x1: ts * 4, y0: 0, y1: ts * 3 });
-    expect(dry).toEqual({ cruise: 0, min: 0, wear: 0, grip: 1, label: null });
+    expect(dry).toEqual({ cruise: 0, min: 0, wear: 0, shallows: 0, waterWear: 0, grip: 1, label: null });
   });
 });

@@ -1,8 +1,9 @@
 import type { AmbusherDef } from '../../content/behaviors';
-import { COVER } from '../../content/tuning';
+import { COVER, TRENCH } from '../../content/tuning';
 import { hullWidth } from '../behemoth';
 import type { Enemy } from '../entities';
 import { clamp } from '../math';
+import { holdsTrench, trenchAt } from '../trenches';
 import type { World } from '../world';
 import type { Goal } from './nav';
 
@@ -30,7 +31,10 @@ function lane(e: Enemy, d: AmbusherDef, w: World): { min: number; max: number } 
   return { min: hullWidth(w.behemoth) / 2 + d.laneClear, max: e.def.fireRange * d.laneReach };
 }
 
-/** The best cover tile within reach, or null. Favors close tiles beside (not in) the path, ahead. */
+/**
+ * The best cover tile within reach, or null. Favors close tiles beside (not in) the path, ahead; a
+ * trench in the path counts as one beside it, since nothing of the hull's crushes troops in it.
+ */
 export function findCover(e: Enemy, d: AmbusherDef, w: World): { x: number; y: number } | null {
   const b = w.behemoth;
   const { min, max } = lane(e, d, w);
@@ -38,7 +42,7 @@ export function findCover(e: Enemy, d: AmbusherDef, w: World): { x: number; y: n
   return bestCover(e, w, d.reach, (x, y, dist) => {
     const lat = Math.abs(y - b.y);
     let score = dist;
-    if (lat < min) score += (min - lat) * k.inPath;
+    if (lat < min && !trenchAt(w.terrain, x, y)) score += (min - lat) * k.inPath;
     else if (lat > max) score += (lat - max) * k.farOff;
     if (x < b.x) score += (b.x - x) * k.behind;
     return score;
@@ -48,7 +52,8 @@ export function findCover(e: Enemy, d: AmbusherDef, w: World): { x: number; y: n
 /**
  * The cover tile within `reach` of the unit with the lowest `score(x, y, distance)` (null =
  * unsuitable), less a bonus for better protection (`COVER.preference`), jittered within the tile so
- * squads sharing a wood don't stack. A building tile only counts if it has a window toward the
+ * squads sharing a wood don't stack. A trench is worth `TRENCH.prefer` (the best cover there is) to
+ * troops that hold one (`holdsTrench`), and is no cover to anything else. A building tile only counts if it has a window toward the
  * Behemoth (an open neighbor on that side): deep inside a block there's nothing to shoot at.
  */
 export function bestCover(
@@ -72,12 +77,14 @@ export function bestCover(
       if (!t.isCover(c, r)) continue;
       const x = (c + 0.5) * ts;
       const y = (r + 0.5) * ts;
+      const trench = trenchAt(t, x, y);
+      if (trench && !holdsTrench(e)) continue;
       const d = Math.hypot(x - e.x, y - e.y);
       if (d > reach) continue;
       if (t.blocksShot(c, r) && !hasWindow(w, c, r, b.x - x, b.y - y)) continue;
       const s = score(x, y, d);
       if (s === null) continue;
-      const total = s - COVER.preference * t.protection(c, r);
+      const total = s - COVER.preference * (trench ? TRENCH.prefer : t.protection(c, r));
       if (total < bestScore) {
         bestScore = total;
         best = { x, y };

@@ -5,7 +5,7 @@ import { DIFFICULTIES } from '../content/difficulties';
 import { DOCTRINE_IDS, DOCTRINES, type DoctrineId } from '../content/doctrines';
 import { ENEMIES, type EnemyId } from '../content/enemies';
 import { MODES } from '../content/modes';
-import { CONDITION, ENCOUNTER, ENDLESS, TERRAIN_GEN } from '../content/tuning';
+import { CONDITION, ENCOUNTER, ENDLESS, SCALE, TERRAIN_GEN } from '../content/tuning';
 import { hitched, mobile, type BehemothState, type Integrity } from './behemoth';
 import { resetChaser } from './chaser';
 import { battleForces, planDefenders, type Forces } from './encounter';
@@ -228,26 +228,28 @@ function repair(b: BehemothState, share: number): number {
 
 /** Whole metres from the run's start to where the hull is (a start line's distance included): it stops where the hull stops. */
 export function endlessDistance(w: World): number {
-  return Math.max(0, Math.floor((w.behemoth.x - START_X) / ENDLESS.unitsPerMetre));
+  return Math.max(0, Math.floor((w.behemoth.x - START_X) / SCALE.unitsPerMetre));
 }
 
 /** An endless run's score, each part in whole metres. */
 export interface EndlessScore {
   distance: number;
-  /** The salvage the run banked (`BattleStats.salvage`), at `ENDLESS.salvage` a point. */
+  /** The salvage the run banked (`BattleStats.salvage`), at `ENDLESS.salvage` world units a point. */
   salvage: number;
-  /** The final blast's kills, at `ENDLESS.blastKill` each. */
+  /** The final blast's kills, at `ENDLESS.blastKill` world units each. */
   blast: number;
   total: number;
 }
 
 /**
- * The score (SPEC §3.2): the distance, the salvage banked at a salvage point's worth (rounded down),
- * and a blast kill's worth for each enemy the final blast took. Kills score nothing of their own:
+ * The score (SPEC §3.2): the distance, the salvage banked at a salvage point's worth, and a blast
+ * kill's worth for each enemy the final blast took, each worth a distance in world units and counted
+ * in whole metres by `SCALE` (rounded down), as the distance is. Kills score nothing of their own:
  * what they pay in salvage is their worth.
  */
 export function endlessScore(run: { distance: number; salvage: number; blastKills: number }): EndlessScore {
-  const salvage = Math.floor(run.salvage * ENDLESS.salvage + 1e-9);
-  const blast = run.blastKills * ENDLESS.blastKill;
+  const metres = (units: number) => Math.floor(units / SCALE.unitsPerMetre + 1e-9);
+  const salvage = metres(run.salvage * ENDLESS.salvage);
+  const blast = metres(run.blastKills * ENDLESS.blastKill);
   return { distance: run.distance, salvage, blast, total: run.distance + salvage + blast };
 }

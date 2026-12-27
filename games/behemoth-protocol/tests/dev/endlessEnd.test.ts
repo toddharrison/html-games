@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ENDLESS } from '../../src/content/tuning';
+import { SCALE } from '../../src/content/tuning';
 import { loadoutOf } from '../../src/dev/scenario';
 import { ENDLESS_KEY, offerEndlessBest } from '../../src/save/endless';
 import { loadRun, RUN_SAVE_KEY, saveRun } from '../../src/save/runSave';
@@ -38,7 +38,7 @@ function memory(): StorageLike & { data: Map<string, string>; writes: string[] }
 /** An endless world as the reactor goes: `metres` out, with these kills, the blast's among them, and this salvage banked. */
 function ended(metres: number, kills: number, blastKills: number, startLine = 0, salvage = kills * 10): World {
   const w = createWorld(endlessWorldOptions(11, 'strider', 324, 21, { startLine }));
-  w.behemoth.x = START_X + metres * ENDLESS.unitsPerMetre;
+  w.behemoth.x = START_X + metres * SCALE.unitsPerMetre;
   w.endless!.line = startLine + 3;
   w.stats.kills = kills;
   w.stats.blastKills = blastKills;
@@ -58,15 +58,15 @@ describe("an endless run's end (endEndless)", () => {
     // A run started at line 4 counts its distance from the run's start, and the lines it crossed itself.
     expect([e.distance, e.startLine, e.lines, e.kills, e.salvage, e.time]).toEqual([1840, 4, 3, 40, 515, 412.5]);
     expect(e.blast).toEqual({ kills: 6, best: 'heavyTank', stand: null });
-    const salvage = Math.floor(515 * ENDLESS.salvage);
-    expect(e.score).toEqual({ distance: 1840, salvage, blast: 6 * ENDLESS.blastKill, total: 1840 + salvage + 6 * ENDLESS.blastKill });
+    // 515 points at 3.75 m and 6 blast kills at 250 m.
+    expect(e.score).toEqual({ distance: 1840, salvage: 1931, blast: 1500, total: 5271 });
   });
 
   it('scores the salvage, not the kills: more kills for the same salvage score the same', () => {
     const few = endEndless(RUN, ended(1840, 40, 6, 0, 515), false, memory(), DATE);
     const many = endEndless(RUN, ended(1840, 4000, 6, 0, 515), false, memory(), DATE);
     expect(many.score).toEqual(few.score);
-    expect(endEndless(RUN, ended(1840, 4000, 6, 0, 0), false, memory(), DATE).score.total).toBe(1840 + 6 * ENDLESS.blastKill);
+    expect(endEndless(RUN, ended(1840, 4000, 6, 0, 0), false, memory(), DATE).score.total).toBe(1840 + 6 * 250);
     // Salvage does score.
     expect(endEndless(RUN, ended(1840, 40, 6, 0, 1515), false, memory(), DATE).score.total).toBeGreaterThan(few.score.total);
   });

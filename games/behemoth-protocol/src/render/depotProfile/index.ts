@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import type { AddonId } from '../../content/addons';
+import { hasIntegrity, type AddonId } from '../../content/addons';
 import { moduleMagazines } from '../../content/trailer';
 import { WEAPONS } from '../../content/weapons';
 import { bayIndex, deckId, deckIndex } from '../../sim/behemoth';
@@ -110,7 +110,9 @@ export function drawProfile(g: Phaser.GameObjects.Graphics, s: BehemothSnapshot,
   const plate = (id: AddonId): Level => {
     const a = has(id);
     const def = addonDef(s, id);
-    return levelOf(a && a.hp !== null && def.kind !== 'mount' ? a.hp / def.hp : 0);
+    // The amphibious kit has nothing to wear: whole while it's fitted.
+    if (a && !hasIntegrity(def)) return 'ok';
+    return levelOf(a && a.hp !== null && hasIntegrity(def) ? a.hp / def.hp : 0);
   };
   // What each part is drawn as, to light the one picked and the one under the pointer.
   const shapes = new Map<string, Mask[]>();
@@ -134,7 +136,7 @@ export function drawProfile(g: Phaser.GameObjects.Graphics, s: BehemothSnapshot,
   };
   for (const id of ['reactor', 'magazine', 'sensors', 'fireControl'] as const) add(id);
   for (const h of s.hardpoints) add(h.slot);
-  for (const id of ['blowoutPanels', 'ecmSuite', 'ramPlow'] as const) if (has(id)) add(id);
+  for (const id of ['blowoutPanels', 'ecmSuite', 'ramPlow', 'amphibKit'] as const) if (has(id)) add(id);
   // The deck bays, full or empty (a pod's is in already, as a hardpoint).
   (c.deckBays ?? []).forEach((_, i) => {
     if (!s.hardpoints.some((h) => h.slot === deckId(i))) add(deckId(i));
@@ -382,9 +384,28 @@ function drawCore(pen: Pen, s: BehemothSnapshot, id: Core, b: Box, lv: Level, ti
   return m;
 }
 
-/** The add-ons with a part of their own: the panels, the radome, the plow. */
+/** The add-ons with a part of their own: the panels, the radome, the plow, the amphibious kit. */
 function drawAddon(pen: Pen, id: AddonId, b: Box, lv: Level, time: number): Mask {
   const t = TONES[lv];
+  if (id === 'amphibKit') {
+    // A float, its bow raked up to the right, on a strut over the screw's housing at its rear, the screw's shaft running on under the float.
+    const { x, y } = b;
+    const m = new Mask()
+      .poly([
+        [x + 8, y],
+        [x + b.w - 4, y],
+        [x + b.w, y + 3],
+        [x + b.w - 3, y + 6],
+        [x + 8, y + 6],
+      ])
+      .rect(x + 10, y + 6, 2, 3)
+      .rect(x, y + 5, 9, b.h - 5)
+      .rect(x + 9, y + 9, 5, 2);
+    pen.part(m, lv, time);
+    pen.rect(x + 10, y + 2, b.w - 16, 1, t.mid);
+    for (const rx of [x + 2, x + 6]) pen.rect(rx, y + 6, 1, b.h - 7, t.mid);
+    return m;
+  }
   if (id === 'ecmSuite') {
     const cx = b.x + b.w / 2;
     const m = pen.part(new Mask().poly(dome(cx, b.y + 6, b.w / 2)).rect(b.x, b.y + 5, b.w, 3).rect(cx - 1, b.y + 8, 2, b.h - 8).rect(b.x + 3, b.y + b.h - 2, b.w - 6, 2), lv, time);

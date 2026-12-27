@@ -134,9 +134,10 @@ export function demoClip(i: number, seed: number, hull: ChassisId = demoHull(i))
 /**
  * Parts the depots sell that the attract mode leaves out, so each seed's loadout (and the bench's)
  * stays what it was before they came in: the combat drone bays, the BFR cradle, and the ECM suite
- * (Dec 7, 2026), and the Lance's tail sponson. Taking one off this list changes every seed's loadout.
+ * (Dec 7, 2026), the Lance's tail sponson, and the amphibious kit (Dec 26). Taking one off this list
+ * changes every seed's loadout.
  */
-const LATER_PARTS: ReadonlySet<string> = new Set<AddonId | ModuleId>(['ecmSuite', 'sentinelBay', 'hunterBay', 'bfrCradle', 'tailSponson']);
+const LATER_PARTS: ReadonlySet<string> = new Set<AddonId | ModuleId>(['ecmSuite', 'sentinelBay', 'hunterBay', 'bfrCradle', 'tailSponson', 'amphibKit']);
 
 /** The later add-ons the Class II can't take (the Lance's tail sponson): drawn for their own hull on the hull's own stream. */
 const OWN_ADDONS = (Object.keys(DEPOT_ADDONS) as AddonId[]).filter((id) => LATER_PARTS.has(id) && !CHASSIS.class2.addonMounts[id]);

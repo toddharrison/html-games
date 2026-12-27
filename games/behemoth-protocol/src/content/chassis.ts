@@ -262,6 +262,12 @@ export interface ChassisDef {
   /** Weapons installed at the start of a run, by slot id. */
   loadout: Record<string, WeaponId>;
   /**
+   * Guns opening the hull authorizes besides those it starts with (SPEC §9.2 "A hull brings its
+   * guns"): one it once started with, so no record loses it (the Skimmer's ballistic missile
+   * launcher, its start until Dec 26, 2026). Missing = only its loadout.
+   */
+  authorizes?: readonly WeaponId[];
+  /**
    * Bindings it comes with where they aren't the weapon's default, by slot id (the Dreadnought's aft
    * turret on Auto). Set wherever the hull is built, where the weapon there allows it and the
    * channels are free; a saved binding replaces it. Missing = every weapon on its default.

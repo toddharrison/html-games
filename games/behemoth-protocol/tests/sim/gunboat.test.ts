@@ -5,32 +5,34 @@ import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
 import { MODES, type BattleModeId } from '../../src/content/modes';
 import { RECOGNITION } from '../../src/content/recognition';
-import { MATERIALS, type MaterialId } from '../../src/content/terrain';
+import { blocksChannel, MATERIALS, type MaterialId } from '../../src/content/terrain';
 import { BOATS, ENCOUNTER, TERRAIN_GEN } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
 import { IDLE_COMMAND, hullBox } from '../../src/sim/behemoth';
-import { postedMost, stretchAt, waveMix } from '../../src/sim/boat';
+import { boatSpeed, crossoversPast, postedMost, riverRun, stretchAt, waveMix, wreckShut } from '../../src/sim/boat';
 import { resolveBehemothCollisions } from '../../src/sim/collision';
-import { devSpawn } from '../../src/sim/dev';
+import { devDropSpan, devSpawn } from '../../src/sim/dev';
 import { planDefenders } from '../../src/sim/encounter';
 import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import type { KillCause, SimEvent } from '../../src/sim/events';
 import { frameRight, inFrame } from '../../src/sim/frame';
 import { SIM_DT } from '../../src/sim/loop';
-import { toBox } from '../../src/sim/math';
+import { circleIntersectsBox, toBox } from '../../src/sim/math';
 import { newRun } from '../../src/sim/run';
 import { feet } from '../../src/sim/strider';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 
 /**
  * The gunboat (SPEC §W4; content/enemies.ts, `holdStretch` in sim/ai/holdStretch.ts, the boat kind
- * in sim/boat.ts): a heavy boat of deep draft that holds a stretch of the river's deep water between
- * two bars, is met ahead, fires into the flank that faces the river, and is left behind. Where it is
- * made and how many (a river battle's posts only, out of view, one to a stretch), that it never
- * leaves its water or its stretch, its fire's arcs, how a hull that wades out to it meets it, how it
- * sinks, and the dev spawn. Whole river Assaults over seeds and biomes, no layout pinned. A span
- * fallen into the river is tests/sim/fallenSpan.test.ts.
+ * in sim/boat.ts): a heavy boat of deep draft that waits in a stretch of the river's deep water
+ * ahead, is met there, fires into the flank that faces the river, follows the hull down the river
+ * over the fords and shoals at half its speed, and is left behind. Where it is made and how many (a
+ * river battle's posts only, out of view, never in a stretch that holds one), that it never leaves
+ * the water nor goes back up the river, its speed on deep water and on shallows, its fire's arcs, how
+ * a hull that wades out to it meets it, how it sinks or is wrecked, and the dev spawn. Whole river
+ * Assaults over seeds and biomes, no layout pinned. A span fallen into the river is
+ * tests/sim/fallenSpan.test.ts; here only the gunboat held at one.
  */
 
 const TS = TERRAIN_GEN.tileSize;
@@ -57,6 +59,12 @@ function drive(w: World, throttle: -1 | 0 | 1 = 0): void {
 }
 
 const col = (x: number) => Math.floor(x / TS);
+/**
+ * What a unit may go over its top speed for a step, as a share of a boat's speed: one sliding along a
+ * bank, its way ahead shut, swerves by a step of its acceleration after its speed is capped (the common
+ * move, `moveEnemy`), on deep water and shallows alike.
+ */
+const slide = (w: World, e: Enemy) => (e.def.accel * SIM_DT) / boatSpeed(w, e);
 const bow = (w: World) => w.behemoth.x + w.behemoth.chassis.length / 2;
 /** How far off the hull's bow a unit bears, in degrees. */
 const bearing = (w: World, e: Enemy) => {
@@ -68,8 +76,16 @@ const waterSide = (w: World) => (w.terrain.waterwaySideAt(w.behemoth.x) < 0 ? 'l
 /** One gunboat's life in a battle played through. */
 interface Life {
   name: string;
-  /** Its stretch of deep water, by tile column. */
+  /** The stretch of deep water it was made in, by tile column, and the one it is in now (or was in last, on a bar). */
   stretch: [number, number];
+  at: [number, number];
+  /** The seconds each bar it went over took (from its first step off its stretch to its first in the next), and when it went onto the bar it is on. */
+  bars: number[];
+  barFrom: number | null;
+  /** The fastest it went from one step to the next on shallows, and on deep water, as a share of its speed (`boatSpeed`), and what one step's swerve adds to that share (`slide`). */
+  fastOnBar: number;
+  fastOnDeep: number;
+  slide: number;
   /** Where it was made, and how far ahead of the bow that was. */
   madeAt: number;
   ahead: number;
@@ -96,8 +112,9 @@ interface Played {
 /**
  * A river Assault played through at cruise on the lane, every gunboat in it followed. Throws on a
  * gunboat made anywhere but on deep water out of view in a stretch the hull has not reached and
- * that holds no other, on one ever off deep water or out of its stretch, and on one with a patrol
- * boat's memory. `quiet`: the hull's own guns and point defence are off, so every shell fired lands.
+ * that holds no other; on one ever off the water, a tile up the river from the furthest it has been,
+ * or up the river from the head of the stretch it was made in; and on one with a patrol boat's
+ * memory. `quiet`: the hull's own guns and point defence are off, so every shell fired lands.
  */
 function play(seed: number, biome: BiomeId, extra: Partial<Parameters<typeof createWorld>[0]> = {}, quiet = false): Played {
   const name = `${biome} seed ${seed}`;
@@ -108,6 +125,7 @@ function play(seed: number, biome: BiomeId, extra: Partial<Parameters<typeof cre
   const hits = { side: 0, front: 0, rear: 0, far: 0 };
   let most = 0;
   for (let i = 0; i < 60 * 260 && w.extractedAt === null; i++) {
+    const was = new Map(w.enemies.map((e) => [e, { x: e.x, y: e.y, pace: t.speedAt(e.x, e.y, 'deepDraft') }]));
     drive(w);
     const b = w.behemoth;
     for (const ev of w.events) {
@@ -120,19 +138,36 @@ function play(seed: number, biome: BiomeId, extra: Partial<Parameters<typeof cre
       if (e.def.id !== 'gunboat' || !e.alive) continue;
       now++;
       const at = `${name}: a gunboat at column ${col(e.x)} row ${col(e.y)}`;
-      if (t.speedAt(e.x, e.y, 'deepDraft') !== 1 || (t.tileAt(e.x, e.y)!.under ?? t.tileAt(e.x, e.y)!.mat) !== 'water') throw new Error(`${at} is on ${t.tileAt(e.x, e.y)?.mat}`);
+      const pace = t.speedAt(e.x, e.y, 'deepDraft');
+      if (pace <= 0) throw new Error(`${at} is on ${t.tileAt(e.x, e.y)?.mat}`);
       if ('boat' in e.ai) throw new Error(`${at} has a patrol boat's memory`);
+      const s = stretchAt(t, col(e.x));
       let life = lives.get(e.id);
       if (!life) {
-        const stretch = stretchAt(t, col(e.x));
-        if (!stretch) throw new Error(`${at} was made in no stretch of deep water`);
+        if (pace !== 1 || (t.tileAt(e.x, e.y)!.under ?? t.tileAt(e.x, e.y)!.mat) !== 'water') throw new Error(`${at} was made on ${t.tileAt(e.x, e.y)?.mat}`);
+        if (!s) throw new Error(`${at} was made in no stretch of deep water`);
         if (inFrame(w.frame, e) || e.x <= frameRight(w.frame)) throw new Error(`${at} was made in view`);
-        if (stretch[0] <= col(bow(w))) throw new Error(`${at} was made in a stretch the hull had reached (from column ${stretch[0]}, the bow at ${col(bow(w))})`);
-        for (const o of lives.values()) if (o.e.alive && w.enemies.includes(o.e) && o.stretch[0] === stretch[0]) throw new Error(`${at} was made in a stretch that held another`);
-        life = { e, name, stretch, madeAt: e.x, ahead: e.x - bow(w), met: null, furthest: e.x, hullAtLast: b.x, dropped: false };
+        if (s[0] <= col(bow(w))) throw new Error(`${at} was made in a stretch the hull had reached (from column ${s[0]}, the bow at ${col(bow(w))})`);
+        for (const o of lives.values()) if (o.e.alive && w.enemies.includes(o.e) && stretchAt(t, col(o.e.x))?.[0] === s[0]) throw new Error(`${at} was made in a stretch that held another`);
+        life = { e, name, stretch: s, at: s, bars: [], barFrom: null, fastOnBar: 0, fastOnDeep: 0, slide: slide(w, e), madeAt: e.x, ahead: e.x - bow(w), met: null, furthest: e.x, hullAtLast: b.x, dropped: false };
         lives.set(e.id, life);
       }
-      if (col(e.x) < life.stretch[0] || col(e.x) > life.stretch[1]) throw new Error(`${at} is out of its stretch (${life.stretch.join(' to ')})`);
+      if (col(e.x) < life.stretch[0]) throw new Error(`${at} is up the river from the head of the stretch it was made in (${life.stretch.join(' to ')})`);
+      if (e.x < life.furthest - TS) throw new Error(`${at} has gone back up the river from ${(life.furthest / TS).toFixed(1)}`);
+      // Over a bar and into the next stretch down the river: how long the bar took.
+      const time = i * SIM_DT;
+      if (!s) life.barFrom ??= time;
+      else {
+        if (s[0] > life.at[1] && life.barFrom !== null) life.bars.push(time - life.barFrom);
+        life.at = s;
+        life.barFrom = null;
+      }
+      const from = was.get(e);
+      if (from) {
+        const share = Math.hypot(e.x - from.x, e.y - from.y) / SIM_DT / boatSpeed(w, e);
+        if (from.pace < 1 && pace < 1) life.fastOnBar = Math.max(life.fastOnBar, share);
+        if (from.pace === 1 && pace === 1) life.fastOnDeep = Math.max(life.fastOnDeep, share);
+      }
       if (life.met === null && inFrame(w.frame, e)) life.met = e.x - b.x;
       life.furthest = Math.max(life.furthest, e.x);
       life.hullAtLast = b.x;
@@ -165,7 +200,9 @@ describe('the gunboat: the unit', () => {
     expect(BOAT.behavior.dodge).toBeUndefined();
     expect(HOLD.kind).toBe('holdStretch');
     expect(ABAFT).toBeGreaterThan(45);
-    expect(BOAT.callout).toEqual({ text: 'Gunboats\nThey hold the deep water. Pass them or sink them.', per: 'first' });
+    expect(BOAT.callout).toEqual({ text: 'Gunboats\nSlow in the shallows. Outrun them or sink them.', per: 'first' });
+    // On shallows it goes at half its speed (the user, Dec 26, 2026: "larger ships being able to traverse shallow water, but at a slower speed").
+    expect(BOATS.shallows).toBe(0.5);
     // On the service record it is filed with the patrol boat.
     expect(RECOGNITION.find((g) => g.kinds.includes('gunboat'))).toBe(RECOGNITION.find((g) => g.kinds.includes('patrolBoat')));
   });
@@ -184,8 +221,8 @@ describe('the gunboat: the unit', () => {
   });
 });
 
-describe("where gunboats are made: by a river battle's posts, on deep water out of view, never two to a stretch", () => {
-  it('over whole river Assaults in every biome: made in a stretch the hull has not reached that holds no other, and never off deep water or out of its stretch afterwards', LONG, () => {
+describe("where gunboats are made: by a river battle's posts, on deep water out of view, never in a stretch that holds one", () => {
+  it('over whole river Assaults in every biome: made on deep water in a stretch the hull has not reached that holds no other, and never off the water or back up the river afterwards', LONG, () => {
     const all = battles();
     // (`play` throws on any of it.)
     expect(all.flatMap((p) => p.lives).length).toBeGreaterThan(8);
@@ -286,7 +323,7 @@ describe("where gunboats are made: by a river battle's posts, on deep water out 
 });
 
 describe('the gunboat is met ahead and left behind', () => {
-  it('it comes into view ahead of the hull, holds its stretch, and is dropped astern while the hull goes on to extract', LONG, () => {
+  it('it comes into view ahead of the hull, follows it down the river, and is dropped astern while the hull goes on to extract', LONG, () => {
     const all = passes();
     const lives = all.flatMap((p) => p.lives);
     expect(lives.length).toBeGreaterThanOrEqual(all.length);
@@ -296,13 +333,30 @@ describe('the gunboat is met ahead and left behind', () => {
       expect(life.ahead, life.name).toBeGreaterThan(SPAWN_AHEAD);
       expect(life.met, life.name).not.toBeNull();
       expect(life.met!, life.name).toBeGreaterThan(0);
-      // Left behind: it never left its stretch (`play` throws), and the hull was past it when it was dropped.
-      expect(life.dropped, life.name).toBe(true);
+      // Left behind (or still coming on astern as the hull extracts): the hull well past it when it was last in the battle.
       expect(life.hullAtLast, life.name).toBeGreaterThan(life.furthest + 150);
-      expect(col(life.furthest), life.name).toBeLessThanOrEqual(life.stretch[1] - BOATS.stretch.margin + 1);
     }
-    // It moves along its stretch beside the hull: some went a good way down theirs.
+    // All but a battle's last ones were dropped astern.
+    expect(lives.filter((life) => life.dropped).length).toBeGreaterThan(lives.length * 0.75);
+    // It moves down the river beside the hull: some went a good way.
     expect(lives.filter((life) => life.furthest - life.madeAt > 5 * TS).length).toBeGreaterThan(lives.length / 3);
+  });
+
+  it('it goes on past the end of the stretch it was made in, onto the bar at no more than half its speed; on deep water at its full speed', LONG, () => {
+    const lives = [...battles(), ...passes()].flatMap((p) => p.lives);
+    // (`play` throws on one off the water or gone back up the river.)
+    const past = lives.filter((life) => col(life.furthest) > life.stretch[1]);
+    expect(past.length).toBeGreaterThan(lives.length / 3);
+    for (const life of lives) {
+      expect(life.fastOnBar, life.name).toBeLessThanOrEqual(BOATS.shallows + life.slide + 1e-6);
+      expect(life.fastOnDeep, life.name).toBeLessThanOrEqual(1 + life.slide + 1e-6);
+    }
+    // It goes over the shallows at their pace, not held up short of them: most that went past the end of their stretch came near half its speed there.
+    expect(past.filter((life) => life.fastOnBar > BOATS.shallows * 0.9).length).toBeGreaterThan(past.length / 2);
+    expect(lives.filter((life) => life.fastOnDeep > 0.95).length).toBeGreaterThan(lives.length / 2);
+    // Beside a hull at cruise on its lane none is in the battle long enough to come off a crossover's bar into the next stretch:
+    // it is held while the hull is on the bridge and dropped astern on the ford. A whole crossing is the shallows' own test below.
+    for (const life of lives) for (const bar of life.bars) expect(bar, life.name).toBeGreaterThan(0.5);
   });
 
   it('most of what it lands is on the side arc that faces the river', LONG, () => {
@@ -347,7 +401,7 @@ describe('the gunboat is met ahead and left behind', () => {
     expect(fired).toBeGreaterThanOrEqual(2);
   });
 
-  it('in the last stand it comes back along its stretch toward a stopped hull, no further than its head, and fires from there though the hull never comes level', LONG, () => {
+  it('in the last stand it comes back up the river toward a stopped hull, over the bar between them, to its place beside it, and fires on the way though the hull never comes level', LONG, () => {
     let fired = 0;
     for (const biome of BIOME_IDS) {
       const name = biome;
@@ -357,27 +411,155 @@ describe('the gunboat is met ahead and left behind', () => {
       const b = w.behemoth;
       const t = w.terrain;
       t.ensure(0, 80 * TS * TS);
-      let s = stretchAt(t, col(bow(w)) + 4);
-      for (let c = col(bow(w)) + 4; !s || s[0] <= col(bow(w)); c++) s = stretchAt(t, c);
-      const head = (s[0] + BOATS.stretch.margin + 0.5) * TS;
-      // Well down its stretch; the hull is stopped short of the stretch's head, in range of it and off the hull's bow, where the boat would hold its fire.
+      // The first bar well ahead (a ford or a shoal: no deep channel from bank to bank), and the stretch of deep water past it.
+      let bar = col(bow(w)) + 10;
+      while (!(stretchAt(t, bar - 1) && !stretchAt(t, bar))) bar++;
+      let past = bar;
+      while (!stretchAt(t, past)) past++;
+      const s = stretchAt(t, past)!;
+      // Well down that stretch; the hull stopped with its place beside it on the deep water short of the bar.
       const e = devSpawnAt(w, Math.min(s[1] - BOATS.stretch.margin, s[0] + 14));
-      while (b.x < head - 165) drive(w);
+      while (b.x + HOLD.lead < (bar - 4) * TS) drive(w);
       const from = e.x;
       b.immobilized = true;
-      for (let i = 0; i < 60 * 40 && e.alive; i++) {
+      const beside = b.x + HOLD.lead;
+      let shallows = false;
+      for (let i = 0; i < 60 * 60 && e.alive; i++) {
         stepWorld(w, { ...IDLE_COMMAND, aimX: b.x + 200, aimY: b.y });
         if (bearing(w, e) < ABAFT) fired += w.events.filter((ev) => ev.type === 'fire' && ev.owner === 'enemy' && Math.hypot(ev.x - e.x, ev.y - e.y) < 30).length;
         w.events.length = 0;
-        if (t.speedAt(e.x, e.y, 'deepDraft') !== 1) throw new Error(`${name}: off deep water`);
-        if (col(e.x) < s[0] || e.x > from + 1) throw new Error(`${name}: out of its stretch (${s.join(' to ')}), or gone on down the river: at ${(e.x / TS).toFixed(1)} from ${(from / TS).toFixed(1)}`);
+        const pace = t.speedAt(e.x, e.y, 'deepDraft');
+        if (pace <= 0) throw new Error(`${name}: off the water`);
+        if (pace < 1) shallows = true;
+        if (e.x > from + 1 || e.x < beside - TS) throw new Error(`${name}: gone on down the river, or up past its place: at ${(e.x / TS).toFixed(1)} from ${(from / TS).toFixed(1)}, its place ${(beside / TS).toFixed(1)}`);
       }
       expect(w.lastStand, name).not.toBeNull();
-      expect(e.x, name).toBeLessThan(from - 2 * TS);
-      expect(e.x, name).toBeGreaterThanOrEqual(head - 2);
-      expect(bearing(w, e), name).toBeLessThan(ABAFT);
+      // Over the bar, in the deep water above it, by its place beside the hull (as near as anything keeps to a stopped hull).
+      expect(shallows, name).toBe(true);
+      expect(e.x, name).toBeLessThan(bar * TS);
+      expect(Math.abs(e.x - beside), name).toBeLessThan(3 * TS);
     }
     expect(fired).toBeGreaterThan(5);
+  });
+});
+
+describe('the gunboat on the shallows: half its speed over a ford or a shoal, its full speed on deep water', () => {
+  /**
+   * One river Assault with this hull, two gunboats waiting in the deep water just short of the first
+   * shoal ahead and of the first crossover's first ford. The hull comes up at cruise and brakes to
+   * its slowest as it reaches them (slower than a gunboat on deep water, faster than one on the
+   * shallows), on its lane over the bridge. From how far each moves from one step to the next, the
+   * fastest each went on its bar and on deep water, as a share of its speed beside this hull; and
+   * the furthest one moved while the hull's middle was on the bridge's deck, from where it was as the
+   * hull came onto it.
+   */
+  function crossing(hull: ChassisId) {
+    const w = river(1, 'temperate', { behemoth: newRun(1, hull).behemoth });
+    w.encounter.off = true;
+    w.behemoth.autoEnabled.fill(false);
+    const b = w.behemoth;
+    const t = w.terrain;
+    t.ensure(0, 120 * TS * TS);
+    const plan = t.waterway()!;
+    const ahead = col(bow(w)) + 12;
+    const bars = { shoal: plan.shoals.find((sh) => sh.cols[0] > ahead)!.cols, ford: plan.crossovers.find((k) => k.fords[0]!.cols[0] > ahead)!.fords[0]!.cols };
+    const boats = (['shoal', 'ford'] as const).map((kind) => {
+      const [first, end] = bars[kind];
+      let c = first - 1;
+      while (!stretchAt(t, c)) c--;
+      return { kind, first, end, e: devSpawnAt(w, c - 2), bar: 0, deep: 0, held: null as { x: number; y: number } | null, drift: 0 };
+    });
+    const top = boatSpeed(w, boats[0]!.e);
+    for (let i = 0; i < 60 * 240 && boats.some((g) => w.enemies.includes(g.e) && g.e.x < g.end * TS); i++) {
+      const was = boats.map((g) => ({ x: g.e.x, y: g.e.y, pace: t.speedAt(g.e.x, g.e.y, 'deepDraft') }));
+      const near = boats.some((g) => w.enemies.includes(g.e) && g.e.x - b.x < 20 * TS && g.e.x < g.end * TS);
+      drive(w, near ? -1 : 0);
+      w.events.length = 0;
+      const onDeck = t.speedAt(b.x, b.y, 'shallowDraft') > 0;
+      boats.forEach((g, k) => {
+        if (!w.enemies.includes(g.e)) return;
+        const from = was[k]!;
+        const pace = t.speedAt(g.e.x, g.e.y, 'deepDraft');
+        const share = Math.hypot(g.e.x - from.x, g.e.y - from.y) / SIM_DT / top;
+        const c = col(g.e.x);
+        if (from.pace < 1 && pace < 1 && c >= g.first && c < g.end) g.bar = Math.max(g.bar, share);
+        if (from.pace === 1 && pace === 1) g.deep = Math.max(g.deep, share);
+        g.held = onDeck ? (g.held ?? from) : null;
+        if (g.held) g.drift = Math.max(g.drift, Math.hypot(g.e.x - g.held.x, g.e.y - g.held.y));
+      });
+    }
+    return { top, slide: slide(w, boats[0]!.e), boats: boats.map((g) => ({ kind: g.kind, bar: g.bar, deep: g.deep, past: g.e.x >= g.end * TS, drift: g.drift })) };
+  }
+
+  it('beside each hull: no faster than half its speed on a ford and on a shoal, and up to its full speed on deep water before and after; it goes on past the shoal', LONG, () => {
+    for (const hull of HULLS) {
+      const r = crossing(hull);
+      expect(r.top, hull).toBeCloseTo(Math.min(BOAT.maxSpeed, BOAT.boat!.pace * CHASSIS[hull].speed.top), 9);
+      for (const g of r.boats) {
+        const at = `${hull} on a ${g.kind}`;
+        // (At the ford it is held while the hull is on the crossover's bridge, and may fall behind and be dropped there.)
+        if (g.kind === 'shoal') expect(g.past, at).toBe(true);
+        expect(g.bar, at).toBeLessThanOrEqual(0.5 + r.slide + 1e-6);
+        expect(g.bar, at).toBeGreaterThan(0.5 * 0.95);
+        expect(g.deep, at).toBeLessThanOrEqual(1 + r.slide + 1e-6);
+        expect(g.deep, at).toBeGreaterThan(0.95);
+      }
+      // While the hull's middle was on the bridge's deck over the river it held where it was: it only lost the way it had on.
+      for (const g of r.boats) expect(g.drift, `${hull} by a ${g.kind}`).toBeLessThan(TS);
+    }
+  });
+});
+
+describe('a fallen road bridge holds a gunboat following the hull while its wreck is near the view, and lets it through after', () => {
+  it('held on its own side of the wreck, never on it, never off the water; once the wreck is behind the view (the view moved on by hand, as the hull at its slowest would take too long) it goes through', LONG, () => {
+    let through = 0;
+    let held = 0;
+    for (const biome of BIOME_IDS) {
+      for (const seed of [1, 2]) {
+        const name = `${biome} seed ${seed}`;
+        const w = river(seed, biome);
+        w.encounter.off = true;
+        w.behemoth.autoEnabled.fill(false);
+        const b = w.behemoth;
+        const t = w.terrain;
+        const k = t.waterway()!.crossovers[0]!;
+        const tail = () => b.x - b.chassis.length / 2;
+        while (tail() <= (k.col + 0.5) * TS) drive(w);
+        // Three gunboats coming down the river after the hull, short of the bridge.
+        const boats = [3, 5, 7].map((d) => {
+          const c = Math.floor(k.col) - d;
+          const run = riverRun(t, BOAT, c)!;
+          const e = spawnEnemy(w, 'gunboat', (c + 0.5) * TS, ((run[0] + run[1] + 1) / 2) * TS);
+          e.def = { ...e.def, hp: 1e6 };
+          e.hp = 1e6;
+          return e;
+        });
+        while (tail() <= (k.col + 3.5) * TS) drive(w);
+        expect(devDropSpan(w, 'behind'), name).toMatch(/^Dropped/);
+        const tiles: [number, number][] = [];
+        for (let c = Math.floor(k.col) - 10; c <= Math.floor(k.col) + 10; c++) for (let r = 0; r < ROWS; r++) if (blocksChannel(t.tile(c, r)?.sunk)) tiles.push([c, r]);
+        const right = Math.max(...tiles.map(([c]) => c)) + 1;
+        const live = boats.filter((e) => e.alive && crossoversPast(t, e.x, e.y) === 0);
+        // Two seconds with the wreck in view behind the hull at its slowest, then the view moved on until the wreck opens, and twelve seconds more.
+        for (let i = 0; i < 60 * 14; i++) {
+          if (i === 120) w.frame.left = Math.max(w.frame.left, right * TS + BOATS.wreck.open);
+          drive(w, -1);
+          w.events.length = 0;
+          const shut = tiles.some(([c, r]) => wreckShut(w, c, r));
+          if (i < 120) expect(shut, name).toBe(true);
+          for (const e of live) {
+            if (!w.enemies.includes(e)) continue;
+            if (t.speedAt(e.x, e.y, 'deepDraft') <= 0) throw new Error(`${name}: off the water`);
+            if (wreckShut(w, col(e.x), col(e.y))) throw new Error(`${name}: on the wreckage while it blocks`);
+            if (shut && crossoversPast(t, e.x, e.y) > 0) throw new Error(`${name}: past the wreckage while it blocks`);
+          }
+        }
+        held += live.length;
+        through += live.filter((e) => w.enemies.includes(e) && crossoversPast(t, e.x, e.y) > 0).length;
+      }
+    }
+    expect(held).toBeGreaterThan(20);
+    expect(through).toBeGreaterThan(held / 2);
   });
 });
 
@@ -426,9 +608,9 @@ const paid = (w: World) => w.events.filter((ev): ev is Extract<SimEvent, { type:
 
 describe('a hull that wades out to a gunboat meets it as it meets a heavy tank: a medium obstacle, by its own rule', () => {
   /** What a hull does to a unit under its box (under a foot, for the Strider), and what it pays. */
-  function ram(hull: ChassisId, id: 'gunboat' | 'heavyTank') {
+  function ram(hull: ChassisId, id: 'gunboat' | 'heavyTank', mat: MaterialId = 'water') {
     const w = field(hull);
-    flood(w, 'water');
+    flood(w, mat);
     const foot = hull === 'strider' ? feet(w.behemoth)[0]!.box : null;
     const e = spawnEnemy(w, id, foot ? foot.x : w.behemoth.x + 10, foot ? foot.y : w.behemoth.y + 6);
     w.events.length = 0;
@@ -436,8 +618,14 @@ describe('a hull that wades out to a gunboat meets it as it meets a heavy tank: 
     return { alive: e.alive, paid: paid(w), crushed: crushed(w).length, salvage: w.events.some((ev) => ev.type === 'salvage' && ev.amount === ENEMIES[id].salvage) };
   }
 
-  it('every hull does to it and pays for it exactly what it does and pays for a heavy tank in the same place', () => {
-    for (const hull of HULLS) expect(ram(hull, 'gunboat'), hull).toEqual(ram(hull, 'heavyTank'));
+  it('every hull does to it and pays for it exactly what it does and pays for a heavy tank in the same place, in deep water and on a ford', { timeout: 10_000 }, () => {
+    for (const hull of HULLS) {
+      expect(ram(hull, 'gunboat'), hull).toEqual(ram(hull, 'heavyTank'));
+      // A ford is shallows from bank to bank.
+      const ford = ram(hull, 'gunboat', 'shallows');
+      expect(ford, `${hull} on a ford`).toEqual(ram(hull, 'heavyTank', 'shallows'));
+      expect(ford, `${hull} on a ford`).toEqual(ram(hull, 'gunboat'));
+    }
   });
 
   it("a Class II, a Lance, and a Carrier crush it at a medium obstacle's knock; the Dreadnought at a light one's; the Skimmer at a heavy one's; its salvage paid", () => {
@@ -531,19 +719,19 @@ describe('a hull that wades out to a gunboat meets it as it meets a heavy tank: 
   });
 });
 
-describe('the gunboat sinks: it is always on deep water', () => {
+describe('the gunboat goes down on deep water and is wrecked in the shallows', () => {
   const CAUSES: KillCause[] = ['shot', 'crushed', 'blast', 'trailer'];
-  function death(mat: MaterialId, cause: KillCause, under?: MaterialId) {
+  function death(mat: MaterialId, cause: KillCause, under?: MaterialId, id: 'gunboat' | 'heavyTank' = 'gunboat') {
     const w = field();
     const c0 = col(w.behemoth.x) + 8;
     for (let c = c0 - 1; c <= c0 + 1; c++) for (let r = 2; r <= 4; r++) set(w, c, r, mat, under);
-    const e = spawnEnemy(w, 'gunboat', (c0 + 0.5) * TS, 3.5 * TS);
+    const e = spawnEnemy(w, id, (c0 + 0.5) * TS, 3.5 * TS);
     w.events.length = 0;
     destroyEnemy(w, e, cause);
     return { events: w.events.map((ev) => (ev.type === 'enemyDestroyed' ? `${ev.type} ${ev.cause}` : ev.type === 'salvage' ? `salvage ${ev.amount} ${ev.source}` : ev.type)), fires: w.fires.size, salvage: w.stats.salvage, kills: w.stats.kills, tile: w.terrain.tile(c0, 3)!.mat };
   }
 
-  it('whatever sank it: an ordinary kill, its salvage paid at once, nothing left on the water and nothing burning', () => {
+  it('on deep water, whatever sank it: an ordinary kill, its salvage paid at once, nothing left on the water and nothing burning', () => {
     for (const cause of CAUSES) {
       const d = death('water', cause);
       expect(d.events, cause).toEqual([`enemyDestroyed ${cause}`, `salvage ${BOAT.salvage} unit`]);
@@ -551,12 +739,41 @@ describe('the gunboat sinks: it is always on deep water', () => {
     }
   });
 
-  it('under a deck over deep water it sinks the same, and the deck above does not burn', () => {
+  it('under a deck, over deep water or over shallows, nothing burns: the deck above does not, and its salvage is paid', () => {
     for (const deck of ['bridge', 'lightBridge'] as const) {
-      const d = death(deck, 'shot', 'water');
-      expect(d.events, deck).toEqual(['enemyDestroyed shot', `salvage ${BOAT.salvage} unit`]);
-      expect([d.fires, d.tile], deck).toEqual([0, deck]);
+      for (const under of ['water', 'shallows'] as const) {
+        const d = death(deck, 'shot', under);
+        expect(d.events, `${deck} over ${under}`).toEqual(['enemyDestroyed shot', `salvage ${BOAT.salvage} unit`]);
+        expect([d.fires, d.salvage, d.tile], `${deck} over ${under}`).toEqual([0, BOAT.salvage, deck]);
+      }
     }
+  });
+
+  it('in the shallows (a ford, a shoal, the bank strip) it is what a heavy tank destroyed there is, by every cause: an ordinary kill, its salvage paid at once, nothing burning on the water (its wreck is drawn where it died)', () => {
+    for (const cause of CAUSES) {
+      const d = death('shallows', cause);
+      expect(d, cause).toEqual(death('shallows', cause, undefined, 'heavyTank'));
+      expect(d.events, cause).toEqual([`enemyDestroyed ${cause}`, `salvage ${BOAT.salvage} unit`]);
+      expect([d.fires, d.salvage, d.kills, d.tile], cause).toEqual([0, BOAT.salvage, 1, 'shallows']);
+    }
+  });
+
+  it("on a river battle's own ford, shot: an ordinary kill, its salvage paid, the ford as it was", () => {
+    const w = river(1, 'temperate');
+    w.encounter.off = true;
+    const t = w.terrain;
+    const k = t.waterway()!.crossovers[0]!;
+    const c = Math.floor((k.fords[0]!.cols[0] + k.fords[0]!.cols[1]) / 2);
+    t.ensure(0, (c + 4) * TS);
+    const run = riverRun(t, BOAT, c)!;
+    const e = spawnEnemy(w, 'gunboat', (c + 0.5) * TS, ((run[0] + run[1] + 1) / 2) * TS);
+    expect(t.speedAt(e.x, e.y, 'deepDraft')).toBe(BOATS.shallows);
+    w.events.length = 0;
+    destroyEnemy(w, e, 'shot');
+    expect(w.events.map((ev) => ev.type)).toEqual(['enemyDestroyed', 'salvage']);
+    expect(w.fires.size).toBe(0);
+    expect(w.stats.salvage).toBe(BOAT.salvage);
+    expect(t.tileAt(e.x, e.y)!.mat).toBe('shallows');
   });
 
   it("the hull's guns sink it: it takes a heavy tank's share of fire and more", { timeout: 60_000 }, () => {
@@ -583,7 +800,7 @@ describe('the gunboat sinks: it is always on deep water', () => {
 });
 
 describe('the dev lever and ?spawn (`devSpawn`) for a gunboat', () => {
-  it('with deep water in view it is put on the nearest of it, in view and clear of the hull; from any side it is on deep water', () => {
+  it('on a river battle it is put on the nearest water in view, shallows or deep, clear of the hull; from any side it is on water it floats on', () => {
     for (const biome of BIOME_IDS) {
       for (const seed of [1, 2, 3]) {
         const name = `${biome} seed ${seed}`;
@@ -593,9 +810,10 @@ describe('the dev lever and ?spawn (`devSpawn`) for a gunboat', () => {
           const e = devSpawn(w, 'gunboat', side)!;
           expect(e, `${name} ${side}`).not.toBeNull();
           const tile = w.terrain.tileAt(e.x, e.y)!;
-          expect(tile.under ?? tile.mat, `${name} ${side}`).toBe('water');
-          expect(w.terrain.speedAt(e.x, e.y, 'deepDraft'), `${name} ${side}`).toBe(1);
+          expect(['water', 'shallows'], `${name} ${side}`).toContain(tile.under ?? tile.mat);
+          expect(w.terrain.speedAt(e.x, e.y, 'deepDraft'), `${name} ${side}`).toBeGreaterThan(0);
           if (side === 'near') expect(inFrame(w.frame, e), name).toBe(true);
+          if (side === 'near') expect(circleIntersectsBox(hullBox(w.behemoth), e.x, e.y, e.def.radius), name).toBe(false);
         }
         // The lever is not held to one a stretch, as the battle's own are.
         expect(w.enemies.filter((e) => e.def.id === 'gunboat').length, name).toBe(7);
@@ -603,26 +821,22 @@ describe('the dev lever and ?spawn (`devSpawn`) for a gunboat', () => {
     }
   });
 
-  it('with no deep water in view there is none (null, which the console reports as no water in view): not on land, nor on shallows a patrol boat would take', () => {
+  it('with no water in view there is none (null, which the console reports as no water in view); a pond of shallows in view takes one as a patrol boat, and it stays there', () => {
     const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: ROWS });
     w.encounter.off = true;
     const last = col(frameRight(w.frame) + 400);
     for (let c = 0; c <= last; c++) for (let r = 0; r < ROWS; r++) set(w, c, r, 'ground');
     for (const side of ['near', 'auto', 'ahead', 'behind', 'left', 'right'] as const) expect(devSpawn(w, 'gunboat', side), side).toBeNull();
-    // A shallow pond in view: a patrol boat floats there, a gunboat does not.
+    // A shallow pond in view: it floats there as a patrol boat does, and holds its water with no river to follow.
     const c0 = col(w.behemoth.x + 120);
     for (const [c, r] of [[c0, 3], [c0 + 1, 3], [c0, 4], [c0 + 1, 4]] as const) set(w, c, r, 'shallows');
-    expect(devSpawn(w, 'gunboat', 'near')).toBeNull();
-    expect(devSpawn(w, 'patrolBoat', 'near')).not.toBeNull();
-    expect(w.enemies.filter((e) => e.def.id === 'gunboat')).toEqual([]);
-    // Deepened, it takes one, and the boat holds its water with no river to hold a stretch of.
-    for (const [c, r] of [[c0, 3], [c0 + 1, 3], [c0, 4], [c0 + 1, 4]] as const) set(w, c, r, 'water');
     const e = devSpawn(w, 'gunboat', 'near')!;
     expect(e).not.toBeNull();
-    expect(w.terrain.tileAt(e.x, e.y)!.mat).toBe('water');
+    expect(w.terrain.tileAt(e.x, e.y)!.mat).toBe('shallows');
+    expect(devSpawn(w, 'patrolBoat', 'near')).not.toBeNull();
     for (let i = 0; i < 60 * 5; i++) {
       stepWorld(w, { ...IDLE_COMMAND, aimX: w.behemoth.x + 200, aimY: w.behemoth.y });
-      if (w.enemies.includes(e) && w.terrain.tileAt(e.x, e.y)!.mat !== 'water') throw new Error('the gunboat left its pond');
+      if (w.enemies.includes(e) && w.terrain.tileAt(e.x, e.y)!.mat !== 'shallows') throw new Error('the gunboat left its pond');
     }
   });
 });

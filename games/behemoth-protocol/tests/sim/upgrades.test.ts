@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHASSIS } from '../../src/content/chassis';
+import { CHASSIS, type ChassisDef, type CoreComponent } from '../../src/content/chassis';
 import { DEPOT_GRADES, DEPOT_TRACKS } from '../../src/content/depot';
 import { DEPOT, FIRE_CONTROL } from '../../src/content/tuning';
 import { ADDONS } from '../../src/content/addons';
@@ -20,7 +20,7 @@ import {
 import { applyAction, damageOf, openDepot, quote, tracksOf, type DepotAction } from '../../src/sim/depot';
 import type { SimEvent } from '../../src/sim/events';
 import { newRun, restoreBehemoth, snapshotBehemoth, type RunState } from '../../src/sim/run';
-import { fitChassis, upgradeMass } from '../../src/sim/upgrades';
+import { CORE_COMPONENTS, fitChassis, upgradeMass } from '../../src/sim/upgrades';
 import { fromV12, parseRun, serializeRun } from '../../src/save/runSave';
 
 /** Component upgrades (SPEC §5.6): Gen 2/3 core components and leveled part mods. */
@@ -321,5 +321,47 @@ describe('save v13: one front plate', () => {
     const loaded = parseRun(JSON.stringify({ version: 12, run: old }));
     expect(loaded?.behemoth.mods['armor.front']).toEqual({ plate: 2 });
     expect(fromV12(run)).toBe(run);
+  });
+});
+
+describe('integrity that nothing multiplies (Dec 26, 2026)', () => {
+  const figures = (c: ChassisDef): Record<CoreComponent, number[]> => ({
+    treads: c.drive.sets.map((d) => d.hp),
+    sensors: [c.sensorsHp],
+    reactor: [c.reactor.hp],
+    fireControl: [c.fireControl.hp],
+    magazine: [c.magazine.hp],
+  });
+
+  it('keeps its figure as written; a grade or Harden on a part rounds that part to whole points, as before, and every other hull fits as it did', () => {
+    for (const [id, base] of Object.entries(CHASSIS)) {
+      const was = figures(base);
+      for (const part of CORE_COMPONENTS) {
+        for (const gen of [1, 2, 3] as const) {
+          for (const harden of [0, 1, 2, 3]) {
+            // A Plate mod besides, so the hull always has an upgrade somewhere.
+            const u: Upgrades = { grades: gen > 1 ? { [part]: gen } : {}, mods: { 'armor.front': { plate: 1 }, ...(harden > 0 ? { [part]: { harden } } : {}) } };
+            const k = (gen === 1 ? 1 : (GRADES[part][gen].hp ?? 1)) * (1 + harden * TRACKS.harden.per);
+            // The rule as it was: every figure rounded, multiplied or not.
+            const old = (hp: number) => Math.round(hp * k);
+            const want = { ...was, [part]: was[part].map(old) };
+            if (id === 'skimmer' && k === 1) want.treads = [37.5, 37.5, 37.5, 37.5];
+            expect(figures(fitChassis(base, u)), `${id} ${part} Gen ${gen} Harden ${harden}`).toEqual(want);
+          }
+        }
+      }
+    }
+    // Harden 2 on the skirts: 52.5, rounded up to 53.
+    expect(fitChassis(CHASSIS.skimmer, { grades: {}, mods: { treads: { harden: 2 } } }).drive.sets[0]!.hp).toBe(53);
+  });
+
+  it('leaves an undamaged Skimmer’s skirts at 37.5 of 37.5, with no repair offered, after an upgrade elsewhere', () => {
+    let run: RunState = { ...newRun(5, 'skimmer'), battle: 1, next: 'depot', salvage: 5000 };
+    run = { ...run, depot: openDepot(run, run.behemoth, 1, 0) };
+    run = applyAction(run, { kind: 'mod', part: 'armor.front', track: 'plate' });
+    expect(run.behemoth.mods).toEqual({ 'armor.front': { plate: 1 } });
+    const b = restoreBehemoth(run.behemoth, 0, 0);
+    expect([b.treads, ...b.drive].map((i) => [i.hp, i.max])).toEqual([[37.5, 37.5], [37.5, 37.5], [37.5, 37.5], [37.5, 37.5]]);
+    expect(quote(run, { kind: 'repair', component: 'treads' })).toEqual({ ok: false, reason: 'Undamaged' });
   });
 });

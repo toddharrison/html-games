@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { SCALE } from '../../content/tuning';
 import type { MonolithState } from '../../sim/monolith';
 import type { CommandState, MobileCommand } from '../../sim/objective';
 import type { Effects } from '../effects/effects';
@@ -67,7 +68,7 @@ export interface LeadReadout {
 }
 
 /**
- * The HUD's lead (SPEC §10, the distance meter): in meters (a tenth of a world unit), stepping up
+ * The HUD's lead (SPEC §10, the distance meter): in whole metres (`SCALE`), stepping up
  * through amber and red as it shrinks against its ceiling, CAUGHT when the prow is on the machine.
  * `lead` null: the Monolith has destroyed itself, and the readout ends with it.
  */
@@ -76,7 +77,7 @@ export function leadReadout(lead: number | null, ceiling: number, caught: boolea
   if (caught) return { label: 'Lead', value: 'CAUGHT', level: 'caught', fill: 0 };
   const fill = Math.min(1, lead / ceiling);
   const level = fill < LEAD_STEPS.close ? 'close' : fill < LEAD_STEPS.closing ? 'closing' : 'clear';
-  return { label: 'Lead', value: `${Math.ceil(lead / 10)}m`, level, fill };
+  return { label: 'Lead', value: `${Math.ceil(lead / SCALE.unitsPerMetre)}m`, level, fill };
 }
 
 /** The post's state as its HUD row says it (a Decapitation post's words, but a post driven past is missed). */

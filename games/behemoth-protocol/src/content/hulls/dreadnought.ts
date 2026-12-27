@@ -141,6 +141,7 @@ export const DREADNOUGHT: ChassisDef = {
     ramPlow: { anchors: [{ x: 46, y: -12 }, { x: 47, y: 12 }, { x: 49, y: 0 }] },
     // A long pod outside each side's two: the hull goes from 56 to 72 units wide.
     outerTreads: { widen: 8, anchors: [-30, -10, 10, 30].flatMap((x) => [-1, 1].map((side) => ({ x, y: side * 32 }))) },
+    amphibKit: { anchors: [-1, 1].map((side) => ({ x: -43, y: side * 21.5 })) },
     // On the fore tread pods, ahead of the batteries.
     sponsonL: {
       hardpoint: slot('sponsonL', 'Left sponson', 'M', 'left', 40, { left: 2.5, frontLeft: 1 }, [32, -25], [-75, 95]),

@@ -1,5 +1,8 @@
 import { ADDONS, type TrailerAddon } from '../../content/addons';
 import { BH, DRONE, TR, trailerArt } from '../oldPictures/placeholder';
+import { floatInside, floatOf, KIT, SCREW_KEY, SCREW_MOUTH, screwInside, strapAt } from '../hulls/amphib';
+import { DN } from '../hulls/dreadnought';
+import { OUTER, TREAD } from '../hulls/lance';
 import { PAL } from '../palette';
 import { stub, treadFrame } from './behemoth';
 import { HEIGHTS } from './heights';
@@ -10,8 +13,9 @@ import type { Entry, LitFamily } from './family';
  * What a hull can carry or tow, as lit pictures (SPEC §11.5), each the old one's shape and size
  * (render/oldPictures/placeholder.ts `makeBehemoth`, `makeTrailer`, `makeStatusArt`), with no lit edge or shaded
  * side: the plow, hitch, blowout panels shut and blown, radome, and sponson housing, standing as on
- * the Class II's deck; the trailer in every size (its bed with each bay sunk into it, its treads, the
- * tow bar, every module whole, spent, and wrecked, the burnt-out bed); and the drones in the air, with
+ * the Class II's deck; the amphibious kit's floats (one a pod width) and screw beside the pods; the
+ * trailer in every size (its bed with each bay sunk into it, its treads, the tow bar, every module
+ * whole, spent, and wrecked, the burnt-out bed); and the drones in the air, with
  * open air under all of them. One gunmetal (`steelMid`) for the steel; the radome's pale shell,
  * lamps, warheads, a missile's white, hazard stripes, soot, and embers keep their colours.
  */
@@ -103,6 +107,35 @@ function sponson(): LitPicture {
   });
 }
 
+/** The amphibious kit's float for a pod `podW` long: rounded along its length, a strap round it every few px, its brackets standing on the pod's track. */
+function kitFloat(podW: number): Entry {
+  const { key, w } = floatOf(podW);
+  const { proud } = KIT.float;
+  const pic = paint(w, proud + 1, (p) => {
+    p.shape(floatInside(w), STEEL, (_, y) => (y === proud ? A.bracket : y === 1 ? A.float : A.floatEdge), PAL.outline);
+    for (let x = 0; x < w; x++) {
+      if (!strapAt(w, x)) continue;
+      p.mark(x, 1, PAL.steelDark);
+      p.lift(x, 1, A.float + A.strap);
+    }
+  });
+  return [key, pic];
+}
+
+/** The screw's housing over a pod's rear: its two walls and its ends, the mouth sunk between them, the blades edge on across it. */
+function kitScrew(): LitPicture {
+  const { w, h } = KIT.screw;
+  const m = SCREW_MOUTH;
+  return paint(w, h, (p) => {
+    p.shape(screwInside, STEEL, A.screw, PAL.outline);
+    p.rect(m.x, m.y, m.w, m.h, PAL.steelDark, A.mouth);
+    p.rect(m.blade, m.y, 1, m.h, STEEL, A.blade);
+  });
+}
+
+/** Every tread pod the kit is laid along: the Class II's and the Carrier's, the Lance's, and the Dreadnought's, stock and outboard. */
+const KIT_PODS = [...new Set([BH.tread.w, BH.outerTread.w, TREAD.w, OUTER.w, DN.pod.w, DN.outer.w])];
+
 function hullParts(): Entry[] {
   const p = plow();
   const shell = radome(PAL.glow, PAL.glowHot);
@@ -116,6 +149,8 @@ function hullParts(): Entry[] {
     ['bh_radome_off', radome(PAL.glowDim, PAL.steelDark)],
     ['bh_radome_stub', stub(shell, 61, Infinity, 0.25)],
     ['bh_sponson', sponson()],
+    ...KIT_PODS.map(kitFloat),
+    [SCREW_KEY, kitScrew()],
   ];
 }
 

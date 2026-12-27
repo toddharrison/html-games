@@ -437,12 +437,14 @@ describe("a battle's picture of heights, frame by frame (FieldBuild)", () => {
   const frames = new Map<object, HeightPicture & { overlay: boolean }>();
   const stills = new Map<object, { floor: boolean; heights?: Float32Array; width?: number }>();
   const rides = new Map<object, number>();
+  const beneath = new Map<object, Thing>();
   const reader = {
     heightsOf: (frame: object) => frames.get(frame),
     vary: () => undefined,
     stillOf: (o: object) => stills.get(o),
     rideOf: (o: object) => rides.get(o) ?? 0,
     coversOf: () => false,
+    drawnUnderOf: (o: object) => beneath.get(o),
     groundOf: (said: { heights?: Float32Array; width?: number }) => (said.heights && said.width ? { w: said.width, h: said.heights.length / said.width, levels: levelsOf(said.heights, LIGHT.top) } : undefined),
   } as unknown as ConstructorParameters<typeof FieldBuild>[0];
   /** A frame of a texture whose lit picture is `w` × `h` and `px` game pixels high all over. */
@@ -486,6 +488,39 @@ describe("a battle's picture of heights, frame by frame (FieldBuild)", () => {
     expect(px(b, 40, 40)).toBeCloseTo(7, 2);
     expect(px(b, 44, 40)).toBeCloseTo(8.5, 2);
     expect(b.moved).toBe(2);
+  });
+
+  it("a part drawn under another of its container (a barrel under its turret) stands nothing where that one is drawn, and stands as ever past it", () => {
+    const b = build();
+    // A turret 10 wide at 11.5, and a barrel 20 long at 13 with open air under it from 11.9, its root 4 px inside the turret, as a gun rig draws them.
+    const barrelFrame = {} as Thing['frame'];
+    const levels = levelsOf(Array(20 * 4).fill(13), LIGHT.top);
+    const unders = levelsOf(Array(20 * 4).fill(11.9), LIGHT.top);
+    frames.set(barrelFrame!, { w: 20, h: 4, levels, unders, mark: markOf(levels, unders), overlay: false });
+    const barrel = image(6, 3, barrelFrame);
+    const turret = image(0, 0, frame(10, 10, 11.5));
+    const rig: Thing = { type: 'Container', depth: 5, scrollFactorX: 1, x: 30, y: 30, rotation: 0, scaleX: 1, scaleY: 1, list: [barrel, turret] };
+    b.build([rig], 0, 0);
+    // Not said: the barrel stands over the turret's roof where the turret is drawn over it.
+    expect(px(b, 37, 34)).toBeCloseTo(13, 1);
+    beneath.set(barrel, turret);
+    b.build([rig], 0, 0);
+    expect(px(b, 37, 34)).toBeCloseTo(11.5, 1);
+    expect(stack(b.field.data[34 * W + 37]!)[1]).toBe(0);
+    // Past the turret it is the barrel, with its open air.
+    expect(px(b, 45, 34)).toBeCloseTo(13, 1);
+    expect(stack(b.field.data[34 * W + 45]!)[1]).toBe(Math.round((11.9 / LIGHT.top) * 255));
+    // Turned with its rig, the same.
+    rig.rotation = Math.PI / 2;
+    b.build([rig], 0, 0);
+    expect(px(b, 26, 37)).toBeCloseTo(11.5, 1);
+    expect(px(b, 26, 45)).toBeCloseTo(13, 1);
+    // The turret not drawn: the barrel stands whole.
+    rig.rotation = 0;
+    turret.visible = false;
+    b.build([rig], 0, 0);
+    expect(px(b, 37, 34)).toBeCloseTo(13, 1);
+    beneath.delete(barrel);
   });
 
   it('what the terrain says never moves is placed once, and a frame after that places only what moves', () => {

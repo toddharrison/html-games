@@ -193,6 +193,7 @@ describe("a fading picture's shadow (FieldBuild)", () => {
     stillOf: () => undefined,
     rideOf: () => 0,
     coversOf: () => false,
+    drawnUnderOf: () => undefined,
     groundOf: () => undefined,
   } as unknown as ConstructorParameters<typeof FieldBuild>[0];
   const image = (alpha: number): Thing => ({ type: 'Image', depth: 3, scrollFactorX: 1, x: 40, y: 20, rotation: 0, scaleX: 1, scaleY: 1, frame: f as Thing['frame'], displayOriginX: 0, displayOriginY: 0, alpha });

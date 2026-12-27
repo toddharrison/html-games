@@ -183,7 +183,7 @@ describe("the page's setup (config.ts pageSetup)", () => {
     expect(qualityFrom(of(''))).toBe('full');
     expect(qualityFrom(of('quality=off'))).toBe('off');
     expect(monolithFrom(of('mode=pursuit'))).toBeUndefined();
-    expect(monolithFrom(of('lead=12&battery=0'))).toStrictEqual({ lead: 120, battery: 0 });
+    expect(monolithFrom(of('lead=60&battery=0'))).toStrictEqual({ lead: 120, battery: 0 });
     expect(monolithFrom(of('monolith=1.5&bays=6&rocket=8'))).toStrictEqual({ pace: 1.5, bays: 6, rocket: 8 });
     expect(apcFrom(of('apcload=sappers'))).toBeNull();
     expect(apcFrom(of('apc=run'))).toStrictEqual({ how: 'run', load: null });

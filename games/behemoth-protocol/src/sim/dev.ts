@@ -1,7 +1,7 @@
 import { stormy, type ConditionId } from '../content/conditions';
 import { ENEMIES, type EnemyDef, type EnemyId, type WaveSide } from '../content/enemies';
 import { MATERIALS } from '../content/terrain';
-import { CHASER, CONDITION, FIRE, SPAWNER, TERRAIN_GEN } from '../content/tuning';
+import { CHASER, CONDITION, FIRE, SPAWNER, TERRAIN_GEN, TRENCH } from '../content/tuning';
 import { WEAPONS, type ShellSpec } from '../content/weapons';
 import { baySites, hullBox, hullToWorld, mapArcs, mountPosition, mountWorldAngle, towedFootprint, type ComponentId, type Integrity } from './behemoth';
 import { warn } from './chaser';
@@ -29,6 +29,7 @@ import { pullOut, standPost } from './objective';
 import { spawnPool } from './pools';
 import { blast } from './trailer';
 import { hashSeed, Rng } from './rng';
+import { digTrench, trenchDug } from './trenches';
 import type { World } from './world';
 
 /**
@@ -561,6 +562,37 @@ export function devRegiment(w: World, where: 'near' | 'post'): string {
 
 /** Where `devRegiment`'s near line goes: this far ahead of the hull's middle, a little past a rifle's reach. */
 const DEV_REGIMENT = { near: 150 };
+
+/**
+ * A trench for looking at (SPEC §4.5 "Trenches"), for the console's *Trench* lever and `?trench`: dug
+ * across the field `TRENCH.ahead` past the frame's leading edge (so troops in it are past every hull's
+ * sensor reach when it comes into view), with `squads` infantry squads in it, spread along it
+ * `TRENCH.spacing` tiles apart either side of the tile nearest the lane, each holding its spot. The
+ * banner waits for it to come into view. Returns what it did, for the console to show.
+ */
+export function devTrench(w: World, squads: number): string {
+  if (w.behemoth.destroyed) return 'No hull';
+  const t = w.terrain;
+  const ts = t.tileSize;
+  const x = frameRight(w.frame) + TRENCH.ahead;
+  t.ensure(x - 2 * ts, x + (TRENCH.kinks + 2) * ts);
+  const col = Math.floor(x / ts);
+  const tiles = digTrench(t, col, 0, t.rows - 1, w.events);
+  if (tiles.length === 0) return 'No ground to dig ahead';
+  trenchDug(w, tiles);
+  const lane = t.laneY((col + 0.5) * ts);
+  const mid = tiles.reduce((best, [, r], i) => (Math.abs((r + 0.5) * ts - lane) < Math.abs((tiles[best]![1] + 0.5) * ts - lane) ? i : best), 0);
+  let placed = 0;
+  for (let k = 0; placed < squads && k <= 2 * tiles.length; k++) {
+    const i = mid + (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * TRENCH.spacing;
+    const tile = tiles[i];
+    if (!tile) continue;
+    const at = { x: (tile[0] + 0.5) * ts, y: (tile[1] + 0.5) * ts };
+    spawnEnemy(w, 'infantry', at.x, at.y).ai.anchor = at;
+    placed++;
+  }
+  return `Trench ahead: ${tiles.length} tiles, ${placed === 0 ? 'empty' : `${placed} ${placed === 1 ? 'squad' : 'squads'} in it`}`;
+}
 
 /**
  * The tank the brake brings (SPEC §7.14, `sim/chaser.ts`) sent now, warning and all: the warning

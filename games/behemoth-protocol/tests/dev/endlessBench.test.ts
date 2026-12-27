@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
-import { ENDLESS } from '../../src/content/tuning';
+import { ENDLESS, SCALE } from '../../src/content/tuning';
 import { ENDLESS_BENCH, endlessReport, runEndlessBench, runEndlessBenchAll } from '../../src/dev/endlessBench';
 import { RUN_FIELD } from '../../src/dev/runBench';
 
@@ -24,8 +24,8 @@ describe('the endless bench', () => {
         expect(r.ended).toBe('cap');
         expect(r.seconds).toBeCloseTo(15, 1);
         expect(r.score.distance).toBeGreaterThan(20);
-        expect(r.score.salvage).toBe(Math.floor(r.salvage * ENDLESS.salvage + 1e-9));
-        expect(r.score.total).toBe(r.score.distance + r.score.salvage + r.blastKills * ENDLESS.blastKill);
+        expect(r.score.salvage).toBe(Math.floor((r.salvage * ENDLESS.salvage) / SCALE.unitsPerMetre + 1e-9));
+        expect(r.score.total).toBe(r.score.distance + r.score.salvage + (r.blastKills * ENDLESS.blastKill) / SCALE.unitsPerMetre);
       }
     }
     const [head, ...rest] = endlessReport(all).split('\n');
@@ -52,10 +52,10 @@ describe('the endless bench', () => {
       expect(['reactor', 'drive']).toContain(r.ended);
       expect(r.seconds).toBeLessThan(ENDLESS_BENCH.seconds);
       // A start line's distance is in the score; the lines counted are those crossed.
-      expect(r.score.distance).toBeGreaterThanOrEqual((30 + r.lines) * 500);
-      expect(r.score.distance).toBeLessThan((31 + r.lines) * 500);
-      expect(r.score.salvage).toBe(Math.floor(r.salvage * ENDLESS.salvage + 1e-9));
-      expect(r.score.blast).toBe(r.blastKills * ENDLESS.blastKill);
+      expect(r.score.distance).toBeGreaterThanOrEqual((30 + r.lines) * 2500);
+      expect(r.score.distance).toBeLessThan((31 + r.lines) * 2500);
+      expect(r.score.salvage).toBe(Math.floor((r.salvage * ENDLESS.salvage) / SCALE.unitsPerMetre + 1e-9));
+      expect(r.score.blast).toBe((r.blastKills * ENDLESS.blastKill) / SCALE.unitsPerMetre);
       expect(r.kills).toBeGreaterThanOrEqual(r.blastKills);
       expect(r.score.total).toBe(r.score.distance + r.score.salvage + r.score.blast);
     }

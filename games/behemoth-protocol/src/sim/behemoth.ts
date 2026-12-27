@@ -1,4 +1,4 @@
-import { ADDONS, trailerOf, type AddonDef, type AddonId, type TrailerAddon } from '../content/addons';
+import { ADDONS, hasIntegrity, trailerOf, type AddonDef, type AddonId, type TrailerAddon } from '../content/addons';
 import { ARMOR_ARCS, CHASSIS, type ArmorArc, type ChassisDef, type CoreComponent, type HardpointSlotDef, type TurretDef } from '../content/chassis';
 import { isDroneBay, moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
 import { NO_UPGRADES, type Upgrades } from '../content/upgrades';
@@ -409,7 +409,7 @@ export function createBehemoth(
     addons: fitted.map((id) => {
       // A tread set's or the plow's own upgrades are already in its def, as the chassis' are in `chassis`.
       const def = fitAddon(ADDONS[id], upgrades);
-      return { def, integrity: def.kind === 'mount' ? null : full(def.hp) };
+      return { def, integrity: hasIntegrity(def) ? full(def.hp) : null };
     }),
     trailer: null,
     deck: [],
@@ -428,7 +428,7 @@ export function createBehemoth(
     selfDestructHeld: 0,
     destroyed: false,
     deflect: { dir: 0, flips: 0, spark: 0 },
-    wading: { cruise: 0, min: 0, wear: 0, grip: 1, label: null },
+    wading: { cruise: 0, min: 0, wear: 0, shallows: 0, waterWear: 0, grip: 1, label: null },
   };
   b.deck = (chassis.deckBays ?? []).map((_, i) => {
     const id = deck[i];
@@ -752,17 +752,28 @@ export function lateralLimit(b: BehemothState): number {
   return b.chassis.lateral.maxSpeed * mobilityScale(b);
 }
 
+/** The amphibious kit is fitted (SPEC §5.5): deep water wears no tread set, and water holds the hull back less. */
+export function amphibious(b: BehemothState): boolean {
+  return b.addons.some((a) => a.def.kind === 'amphib');
+}
+
 /**
  * The speed water holds the hull to (Infinity on dry ground). Any water caps it at cruise, deep
- * water at minimum speed, each blending in as more of the footprint is in it.
+ * water at minimum speed, each blending in as more of the footprint is in it. With the amphibious
+ * kit, deep water's cap is `WADING.amphib` of the way from minimum to cruise, and shallow water's
+ * that much of the way from cruise to top (by the share of the cruise cap that is water: a drift or
+ * a dune still holds it to cruise). Without it `k` is 0 and the caps are minimum and cruise exactly.
  */
 export function wadingCap(b: BehemothState): number {
   const w = b.wading;
   if (w.cruise + w.min <= 0) return Infinity;
   const lim = speedLimits(b);
   const blend = (f: number) => clamp(f / WADING.fullAt, 0, 1);
-  const shallow = lim.top + (lim.cruise - lim.top) * blend(w.cruise + w.min);
-  return shallow + (lim.min - shallow) * blend(w.min);
+  const k = amphibious(b) ? WADING.amphib : 0;
+  const cruiseCap = lim.cruise + (lim.top - lim.cruise) * k * (w.cruise > 0 ? w.shallows / w.cruise : 0);
+  const minCap = lim.min + (lim.cruise - lim.min) * k;
+  const shallow = lim.top + (cruiseCap - lim.top) * blend(w.cruise + w.min);
+  return shallow + (minCap - shallow) * blend(w.min);
 }
 
 /**

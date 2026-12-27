@@ -11,10 +11,14 @@ import { CLASS2, slot } from './class2';
 
 /** A skirt section: a quarter of the ring round the hull, hit on its own, exposed most to the arcs at its corner. */
 function skirt(id: string, name: string, exposure: Record<ArmorArc, number>, anchors: [number, number][]): DriveSetDef {
-  // Four sections carry 188 t between them (×0.67) and hold the Class II's 100 integrity between them.
-  // 156 t (×0.557) until Dec 10, 2026, when the cupola and the ballistic launcher came and the rating
-  // rose to keep the starting loadout at the share of it that it was (SPEC §15 "Playtest notes (Dec 10)").
-  return { id, name, hp: 25, capacity: 47, exposure, anchors: anchors.map(([x, y]) => ({ x, y })) };
+  // Four sections carry 192 t between them (×0.69), exactly the starting load, so the stock hull needs
+  // no lift (the user, Dec 26, 2026: "starting lift sufficient for it's default load, without power";
+  // SPEC §15 "The Skimmer's skirts carry its start (Dec 26)"). 188 t (×0.67) from Dec 10, 2026, when the
+  // cupola and the ballistic launcher came and the rating rose to keep the starting loadout at the share
+  // of it that it was; 156 t (×0.557) before. They hold 150 integrity between them, half again the Class
+  // II's 100 (the user, Dec 26, 2026: "skirts that are 50% tougher than now"; 25 a section before, SPEC
+  // §15 "The Skimmer's skirts 50% tougher (Dec 26)").
+  return { id, name, hp: 37.5, capacity: 48, exposure, anchors: anchors.map(([x, y]) => ({ x, y })) };
 }
 
 /** Fore left first: the first set's id is always `treads` (the core component). */
@@ -76,10 +80,13 @@ export const SKIMMER: ChassisDef = {
     fireControl: [{ x: 9, y: -4 }],
     magazine: [{ x: -9, y: 0 }],
   },
-  // The ballistic missile launcher is its main gun (each hull starts with its own, SPEC §5.5); AP guns
-  // on both flanks and in the cupola, the Class II's point defense: 182 t of 188, about 97% of its
-  // capacity (over the others' 85–90%: the lightest hull starts full). The spine is left for the depot.
-  loadout: { turret: 'ballisticMissile', cupola: 'apGuns', pd: 'pdLaser', flankL: 'apGuns', flankR: 'apGuns' },
+  // The siege howitzer is its main gun (each hull starts with its own, SPEC §5.5; the user's call,
+  // Dec 26, 2026); AP guns on both flanks and in the cupola, the Class II's point defense: 192 t of
+  // 192, exactly the skirts' rating, so the lift draws nothing. The spine is left for the depot.
+  // Dec 10 to Dec 26 the turret held the ballistic missile launcher (182 t of 188, 97%), which opening
+  // the hull still authorizes (SPEC §9.2 "A hull brings its guns").
+  loadout: { turret: 'siegeHowitzer', cupola: 'apGuns', pd: 'pdLaser', flankL: 'apGuns', flankR: 'apGuns' },
+  authorizes: ['ballisticMissile'],
   // No ram plow, outboard treads, trailer, dorsal ring, or twin turret (SPEC §5.5).
   addonMounts: {
     // Sponsons ride on the skirts' shoulders, ahead of the flank mounts.

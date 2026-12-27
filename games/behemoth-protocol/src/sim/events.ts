@@ -251,6 +251,8 @@ export type SimEvent =
   | { type: 'commandLost'; id: number; x: number; y: number }
   /** A mobile radar (SPEC §7.8) gained a track on the hull: the dish at (x, y). `first`: the battle's first track by any radar (the radio call). */
   | { type: 'radarTrack'; id: number; x: number; y: number; first?: true }
+  /** The battle's first trench came into view (SPEC §4.5 "Trenches"): the banner, once a battle. */
+  | { type: 'trenchSighted' }
   /** A mini-boss came into view for the first time (`EnemyDef.callout`). */
   | { type: 'sighted'; enemy: EnemyId; x: number; y: number }
   /** A battery's volley went up: its target zone is marked, the first round lands in `flight` s (SPEC §7). */

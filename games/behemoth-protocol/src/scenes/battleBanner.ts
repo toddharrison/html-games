@@ -4,7 +4,7 @@ import type { DirectiveGoal } from '../content/directives';
 import { ENEMIES, type EnemyId } from '../content/enemies';
 import { MODES, type BattleModeId } from '../content/modes';
 import { TRIAL_IDS, TRIALS } from '../content/trials';
-import { DETONATION, TRAILER_MINE } from '../content/tuning';
+import { DETONATION, ENDLESS, SCALE, TRAILER_MINE } from '../content/tuning';
 import { WEAPONS, type WeaponId } from '../content/weapons';
 import { keyLabel, usingPad } from '../input/gamepad';
 import { baySites, canSelfDestruct, hitched, type BehemothState } from '../sim/behemoth';
@@ -13,7 +13,7 @@ import { isCommandPost, objectiveBonus, objectiveComplete, objectivePercent } fr
 import { announceLines, trialLines } from '../sim/record';
 import { battlePar, directiveAsk, isFinalBattle, requiredTargets, type RunNext, type RunState } from '../sim/run';
 import { START_X, type World } from '../sim/world';
-import { endlessRunLine, supplyLineCall } from './endless';
+import { endlessRunLine, grouped, supplyLineCall } from './endless';
 
 /**
  * What the battle's banner and status line say, and when (SPEC §4.4, §4.6, §5.1, §7, §9): the
@@ -357,6 +357,9 @@ export function eventCall(ev: SimEvent, w: World, s: BannerState, queue: string[
     // Only the battle's first charge laid ahead is called (SPEC §7.5); the rest show by their mark.
     case 'chargeLaid':
       return ev.first ? 'Charge laid ahead\nSteer round it or shoot it' : null;
+    // The battle's first trench in view (SPEC §4.5 "Trenches"): the sim sends it once a battle.
+    case 'trenchSighted':
+      return "Trenches\nTroops in them can't be crushed. Shell them or burn them out.";
     // A command jeep destroyed (SPEC §7.13): its ring and marks are already out; the call.
     case 'commandLost':
       return COMMAND_LOST_CALL;
@@ -442,7 +445,7 @@ export function openingCall(w: World, f: OpeningFacts, s: BannerState, queue: st
   }
   // No extraction: what it is, called at the start (from a later line, which one).
   const e = w.endless;
-  if (e) call = `No extraction${e.startLine > 0 ? `: from supply line ${e.startLine}` : ''}\nA supply line every 500 m`;
+  if (e) call = `No extraction${e.startLine > 0 ? `: from supply line ${e.startLine}` : ''}\nA supply line every ${grouped(ENDLESS.lineSpacing / SCALE.unitsPerMetre)} m`;
   if (w.trial) queue.push(trialCall(w.trial.weapon));
   return call;
 }

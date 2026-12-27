@@ -14,8 +14,8 @@ import type { World } from './world';
  * a boat floats on is its mobility's, asked of the terrain like any unit's ground
  * (`Terrain.speedAt`, `floats` in content/terrain.ts), so the common move and navigation keep it on
  * the water with no rule of their own. Here: the river's water at a column and the nearest water to
- * a point, a deep draft's stretch of it, a road bridge fallen into it (whether its wreck blocks a
- * boat now, which side of one a point of the river is on, and whether one lies between two), where a boat is put on the water (a post's,
+ * a point, the stretches of deep water a deep draft is made in, a road bridge fallen into it
+ * (whether its wreck blocks a boat now, which side of one a point of the river is on, and whether one lies between two), where a boat is put on the water (a post's,
  * a wave's, the dev lever's), what a river battle adds to its defenders' mix, and what the kind
  * answers shared code (its row in sim/unitKinds.ts): its top speed beside this hull, what its gun
  * goes for, whether it holds its fire, where a wreck stops it, whether the hull passes over it,
@@ -36,18 +36,20 @@ export interface BoatState {
 
 /**
  * The rows of a river battle's river a unit of this definition floats on at a tile column: the
- * first and last of the longest unbroken run of them, or null where there is none (a deep draft at
- * a ford, a column with no ground laid) or on a battle with no such river. A lake beside the river is
- * never counted.
+ * first and last of the longest unbroken run of them, or null where there is none (a column with no
+ * ground laid) or on a battle with no such river. A lake beside the river is never counted. `full`:
+ * only the rows it moves on at its full pace (for a deep draft, the deep water: null at a ford or a
+ * shoal; for a shallow draft, every row it floats on).
  */
-export function riverRun(t: Terrain, def: EnemyDef, col: number): [number, number] | null {
+export function riverRun(t: Terrain, def: EnemyDef, col: number, full = false): [number, number] | null {
   const river = t.waterwayColumn(col);
   if (!river) return null;
   const x = (col + 0.5) * t.tileSize;
   let best: [number, number] | null = null;
   let from = -1;
   for (let row = 0; row <= t.rows; row++) {
-    const wet = row < t.rows && river[row] !== 0 && t.speedAt(x, (row + 0.5) * t.tileSize, def.mobility) > 0;
+    const pace = row < t.rows && river[row] !== 0 ? t.speedAt(x, (row + 0.5) * t.tileSize, def.mobility) : 0;
+    const wet = full ? pace >= 1 : pace > 0;
     if (wet && from < 0) from = row;
     if (!wet && from >= 0) {
       if (!best || row - from > best[1] - best[0] + 1) best = [from, row - 1];
@@ -89,9 +91,10 @@ export function waterNear(w: World, def: EnemyDef, x: number, y: number, reach: 
 /**
  * The stretch of deep water a tile column of a river battle's river is in (SPEC §W4): the first and
  * last of the unbroken run of columns that each have deep channel, as the river was generated,
- * between two bars a deep draft cannot pass (a crossover's ford, a reach's shoal; the run under a
+ * between two bars, shallow from bank to bank (a crossover's ford, a reach's shoal; the run under a
  * crossover's bridge, between its two fords, is one). Null at a bar, and on a battle with no such
  * river. A span fallen into a stretch does not make two of it: it parts the water, not the count.
+ * Where a deep draft is made (`stretchSpot`); it is not held to it after.
  */
 export function stretchAt(t: Terrain, col: number): [number, number] | null {
   const river = t.recipe.river;
@@ -236,7 +239,7 @@ function stretchSpot(w: World, def: EnemyDef, x: number): { x: number; y: number
     const held = w.enemies.some((o) => o.alive && o.def.boat?.draft === 'deep' && o.x >= s[0] * ts && o.x < (s[1] + 1) * ts);
     if (s[0] > bow && at <= Math.min(s[1] - margin, line + ahead) && !held) {
       t.ensure(frameRight(w.frame), (at + 1) * ts);
-      const run = riverRun(t, def, at);
+      const run = riverRun(t, def, at, true);
       if (run) return { x: (at + 0.5) * ts, y: ((run[0] + run[1] + 1) / 2) * ts };
     }
     col = s[1];
@@ -264,8 +267,8 @@ export function groundMix(mix: Partial<Record<EnemyId, number>>, river: boolean)
 
 /**
  * What of a battle's mix its alert waves and last stand draw: all of it but a boat only the posts
- * field (`BOATS.posted`: the gunboat holds a stretch and is met there; it never comes as a
- * reinforcement). A mix with none is handed back as it is.
+ * field (`BOATS.posted`: the gunboat waits in a stretch ahead and is met there; it never comes as
+ * a reinforcement). A mix with none is handed back as it is.
  */
 export function waveMix(mix: Partial<Record<EnemyId, number>>): Partial<Record<EnemyId, number>> {
   const ids = Object.keys(mix) as EnemyId[];

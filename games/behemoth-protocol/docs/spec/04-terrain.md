@@ -52,3 +52,28 @@ Extra terrain features that can appear in several biomes: **minefields** (hidden
 - **Scattered detail:** grass tufts, flowers, stones, scuffs, and small shrubs, in clusters. Now and then an **old set of tank ruts** wanders through.
 - **The looks:** temperate *spring* (fresh greens, flowers, bright canopy), *summer* (green and dry yellow, sandy banks), *autumn* (olive, bracken, and gold, orange and red woods, stubble fields). Arctic *deep snow*, *windswept* (grey crust, scoured rock showing), *thaw* (slush and wide tundra patches, muddy banks). Each biome keeps to its own key so no two read alike (user's playtest, Dec 6, 2026: "wasteland and desert look too similar"; industrial and wasteland were near twins too): the desert is bright, warm, and smooth; industrial dark and cool and even; the wasteland washed-out grey with black scorch and pale ash side by side; and each look's strong color goes in its small patches, never the big ones. Industrial *cinders* (blue-grey slag), *rust* (rust stains on the slag), *chemical* (teal oil stains and sulfur patches, a sludge river with a lime crust). Desert *pale sand*, *red sand* (red sandstone and adobe), *stony plain* (gravel packed into the sand, thick with stones). Wasteland *ash*, *rust dust* (warmer, rust-stained), *toxic* (green-grey with sickly yellow-green stains); scorch marks are the wasteland's own decal. **Soft edges** (user's playtest, Dec 6, 2026: rough borders on woods and water): water, ice, woods, and hedges have rounded outlines, not the tile grid's steps (a corner where a tile is the odd one out is rounded off by half a tile, so a one-tile step is an S-curve), and the bank or leaf litter follows the curve as a solid ragged band; blown-up and burnt trees leave ragged scorch marks, not squares. Shorelines are ragged too ("shoreline needs to be rough, not a straight edge"): the waterline and the line between deep water and shallows wander a few pixels either side of the tile lines in slow curves, the bank with them (toned down after "perhaps too rough"). When woods burn or are blown away their leaf litter goes with them ("there is still a ring around where trees used to be"): the ground under a changed tile is repainted. Cosmetic: the sim's tiles stay square.
 - Watch in play: enemies are rust red with dark outlines; check they still stand out on autumn, red sand, rust, and rust dust ground.
+
+## Trenches (a draft of Dec 26, 2026)
+
+*The user (Dec 26, 2026): "trenches that infantry can use to hide in, shoot from, and not be run over in". The three things a trench does are his. Everything else below is mine and provisional until he has seen it (§15 "Trenches (Dec 26)", §16 Q103). It is §4.5's "fortified trenches", built.*
+
+**What it is.** A line of dug ground a tile wide and several long, lying across the field with a kink or two in it, a low bank of spoil along the side the hull comes from. It is ground, not a wall: nothing is stopped by it. The hull drives over it at no cost, and so does every vehicle.
+
+**What it does for troops on foot standing in it:**
+
+- **Hide.** They are concealed as troops in a wood are: unseen beyond the hull's sensors until they line up a shot, fire, or are hit, and the guns on Auto and a missile's lock pass over them while they are.
+- **Shoot from.** They fire out of it as they would from open ground, and firing shows them for a moment, as it does from a wood.
+- **Cover.** Direct fire does half its damage to them (a wood takes 30% off, a building 60%). A blast, a lobbed shell, and fire do all of their damage: they are the answer to a trench. (A wood and a building take their share off a blast too; a trench does not, on purpose. A shell or a rocket that strikes a squad in a trench directly does half on that hit.)
+- **Not run over.** The hull's treads, a Strider's foot, and a Skimmer's skirts pass over troops in a trench and crush none of them. The trailer the same.
+
+It gives nothing to anything that is not on foot, and nothing to troops beside it.
+
+**Who uses it.** Every unit on foot that uses cover now (the squads, the heavy weapons team, the regiment's riflemen; not the ski troops, who use no cover anywhere) treats a trench as the best cover there is: a post's troops start in theirs, and troops near one go to it and hold it. Sappers, who run for the hull, and jump troops, who leap, do not stay in one.
+
+**Where they are.** A post of a doctrine that fields infantry as a main arm digs one for its troops: the entrenched nearly always, combined arms and long guns sometimes, the armored fist and the raiders never. Long enough for the post's squads, across the field, the lane included. None in a run's opening battle. A fortified line (Breach) has one behind its wall.
+
+**It lasts.** Shelling does not fill it in and driving over it does not flatten it.
+
+**Told once a battle** (section 1; whether it becomes once ever, kept with the first sightings, is decided with section 2). At first sight: *Trenches / Troops in them can't be crushed. Shell them or burn them out.*
+
+**The build, in small sections, each seen by him before the next:** (1) the trench itself and its four rules, reachable by a practice address and a dev lever, drawn in the game's pixel art with its lit picture; (2) who digs them, so real battles have them, with the autopilot's numbers before and after; (3) whatever his look at 1 and 2 asks for.

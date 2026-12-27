@@ -5,7 +5,7 @@ import { DIFFICULTIES } from '../../src/content/difficulties';
 import { DOCTRINES } from '../../src/content/doctrines';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
 import { MODES } from '../../src/content/modes';
-import { ENCOUNTER, ENDLESS, FIRE, RUN, SPAWNER, TERRAIN_GEN } from '../../src/content/tuning';
+import { ENCOUNTER, ENDLESS, FIRE, RUN, SCALE, SPAWNER, TERRAIN_GEN } from '../../src/content/tuning';
 import { demoCommand } from '../../src/input/demoBot';
 import { damageComponent, IDLE_COMMAND, type PlayerCommand } from '../../src/sim/behemoth';
 import { devExtract, devSupplyLine } from '../../src/sim/dev';
@@ -189,7 +189,7 @@ describe('the field goes on', () => {
     const { w, stretches, lines, events } = longDrive();
     // Six battles' length and more, with no extraction.
     expect(w.behemoth.x).toBeGreaterThan(START_X + 6 * RUN.battleLength);
-    expect(endlessDistance(w)).toBeGreaterThanOrEqual(6 * 500 + 80);
+    expect(endlessDistance(w)).toBeGreaterThanOrEqual(6 * 2500 + 400);
     expect(lines.map((l) => l.line)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(w.extractedAt).toBeNull();
     expect(events.has('extracted')).toBe(false);
@@ -235,7 +235,7 @@ describe('the ramp', () => {
     const { stretches, lines } = longDrive();
     expect(stretches.map((s) => s.threat)).toEqual([0, 1, 2, 3, 4, 5, 6].map(endlessThreat));
     expect(lines.map((l) => l.threat)).toEqual([1, 2, 3, 4, 5, 6].map(endlessThreat));
-    // The lines are where they were: 500 m apart.
+    // The lines are where they were: 5,000 units apart (2,500 m).
     expect(lines.map((l) => l.x)).toEqual([1, 2, 3, 4, 5, 6].map(endlessLineX));
     expect([1, 2, 6].map(endlessLineX)).toEqual([1, 2, 6].map((n) => START_X + n * 5000));
   });
@@ -383,14 +383,14 @@ describe('a supply line', () => {
     const w = quiet();
     const b = w.behemoth;
     expect(run(w, 120).some((e) => e.type === 'supplyLine')).toBe(false);
-    // The real line, 500 m out: put the hull just short of it.
+    // The real line, 2,500 m out: put the hull just short of it.
     b.x = w.endless!.nextX - 2;
     w.frame.left = b.x - 80;
     const lines = run(w, 30).filter((e): e is Line => e.type === 'supplyLine');
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ line: 1, x: START_X + ENDLESS.lineSpacing, threat: endlessThreat(1) });
     expect(w.endless).toMatchObject({ line: 1, nextX: START_X + 2 * ENDLESS.lineSpacing });
-    // The lever: the next line is at the hull, crossed on the next step, and the one after is 500 m on.
+    // The lever: the next line is at the hull, crossed on the next step, and the one after is 2,500 m on.
     devSupplyLine(w);
     const at = b.x;
     expect(w.endless!.nextX).toBe(at);
@@ -528,23 +528,56 @@ describe('no end but the detonation', () => {
 
 describe('the score', () => {
   it('is the distance, the salvage earned at a salvage point’s worth, and a blast kill’s worth for each the blast took, in metres', () => {
-    const salvage = Math.floor(400 * ENDLESS.salvage);
-    expect(endlessScore({ distance: 1234, salvage: 400, blastKills: 6 })).toEqual({ distance: 1234, salvage, blast: 6 * ENDLESS.blastKill, total: 1234 + salvage + 6 * ENDLESS.blastKill });
+    // A point of salvage is worth 3.75 m and a blast kill 250 m: their worth in world units, shown at `SCALE`.
+    expect([ENDLESS.salvage / SCALE.unitsPerMetre, ENDLESS.blastKill / SCALE.unitsPerMetre]).toEqual([3.75, 250]);
+    expect(endlessScore({ distance: 1234, salvage: 400, blastKills: 6 })).toEqual({ distance: 1234, salvage: 1500, blast: 1500, total: 4234 });
     expect(endlessScore({ distance: 0, salvage: 0, blastKills: 0 })).toEqual({ distance: 0, salvage: 0, blast: 0, total: 0 });
     expect(endlessScore({ distance: 500, salvage: 0, blastKills: 0 }).total).toBe(500);
-    // Whole metres: a part's fraction is dropped.
-    const odd = endlessScore({ distance: 7, salvage: 3, blastKills: 0 });
-    expect(Number.isInteger(odd.salvage) && Number.isInteger(odd.total)).toBe(true);
-    expect([ENDLESS.salvage, ENDLESS.blastKill, ENDLESS.threatStep, ENDLESS.repair, ENDLESS.lineSpacing, ENDLESS.postDensity]).toEqual([0.75, 50, 2.5, 0.35, 5000, 0.2]);
+    // Whole metres: a part's fraction is dropped (3 points are 11.25 m).
+    expect(endlessScore({ distance: 7, salvage: 3, blastKills: 0 })).toEqual({ distance: 7, salvage: 11, blast: 0, total: 18 });
+    expect([ENDLESS.salvage, ENDLESS.blastKill, ENDLESS.threatStep, ENDLESS.repair, ENDLESS.lineSpacing, ENDLESS.postDensity]).toEqual([7.5, 500, 2.5, 0.35, 5000, 0.2]);
+  });
+
+  /** A run's score by the rule before Dec 26, 2026: ten units a metre, 0.75 m a point of salvage, 50 m a blast kill. */
+  const oldScore = (units: number, salvage: number, blastKills: number) => Math.floor(units / 10) + Math.floor(salvage * 0.75 + 1e-9) + blastKills * 50;
+  /** The same run's score now, from where the hull stopped (world units past the start). */
+  const newScore = (units: number, salvage: number, blastKills: number) => {
+    const w = endless(8, 'class2');
+    w.behemoth.x = START_X + units;
+    return endlessScore({ distance: endlessDistance(w), salvage, blastKills }).total;
+  };
+
+  it('is five times what the same run scored before, to within a metre of rounding in each part', () => {
+    // A fixed run: 58,184 units, 2,310 salvage, 14 blast kills. Before: 5,818 + 1,732 + 700.
+    expect(oldScore(58184, 2310, 14)).toBe(8250);
+    expect(newScore(58184, 2310, 14)).toBe(29092 + 8662 + 3500);
+    expect(5 * 8250).toBe(41250);
+    // Each part is whole metres of its own, so the new one is up to four metres over five times the old in each floored part.
+    for (const [u, s, k] of [[58184, 2310, 14], [0, 0, 0], [9, 1, 0], [123457, 77, 3], [2000999, 1234567, 1234]] as const) {
+      const d = newScore(u, s, k) - 5 * oldScore(u, s, k);
+      expect(d, `${u} ${s} ${k}`).toBeGreaterThanOrEqual(0);
+      expect(d, `${u} ${s} ${k}`).toBeLessThanOrEqual(8);
+    }
+  });
+
+  it('ranks a set of runs as the old rule did', () => {
+    const runs: [number, number, number][] = [];
+    for (let i = 0; i < 60; i++) runs.push([(i * 7919) % 90001, (i * 104729) % 5003, i % 7]);
+    const by = (score: (u: number, s: number, k: number) => number) => runs.map((r, i) => [score(...r), i] as const);
+    const before = by(oldScore);
+    const after = by(newScore);
+    // Any two whose old scores are apart by more than a metre's rounding stand in the same order.
+    for (const [a, i] of before)
+      for (const [b, j] of before) if (a - b >= 2) expect(after[i]![0], `run ${i} over run ${j}`).toBeGreaterThan(after[j]![0]);
   });
 
   it('kills add nothing of their own: a run with many kills and no salvage scores its distance and its blast', () => {
     const w = endless(8, 'class2');
-    w.behemoth.x = START_X + 2345 * ENDLESS.unitsPerMetre;
+    w.behemoth.x = START_X + 2345 * SCALE.unitsPerMetre;
     w.stats.kills = 900;
     w.stats.blastKills = 4;
     w.stats.salvage = 0;
-    expect(endlessScore({ distance: endlessDistance(w), salvage: w.stats.salvage, blastKills: w.stats.blastKills })).toEqual({ distance: 2345, salvage: 0, blast: 4 * ENDLESS.blastKill, total: 2345 + 4 * ENDLESS.blastKill });
+    expect(endlessScore({ distance: endlessDistance(w), salvage: w.stats.salvage, blastKills: w.stats.blastKills })).toEqual({ distance: 2345, salvage: 0, blast: 1000, total: 3345 });
     expect(Object.keys(ENDLESS)).not.toContain('kill');
   });
 });
@@ -554,7 +587,7 @@ describe('a start at a later line', () => {
     const w = endless(8, 'class2', { startLine: 4 });
     expect(w.behemoth.x).toBe(endlessLineX(4));
     expect(endlessLineX(4)).toBe(START_X + 4 * ENDLESS.lineSpacing);
-    expect(endlessDistance(w)).toBe(4 * 500);
+    expect(endlessDistance(w)).toBe(4 * 2500);
     expect(w.threat).toBe(endlessThreat(4));
     expect(w.endless).toEqual({ line: 4, nextX: endlessLineX(5), startLine: 4, doctrine: endlessDoctrine(8, 4) });
     expect(w.mix).toEqual(encounterMix(endlessDoctrine(8, 4), w.terrain.recipe.biome, null));

@@ -22,6 +22,7 @@ import { canvasTexture } from '../painter';
 import { PAL } from '../palette';
 import { BH, css, derive, makeStub, makeWear, pixelsOf, shape, TR } from '../oldPictures/placeholder';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
+import { kitImages, kitSchematic } from './amphib';
 import { GunRig } from './gunRig';
 import type { Ground, HullArt, HullView, Muzzle, PieceArt, Schematic } from './types';
 
@@ -206,6 +207,9 @@ class CarrierView implements HullView {
       ...inner.map((sprite, i) => ({ sprite, key: 'bh_tread', set: 'treads', shape: i === 0 ? 'a' : 'b' }) as const),
       ...outer.map((sprite, i) => ({ sprite, key: 'bh_tread_outer', set: 'outerTreads', shape: i === 0 ? 'b' : 'a' }) as const),
     ]);
+    // The amphibious kit, on the outermost pods (the Class II's pictures: the pods are the same).
+    const kitPods = outer.length > 0 ? outer.map((p) => ({ x: p.x, y: p.y, ...BH.outerTread })) : inner.map((p) => ({ x: p.x, y: p.y, w: BH.tread.w, h: BH.tread.h }));
+    const kit = kitImages(scene, addonOf(b, 'amphibKit') ? kitPods : []);
     const sideWear = inner.map((t) => scene.add.image(0, t.y, 'bh_wear_side', 0).setFlipY(t.flipY).setVisible(false));
     this.hull = scene.add.image(0, 0, 'cv_hull');
     const plate = (key: 'frontLeft' | 'frontRight' | 'rear') => scene.add.image(0, 0, `cv_plate_${key}`);
@@ -228,7 +232,7 @@ class CarrierView implements HullView {
     this.radome = radomeAt ? scene.add.image(radomeAt.x, radomeAt.y, 'bh_radome') : null;
     const hitchAt = b.trailer ? b.chassis.addonMounts[b.trailer.def.id]?.hitch : undefined;
     this.hitch = hitchAt ? scene.add.image(hitchAt.x - 1, hitchAt.y, 'bh_hitch').setOrigin(0, 0.5).setVisible(hitched(b) !== null) : null;
-    const flank = (i: 0 | 1) => new Plate([inner[i]!, ...(outer[i] ? [outer[i]] : [])], sideWear[i]!, 'y');
+    const flank = (i: 0 | 1) => new Plate([inner[i]!, ...(outer[i] ? [outer[i]] : []), ...kit[i]], sideWear[i]!, 'y');
     this.plates = {
       frontLeft: new Plate([leftPlate], leftWear, 'x'),
       frontRight: new Plate([rightPlate], rightWear, 'x'),
@@ -259,6 +263,8 @@ class CarrierView implements HullView {
       sideWear[0]!,
       inner[1]!,
       sideWear[1]!,
+      ...kit[0],
+      ...kit[1],
       ...(this.hitch ? [this.hitch] : []),
       this.hull,
       rearPlate,
@@ -407,6 +413,7 @@ const SCHEMATIC: Schematic = {
       { x: 38, y: 5, w: 4, h: 46 },
     ],
     ecmSuite: [{ x: 24, y: 48, w: 3, h: 3 }],
+    amphibKit: kitSchematic(-2, 37, 7, 51),
     // The deck bays, fore to aft down the left of the deck.
     deck0: [{ x: 9, y: 8, w: 10, h: 9 }],
     deck1: [{ x: 9, y: 22, w: 10, h: 9 }],
@@ -419,6 +426,7 @@ const SCHEMATIC: Schematic = {
     sponsonL: [{ x: 3, y: 14, w: 5, h: 7 }],
     sponsonR: [{ x: 28, y: 8, w: 5, h: 7 }],
   },
+  refits: { outerTreads: { amphibKit: kitSchematic(-8, 43, 7, 51) } },
   trailer: { bar: { x: 17, y: 57, w: 2, h: 3 } },
 };
 
@@ -568,6 +576,7 @@ const LAYOUT: Layout = {
     // The running gear, dropped below.
     treads: { box: { x: 40, y: 132, w: 196, h: 14 }, socket: { x: 40, y: 118, w: 196, h: 1 }, axis: [[0, 0], [0, 0]], out: down, slide: 2 },
     outerTreads: { box: { x: 48, y: 150, w: 180, h: 14 }, socket: { x: 48, y: 146, w: 180, h: 1 }, axis: [[0, 0], [0, 0]], out: down, slide: 2 },
+    amphibKit: { box: { x: 12, y: 150, w: 30, h: 14 }, socket: { x: 37, y: 136, w: 2, h: 6 }, axis: [[42, 156], [38, 143]], out: down, slide: 2 },
   },
   seams: [70, 110, 176],
   light: [233, 109],

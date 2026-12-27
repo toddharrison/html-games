@@ -4,8 +4,8 @@ import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import type { ObstacleClass } from '../../src/content/obstacles';
 import { MATERIALS, type MaterialId } from '../../src/content/terrain';
 import { TERRAIN_GEN } from '../../src/content/tuning';
-import { GRADES, gradeBlurb } from '../../src/content/upgrades';
-import type { WeaponId } from '../../src/content/weapons';
+import { GRADES, gradeBlurb, type Upgrades } from '../../src/content/upgrades';
+import { shellsOf, WEAPONS, type WeaponId } from '../../src/content/weapons';
 import { addonsFor } from '../../src/dev/scenario';
 import {
   applyHit,
@@ -26,6 +26,7 @@ import { applyObstacle } from '../../src/sim/collision';
 import { openDepot } from '../../src/sim/depot';
 import type { SimEvent } from '../../src/sim/events';
 import { Rng } from '../../src/sim/rng';
+import { fitChassis } from '../../src/sim/upgrades';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 
@@ -75,19 +76,26 @@ describe('the Skimmer (SPEC §5.5)', () => {
     }
   });
 
-  it('starts full (about 97% of its capacity, the lightest hull) and even on both flanks, with the ballistic launcher and AP guns in the cupola, at 0.67× the Class II’s capacity, behind about 0.6× its armor', () => {
+  it('starts at exactly its rating (192 of 192 t, the lightest hull), drawing no lift, and even on both flanks, with the siege howitzer and AP guns in the cupola, at about 0.69× the Class II’s capacity, behind about 0.6× its armor', () => {
     const b = world('skimmer').behemoth;
-    const load = loadMass(b) / massCapacity(b);
-    expect(load).toBeGreaterThanOrEqual(0.95);
-    expect(load).toBeLessThan(1);
     const gun = (slot: string) => b.hardpoints.find((h) => h.slot.id === slot)!.weapon?.id ?? null;
-    expect([gun('flankL'), gun('flankR'), gun('spine')]).toEqual(['apGuns', 'apGuns', null]);
-    // Its own main gun, and one more small gun than it had (the user's calls from play, Dec 10, 2026).
-    expect([gun('turret'), gun('cupola')]).toEqual(['ballisticMissile', 'apGuns']);
-    expect(loadMass(b)).toBe(182);
+    expect([gun('flankL'), gun('flankR'), gun('spine'), gun('pd')]).toEqual(['apGuns', 'apGuns', null, 'pdLaser']);
+    // Its own main gun since Dec 26, 2026 (the ballistic missile launcher from Dec 10), and one more
+    // small gun than it had (the user's calls from play, Dec 10, 2026).
+    expect([gun('turret'), gun('cupola')]).toEqual(['siegeHowitzer', 'apGuns']);
+    const turret = b.hardpoints.find((h) => h.slot.id === 'turret')!;
+    // On the main trigger, with its default shell (high-explosive) and a full load.
+    expect(turret.binding).toBe('lmb');
+    expect(turret.shell).toBeNull();
+    expect(shellsOf(WEAPONS.siegeHowitzer)[0]).toBe('he');
+    expect(turret.ammo).toBe(WEAPONS.siegeHowitzer.ammo);
+    expect(turret.ammo).toBe(22);
+    expect(loadMass(b)).toBe(192);
     const c2 = world('class2').behemoth;
-    expect(massCapacity(b)).toBe(188);
-    expect(massCapacity(b) / massCapacity(c2)).toBeCloseTo(0.67, 2);
+    expect(massCapacity(b)).toBe(192);
+    expect(liftOf(b)).toMatchObject({ carried: 0, draw: 0 });
+    expect(speedLimits(b)).toEqual(SKIMMER.speed);
+    expect(massCapacity(b) / massCapacity(c2)).toBeCloseTo(0.686, 3);
     for (const arc of ['frontLeft', 'rear', 'left'] as const) expect(b.armor[arc].max / c2.armor[arc].max, arc).toBeCloseTo(0.6, 5);
   });
 
@@ -150,7 +158,8 @@ describe('the Skimmer (SPEC §5.5)', () => {
     steps(w, 60 * 5);
     expect(footprint(b).x0).toBeGreaterThan((col + 6) * TS);
     for (let c = col; c < col + 6; c++) for (let r = 0; r < ROWS; r++) expect(w.terrain.tile(c, r)!.mat).toBe('mine');
-    expect(treadHp(b)).toBe(100);
+    // Every section whole: 37.5 each since Dec 26, 2026 (100 in all before).
+    expect(treadHp(b)).toBe(150);
     // A round into one: it blows and leaves a crater.
     w.terrain.damage(col, 3, 5, w.events);
     steps(w, 1);
@@ -196,16 +205,60 @@ describe('the Skimmer (SPEC §5.5)', () => {
     applyHit(b, 'right', 10, new Rng(2), events, b.x, b.y + 20, { target: 'treads', bypass: 1 });
     expect(treadSets(b).filter((t) => t.integrity.hp < t.integrity.max)).toHaveLength(1);
     const capacity = massCapacity(b);
-    expect(liftOf(b).draw).toBe(0);
-    damageComponent(b, 'skirtAR', 25, events);
-    expect(massCapacity(b)).toBe(capacity - 47);
-    // 182 t on 141: the lift carries the 41 over (SPEC §5.5), so it runs at its rated speeds as its skirts allow.
-    expect(liftOf(b).carried).toBe(41);
+    expect(liftOf(b).carried).toBe(0);
+    damageComponent(b, 'skirtAR', 37.5, events);
+    expect(massCapacity(b)).toBe(capacity - 48);
+    // 192 t on 144: the lift carries the 48 over (SPEC §5.5), so it runs at its rated speeds as its skirts allow.
+    expect(liftOf(b).carried).toBe(48);
+    expect(liftOf(b).draw).toBeCloseTo(4.8, 10);
     expect(speedLimits(b).cruise).toBe(SKIMMER.speed.cruise * treadDrive(b));
     expect(b.immobilized).toBe(false);
-    for (const id of ['treads', 'skirtFR', 'skirtAL']) damageComponent(b, id, 25, events);
+    for (const id of ['treads', 'skirtFR', 'skirtAL']) damageComponent(b, id, 37.5, events);
     expect(b.immobilized).toBe(true);
     expect(events.filter((e) => e.type === 'immobilized')).toHaveLength(1);
+  });
+
+  it('has skirts half again as tough as they were (Dec 26, 2026): 37.5 a section, 150 in all; a section outlasts the 25 that lost it before and goes at 37.5', () => {
+    expect(SKIMMER.drive.sets.map((d) => d.hp)).toEqual([37.5, 37.5, 37.5, 37.5]);
+    expect(SKIMMER.treadHp).toBe(37.5);
+    // What each carries is as it was.
+    expect(SKIMMER.drive.sets.map((d) => d.capacity)).toEqual([48, 48, 48, 48]);
+    const b = world('skimmer').behemoth;
+    expect(treadSets(b).reduce((sum, t) => sum + t.integrity.max, 0)).toBe(150);
+    const events: SimEvent[] = [];
+    const section = () => treadSets(b).find((t) => t.id === 'skirtAR')!.integrity;
+    damageComponent(b, 'skirtAR', 25, events);
+    expect(section().hp).toBe(12.5);
+    expect(massCapacity(b)).toBe(192);
+    damageComponent(b, 'skirtAR', 12.5, events);
+    expect(section().hp).toBe(0);
+    expect(massCapacity(b)).toBe(144);
+  });
+
+  it('slows by its skirts’ integrity as a share of the whole, as it did at 25 a section', () => {
+    // The same hull on the old figure, for comparison.
+    const old = { ...SKIMMER, drive: { ...SKIMMER.drive, sets: SKIMMER.drive.sets.map((d) => ({ ...d, hp: 25 })) }, treadHp: 25 };
+    const shares = [0.5, 0.2, 1, 0.75];
+    const worn = (c: typeof SKIMMER) => {
+      const b = createBehemoth(c, {}, 0, 0);
+      treadSets(b).forEach((t, i) => (t.integrity.hp = t.integrity.max * shares[i]!));
+      return b;
+    };
+    expect(treadDrive(worn(SKIMMER))).toBeCloseTo(treadDrive(worn(old)), 12);
+    expect(speedLimits(worn(SKIMMER))).toEqual(speedLimits(worn(old)));
+  });
+
+  it('takes the treads’ grade and Harden as shares of 37.5, by the rule every upgraded integrity goes by (rounded to whole points)', () => {
+    const section = (u: Upgrades) => fitChassis(SKIMMER, u).drive.sets.map((d) => d.hp);
+    const harden = (level: number): Upgrades => ({ grades: {}, mods: { treads: { harden: level } } });
+    expect(section(harden(1))).toEqual([45, 45, 45, 45]);
+    // 52.5, rounded up: every upgraded integrity in the game is whole points (`fitChassis`).
+    expect(section(harden(2))).toEqual([53, 53, 53, 53]);
+    expect(section(harden(3))).toEqual([60, 60, 60, 60]);
+    expect(section({ grades: { treads: 2 }, mods: {} })).toEqual([45, 45, 45, 45]);
+    expect(section({ grades: { treads: 3 }, mods: {} })).toEqual([53, 53, 53, 53]);
+    // Load moves what each carries, not its integrity.
+    expect(fitChassis(SKIMMER, { grades: {}, mods: { treads: { load: 1 } } }).drive.sets.map((d) => d.hp)).toEqual([37.5, 37.5, 37.5, 37.5]);
   });
 
   it('takes no ram plow, outboard treads, trailer, dorsal ring, or twin turret: not fitted, offered, or in the builder', () => {

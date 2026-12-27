@@ -112,12 +112,14 @@ export class GunRig {
     this.raised = own(true);
     this.turrets = this.rings.map((r) => r.rig);
     // Under the light: everything rides the hull's deck; the dorsal ring is raised over the main one;
-    // a gun on a turret (a coax on its cheek, a cupola on its roof) stands on the turret's roof.
+    // a gun on a turret (a coax on its cheek, a cupola on its roof) stands on the turret's roof; and a
+    // barrel's root, drawn under its turret, stands nothing there, so it throws no shadow on its own turret.
     const light = lightPilot();
     if (light) {
       const lift = deck - LIT.deck;
       const onTurret = LIT.turretTop - LIT.deck;
       this.rings.forEach((r, i) => light.rides(r.rig, lift + (b.turrets[i]!.def.slot === 'dorsalRing' ? LIT.dorsal : 0)));
+      for (const r of this.rings) for (const g of r.barrels) light.drawnUnder(g.img, r.turret);
       for (const m of this.mounts) light.rides(m.img, m.onRing ? onTurret : lift + (onRoof(m) ? onTurret : 0));
     }
   }

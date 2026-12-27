@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BIOME_IDS, type BiomeId } from '../../src/content/biomes';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
-import { blocksChannel, floats, MATERIALS, type BoatMobility, type MaterialId, type UnitMobility } from '../../src/content/terrain';
+import { blocksChannel, draftSpeed, MATERIALS, type BoatMobility, type MaterialId, type UnitMobility } from '../../src/content/terrain';
 import { BOATS, TERRAIN_GEN } from '../../src/content/tuning';
 import { tailX } from '../../src/sim/ai/steer';
 import { IDLE_COMMAND } from '../../src/sim/behemoth';
@@ -98,8 +98,8 @@ describe('what a fallen span is to a boat', () => {
     expect((Object.keys(MATERIALS) as MaterialId[]).filter((mat) => blocksChannel(mat))).toEqual(['bridge', 'lightBridge']);
     expect(blocksChannel(undefined)).toBe(false);
     for (const draft of DRAFTS) {
-      expect(floats(draft, 'water')).toBe(true);
-      for (const mat of ROAD) expect(floats(draft, mat, 'water'), mat).toBe(true);
+      expect(draftSpeed(draft, 'water')).toBe(1);
+      for (const mat of ROAD) expect(draftSpeed(draft, mat, 'water'), mat).toBe(1);
     }
   });
 
@@ -127,7 +127,7 @@ describe('what a fallen span is to a boat', () => {
             // The whole span went, and lies in what was under it (water, shallows, the arctic's ice), a tile of that with the wreck named on it.
             expect(ROAD.includes(tile.sunk!), name).toBe(true);
             expect(tile.mat, name).toBe(under[i]);
-            for (const draft of DRAFTS) expect(t.speedAt((c + 0.5) * TS, (r + 0.5) * TS, draft), name).toBe(tile.mat === 'water' || (draft === 'shallowDraft' && tile.mat === 'shallows') ? 1 : 0);
+            for (const draft of DRAFTS) expect(t.speedAt((c + 0.5) * TS, (r + 0.5) * TS, draft), name).toBe(tile.mat === 'water' ? 1 : tile.mat === 'shallows' ? (draft === 'shallowDraft' ? 1 : BOATS.shallows) : 0);
             // Ahead of the view, in it, and behind it up to `open`: it blocks. Further behind: it does not.
             expect(wreckShut(w, c, r), `${name} column ${c} row ${r}`).toBe(true);
             w.frame.left = (c + 1) * TS + BOATS.wreck.open - 1;
@@ -169,11 +169,8 @@ describe('what a fallen span is to a boat', () => {
           }
           return [...reached].some((key) => Number(key.split(',')[0]) > k.col + 12);
         };
-        // A gunboat's stretch under the bridge ends at the fords either side, so it never gets far in any case: the shallow draft is the proof.
-        if (id === 'patrolBoat') {
-          expect(passes(false), name).toBe(true);
-          expect(passes(true, true), name).toBe(true);
-        }
+        expect(passes(false), name).toBe(true);
+        expect(passes(true, true), name).toBe(true);
         expect(passes(true), name).toBe(false);
       }
     }
@@ -554,7 +551,7 @@ describe('a fallen span changes nothing about where or whether later boats are m
           let afloat = 0;
           for (const e of w.enemies) {
             if (!e.def.boat || !e.alive) continue;
-            if (w.terrain.speedAt(e.x, e.y, e.def.mobility) !== 1) throw new Error(`${name}: a ${e.def.id} aground at column ${col(e.x)} row ${col(e.y)}`);
+            if (w.terrain.speedAt(e.x, e.y, e.def.mobility) <= 0) throw new Error(`${name}: a ${e.def.id} aground at column ${col(e.x)} row ${col(e.y)}`);
             if (inShut(w, e)) throw new Error(`${name}: a ${e.def.id} on wreckage that blocks, at column ${col(e.x)}`);
             if (e.def.boat.draft === 'shallow') afloat++;
             if (seen.has(e.id)) continue;

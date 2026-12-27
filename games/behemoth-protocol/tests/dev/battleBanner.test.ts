@@ -656,6 +656,12 @@ describe('what each event says', () => {
     expect(say(w, { type: 'chargeLaid', id: 1, charge: 3, x: 0, y: 0 }).now).toBeNull();
   });
 
+  it("the first trench in view: what it is and the answer to it (the sim sends it once a battle)", () => {
+    const { now, queue } = say(world(), { type: 'trenchSighted' });
+    expect(now).toBe("Trenches\nTroops in them can't be crushed. Shell them or burn them out.");
+    expect(queue).toEqual([]);
+  });
+
   it("a part's name: a mount by its slot's, the reactor and sensors by theirs, anything else by its id", () => {
     const b = world().behemoth;
     expect(b.hardpoints.map((h) => partName(b, h.slot.id))).toEqual(b.hardpoints.map((h) => h.slot.name));
@@ -796,8 +802,8 @@ describe('the opening calls', () => {
   });
 
   it('No extraction, from line 0 and from a later line', () => {
-    expect(open(createWorld(endlessWorldOptions(3, 'class2', 324, 21, {}))).call).toBe('No extraction\nA supply line every 500 m');
-    expect(open(createWorld(endlessWorldOptions(3, 'class2', 324, 21, { startLine: 3 }))).call).toBe('No extraction: from supply line 3\nA supply line every 500 m');
+    expect(open(createWorld(endlessWorldOptions(3, 'class2', 324, 21, {}))).call).toBe('No extraction\nA supply line every 2,500 m');
+    expect(open(createWorld(endlessWorldOptions(3, 'class2', 324, 21, { startLine: 3 }))).call).toBe('No extraction: from supply line 3\nA supply line every 2,500 m');
   });
 
   it("a weapon on trial: its goal queued after the battle's own call", () => {

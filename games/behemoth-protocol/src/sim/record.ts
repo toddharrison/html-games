@@ -1,4 +1,4 @@
-import { CHASSIS, type ChassisId } from '../content/chassis';
+import { CHASSIS, type ChassisDef, type ChassisId } from '../content/chassis';
 import { COMMENDATION_IDS, COMMENDATIONS, type CommendationGoal, type CommendationId, type Unlock } from '../content/commendations';
 import { DIFFICULTIES, DIFFICULTY_IDS, type DifficultyId } from '../content/difficulties';
 import { DIRECTIVES, NO_EXTRACTION, type DirectiveId } from '../content/directives';
@@ -272,6 +272,11 @@ export function isAuthorized(record: ServiceRecord, weapon: WeaponId): boolean {
   return record.authorized.some((a) => a.id === weapon);
 }
 
+/** The guns a hull brings (SPEC §9.2): those it starts with, and any it once started with. */
+function hullGuns(c: ChassisDef): WeaponId[] {
+  return [...Object.values(c.loadout), ...(c.authorizes ?? [])];
+}
+
 /**
  * What a new run's depots may sell, and the trials begun (SPEC §9.2): the weapons open from the
  * start, those whose trial was passed, and the guns every hull the record has open comes with.
@@ -280,7 +285,7 @@ export function isAuthorized(record: ServiceRecord, weapon: WeaponId): boolean {
  */
 export function arsenalOf(record: ServiceRecord, everything = false): Arsenal {
   const hulls = Object.values(CHASSIS).filter((c) => !lockFor(record, { hull: c.id }));
-  const open = new Set<WeaponId>([...OPEN_WEAPONS, ...record.authorized.map((a) => a.id), ...hulls.flatMap((c) => Object.values(c.loadout)), ...(everything ? TRIAL_IDS : [])]);
+  const open = new Set<WeaponId>([...OPEN_WEAPONS, ...record.authorized.map((a) => a.id), ...hulls.flatMap(hullGuns), ...(everything ? TRIAL_IDS : [])]);
   return { open: [...open], progress: { ...record.trials } };
 }
 
@@ -293,7 +298,7 @@ export function arsenalOf(record: ServiceRecord, everything = false): Arsenal {
  * closed again is as far along as it was. The same arsenal back when nothing changes.
  */
 export function resumedArsenal(arsenal: Arsenal, record: ServiceRecord, hull: ChassisId, everything: boolean): Arsenal {
-  const earned = new Set<WeaponId>([...arsenalOf(record, everything).open, ...Object.values(CHASSIS[hull].loadout)]);
+  const earned = new Set<WeaponId>([...arsenalOf(record, everything).open, ...hullGuns(CHASSIS[hull])]);
   const passed = (w: WeaponId) => (arsenal.progress[w] ?? 0) >= (TRIALS[w]?.need ?? Infinity);
   const open = [...arsenal.open.filter((w) => !TRIALS[w] || earned.has(w) || passed(w)), ...(everything ? TRIAL_IDS.filter((w) => !arsenal.open.includes(w)) : [])];
   // It only takes away (closed) or only adds (open): the same length is the same list.

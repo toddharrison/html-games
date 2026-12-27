@@ -124,6 +124,11 @@ export interface Placing {
    * across the area and moves as the tiling does.
    */
   tile?: { w: number; h: number; at: Affine };
+  /**
+   * It is drawn under another picture (a barrel under its turret): where that one (`m`: its pixels to
+   * the field's) has a pixel, this one is not seen and stands nothing; past it, as ever.
+   */
+  behind?: { pic: HeightPicture; m: Affine };
 }
 
 /** A pixel's top, in 256ths of a level. */
@@ -140,7 +145,7 @@ export function place(field: HeightField, pic: HeightPicture, m: Affine, how: Pl
   const [a, b, c, d, e, f] = m;
   const det = a * d - b * c;
   if (det === 0) return 0;
-  const { on, sink, clip, cover, tile } = how;
+  const { on, sink, clip, cover, tile, behind } = how;
   const ride = how.ride ?? 0;
   // The area it covers: the picture, or the tiled area.
   const w = tile ? tile.w : pic.w;
@@ -154,6 +159,7 @@ export function place(field: HeightField, pic: HeightPicture, m: Affine, how: Pl
   if (x1 < x0 || y1 < y0) return 0;
   // The field's pixel back to the picture's: one step along a row of the field moves (ua, va) in the picture.
   const [ua, va, uc, vc] = [d / det, -b / det, -c / det, a / det];
+  const hides = behind && inverse(behind.m);
   const { data } = field;
   for (let y = y0; y <= y1; y++) {
     const py = y + 0.5 - f;
@@ -166,6 +172,7 @@ export function place(field: HeightField, pic: HeightPicture, m: Affine, how: Pl
       const i = tile ? tiled(pic, tile.at, u, v) : Math.floor(v) * pic.w + Math.floor(u);
       const level = pic.levels[i]!;
       if (level === 0) continue;
+      if (hides && covered(behind.pic, hides, x + 0.5, y + 0.5)) continue;
       let top = level + ride;
       let under = pic.unders ? pic.unders[i]! : 0;
       if (under > 0) under = Math.max(1, under + ride);
@@ -205,6 +212,20 @@ export function place(field: HeightField, pic: HeightPicture, m: Affine, how: Pl
     }
   }
   return (x1 - x0 + 1) * (y1 - y0 + 1);
+}
+
+/** The transform that takes a field's point back to a picture's pixels (`m` turned round); null if `m` flattens it. */
+function inverse(m: Affine): Affine | null {
+  const [a, b, c, d, e, f] = m;
+  const det = a * d - b * c;
+  return det === 0 ? null : [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
+}
+
+/** Whether a picture placed by the inverse of `back` has a pixel at the field's point (x, y). */
+function covered(pic: HeightPicture, back: Affine, x: number, y: number): boolean {
+  const u = back[0] * x + back[2] * y + back[4];
+  const v = back[1] * x + back[3] * y + back[5];
+  return u >= 0 && v >= 0 && u < pic.w && v < pic.h && pic.levels[Math.floor(v) * pic.w + Math.floor(u)]! > 0;
 }
 
 /** The picture's pixel a tiled area's point (u, v) shows: `at` of it, wrapped round the picture's edges. */

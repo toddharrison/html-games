@@ -3,7 +3,7 @@ import { HALL_STYLES, ROAD_STYLES, SPARSE_TREES, STRUCTURES, structuresOf, TREE_
 import { MATERIALS } from '../../content/terrain';
 import { TERRAIN_GEN } from '../../content/tuning';
 import { hashSeed } from '../../sim/rng';
-import { BEND, type Tile } from '../../sim/terrain';
+import { BEND, LINK, type Tile } from '../../sim/terrain';
 import { cornersOf, SOFT_FRAMES, softFrame } from './softEdges';
 
 /**
@@ -178,6 +178,101 @@ export function craterPiece(a: Around, variant: number): { size: 1 | 2 | 3; dc: 
 }
 
 /**
+ * Variants drawn of each piece of a trench (SPEC §4.5 "Trenches"): its zigzag one way or the other
+ * (`v & 1`), and on top of that from 2 a duckboard along its floor (2) or sandbags on its bank (3).
+ */
+export const TRENCH_VARIANTS = 4;
+
+/** Which sides of a trench tile run on into more trench (`LINK` bits: 1 ahead, 2 right, 4 behind, 8 left), from the tiles round it. */
+export function trenchLinks(a: Around): number {
+  const dug = (c: number, r: number) => a.tile(c, r)?.mat === 'trench';
+  return (dug(a.col + 1, a.row) ? LINK.fwd : 0) | (dug(a.col, a.row + 1) ? LINK.right : 0) | (dug(a.col - 1, a.row) ? LINK.back : 0) | (dug(a.col, a.row - 1) ? LINK.left : 0);
+}
+
+/** Half the width of a trench's ditch, in pixels, from its centreline to the top of its wall. */
+const DITCH = 3.5;
+
+/**
+ * Where pixel (x, y) of a trench's tile lies (screen pixels, ahead up): how far it is from the
+ * ditch's centreline (`d`; under `DITCH`, in the ditch), and which side of it, from -1 (straight
+ * ahead of it, up the screen) to 1 (straight behind it: the side the hull comes from, where the spoil
+ * was thrown up into a bank). The centreline runs from the tile's middle out to the middle of each
+ * side it links through (`trenchLinks`), a stretch across the field zigzagging a pixel and a half
+ * one way or the other by the variant, so pieces meet at their sides' middles whatever their
+ * variants; an end stops round at the middle, and a tile with no trench beside it is a short ditch
+ * across.
+ */
+function trenchPixel(links: number, v: number, x: number, y: number): { d: number; side: number } {
+  const c = TILE / 2;
+  const z = v & 1 ? 1.5 : -1.5;
+  const line: [number, number][][] = [];
+  if (links & LINK.left) line.push([[c, c], [c / 2, c + z], [0, c]]);
+  if (links & LINK.right) line.push([[c, c], [c + c / 2, c - z], [TILE, c]]);
+  if (links & LINK.fwd) line.push([[c, c], [c, 0]]);
+  if (links & LINK.back) line.push([[c, c], [c, TILE]]);
+  if (!links) line.push([[3, c], [c, c + z], [TILE - 3, c]]);
+  const [px, py] = [x + 0.5, y + 0.5];
+  let best = { d: Infinity, side: 0 };
+  for (const run of line) {
+    for (let i = 1; i < run.length; i++) {
+      const [[ax, ay], [bx, by]] = [run[i - 1]!, run[i]!];
+      const [dx, dy] = [bx - ax, by - ay];
+      const s = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+      const [qx, qy] = [ax + s * dx, ay + s * dy];
+      const d = Math.hypot(px - qx, py - qy);
+      if (d < best.d) best = { d, side: d > 0 ? (py - qy) / d : 0 };
+    }
+  }
+  return best;
+}
+
+/**
+ * A part of a trench's picture: the ditch's `floor`, its far wall in its own `shade`, the bank's
+ * inner `face` up from the floor, its `crest`, its outer `slope` down to the ground, the low `lip`
+ * of the parados along the far side and the ditch's ends, and a `fleck` of thrown earth on the ground
+ * round it; on some pieces a duckboard's `board` and the `gap` between its slats, and a sandbag's
+ * `bag` and the `seam` between two.
+ */
+export type TrenchPart = 'floor' | 'shade' | 'face' | 'crest' | 'slope' | 'lip' | 'fleck' | 'board' | 'gap' | 'bag' | 'seam';
+
+const ease = (t: number) => {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+};
+
+/**
+ * What pixel (x, y) of a trench piece (`frameName.trench`) is, or null where the ground shows
+ * through, and how far up it stands (`up`, 0 at the ground's own level to 1 at the crest) of the
+ * bank (`bank`) or of the parados. `roll` is the pixel's own roll (0 to 1) for a ragged edge and
+ * the earth thrown out round it. Both the old picture (render/oldPictures/tileArt.ts) and the lit one
+ * (render/lit/terrain/trenches.ts) are drawn from it, so they have the same pixels.
+ */
+export function trenchPart(links: number, v: number, x: number, y: number, roll: number): { part: TrenchPart; up: number; bank: boolean } | null {
+  const { d, side } = trenchPixel(links, v, x, y);
+  const behind = side > 0.3;
+  const [floor, crest] = [DITCH - 1, DITCH + 1];
+  // The bank's inner face rises from the floor to the crest; its outer slope falls to the ground over three pixels.
+  const bankUp = d < crest ? ease((d - floor) / (crest - floor)) : 1 - ease((d - crest) / 3);
+  // The parados: a low lip a pixel and a half wide, its top just past the ditch's edge.
+  const lipUp = d < DITCH + 0.5 ? ease((d - floor) / 1.5) : 1 - ease((d - DITCH - 0.5) / 1.5);
+  let out: { part: TrenchPart; up: number; bank: boolean } | null;
+  if (d < floor) out = { part: 'floor', up: 0, bank: false };
+  else if (behind && d < DITCH + 4) {
+    const part = d < DITCH + 0.5 ? 'face' : d < crest + 1 ? 'crest' : 'slope';
+    // The slope's foot is ragged.
+    out = d > DITCH + 3 && roll >= 0.5 ? null : { part, up: bankUp, bank: true };
+  } else if (!behind && d < DITCH + 2) out = d < DITCH ? { part: 'shade', up: lipUp, bank: false } : d > DITCH + 1.2 && roll >= 0.6 ? null : { part: 'lip', up: lipUp, bank: false };
+  else out = d < DITCH + 5.5 && roll < 0.12 ? { part: 'fleck', up: 0, bank: false } : null;
+  if (!out) return null;
+  const across = !(links & (LINK.fwd | LINK.back)) || Math.abs(x + 0.5 - TILE / 2) >= 3;
+  // A duckboard down the floor of the stretch across the field, its slats across the ditch.
+  if (v === 2 && out.part === 'floor' && across) return { ...out, part: x % 3 === 2 ? 'gap' : 'board' };
+  // Two sandbags on the crest at the left of the piece, a seam between them.
+  if (v === 3 && out.bank && d >= DITCH + 0.3 && d < DITCH + 2.3 && x >= 2 && x <= 8) return { ...out, part: x === 5 ? 'seam' : 'bag' };
+  return out;
+}
+
+/**
  * Which sides of a bridge tile are the span's edge (the deck ends there, over the water): 1 left,
  * 2 right. Not where the deck runs on into more of itself, or into the road at its abutments.
  */
@@ -270,6 +365,8 @@ export function tileFrame(t: Tile, shimmer: number, around?: Around): string {
       const p = around ? craterPiece(around, t.variant) : { size: 1, dc: 0, dr: 0, v: t.variant % CRATER_VARIANTS[1] };
       return frameName.crater(p.size, p.v, p.dc, p.dr);
     }
+    case 'trench':
+      return frameName.trench(around ? trenchLinks(around) : 0, t.variant % TRENCH_VARIANTS);
     case 'tankTrap':
       return standing ? (`tankTrap_${t.state}` as TileFrame) : 'tankTrap_down';
     case 'wall':
@@ -417,6 +514,8 @@ export const frameName = {
   sunkDeck: (v: number) => `sunk_deck${v}`,
   /** A girder road bridge's wreck in the river (the river's section 3): slabs of its deck and its girders, by the tile's variant; as `sunkDeck`, not in `TILE_FRAMES`. */
   sunkSlab: (v: number) => `sunk_slab${v}`,
+  /** A piece of a trench (SPEC §4.5 "Trenches"), by the trench tiles beside it (`trenchLinks`) and its variant; as `sunkDeck`, not in `TILE_FRAMES`, so it goes after every other frame on the sheet. */
+  trench: (links: number, v: number) => `tr.${links}.${v}`,
 };
 
 /** Every bend there is a frame for: each way in and out but straight through. */
@@ -436,6 +535,7 @@ export function sheetFrameNames(biome: BiomeId): { tiles: Set<string>; clumps: S
   for (const light of [false, true]) for (let edges = 0; edges < 4; edges++) for (const d of [false, true]) tiles.add(frameName.bridge(light, edges, d));
   for (let edges = 0; edges < 4; edges++) for (const rails of [false, true]) for (const d of [false, true]) tiles.add(frameName.railBridge(edges, rails, d));
   for (let v = 0; v < 4; v++) tiles.add(frameName.sunkDeck(v)).add(frameName.sunkSlab(v));
+  for (let links = 0; links < 16; links++) for (let v = 0; v < TRENCH_VARIANTS; v++) tiles.add(frameName.trench(links, v));
   for (const id of structuresOf(biome)) {
     const def = STRUCTURES[id];
     for (let style = 0; style < def.styles; style++) {

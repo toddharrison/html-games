@@ -36,14 +36,23 @@ function hull(extra: Record<string, WeaponId> = {}, chassis: ChassisId = 'skimme
   return restoreBehemoth(newRun(1, chassis, addons, extra, [], upgrades).behemoth, 0, 0);
 }
 
-/** The skirts' rating (156 t until Dec 10, 2026), and the stock loadout's weight on it. */
-const RATING = 188;
-const STOCK = 182;
-/** The stock Skimmer and an autocannon on the spine: 222 t on 188, 34 over. */
-const spined = () => hull({ spine: 'autocannon' });
+/**
+ * The skirts' rating (156 t until Dec 10, 2026; 188 t until Dec 26, 2026), and the stock loadout's
+ * weight on it (182 t until Dec 26, 2026): exactly the rating.
+ */
+const RATING = 192;
+const STOCK = 192;
+/**
+ * The stock fit with the ballistic missile launcher in the turret, as the Skimmer started from Dec 10
+ * to Dec 26, 2026: 182 t, 10 under the rating. The fits below are built on it.
+ */
+const LAUNCHER: Record<string, WeaponId> = { turret: 'ballisticMissile' };
+const UNDER = 182;
+/** That fit and an autocannon on the spine: 222 t on 192, 30 over. */
+const spined = () => hull({ ...LAUNCHER, spine: 'autocannon' });
 /**
  * A titan cannon in the turret and a bunker buster on the spine and on a sponson each side: 442 t,
- * 254 over, past both the 112.8 t ceiling and the 100 t a Gen 1 reactor's whole output carries.
+ * 250 over, past both the 115.2 t ceiling and the 100 t a Gen 1 reactor's whole output carries.
  */
 const HEAVY = 442;
 const heavy = (upgrades?: Upgrades) =>
@@ -62,12 +71,16 @@ describe("the Skimmer's lift (SPEC §5.5)", () => {
     expect(graded.lift).toEqual(LIFT);
   });
 
-  it('draws nothing at or under the rating: the stock Skimmer among them', () => {
+  it('draws nothing at or under the rating: the stock Skimmer at it, the launcher fit under it', () => {
     const stock = hull();
-    expect(loadMass(stock)).toBe(STOCK);
-    expect(massCapacity(stock)).toBe(RATING);
+    expect(loadMass(stock)).toBe(RATING);
     expect(liftOf(stock)).toMatchObject({ carried: 0, draw: 0 });
-    expect(feltLoad(stock)).toBe(loadMass(stock));
+    expect(feltLoad(stock)).toBe(RATING);
+    const under = hull(LAUNCHER);
+    expect(loadMass(under)).toBe(UNDER);
+    expect(massCapacity(under)).toBe(RATING);
+    expect(liftOf(under)).toMatchObject({ carried: 0, draw: 0 });
+    expect(feltLoad(under)).toBe(loadMass(under));
     const bare = hull();
     bare.hardpoints.find((h) => h.slot.id === 'turret')!.weapon = null;
     expect(loadMass(bare)).toBe(52);
@@ -78,8 +91,8 @@ describe("the Skimmer's lift (SPEC §5.5)", () => {
     const b = spined();
     expect(loadMass(b)).toBe(222);
     const lift = liftOf(b);
-    expect(lift.carried).toBe(34);
-    expect(lift.draw).toBeCloseTo(3.4, 10);
+    expect(lift.carried).toBe(30);
+    expect(lift.draw).toBeCloseTo(3, 10);
     expect(feltLoad(b)).toBe(RATING);
     // Exactly the speeds at its rating: the chassis' own.
     expect(speedLimits(b)).toEqual(SKIMMER.speed);
@@ -87,7 +100,7 @@ describe("the Skimmer's lift (SPEC §5.5)", () => {
   });
 
   it('carries nothing past 60% over the rating, nor past what the reactor makes: the rest is overload on the existing curve', () => {
-    // On the reactor it comes with, its whole output (10 a second, 100 t) is short of the ceiling (112.8 t).
+    // On the reactor it comes with, its whole output (10 a second, 100 t) is short of the ceiling (115.2 t).
     const b = heavy();
     expect(loadMass(b)).toBe(HEAVY);
     const lift = liftOf(b);
@@ -102,14 +115,14 @@ describe("the Skimmer's lift (SPEC §5.5)", () => {
     expect(loadMass(hot)).toBe(HEAVY + 15);
     expect(powerOutput(hot)).toBeCloseTo(13, 10);
     expect(liftOf(hot).most).toBeCloseTo(0.6 * RATING, 10);
-    expect(liftOf(hot).carried).toBeCloseTo(112.8, 10);
-    expect(liftOf(hot).draw).toBeCloseTo(11.28, 10);
-    expect(feltLoad(hot)).toBeCloseTo(HEAVY + 15 - 112.8, 10);
+    expect(liftOf(hot).carried).toBeCloseTo(115.2, 10);
+    expect(liftOf(hot).draw).toBeCloseTo(11.52, 10);
+    expect(feltLoad(hot)).toBeCloseTo(HEAVY + 15 - 115.2, 10);
     // Heavier still, it carries the same and is slower.
     const heavier = heavy(GEN2);
     heavier.hardpoints.find((h) => h.slot.id === 'flankL')!.weapon = WEAPONS.teslaCoil;
     expect(loadMass(heavier)).toBeGreaterThan(loadMass(hot));
-    expect(liftOf(heavier).carried).toBeCloseTo(112.8, 10);
+    expect(liftOf(heavier).carried).toBeCloseTo(115.2, 10);
     expect(speedLimits(heavier).cruise).toBeLessThan(speedLimits(hot).cruise);
   });
 
@@ -128,32 +141,32 @@ describe("the Skimmer's lift (SPEC §5.5)", () => {
     // A light overload is still carried in full on the same reactor.
     const s = spined();
     damageComponent(s, 'reactor', s.reactor.max * 0.6, events);
-    expect(liftOf(s).carried).toBe(34);
+    expect(liftOf(s).carried).toBe(30);
     expect(speedLimits(s)).toEqual(SKIMMER.speed);
   });
 
   it('carries and draws more when a skirt section is lost, up to 60% over the rating that’s left', () => {
-    // A bunker buster on the spine: 252 t, 64 over the whole rating.
-    const busted = () => hull({ spine: 'bunkerBuster' });
+    // A bunker buster on the spine: 252 t, 60 over the whole rating.
+    const busted = () => hull({ ...LAUNCHER, spine: 'bunkerBuster' });
     const b = busted();
     expect(loadMass(b)).toBe(252);
-    damageComponent(b, 'skirtAR', 25, events);
-    expect(massCapacity(b)).toBe(141);
+    damageComponent(b, 'skirtAR', 37.5, events);
+    expect(massCapacity(b)).toBe(144);
     const lift = liftOf(b);
-    // 111 over 141: past its ceiling of 84.6 t.
-    expect(lift.most).toBeCloseTo(0.6 * 141, 10);
-    expect(lift.carried).toBeCloseTo(84.6, 10);
-    expect(lift.draw).toBeCloseTo(8.46, 10);
+    // 108 over 144: past its ceiling of 86.4 t.
+    expect(lift.most).toBeCloseTo(0.6 * 144, 10);
+    expect(lift.carried).toBeCloseTo(86.4, 10);
+    expect(lift.draw).toBeCloseTo(8.64, 10);
     expect(lift.draw).toBeGreaterThan(liftOf(busted()).draw);
-    expect(feltLoad(b)).toBeCloseTo(167.4, 10);
-    expect(mobilityScale(b)).toBeCloseTo(treadDrive(b) * massScale(167.4, 141), 12);
+    expect(feltLoad(b)).toBeCloseTo(165.6, 10);
+    expect(mobilityScale(b)).toBeCloseTo(treadDrive(b) * massScale(165.6, 144), 12);
   });
 
   it('fills the capacitor slower by its draw, never taking from what is stored', () => {
     const b = spined();
     b.power.stored = 0;
     stepPower(b, 1);
-    expect(b.power.stored).toBeCloseTo(10 - 3.4, 10);
+    expect(b.power.stored).toBeCloseTo(10 - 3, 10);
     // A reactor making less than the lift asks puts nothing in, and takes nothing out.
     const h = heavy();
     damageComponent(h, 'reactor', h.reactor.max * 0.6, events);
@@ -182,16 +195,38 @@ describe("the Skimmer's lift (SPEC §5.5)", () => {
     expect(speedLimits(w.behemoth)).toEqual(SKIMMER.speed);
   });
 
-  it("leaves the stock Skimmer, under its rating, to the load rule alone: its speeds, and all its power to the capacitor", () => {
-    const b = hull();
+  it("leaves a Skimmer under its rating to the load rule alone: its speeds, and all its power to the capacitor", () => {
+    const b = hull(LAUNCHER);
     expect(speedLimits(b)).toEqual({
-      min: SKIMMER.speed.min * massScale(STOCK, RATING),
-      cruise: SKIMMER.speed.cruise * massScale(STOCK, RATING),
-      top: SKIMMER.speed.top * massScale(STOCK, RATING),
+      min: SKIMMER.speed.min * massScale(UNDER, RATING),
+      cruise: SKIMMER.speed.cruise * massScale(UNDER, RATING),
+      top: SKIMMER.speed.top * massScale(UNDER, RATING),
     });
     b.power.stored = 0;
     stepPower(b, 1);
     expect(b.power.stored).toBe(SKIMMER.reactor.output);
+  });
+
+  it('carries the stock Skimmer on its skirts alone (192 of 192 t since Dec 26, 2026; 4 t over 188 on 0.4 power a second before): nothing drawn, its rated speeds, the whole output to the capacitor', () => {
+    const b = hull();
+    expect(loadMass(b)).toBe(STOCK);
+    expect(massCapacity(b)).toBe(RATING);
+    expect(liftOf(b)).toMatchObject({ carried: 0, draw: 0 });
+    expect(feltLoad(b)).toBe(RATING);
+    expect(speedLimits(b)).toEqual(SKIMMER.speed);
+    expect(lateralLimit(b)).toBe(SKIMMER.lateral.maxSpeed);
+    b.power.stored = 0;
+    stepPower(b, 1);
+    expect(b.power.stored).toBe(SKIMMER.reactor.output);
+    // The depot's load line reads it with no lift: 192 of 192, cruise as rated.
+    const load = loadOf(newRun(1, 'skimmer').behemoth);
+    expect(load).toMatchObject({ mass: STOCK, capacity: RATING, felt: RATING, cruise: SKIMMER.speed.cruise });
+    expect(load.lift.draw).toBe(0);
+    // A section lost takes 48 t away: the stock load is 48 over the 144 left, carried for 4.8 a second.
+    damageComponent(b, 'skirtAR', 37.5, events);
+    expect(massCapacity(b)).toBe(144);
+    expect(liftOf(b).carried).toBe(48);
+    expect(liftOf(b).draw).toBeCloseTo(4.8, 10);
   });
 
   it('gives no other hull a lift, however overloaded', () => {
@@ -211,9 +246,9 @@ describe("the Skimmer's lift (SPEC §5.5)", () => {
   });
 
   it('shows the depot its draw and the cruise it gives', () => {
-    const load = loadOf(newRun(1, 'skimmer', [], { spine: 'autocannon' }).behemoth);
+    const load = loadOf(newRun(1, 'skimmer', [], { ...LAUNCHER, spine: 'autocannon' }).behemoth);
     expect(load).toMatchObject({ mass: 222, capacity: RATING, felt: RATING, cruise: SKIMMER.speed.cruise });
-    expect(load.lift.draw).toBeCloseTo(3.4, 10);
+    expect(load.lift.draw).toBeCloseTo(3, 10);
     expect(loadOf(newRun(1, 'class2').behemoth).lift.draw).toBe(0);
   });
 

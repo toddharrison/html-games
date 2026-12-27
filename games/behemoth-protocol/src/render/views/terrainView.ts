@@ -160,9 +160,9 @@ export class TerrainView {
         const t = this.terrain.tile(col, row);
         // Each tile ripples on its own beat, so the river shimmers rather than blinking in unison.
         const shimmer = Math.floor(time * RIPPLE_RATE + (hashSeed(col, row, 0x3a7e) & 7) / 8) & 1;
-        // Craters, bridges, roads, water, woods, and hedges are drawn by what's round them (a piece of a
-        // big crater, a span's edges, a road's bend, rounded corners).
-        const placed = t && (SOFT_MATS.has(t.mat) || t.mat === 'crater' || t.mat === 'bridge' || t.mat === 'lightBridge' || t.mat === 'railBridge' || t.mat === 'tunnel' || (t.mat === 'road' && !t.art));
+        // Craters, trenches, bridges, roads, water, woods, and hedges are drawn by what's round them (a piece of a
+        // big crater, a trench's run, a span's edges, a road's bend, rounded corners).
+        const placed = t && (SOFT_MATS.has(t.mat) || t.mat === 'crater' || t.mat === 'trench' || t.mat === 'bridge' || t.mat === 'lightBridge' || t.mat === 'railBridge' || t.mat === 'tunnel' || (t.mat === 'road' && !t.art));
         const around = placed ? { seed: this.terrain.seed, col, row, tile: this.tileAt } : undefined;
         const frame = t ? tileFrame(t, shimmer, around) : 'clear';
         const key = groundKey(t);

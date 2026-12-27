@@ -109,7 +109,7 @@ describe("the game's table (params.ts)", () => {
       seed: null, difficulty: undefined, sectors: undefined, directive: undefined, maprivers: undefined, salvage: undefined,
       mode: undefined, strength: undefined, threat: undefined, guard: undefined, post: undefined, pace: undefined, exit: null, lead: undefined, monolith: undefined, battery: undefined, bays: undefined, rocket: undefined, train: undefined,
       biome: undefined, citygun: undefined, river: undefined, approach: undefined, look: undefined, condition: undefined, sun: null, fire: [], squall: false, lamps: {}, quality: null, lightcheck: null, lightrate: null, lightratecheck: null,
-      doctrine: undefined, mix: undefined, farbank: undefined, sappers: null, jumptroops: null, radar: null, laser: null, apc: null, apcload: null, regiment: null, jeep: null, chaser: null, spawn: {},
+      doctrine: undefined, mix: undefined, farbank: undefined, sappers: null, jumptroops: null, radar: null, laser: null, apc: null, apcload: null, regiment: null, trench: undefined, jeep: null, chaser: null, spawn: {},
       chassis: undefined, addons: [], trailer: null, deck: null, weapons: {}, trial: undefined, trialcount: null, shells: {}, bindings: {}, grades: {}, mods: {},
       wear: {}, immobilize: null, cookoff: null,
       music: undefined, latency: 'playback', rate: 'auto', contexts: 'two', bake: null, heat: undefined, desk: false,
@@ -231,12 +231,13 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['pace=0', 'pace', undefined],
     ['pace=-1', 'pace', undefined],
     ['exit', 'exit', null],
-    ['exit=60', 'exit', 600],
-    ['exit=1.5', 'exit', 15],
+    // In the HUD's metres, two world units a metre since Dec 26, 2026: the address five times what it was for the same line.
+    ['exit=300', 'exit', 600],
+    ['exit=7.5', 'exit', 15],
     ['exit=0', 'exit', null],
     ['exit=-1', 'exit', null],
     ['lead', 'lead', undefined],
-    ['lead=12', 'lead', 120],
+    ['lead=60', 'lead', 120],
     ['lead=0', 'lead', 0],
     ['lead=-1', 'lead', undefined],
     ['monolith=1.5', 'monolith', 1.5],
@@ -273,6 +274,13 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['farbank=-2', 'farbank', 0],
     ['farbank=x', 'farbank', undefined],
     ['farbank', 'farbank', 0],
+    ['trench', 'trench', 0],
+    ['trench=0', 'trench', 0],
+    ['trench=3', 'trench', 3],
+    ['trench=2.7', 'trench', 2],
+    ['trench=40', 'trench', 8],
+    ['trench=-1', 'trench', 0],
+    ['trench=x', 'trench', undefined],
     ['approach=none', 'approach', null],
     ['approach=pass', 'approach', 'pass'],
     ['approach=kazoo', 'approach', undefined],
@@ -489,7 +497,7 @@ describe('what the old parsers gave, pinned (each row)', () => {
   });
 
   it("what several rows give together (the functions of the record, and the bake's voices)", () => {
-    expect(monolithFrom(paramValues(q('lead=12&monolith=1.5&battery=0')))).toStrictEqual({ lead: 120, pace: 1.5, battery: 0 });
+    expect(monolithFrom(paramValues(q('lead=60&monolith=1.5&battery=0')))).toStrictEqual({ lead: 120, pace: 1.5, battery: 0 });
     expect(monolithFrom(paramValues(q('lead=x&bays=-1')))).toBeUndefined();
     expect(trialFrom(paramValues(q('trial=railgun&trialcount=%20')))).toStrictEqual({ weapon: 'railgun', have: 0 });
     expect(apcFrom(paramValues(q('apc=run&apcload=lightTank')))).toStrictEqual({ how: 'run', load: null });

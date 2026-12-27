@@ -39,10 +39,10 @@ The user (Dec 14, 2026, after 0.18.0): "start with the monolith off the screen a
 - **Sound:** its own launch (`heavyRocket`) and howl (`heavyInbound`) with the cab's lock tone: FEATURES §13 "The heavy rocket's sounds". Its burst is the ordinary `explosion` at size 1.33.
 - **The bot and the enemy's drivers** read `World.barrages` by radius, so they dodge the bigger mark with no change.
 - **Practice** (FEATURES §1): `&rocket=S`, the seconds between rockets, 0 for none (`MonolithSetup.rocket`; the setup's type is now `MonolithSetup` in `sim/monolith.ts`, used by the objective spec, the battle overrides, and `monolithFrom`). **Dev console**, Enemies, row *Monolith*: **Rocket** launches one now (`devMonolith(w, 'rocket')`); the status line shows its clock and warning.
-- **Gotcha:** `PURSUIT.lead` is no longer where a battle opens: it is where the entrance ends. A test or a link that wants the old opening passes `lead` (5.4 m is the Class II's).
+- **Gotcha:** `PURSUIT.lead` is no longer where a battle opens: it is where the entrance ends. A test or a link that wants the old opening passes `lead` (27 m is the Class II's, in the HUD's metres: 54 units).
 - **Gotcha:** with a short practice interval (`rocket=3`, under the warning) a second rocket's mark can go down while the first is still falling; the real interval is far longer than any warning.
 - **What the bots got:** see *In a Pursuit* in `09-difficulty-and-setup.md`.
-- Try it: `?mode=pursuit&seed=3` (the entrance), `?mode=pursuit&seed=3&lead=14&monolith=1&battery=0&bays=0&rocket=6&dev&god` (rockets alone), `?directive=decapitation&objective=3&seed=3` (the finale with all of it).
+- Try it: `?mode=pursuit&seed=3` (the entrance), `?mode=pursuit&seed=3&lead=70&monolith=1&battery=0&bays=0&rocket=6&dev&god` (rockets alone), `?directive=decapitation&objective=3&seed=3` (the finale with all of it).
 - Tests: `tests/sim/pursuit.test.ts` ("the opening": begins out of sight and runs up on every hull, whatever the hull does, then its own pace; a trailer; a practice lead has none. "its heavy rocket": its clock and lever; one larger mark and a warning that is each hull's; a hull that turns aside either way is untouched; turns with the batteries; holds while caught), `tests/dev/params.test.ts` (`rocket=`).
 
 ## The Monolith's command post is mobile

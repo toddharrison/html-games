@@ -53,6 +53,7 @@ import { startTrial, type TrialState } from './trials';
 import { paySalvage } from './salvage';
 import { stepRadars } from './radar';
 import { stepLeftLanes } from './laser';
+import { stepTrenchCall } from './trenches';
 
 /** The whole battle state plus the fixed-step update that advances it. */
 
@@ -172,6 +173,12 @@ export interface World {
   radarTracked?: true;
   /** A sapper team has laid a charge in the hull's path this battle (SPEC §7.5: only the first is called). */
   chargeCalled?: true;
+  /**
+   * A trench dug this battle (`sim/trenches.ts`): the world x of the nearest not yet in view, which the
+   * banner waits on (`stepTrenchCall`), or `'called'` once it has gone up (once a battle). Absent in a
+   * battle with no trench.
+   */
+  trenchCall?: number | 'called';
   /** The drones' once-a-battle revive: drone-seconds of work done while it's under way. */
   revive: { work: number } | null;
   /** The revive has been used this battle (it worked). */
@@ -447,6 +454,7 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   if (!w.lastStand) stepFrame(w.frame, frameFocus(b), b.chassis.speed.cruise, dt, threatBehind(w));
   else centerFrame(w.frame, frameFocus(b), dt);
   ensureTerrain(w);
+  stepTrenchCall(w);
 
   if (!w.dev.frozen) stepTrain(w, dt);
   if (!w.dev.frozen) stepShields(w, dt);

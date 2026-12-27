@@ -1,4 +1,5 @@
 import type { ObstacleClass } from './obstacles';
+import { BOATS } from './tuning';
 
 /** Terrain materials for the destructible tile grid (SPEC §4.5, §4.6). */
 
@@ -14,6 +15,8 @@ export type MaterialId =
   | 'water'
   // Common features (any biome)
   | 'crater'
+  // Dug by the defenders (SPEC §4.5 "Trenches"), never generated
+  | 'trench'
   | 'tankTrap'
   | 'wall'
   | 'bunker'
@@ -60,10 +63,11 @@ export type MobilityId = 'tracked' | 'foot';
 export type UnitMobility = MobilityId | 'hover' | 'ski' | 'walker' | BoatMobility;
 
 /**
- * How a boat moves (SPEC §W4): on water only, by its draft. A shallow draft goes anywhere there is
- * water: the channel, the shallows along a bank, a ford, a shoal. A deep draft keeps to deep water,
- * so a ford or a shoal (shallow all the way across) stops it. Neither leaves the water: land, ice,
- * and everything else is shut to both (`floats`, `Terrain.speedAt`).
+ * How a boat moves (SPEC §W4): on water only, by its draft. Both drafts go anywhere there is water:
+ * the channel, the shallows along a bank, a ford, a shoal. A deep draft is slowed on the shallows
+ * (`BOATS.shallows`; the user, Dec 26, 2026: "larger ships being able to traverse shallow water, but
+ * at a slower speed"). Neither leaves the water: land, ice, and everything else is shut to both
+ * (`floats`, `draftSpeed`, `Terrain.speedAt`).
  */
 export type BoatMobility = 'shallowDraft' | 'deepDraft';
 
@@ -78,13 +82,22 @@ export function blocksChannel(sunk: MaterialId | undefined): boolean {
 }
 
 /**
- * Whether a boat of this draft floats on a tile: on water its draft allows, or under a bridge's deck
- * built over such water (`under`, `Tile.under`: a standing bridge does not stop a boat). A fallen
- * span is the water it fell into; what its wreck does to a boat is the boat kind's (`wreckShut`). Ice is not water.
+ * Whether a boat floats on a tile: on water or shallows, or under a bridge's deck built over either
+ * (`under`, `Tile.under`: a standing bridge does not stop a boat). A fallen span is the water it fell
+ * into; what its wreck does to a boat is the boat kind's (`wreckShut`). Ice is not water.
  */
-export function floats(mobility: BoatMobility, mat: MaterialId, under?: MaterialId): boolean {
+export function floats(mat: MaterialId, under?: MaterialId): boolean {
   const water = under ?? mat;
-  return water === 'water' || (mobility === 'shallowDraft' && water === 'shallows');
+  return water === 'water' || water === 'shallows';
+}
+
+/**
+ * A boat's pace on a tile (`Terrain.speedAt`): 0 where it does not float; a deep draft over shallows,
+ * open or under a deck, at `BOATS.shallows`; anywhere else it floats, 1.
+ */
+export function draftSpeed(mobility: BoatMobility, mat: MaterialId, under?: MaterialId): number {
+  if (!floats(mat, under)) return 0;
+  return mobility === 'deepDraft' && (under ?? mat) === 'shallows' ? BOATS.shallows : 1;
 }
 
 /**
@@ -162,8 +175,9 @@ export interface MaterialDef {
    * Ground the Behemoth drags through (SPEC §4.5): the speed limit it holds the hull to (its
    * tread-scaled cruise or minimum speed) and tread wear per 100 units driven through it, both
    * scaled by how much of the footprint is in it (see WADING). `label` is the HUD's speed tag.
+   * `water`: it is a river's water, which the amphibious kit floats on (drifts and dunes are not).
    */
-  wading?: { cap: 'cruise' | 'min'; wear: number; label: string };
+  wading?: { cap: 'cruise' | 'min'; wear: number; label: string; water?: true };
   /**
    * Traction for the Behemoth (1 = full): ice lets it slide (SPEC §4.6). Scales its forward and
    * sideways acceleration, blended by how much of the ground box is on it.
@@ -324,7 +338,7 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     cover: NO_COVER,
     conceals: NO_COVER,
     protection: NO_PROTECTION,
-    wading: { cap: 'cruise', wear: 0, label: 'WADE' },
+    wading: { cap: 'cruise', wear: 0, label: 'WADE', water: true },
   },
   water: {
     // A river's deep channel (or broken ice): tracked units can't enter it, troops wade it slowly,
@@ -338,7 +352,7 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     cover: NO_COVER,
     conceals: NO_COVER,
     protection: NO_PROTECTION,
-    wading: { cap: 'min', wear: 8, label: 'FORD' },
+    wading: { cap: 'min', wear: 8, label: 'FORD', water: true },
   },
 
   // ── Common features (SPEC §4.5) ───────────────────────────────────────────────────────────
@@ -354,6 +368,23 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     cover: every(true),
     conceals: NO_COVER,
     protection: every(0.25),
+  },
+  trench: {
+    // A trench (SPEC §4.5 "Trenches", sim/trenches.ts): ground dug a tile wide, laid over open ground
+    // in a running battle and never generated. It stops nothing and costs nothing: the hull and every
+    // vehicle cross it as open ground, and nothing breaks it, scars it, or burns it. It is the best
+    // cover troops know (`TRENCH.prefer`); what it does for troops on foot standing in it (hidden,
+    // half of direct fire, never crushed) is the trench's own rule (`inTrench`), not these rows,
+    // so a vehicle in one gets nothing.
+    id: 'trench',
+    maxHp: 0,
+    damagedAt: 0,
+    obstacle: NO_OBSTACLE,
+    blocksShots: NO_COVER,
+    speed: { tracked: ALL_CLEAR, foot: ALL_CLEAR },
+    cover: every(true),
+    conceals: NO_COVER,
+    protection: NO_PROTECTION,
   },
   tankTrap: {
     // Dragon's teeth: concrete pyramids that stop tracked vehicles and chew up the Behemoth's treads

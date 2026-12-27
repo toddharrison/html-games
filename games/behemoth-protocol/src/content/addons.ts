@@ -13,6 +13,8 @@ import type { ArmorArc } from './chassis';
  *   instead of into the hull, blowing them off (fire never touches them);
  * - an **ECM suite** is a radome on the deck that throws enemy missiles homing on the Behemoth off
  *   their lock (SPEC §5.5); like the panels, fire never picks it;
+ * - an **amphibious kit** is floats and screws on the tread pods: it changes how the hull goes
+ *   through water and has no integrity of its own (nothing to hit or repair);
  * - a **trailer** is towed behind the hull: its own armor, frame, and module bays
  *   (content/trailer.ts). Its integrity is the frame's. They come in three sizes (two, three, and
  *   four bays); a Behemoth tows one, and a bigger one bought at a depot takes over the modules of
@@ -34,7 +36,8 @@ export type AddonId =
   | 'trailer'
   | 'heavyTrailer'
   | 'superTrailer'
-  | 'ecmSuite';
+  | 'ecmSuite'
+  | 'amphibKit';
 
 interface AddonBase {
   id: AddonId;
@@ -114,6 +117,16 @@ export interface MountAddon extends AddonBase {
 }
 
 /**
+ * The amphibious kit (SPEC §5.5, §15 "The amphibious kit (Dec 26)"): floats along the tread pods and
+ * screws at their rear, serving every tread set the hull has. Deep water wears no set, and water
+ * holds the hull to a speed `WADING.amphib` of the way up to the next one (sim/behemoth.ts
+ * `wadingCap`). No integrity, capacity, tread integrity, or width of its own.
+ */
+export interface AmphibAddon extends AddonBase {
+  kind: 'amphib';
+}
+
+/**
  * A towed, articulated unit (SPEC §5.5). It's a target of its own: rounds that reach it first hit
  * it, its armor takes them, and what gets through strikes the frame or a module. At zero frame
  * integrity it's wrecked and cooks off; it can also be jettisoned to lie in the track as a mine.
@@ -139,7 +152,7 @@ export interface TrailerAddon extends AddonBase {
   blast: { radius: number; damage: number };
 }
 
-export type AddonDef = PlowAddon | PanelsAddon | EcmAddon | TreadAddon | MountAddon | TrailerAddon;
+export type AddonDef = PlowAddon | PanelsAddon | EcmAddon | TreadAddon | MountAddon | AmphibAddon | TrailerAddon;
 
 export const ADDONS: Record<AddonId, AddonDef> = {
   ramPlow: {
@@ -282,7 +295,20 @@ export const ADDONS: Record<AddonId, AddonDef> = {
     chance: 0.75,
     scatter: { min: 45, max: 90 },
   },
+  amphibKit: {
+    id: 'amphibKit',
+    kind: 'amphib',
+    name: 'Amphibious kit',
+    short: 'Amphib kit',
+    blurb: 'Floats and screws on the treads: no wear in deep water, faster through it.',
+    mass: 20,
+  },
 };
+
+/** An add-on with integrity of its own (`hp`): any but a mount (its integrity is its hardpoint's) and the amphibious kit (none). */
+export function hasIntegrity(def: AddonDef): def is Exclude<AddonDef, MountAddon | AmphibAddon> {
+  return def.kind !== 'mount' && def.kind !== 'amphib';
+}
 
 /** The trailer among these add-ons (a Behemoth tows one at most), or null. */
 export function trailerOf(addons: readonly AddonId[]): TrailerAddon | null {

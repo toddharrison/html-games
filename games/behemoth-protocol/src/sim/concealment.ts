@@ -3,12 +3,13 @@ import { revealRadius } from './behemoth';
 import { beyondSight } from './conditions';
 import type { Enemy } from './entities';
 import { smoky } from './fire';
+import { inTrench } from './trenches';
 import { firstHook, kindsOf } from './unitKinds';
 import type { World } from './world';
 
 /**
  * Concealment (SPEC §4.5): units that can hide are invisible to the player while they stand in
- * concealing terrain (forest) outside the sensor reveal radius, and so is any unit standing in a
+ * concealing terrain (forest; a trench, for troops on foot) outside the sensor reveal radius, and so is any unit standing in a
  * fire's smoke (SPEC §6 "Fire"). Clearing the trees, lining up a shot (the telegraph), firing, or
  * being hit gives them away.
  */
@@ -19,8 +20,9 @@ export function concealed(w: World, e: Enemy): boolean {
   const hides = firstHook(kindsOf(e.def), 'hides');
   if (hides) return hides(w, e);
   if (e.exposed > 0 || e.windup > 0 || e.salvoLeft > 0) return false;
-  // Troops hide in the trees; smoke hides anything that isn't itself on fire (SPEC §6 "Fire").
-  const inCover = e.def.canHide && w.terrain.concealsAt(e.x, e.y);
+  // Troops hide in the trees, and in a trench on foot (SPEC §4.5 "Trenches"); smoke hides anything
+  // that isn't itself on fire (SPEC §6 "Fire").
+  const inCover = e.def.canHide && (w.terrain.concealsAt(e.x, e.y) || inTrench(w, e));
   if (!inCover && (e.burn || !smoky(w, e.x, e.y))) return false;
   const b = w.behemoth;
   return Math.hypot(e.x - b.x, e.y - b.y) - e.def.radius > revealRadius(b);

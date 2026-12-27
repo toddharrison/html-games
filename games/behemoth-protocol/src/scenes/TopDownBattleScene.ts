@@ -73,7 +73,7 @@ import { demoCommand } from '../input/demoBot';
 import { BotPace, botDriving, botLine, botLog, commandFor } from '../input/botSwitch';
 import type { ConditionId } from '../content/conditions';
 import type { CommendationId } from '../content/commendations';
-import { devApc, devChaserSetup, devFire, devJeep, devPlasma, devRegiment, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devSpawn, devSquall, devWreck, setInvulnerable } from '../sim/dev';
+import { devApc, devChaserSetup, devFire, devJeep, devPlasma, devRegiment, devTrench, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devSpawn, devSquall, devWreck, setInvulnerable } from '../sim/dev';
 import { fitCamera } from './screen';
 import { page } from './page';
 import { BattleRecord, battleSetting, countsAsReal, realFor, runAuthorized, runEarned } from './recordHooks';
@@ -687,6 +687,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (v.laser === 'near' || v.laser === 'far') devLaser(w, v.laser);
     if (apc) devApc(w, apc.how, apc.load);
     if (v.regiment) devRegiment(w, v.regiment);
+    if (v.trench !== undefined) devTrench(w, v.trench);
     if (v.jeep) devJeep(w, v.jeep);
     if (v.chaser) devChaserSetup(w, v.chaser);
     const alight = { ahead: devFire, wreck: devWreck, plasma: devPlasma };

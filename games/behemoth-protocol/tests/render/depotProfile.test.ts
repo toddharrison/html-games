@@ -55,7 +55,7 @@ const STANDARD = {
 
 /** Every part the depot needs clicked in each: the stock hull's, and with every add-on and a four-bay trailer, all of them. */
 const STOCK_PARTS = ['fireControl', 'flankL', 'flankR', 'magazine', 'pd', 'prow', 'reactor', 'sensors', 'spine', 'treads', 'turret'];
-const ALL_PARTS = [...STOCK_PARTS, 'bay0', 'bay1', 'bay2', 'bay3', 'blowoutPanels', 'coax', 'dorsalRing', 'ecmSuite', 'outerTreads', 'ramPlow', 'sponsonL', 'sponsonR', 'superTrailer', 'twinTurret'].sort();
+const ALL_PARTS = [...STOCK_PARTS, 'amphibKit', 'bay0', 'bay1', 'bay2', 'bay3', 'blowoutPanels', 'coax', 'dorsalRing', 'ecmSuite', 'outerTreads', 'ramPlow', 'sponsonL', 'sponsonR', 'superTrailer', 'twinTurret'].sort();
 const EXPECTED: Record<keyof typeof STANDARD, string[]> = { stock: STOCK_PARTS, full: ALL_PARTS, damaged: ALL_PARTS };
 
 /** Every part the depot needs on any hull: the core parts, every slot, every add-on with a part of its own (the trailer's frame too), every trailer bay, and every deck bay. */

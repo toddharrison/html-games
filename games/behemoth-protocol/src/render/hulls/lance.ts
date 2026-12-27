@@ -17,6 +17,7 @@ import { viewAngle, viewX, viewY } from '../../viewTransform';
 import { lightPilot } from '../light/lightSwitch';
 import { lance as LIT } from '../lit/heights/lance';
 import { behemoth as CLASS2 } from '../lit/heights/behemoth';
+import { kitImages, kitSchematic, paintKit } from './amphib';
 import { GunRig } from './gunRig';
 import type { Ground, HullArt, HullView, Muzzle, Schematic } from './types';
 
@@ -134,6 +135,7 @@ function textures(scene: Phaser.Scene): void {
   makeTreadWreck(scene, 'ln_tread', TREAD.w, TREAD.h);
   makeTreadSheet(scene, 'ln_tread_outer', OUTER.w, OUTER.h, BH.tread.frames);
   makeTreadWreck(scene, 'ln_tread_outer', OUTER.w, OUTER.h);
+  paintKit(scene, [TREAD.w, OUTER.w]);
 
   // The prow: a heavy chevron blade over the nose, its edge lit, riveted along its back.
   canvasTexture(scene, 'ln_prow', PROW.w, PROW.h, (p) => {
@@ -224,6 +226,9 @@ class LanceView implements HullView {
       ...inner.map((sprite, i) => ({ sprite, key: 'ln_tread', set: 'treads', shape: i === 0 ? 'a' : 'b' }) as const),
       ...outer.map((sprite, i) => ({ sprite, key: 'ln_tread_outer', set: 'outerTreads', shape: i === 0 ? 'b' : 'a' }) as const),
     ]);
+    // The amphibious kit, on the outermost pods: on the stock pods only what runs out behind the stern shows.
+    const kitPods = outer.length > 0 ? outer.map((p) => ({ x: p.x, y: p.y, w: OUTER.w, h: OUTER.h })) : inner.map((p) => ({ x: p.x, y: p.y, w: TREAD.w, h: TREAD.h }));
+    const kit = kitImages(scene, addonOf(b, 'amphibKit') ? kitPods : []);
     this.hull = scene.add.image(0, 0, 'ln_hull');
     // Each armor arc's plate and its wear, all cut from the hull's texture.
     const plate = (arc: ArmorArc) => [scene.add.image(0, 0, `ln_plate_${arc}`), scene.add.image(0, 0, `ln_wear_${arc}`, 0).setVisible(false)] as const;
@@ -237,7 +242,7 @@ class LanceView implements HullView {
     const hitchAt = b.trailer ? b.chassis.addonMounts[b.trailer.def.id]?.hitch : undefined;
     this.hitch = hitchAt ? scene.add.image(hitchAt.x - 1, hitchAt.y, 'bh_hitch').setOrigin(0, 0.5).setVisible(hitched(b) !== null) : null;
     // A flank's plate is the strip along the back of its face, and the pods under it.
-    const flank = (arc: 'left' | 'right', i: 0 | 1) => new Plate([parts[arc][0], inner[i]!, ...(outer[i] ? [outer[i]] : [])], parts[arc][1], 'y');
+    const flank = (arc: 'left' | 'right', i: 0 | 1) => new Plate([parts[arc][0], inner[i]!, ...(outer[i] ? [outer[i]] : []), ...kit[i]], parts[arc][1], 'y');
     this.plates = {
       frontLeft: new Plate([parts.frontLeft[0]], parts.frontLeft[1], 'x'),
       frontRight: new Plate([parts.frontRight[0]], parts.frontRight[1], 'x'),
@@ -261,6 +266,8 @@ class LanceView implements HullView {
       ...this.pods.thrown,
       ...outer,
       ...inner,
+      ...kit[0],
+      ...kit[1],
       ...(this.hitch ? [this.hitch] : []),
       this.hull,
       ...ARMOR_ARCS.flatMap((arc) => parts[arc]),
@@ -385,6 +392,7 @@ const SCHEMATIC: Schematic = {
       { x: 38, y: 41, w: 4, h: 15 },
     ],
     ecmSuite: [{ x: 24, y: 43, w: 3, h: 3 }],
+    amphibKit: kitSchematic(-2, 37, 43, 56),
     // The guns: the casemate on the centerline, the bows and faces and shoulders down the two faces.
     casemate: [{ x: 15, y: 11, w: 6, h: 8 }],
     bowL: [{ x: 12, y: 14, w: 3, h: 3 }],
@@ -396,6 +404,7 @@ const SCHEMATIC: Schematic = {
     pd: [{ x: 9, y: 43, w: 3, h: 3 }],
     tailSponson: [{ x: 14, y: 50, w: 8, h: 4 }],
   },
+  refits: { outerTreads: { amphibKit: kitSchematic(-8, 43, 43, 56) } },
   trailer: { bar: { x: 17, y: 57, w: 2, h: 3 } },
 };
 
@@ -541,6 +550,7 @@ const LAYOUT: Layout = {
     // The running gear: two short pods under the stern and shoulders.
     treads: { box: { x: 40, y: 132, w: 148, h: 14 }, socket: { x: 40, y: 118, w: 148, h: 1 }, axis: [[0, 0], [0, 0]], out: down, slide: 2 },
     outerTreads: { box: { x: 48, y: 150, w: 132, h: 14 }, socket: { x: 48, y: 146, w: 132, h: 1 }, axis: [[0, 0], [0, 0]], out: down, slide: 2 },
+    amphibKit: { box: { x: 12, y: 150, w: 30, h: 14 }, socket: { x: 37, y: 136, w: 2, h: 6 }, axis: [[42, 156], [38, 143]], out: down, slide: 2 },
   },
   seams: [66, 96],
   light: [232, 114],

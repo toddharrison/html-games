@@ -1,5 +1,5 @@
 import { MODES } from '../../content/modes';
-import { ENDLESS, MASS } from '../../content/tuning';
+import { MASS, SCALE } from '../../content/tuning';
 import Phaser from 'phaser';
 import type { BattleLayout } from '../../config';
 import type { ArmorArc } from '../../content/chassis';
@@ -628,7 +628,7 @@ export function trialRow(w: Pick<World, 'trial'>): [name: string, value: string,
  */
 export function endlessTally(w: World, pending: number): string[] {
   const e = w.endless!;
-  const toGo = Math.max(0, Math.ceil((e.nextX - w.behemoth.x) / ENDLESS.unitsPerMetre));
+  const toGo = Math.max(0, Math.ceil((e.nextX - w.behemoth.x) / SCALE.unitsPerMetre));
   return [`Salvage ${(w.stats.salvage - pending).toLocaleString('en-US')}`, `Distance ${endlessDistance(w).toLocaleString('en-US')}m`, `Line ${e.line + 1} in ${toGo}m`];
 }
 

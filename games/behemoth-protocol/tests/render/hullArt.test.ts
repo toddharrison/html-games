@@ -51,10 +51,10 @@ describe('hull art', () => {
         const marks = schematicMarks(hullArt(id).schematic, b);
         const drawn = new Set(marks.map((m) => m.id));
         for (const m of marks) {
-          const has = (ARMOR_ARCS as readonly string[]).includes(m.id) || component(b, m.id) !== null;
+          const has = (ARMOR_ARCS as readonly string[]).includes(m.id) || component(b, m.id) !== null || b.addons.some((a) => a.def.id === m.id);
           expect(has, `${m.id} drawn on a ${full ? 'full' : 'stock'} ${id} that lacks it`).toBe(true);
         }
-        // What it has: every armor arc, core part, drive set, hull slot, and add-on with a part of its own.
+        // What it has: every armor arc, core part, drive set, hull slot, and add-on with a part of its own (the amphibious kit has no integrity, and is drawn).
         const parts = [
           ...ARMOR_ARCS,
           'reactor',
@@ -63,7 +63,7 @@ describe('hull art', () => {
           'magazine',
           ...treadSets(b).map((t) => t.id),
           ...b.hardpoints.filter((h) => h.slot.position !== 'trailer').map((h) => h.slot.id),
-          ...b.addons.filter((a) => a.integrity && a.def.kind !== 'trailer').map((a) => a.def.id),
+          ...b.addons.filter((a) => (a.integrity && a.def.kind !== 'trailer') || a.def.kind === 'amphib').map((a) => a.def.id),
         ];
         for (const p of parts) expect(drawn.has(p), `${p} missing from a ${full ? 'full' : 'stock'} ${id}`).toBe(true);
       }
@@ -72,7 +72,7 @@ describe('hull art', () => {
     it(`the ${id}'s schematic names only parts a ${id} can have, and every box lies inside the panel`, () => {
       const s = hullArt(id).schematic;
       const b = behemoth(id, true);
-      const known = (part: string) => (ARMOR_ARCS as readonly string[]).includes(part) || component(b, part) !== null || /^deck\d$/.test(part);
+      const known = (part: string) => (ARMOR_ARCS as readonly string[]).includes(part) || component(b, part) !== null || b.addons.some((a) => a.def.id === part) || /^deck\d$/.test(part);
       for (const part of [...Object.keys(s.parts), ...Object.keys(s.refits ?? {}), ...Object.values(s.refits ?? {}).flatMap((r) => Object.keys(r))]) {
         expect(known(part), `${id} names ${part}`).toBe(true);
       }

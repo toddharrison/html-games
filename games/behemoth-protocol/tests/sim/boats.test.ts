@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { BIOME_IDS, type BiomeId } from '../../src/content/biomes';
 import { ENEMIES, type EnemyDef, type EnemyId } from '../../src/content/enemies';
 import { MODES, type BattleModeId } from '../../src/content/modes';
-import { floats, MATERIALS, type BoatMobility, type MaterialId } from '../../src/content/terrain';
-import { BOATS, TERRAIN_GEN } from '../../src/content/tuning';
+import { draftSpeed, floats, hoverable, MATERIALS, skiable, walkerSpeed, type BoatMobility, type MaterialId, type MobilityId } from '../../src/content/terrain';
+import { BOATS, SKI, TERRAIN_GEN, WALKER } from '../../src/content/tuning';
 import { IDLE_COMMAND, hullBox } from '../../src/sim/behemoth';
-import { groundMix, riverRun, riverSpot, waterNear } from '../../src/sim/boat';
+import { boatSpeed, groundMix, riverRun, riverSpot, waterNear } from '../../src/sim/boat';
 import { devSpawn } from '../../src/sim/dev';
 import { endlessWorldOptions } from '../../src/sim/endless';
 import { spawnEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import { frameRight, inFrame } from '../../src/sim/frame';
+import { SIM_DT } from '../../src/sim/loop';
 import { circleIntersectsBox } from '../../src/sim/math';
 import { Terrain } from '../../src/sim/terrain';
 import { resolve } from '../../src/sim/terrain/recipe';
@@ -19,7 +20,8 @@ import { battleRiver, createWorld, stepWorld, type World } from '../../src/sim/w
 
 /**
  * Boats (SPEC §W4, sim/boat.ts): units that move on water only, by a draft. What each draft floats
- * on, over the ground of many river battles; a deep draft stopped where a shallow one passes; where
+ * on and how fast, over the ground of many river battles; a deep draft slowed where a shallow one is
+ * not, and going on; every unit that is no boat moving as it did; where
  * boats are made (posts, waves, the last stand, the dev lever) and how many at once; and that a
  * battle with no river has none, whatever its mix says. Properties over seeds, no layout pinned.
  * The patrol boat itself is tests/sim/patrolBoat.test.ts.
@@ -60,25 +62,51 @@ function drive(w: World): void {
   stepWorld(w, { ...IDLE_COMMAND, throttle: 1, steer: Math.abs(lane - b.y) < 3 ? 0 : lane > b.y ? 1 : -1, aimX: b.x + 200, aimY: b.y });
 }
 
-/** Whether the tile under a unit is water its draft floats on. */
+/** Whether the tile under a unit is water a boat floats on. */
 function afloat(w: World, e: Enemy): boolean {
   const tile = w.terrain.tileAt(e.x, e.y);
-  return !!tile && floats(e.def.mobility as BoatMobility, tile.mat, tile.under);
+  return !!tile && floats(tile.mat, tile.under);
 }
 
 describe('what a boat floats on', () => {
-  it('a shallow draft: water and shallows, open or under a deck; a deep draft: deep water only; neither on anything else', () => {
+  it('both drafts: water and shallows, open or under a deck, and nothing else; a deep draft at full speed on deep water and at `BOATS.shallows` on shallows', () => {
     for (const mat of Object.keys(MATERIALS) as MaterialId[]) {
-      expect(floats('shallowDraft', mat), mat).toBe(mat === 'water' || mat === 'shallows');
-      expect(floats('deepDraft', mat), mat).toBe(mat === 'water');
+      const wet = mat === 'water' || mat === 'shallows';
+      expect(floats(mat), mat).toBe(wet);
+      expect(draftSpeed('shallowDraft', mat), mat).toBe(wet ? 1 : 0);
+      expect(draftSpeed('deepDraft', mat), mat).toBe(mat === 'water' ? 1 : mat === 'shallows' ? BOATS.shallows : 0);
     }
+    expect(BOATS.shallows).toBeGreaterThan(0);
+    expect(BOATS.shallows).toBeLessThan(1);
     // A deck is what it is built over.
     for (const deck of ['bridge', 'lightBridge', 'footbridge'] as MaterialId[]) {
-      expect(floats('shallowDraft', deck, 'water')).toBe(true);
-      expect(floats('shallowDraft', deck, 'shallows')).toBe(true);
-      expect(floats('deepDraft', deck, 'water')).toBe(true);
-      expect(floats('deepDraft', deck, 'shallows')).toBe(false);
-      expect(floats('shallowDraft', deck, 'ground')).toBe(false);
+      expect(draftSpeed('shallowDraft', deck, 'water')).toBe(1);
+      expect(draftSpeed('shallowDraft', deck, 'shallows')).toBe(1);
+      expect(draftSpeed('deepDraft', deck, 'water')).toBe(1);
+      expect(draftSpeed('deepDraft', deck, 'shallows')).toBe(BOATS.shallows);
+      for (const draft of DRAFTS) expect(draftSpeed(draft, deck, 'ground')).toBe(0);
+    }
+  });
+
+  it("a unit that is no boat moves on every material, state, and deck as the material's table says, as before boats", () => {
+    const t = new Terrain(1, ROWS, { biome: 'temperate', approach: null });
+    t.ensure(0, 20 * TS);
+    const tile = t.tile(5, 5)!;
+    const [x, y] = [5.5 * TS, 5.5 * TS];
+    for (const mat of Object.keys(MATERIALS) as MaterialId[]) {
+      const table = MATERIALS[mat].speed;
+      for (const state of Object.keys(table.tracked) as (keyof typeof table.tracked)[]) {
+        for (const under of [undefined, 'water', 'shallows', 'ground'] as (MaterialId | undefined)[]) {
+          Object.assign(tile, { mat, state });
+          if (under) tile.under = under;
+          else delete tile.under;
+          const at = `${mat} ${state} over ${under}`;
+          for (const m of Object.keys(table) as MobilityId[]) expect(t.speedAt(x, y, m), `${at} ${m}`).toBe(table[m][state]);
+          expect(t.speedAt(x, y, 'hover'), at).toBe(hoverable(mat) ? 1 : table.tracked[state]);
+          expect(t.speedAt(x, y, 'ski'), at).toBe(skiable(mat) ? 1 : table.foot[state] * SKI.offSnow);
+          expect(t.speedAt(x, y, 'walker'), at).toBe(walkerSpeed(mat, state, WALKER.climb));
+        }
+      }
     }
   });
 
@@ -90,7 +118,7 @@ describe('what a boat floats on', () => {
     }
   });
 
-  it("over a river battle's ground each draft moves at full speed on its water and not at all off it; the arctic's ice is land to both", () => {
+  it("over a river battle's ground: a shallow draft at full speed on all its water, a deep draft at full speed on deep water and at `BOATS.shallows` on shallows, neither off it; the arctic's ice is land to both", { timeout: 30_000 }, () => {
     let ice = 0;
     for (const { t, name, biome } of grounds()) {
       for (let col = 0; col < END; col++) {
@@ -101,7 +129,7 @@ describe('what a boat floats on', () => {
           const y = (row + 0.5) * TS;
           const shallow = t.speedAt(x, y, 'shallowDraft');
           const deep = t.speedAt(x, y, 'deepDraft');
-          if (shallow !== (water === 'water' || water === 'shallows' ? 1 : 0) || deep !== (water === 'water' ? 1 : 0)) throw new Error(`${name}: column ${col} row ${row} (${tile.mat} over ${tile.under}): shallow ${shallow}, deep ${deep}`);
+          if (shallow !== (water === 'water' || water === 'shallows' ? 1 : 0) || deep !== (water === 'water' ? 1 : water === 'shallows' ? BOATS.shallows : 0)) throw new Error(`${name}: column ${col} row ${row} (${tile.mat} over ${tile.under}): shallow ${shallow}, deep ${deep}`);
           if (biome === 'arctic' && (tile.mat === 'ice' || tile.mat === 'thinIce')) ice++;
         }
       }
@@ -111,13 +139,15 @@ describe('what a boat floats on', () => {
     expect(ice).toBeGreaterThan(1000);
   });
 
-  it('the river is one water to a shallow draft from its first column to past the extraction line, under both bridges', () => {
+  it('the river is one water to either draft from its first column to past the extraction line, under both bridges', () => {
     for (const { t, name } of grounds()) {
       let before: [number, number] | null = null;
       let decks = 0;
       for (let col = 0; col < END; col++) {
         const run = riverRun(t, BOAT, col);
         if (!run) throw new Error(`${name}: no water for a shallow draft at column ${col}`);
+        // The deep draft has the same water, column by column.
+        expect(riverRun(t, DEEP, col), `${name} column ${col}`).toEqual(run);
         // It can be followed from one column to the next: the two runs share a row.
         if (before && (run[0] > before[1] || run[1] < before[0])) throw new Error(`${name}: the water breaks between columns ${col - 1} and ${col}`);
         before = run;
@@ -127,31 +157,37 @@ describe('what a boat floats on', () => {
     }
   });
 
-  it('a deep draft has no water at a ford or a shoal, and the shallow draft has; every reach has one', () => {
+  it('a deep draft is slowed to `BOATS.shallows` from bank to bank at a ford or a shoal, where the shallow draft is not; every reach has one', { timeout: 10_000 }, () => {
     const rc = (t: Terrain) => resolve(t.recipe);
     for (const { t, name } of grounds()) {
       const plan = t.waterway()!;
-      // A shoal is shallow from bank to bank for its whole length.
+      // A shoal is shallow from bank to bank for its whole length: no deep water in it, and the deep draft floats on all of it, slowed.
       for (const shoal of plan.shoals) {
         for (let col = shoal.cols[0]; col < shoal.cols[1]; col++) {
-          expect(riverRun(t, DEEP, col), `${name} shoal column ${col}`).toBeNull();
-          expect(riverRun(t, BOAT, col), `${name} shoal column ${col}`).not.toBeNull();
+          expect(riverRun(t, DEEP, col, true), `${name} shoal column ${col}`).toBeNull();
+          const run = riverRun(t, DEEP, col)!;
+          expect(run, `${name} shoal column ${col}`).toEqual(riverRun(t, BOAT, col));
+          for (let row = run[0]; row <= run[1]; row++) {
+            expect(t.speedAt((col + 0.5) * TS, (row + 0.5) * TS, 'deepDraft'), `${name} shoal ${col},${row}`).toBe(BOATS.shallows);
+            expect(t.speedAt((col + 0.5) * TS, (row + 0.5) * TS, 'shallowDraft'), `${name} shoal ${col},${row}`).toBe(1);
+          }
         }
       }
-      // So is a ford: its rows are no water to a deep draft.
+      // So is a ford.
       let fords = 0;
       for (let col = 0; col < END; col++) {
         const kinds = waterwayKinds(t.seed, col, ROWS, rc(t));
         for (let row = 0; row < ROWS; row++) {
           if (kinds[row] !== WATER.ford) continue;
           fords++;
-          expect(t.speedAt((col + 0.5) * TS, (row + 0.5) * TS, 'deepDraft'), `${name} ford ${col},${row}`).toBe(0);
+          expect(t.speedAt((col + 0.5) * TS, (row + 0.5) * TS, 'deepDraft'), `${name} ford ${col},${row}`).toBe(BOATS.shallows);
+          expect(t.speedAt((col + 0.5) * TS, (row + 0.5) * TS, 'shallowDraft'), `${name} ford ${col},${row}`).toBe(1);
         }
       }
       expect(fords, name).toBeGreaterThan(0);
-      // And it does float somewhere: the deep channel between them.
+      // Most of the river has deep water, where it goes at its full speed.
       let deep = 0;
-      for (let col = 0; col < END; col++) if (riverRun(t, DEEP, col)) deep++;
+      for (let col = 0; col < END; col++) if (riverRun(t, DEEP, col, true)) deep++;
       expect(deep, name).toBeGreaterThan(END / 2);
     }
   });
@@ -165,9 +201,9 @@ describe('what a boat floats on', () => {
   });
 });
 
-describe('a deep draft is stopped where a shallow draft passes', () => {
-  it('on its way down the river after the hull, the deep boat ends at the first ford or shoal and the shallow one goes on past it', { timeout: 120_000 }, () => {
-    let stopped = 0;
+describe('a deep draft goes on over the bar where a shallow draft does, slowed on it', () => {
+  it('on its way down the river after the hull, the deep boat crosses the first ford or shoal at no more than `BOATS.shallows` of its speed and goes on past it with the shallow one', { timeout: 120_000 }, () => {
+    let slowed = 0;
     for (const biome of BIOME_IDS) {
       for (const seed of [1, 2, 3]) {
         const name = `${biome} seed ${seed}`;
@@ -179,32 +215,39 @@ describe('a deep draft is stopped where a shallow draft passes', () => {
         t.ensure(0, (END + CHUNK) * TS);
         // Both start on the deep channel ahead of the hull; the bar is the first column after it with no deep water.
         let col = Math.floor(w.behemoth.x / TS) + 4;
-        while (!riverRun(t, DEEP, col)) col++;
-        const run = riverRun(t, DEEP, col)!;
+        while (!riverRun(t, DEEP, col, true)) col++;
+        const run = riverRun(t, DEEP, col, true)!;
         let bar = col;
-        while (riverRun(t, DEEP, bar)) bar++;
+        while (riverRun(t, DEEP, bar, true)) bar++;
         const at = { x: (col + 0.5) * TS, y: (Math.floor((run[0] + run[1]) / 2) + 0.5) * TS };
         const deep = spawnEnemy(w, BOAT.id, at.x, at.y);
         deep.def = { ...DEEP, hp: 1e6 };
         const shallow = spawnEnemy(w, BOAT.id, at.x, at.y + (run[1] > run[0] ? TS : 0));
         shallow.def = { ...BOAT, hp: 1e6 };
+        const top = boatSpeed(w, deep);
         let reach = { deep: deep.x, shallow: shallow.x };
+        let fastest = 0;
         while (w.behemoth.x < (bar + 30) * TS && w.extractedAt === null) {
+          const from = { x: deep.x, y: deep.y, pace: t.speedAt(deep.x, deep.y, 'deepDraft') };
           drive(w);
           for (const e of [deep, shallow]) {
             if (!w.enemies.includes(e)) continue;
             if (!e.alive) throw new Error(`${name}: a boat was lost with the hull on its lane`);
             if (!afloat(w, e)) throw new Error(`${name}: the ${e === deep ? 'deep' : 'shallow'} draft is on ${w.terrain.tileAt(e.x, e.y)?.mat} at column ${Math.floor(e.x / TS)}`);
           }
+          // Over shallows, from one step to the next, the deep draft goes no faster than its share there.
+          if (from.pace < 1 && t.speedAt(deep.x, deep.y, 'deepDraft') < 1) fastest = Math.max(fastest, Math.hypot(deep.x - from.x, deep.y - from.y) / SIM_DT);
           reach = { deep: Math.max(reach.deep, deep.x), shallow: Math.max(reach.shallow, shallow.x) };
         }
-        expect(reach.deep, name).toBeLessThan(bar * TS);
+        // (A boat sliding along a bank, its way ahead shut, swerves by a step of its acceleration after its speed is capped: the common move's.)
+        expect(fastest, name).toBeLessThanOrEqual(top * BOATS.shallows + deep.def.accel * SIM_DT + 1e-6);
+        if (fastest > top * BOATS.shallows * 0.9) slowed++;
+        expect(reach.deep, name).toBeGreaterThan((bar + 12) * TS);
         expect(reach.shallow, name).toBeGreaterThan((bar + 12) * TS);
-        if (reach.deep > (bar - 3) * TS) stopped++;
       }
     }
-    // It went down the channel as far as it could, most of the time (its place may stop short of the bar).
-    expect(stopped).toBeGreaterThanOrEqual(8);
+    // It went over the shallows at their pace, not held up short of it.
+    expect(slowed).toBeGreaterThanOrEqual(12);
   });
 });
 

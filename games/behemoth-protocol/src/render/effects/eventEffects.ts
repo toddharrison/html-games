@@ -164,6 +164,7 @@ export const DRAWS_NOTHING = {
   raidsOver: 'the banner and the sound',
   trainStopped: 'the banner and the sound',
   convoyAlarm: 'the banner',
+  trenchSighted: 'the banner; the terrain view draws the trench from its tiles',
   boarded: "the banner and the sound; the unit views draw the team on the deck from its state",
   chargeSet: "the banner and the sound; the charge views draw the set charge from the world's state",
   commandLost: 'the banner and the sound',

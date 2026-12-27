@@ -1,4 +1,4 @@
-import { DEPOT, MASS } from '../content/tuning';
+import { DEPOT, MASS, WADING } from '../content/tuning';
 import Phaser from 'phaser';
 import { RESOLUTION } from '../config';
 import { BIOMES } from '../content/biomes';
@@ -11,7 +11,8 @@ import { TRIALS } from '../content/trials';
 import { BINDINGS, defaultBinding, SHELL_TYPES, shellsOf, WEAPONS, withShell, type Binding, type WeaponDef, type WeaponId } from '../content/weapons';
 import { integrityColor } from '../render/hud/cutaway';
 import { drawProfile, onHull, PROFILE_BOX, PROFILE_ORIGIN, type ProfileLabel, type ProfilePart } from '../render/depotProfile';
-import { CHAR_W, charsIn, clipText, firstFit, fitRow, LINE_H, wrapParts, wrapText } from '../render/text/textLayout';
+import { CHAR_W, charsIn, clipText, firstFit, fitRow, inline, LINE_H, wrapParts, wrapText } from '../render/text/textLayout';
+import { loanWarning, priceText, WARNING_CHOICES, warningLayout, type WarningChoice } from '../render/text/loanWarning';
 import { below, updateText, uiText, type TextStyle } from '../render/text/uiText';
 import { hex, PAL } from '../render/palette';
 import { allowedBindings, bayId, bayIndex, bayName, channelCost, deckId, deckIndex, deckName, defaultBindingFor, isRingMain, usesChannel } from '../sim/behemoth';
@@ -113,6 +114,12 @@ export class DepotScene extends Phaser.Scene {
   private selection: Selection = null;
   private hover: string | null = null;
   private confirmLeave = false;
+  /**
+   * The warning before a passed trial's weapon goes back (`loanWarning`), while it's up: the answer
+   * chosen (Enter gives it); null while it's down. Its buttons' boxes, to mark the one chosen.
+   */
+  private warning: WarningChoice | null = null;
+  private warningBoxes: Partial<Record<WarningChoice, Phaser.GameObjects.Rectangle>> = {};
   /** How tight the selection's panel is drawn (`fitPanel`): 0 in full, 1 without the part's description, 2 without its mount's line too. */
   private tight = 0;
   /** While the selection's panel is being drawn: `over` is set when something in it passes the panel's foot. */
@@ -161,6 +168,8 @@ export class DepotScene extends Phaser.Scene {
     this.selection = null;
     this.hover = null;
     this.confirmLeave = false;
+    this.warning = null;
+    this.warningBoxes = {};
     this.gone = false;
     this.stockScroll = 0;
     this.wheel = new WheelRows();
@@ -184,7 +193,9 @@ export class DepotScene extends Phaser.Scene {
     // A lent weapon to settle, or one still on trial, is the first thing shown.
     if (this.run.loan) this.selection = { kind: 'part', id: this.run.loan.slot };
 
+    // Under the warning the depot takes no input: its panel's buttons are the only thing to point at.
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (this.warning !== null) return;
       const id = this.partAt(p.worldX, p.worldY);
       if (id !== this.hover) {
         this.hover = id;
@@ -192,25 +203,38 @@ export class DepotScene extends Phaser.Scene {
       }
     });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (over.length > 0) return;
+      if (over.length > 0 || this.warning !== null) return;
       const id = this.partAt(p.worldX, p.worldY);
       if (id) this.select({ kind: 'part', id });
     });
     this.input.on('wheel', (p: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number) => {
       const a = this.stockArea;
+      if (this.warning !== null) return;
       if (p.worldX < a.x || p.worldX > a.x + a.w || p.worldY < a.y || p.worldY > a.y + a.h) return;
       const rows = this.wheel.step(dy, (p.event as WheelEvent).deltaMode);
       if (rows !== 0) this.scrollStock(rows);
     });
     const kb = this.input.keyboard!;
-    kb.on('keydown-ENTER', () => this.leave());
+    // Under the warning: Enter gives the answer chosen, Esc stays, the arrows and Tab choose.
+    kb.on('keydown-ENTER', () => (this.warning !== null ? this.answer(this.warning) : this.leave()));
     kb.on('keydown-Z', () => this.undo());
     kb.on('keydown-BACKSPACE', () => this.undo());
-    kb.on('keydown-ESC', () => this.select(null));
+    kb.on('keydown-ESC', () => (this.warning !== null ? this.answer('stay') : this.select(null)));
+    for (const [key, d] of [['LEFT', -1], ['UP', -1], ['RIGHT', 1], ['DOWN', 1], ['TAB', 1]] as const) kb.on(`keydown-${key}`, () => this.moveWarning(d));
     // The pad: a cursor (left stick, D-pad jumps between buttons and parts, A clicks), the right
-    // stick scrolls the For sale list, B clears the selection, Y undoes, Start rolls out.
+    // stick scrolls the For sale list, B clears the selection, Y undoes, Start rolls out. Under the
+    // warning the cursor jumps between its buttons, B and Back stay, and Start gives the answer chosen.
     new PadCursor(this, () => this.clickTargets(), (rows) => this.scrollStock(rows));
-    padMenu(this, { b: () => this.select(null), y: () => this.undo(), start: () => this.leave() }, () => this.refresh());
+    padMenu(
+      this,
+      {
+        b: () => (this.warning !== null ? this.answer('stay') : this.select(null)),
+        back: () => this.warning !== null && this.answer('stay'),
+        y: () => this.undo(),
+        start: () => (this.warning !== null ? this.answer(this.warning) : this.leave()),
+      },
+      () => this.refresh(),
+    );
     this.refresh();
   }
 
@@ -240,6 +264,10 @@ export class DepotScene extends Phaser.Scene {
   /** Centers of everything the pad cursor can jump to: the panel's buttons and the profile's parts. */
   private clickTargets(): { x: number; y: number }[] {
     const out: { x: number; y: number }[] = [];
+    if (this.warning !== null) {
+      for (const b of Object.values(this.warningBoxes)) out.push({ x: b.getBounds().centerX, y: b.getBounds().centerY });
+      return out;
+    }
     for (const o of this.ui) {
       if (!(o instanceof Phaser.GameObjects.Rectangle) || !o.input?.enabled) continue;
       const b = o.getBounds();
@@ -251,6 +279,7 @@ export class DepotScene extends Phaser.Scene {
 
   /** Moves the For sale list by `rows` (+ is down); nothing when it all fits or it's at the end. */
   private scrollStock(rows: number): void {
+    if (this.warning !== null) return;
     const next = clampScroll(this.stockScroll + rows, this.stockRows.total, this.stockRows.visible);
     if (next === this.stockScroll) return;
     this.stockScroll = next;
@@ -281,6 +310,7 @@ export class DepotScene extends Phaser.Scene {
   }
 
   private undo(): void {
+    if (this.warning !== null) return;
     const prev = this.history.pop();
     if (!prev) return;
     this.ctx = { ...this.ctx, run: prev };
@@ -289,17 +319,69 @@ export class DepotScene extends Phaser.Scene {
     this.refresh();
   }
 
+  /**
+   * Asked to roll out (Roll out, Enter, Start): first what unused actions trade in for, then, with a
+   * passed trial's weapon neither kept nor handed back, the warning that it goes back (opening on
+   * Stay); otherwise it rolls out.
+   */
   private leave(): void {
-    if (this.gone) return;
+    if (this.gone || this.warning !== null) return;
     if ((this.run.depot?.actions ?? 0) > 0 && !this.confirmLeave) {
       this.confirmLeave = true;
       this.refresh();
       return;
     }
+    if (loanWarning(this.run)) {
+      this.warning = 'stay';
+      this.refresh();
+      return;
+    }
+    this.rollOut();
+  }
+
+  /** Leaves the depot (`leaveDepot`: a passed loan not kept goes back, unused actions trade in). */
+  private rollOut(): void {
     this.gone = true;
     this.ctx = { ...this.ctx, run: leaveDepot(this.run) };
     checkpoint(this.ctx);
     enterNode(this, this.ctx);
+  }
+
+  /**
+   * The warning's answer: keep the weapon as the depot's own Keep it does, then roll out (refused
+   * while the salvage is short); hand it back by rolling out, as rolling out always did; or stay,
+   * the depot as it was with the lent weapon's mount selected.
+   */
+  private answer(choice: WarningChoice): void {
+    if (this.warning === null || this.gone) return;
+    if (choice === 'stay') {
+      this.warning = null;
+      this.select({ kind: 'part', id: this.run.loan!.slot });
+      return;
+    }
+    if (choice === 'keep') {
+      const kept = applyAction(this.run, { kind: 'keepLoan' });
+      if (kept === this.run) return;
+      this.ctx = { ...this.ctx, run: kept };
+    }
+    this.warning = null;
+    this.rollOut();
+  }
+
+  /** The warning's answer chosen moves `d` along its buttons (passing over Keep it while it can't be had); nothing while it's down. */
+  private moveWarning(d: -1 | 1): void {
+    if (this.warning === null) return;
+    const open = WARNING_CHOICES.filter((c) => c !== 'keep' || loanWarning(this.run)?.canKeep);
+    this.chooseWarning(open[(open.indexOf(this.warning) + d + open.length) % open.length]!);
+  }
+
+  /** Marks `choice` as the warning's answer chosen (the pointer over a button chooses it too). */
+  private chooseWarning(choice: WarningChoice): void {
+    this.warning = choice;
+    for (const [c, box] of Object.entries(this.warningBoxes)) {
+      if (c === choice) box.setStrokeStyle(1, hex(PAL.glow));
+      else box.setStrokeStyle();
+    }
   }
 
   /**
@@ -309,6 +391,12 @@ export class DepotScene extends Phaser.Scene {
    * twice while actions are left, the first time showing what they trade in for.
    */
   private botStep(): void {
+    // The warning before a passed trial's weapon goes back: the bot hands it back, as rolling out did before it.
+    if (this.warning !== null) {
+      botLog('depot', `hands back the ${this.run.loan!.weapon} at the warning: rolls out`);
+      this.answer('handBack');
+      return;
+    }
     let step = this.botRefused ? null : botDepotStep(this.run, botDriving()!);
     const q = step && quote(this.run, step.action);
     if (step && q && !q.ok) {
@@ -349,11 +437,46 @@ export class DepotScene extends Phaser.Scene {
     for (const o of this.ui) o.destroy();
     this.ui = [];
     this.loadText = null;
+    // The profile's labels outlive a redraw: any the warning hid come back (it hides them again while it's up).
+    for (const t of this.labels) t.setVisible(true);
     this.drawMachine();
     this.drawHeader();
     this.drawStock();
     this.fitPanel();
     this.drawFooter();
+    if (this.warning !== null) this.drawWarning();
+  }
+
+  /**
+   * The warning before a passed trial's weapon goes back (`render/text/loanWarning.ts`), over the
+   * depot dimmed behind it, in the depot's own buttons. The dimming takes every click meant for the
+   * depot under it. Drawn above the profile's labels, which are rebuilt on their own.
+   */
+  private drawWarning(): void {
+    const words = loanWarning(this.run);
+    if (!words) return;
+    const { width, height } = RESOLUTION;
+    const hint = `${keyLabel('Left/Right', 'D-pad')} - choose    ${keyLabel('Enter', 'A')} - answer    ${keyLabel('Esc', 'B')} - stay`;
+    const l = warningLayout(words, width, height, hint);
+    const start = this.ui.length;
+    // The depot's text the panel covers can't be seen: hidden, so none of it reads as under the warning's (the text audit).
+    const covered = new Phaser.Geom.Rectangle(l.panel.x, l.panel.y, l.panel.w, l.panel.h);
+    for (const t of [...this.ui, ...this.labels]) if (t instanceof Phaser.GameObjects.BitmapText && Phaser.Geom.Intersects.RectangleToRectangle(covered, t.getBounds())) t.setVisible(false);
+    this.ui.push(this.add.rectangle(0, 0, width, height, hex(PAL.hudBg), 0.85).setOrigin(0, 0).setInteractive());
+    this.ui.push(this.add.rectangle(l.panel.x, l.panel.y, l.panel.w, l.panel.h, hex(PAL.hudBg)).setOrigin(0, 0).setStrokeStyle(1, hex(PAL.hudDim)));
+    for (const r of l.rows) this.text(r.x, r.y, r.text, r.color, { width: r.width, lines: r.lines });
+    this.warningBoxes = {};
+    for (const b of l.buttons) {
+      // `button` puts its box first in `ui`.
+      const at = this.ui.length;
+      this.button(b.x, b.y, b.w, b.label, b.right, b.enabled, () => this.answer(b.choice));
+      if (!b.enabled) continue;
+      const box = this.ui[at] as Phaser.GameObjects.Rectangle;
+      box.on('pointerover', () => this.chooseWarning(b.choice));
+      this.warningBoxes[b.choice] = box;
+    }
+    this.chooseWarning(this.warning!);
+    for (const o of this.ui.slice(start)) (o as unknown as Phaser.GameObjects.Components.Depth).setDepth(10);
   }
 
   /**
@@ -515,7 +638,7 @@ export class DepotScene extends Phaser.Scene {
   private actionButton(x: number, y: number, w: number, label: string, action: DepotAction, short = false): number {
     const q = quote(this.run, action);
     if (q.ok && q.partial !== undefined) label = this.partialLabel(label, action, q.partial);
-    const right = q.ok ? (q.salvage > 0 ? String(q.salvage) : q.salvage < 0 ? `+${-q.salvage}` : 'free') : short ? (SHORT_REASON[q.reason] ?? q.reason) : q.reason;
+    const right = q.ok ? priceText(q.salvage) : short ? (SHORT_REASON[q.reason] ?? q.reason) : q.reason;
     let preview: BehemothSnapshot | undefined;
     if (LOAD_ACTIONS.has(action.kind)) {
       // Preview with salvage and actions to spare, so a refit you can't afford yet still shows.
@@ -887,6 +1010,14 @@ export class DepotScene extends Phaser.Scene {
     }
 
     const addon = s.addons.find((a) => a.id === id);
+    // The amphibious kit has nothing to repair or upgrade: what it does, and its removal.
+    if (addon && ADDONS[addon.id].kind === 'amphib') {
+      const def = ADDONS[addon.id];
+      y = this.para(x, y, def.name, PAL.hudText, 2, { scale: 2 });
+      y = this.addonInfo(x, y, def, null, false);
+      this.actionButton(x, y + 4, w, `Remove ${inline(def.name)}`, { kind: 'removeAddon', addon: addon.id });
+      return;
+    }
     if (addon && ADDONS[addon.id].kind !== 'mount') {
       const def = addonDef(s, addon.id);
       const d = damageOf(s, id)!;
@@ -1305,6 +1436,10 @@ function addonStats(def: AddonDef, c: ChassisDef): string[] {
       return [`Throws ${Math.round(def.chance * 100)}% of missiles homing on you off their lock`, `-${def.power} power/s`];
     case 'treads':
       return [`+${def.capacity} t capacity`, `+${def.hp} tread hp`, 'wider hull'];
+    case 'amphib': {
+      const pct = `${Math.round(WADING.amphib * 100)}%`;
+      return ['deep water: no tread wear', `deep: ${pct} min to cruise`, `shallow: ${pct} cruise to top`];
+    }
     case 'mount':
       return [slot ? `${slot.size} hardpoint, ${mountDesc(slot)}` : 'hardpoint'];
     case 'trailer':
@@ -1347,11 +1482,6 @@ function moduleStats(def: ModuleDef, drive: DriveKind, hangar: number): string[]
     case 'hunters':
       return [drones, `${def.magazines} magazines`, `-${def.power} power/s each`];
   }
-}
-
-/** A part's name inside a sentence: lowercased, but an initialism kept ("the ECM suite"). */
-function inline(name: string): string {
-  return name.replace(/^\S+/, (w) => (w.length > 1 && w === w.toUpperCase() ? w : w.toLowerCase())).replace(/ \S+/g, (w) => w.toLowerCase());
 }
 
 /** Where a mount fires, in words. */

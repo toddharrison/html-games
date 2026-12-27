@@ -109,6 +109,8 @@ export function schematicMarks(s: Schematic, b: BehemothState): SchematicMark[] 
     }
     const integrity = component(b, id);
     if (integrity) marks.push({ id, boxes, frac: fraction(integrity) });
+    // An add-on with no integrity of its own (the amphibious kit): whole while it's fitted.
+    else if (b.addons.some((a) => a.def.id === id)) marks.push({ id, boxes, frac: 1 });
   }
   return marks;
 }

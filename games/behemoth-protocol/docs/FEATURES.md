@@ -46,7 +46,7 @@ Terrain preview · Weapon lab · Text audit · The picture desk · Headless scre
 Behemoth movement · Eased steering · Mass and tread capacity · Overload eases to a floor · Camera-follow frame · Vertical scrolling
 
 ## [3. Terrain: chunks, rock, rivers, biomes, features, ground looks](features/03-terrain.md)
-Terrain chunks · Rock outcrops and ridges · Rock can't box a hull in · Rivers (terrain type 6) · Biome × approach recipes · Common terrain features · Biome terrain · Ground looks (seasons) · Run-over woods leave wreckage · Woods, hedges, crops, and lawns under the light · The ground under the light · Roads, walls, bridges, and cars under the light · Rock at different heights
+Terrain chunks · Rock outcrops and ridges · Rock can't box a hull in · Rivers (terrain type 6) · Biome × approach recipes · Common terrain features · Biome terrain · Ground looks (seasons) · Run-over woods leave wreckage · Woods, hedges, crops, and lawns under the light · The ground under the light · Roads, walls, bridges, and cars under the light · Rock at different heights · Trenches · Trenches, drawn
 
 ## [3. Terrain: settlements, roads, craters, the way forward, civilian traffic](features/03-settlements-and-roads.md)
 Settlements, roads, cars, and footbridges · Round craters, bridge edges, and painted dunes and drifts · The way forward: a wider lane, wider gaps, a ford on the lane, crossings that lead to it · Civilian traffic
@@ -115,7 +115,7 @@ Difficulty · Run length and the run setup · The hull choice · Title attract m
 The service record · The secret phrase
 
 ## [9. Run loop and saves: field trials](features/09-field-trials.md)
-Field trials
+Field trials · A warning before a passed trial's weapon goes back
 
 ## [9. Run loop and saves: No extraction, the endless run](features/09-no-extraction.md)
 No extraction · No extraction scores salvage · Survivors in No extraction · No extraction ramps five times faster
@@ -142,7 +142,7 @@ Sector map · Events · Events reworked: after battles only, nothing useless, up
 Depot · Trading actions in · Buying an action · Scrolling For sale list · Fitted weapons greyed out · Resale · Partial repair · Component upgrades (grades and mods) · A weapon of every size, and generations by sector · Outboard tread upgrades and the Auto link · Ram plow in the depot profile · The depot's profile: the exploded view · Depot actions by area, and Rearm all · The panel fits the smallest screen · Playtest bots at the map, the depot, and events
 
 ## [11. Add-ons, trailer, and drones](features/11-addons.md)
-Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Combat drones: losses, blasts, and levers · ECM suite · Deck bays · Add-ons, the trailer, and drones under the light
+Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Combat drones: losses, blasts, and levers · ECM suite · Deck bays · Add-ons, the trailer, and drones under the light · Amphibious kit
 
 ## [12. Rendering, HUD, and effects: the placeholder art, text, tile sheets, juice, pickups, smooth rendering, status visuals, damage, flames and smoke, the EMP pulse, the cursor](features/12-art-and-effects.md)
 Placeholder art and font · Text that can't leave its box · Biome tile sheets · Juice · Salvage pickups · Smooth rendering · Status visuals · Wrecked treads look broken · Damage particles pass · Flames and smoke (the flame layer) · EMP pulse on the ground · Mouse cursor outside battle
@@ -208,7 +208,7 @@ The composer's first revisions
 The col legno, baked · The struck voices, baked
 
 ## [14. Hulls: the hull model](features/14-hulls.md)
-Hull model · Playtest notes of Dec 10: the Lance's shoulders, the cupola, a main gun a hull
+Hull model · Playtest notes of Dec 10: the Lance's shoulders, the cupola, a main gun a hull · The scale: two world units to a metre
 
 ## [14. Hulls: the art, by chassis](features/14-hull-art.md)
 Hull art by chassis · The shared parts under the light

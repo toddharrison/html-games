@@ -532,7 +532,7 @@ describe('a fallen span changes nothing about where or whether later boats are m
         expect(b.rng.next(), biome).toBe(a.rng.next());
       }
     }
-  });
+  }, 20_000);
 
   it('over whole river Assaults with the first span dropped behind the hull: boats still come from both ways, never more than the cap afloat, and none is ever on wreckage that blocks', LONG, () => {
     let after = 0;

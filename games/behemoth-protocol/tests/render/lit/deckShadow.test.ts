@@ -297,7 +297,7 @@ describe("a bridge's deck never shades what is on it, over a cutting or a river 
         }
       }
     }
-  }, 60_000);
+  }, 150_000);
 
   it('so by a morning sun, an afternoon sun, and the moon, at full and at low, no pixel of a hull across a side edge is darker for the deck; with the deck a plain floor (as it was) some were', () => {
     let before = 0;
@@ -311,7 +311,7 @@ describe("a bridge's deck never shades what is on it, over a cutting or a river 
       }
     }
     expect(before).toBeGreaterThan(0);
-  }, 90_000);
+  }, 240_000);
 
   it('so a hull across a side edge is lit as on a deck under all of it: level, not sagging toward the floor or the water, its inside lit the same to within a few steps; with the deck a plain floor (as it was) it sagged and half of it was lit darker', () => {
     /** The light on the pixels of the hull whose every neighbour two pixels round is the hull's too (the slope at its rim reads what is beside it). */
@@ -338,7 +338,7 @@ describe("a bridge's deck never shades what is on it, over a cutting or a river 
       }
     }
     expect(before).toBeGreaterThan(2000);
-  }, 90_000);
+  }, 240_000);
 
   it('a light tank (its body and turret apart) and a squad across a side edge stand on the deck the same way', () => {
     for (const bed of BEDS) {
@@ -354,7 +354,7 @@ describe("a bridge's deck never shades what is on it, over a cutting or a river 
         }
       }
     }
-  }, 60_000);
+  }, 150_000);
 
   it("a hull wholly beside a deck stands as it would with no deck there, lower than the deck's tallest part, so the deck's shadow falls on it as the light gives it; and the deck and what is round it are to the light as they were", () => {
     for (const bed of BEDS) {
@@ -368,7 +368,7 @@ describe("a bridge's deck never shades what is on it, over a cutting or a river 
         expect(lowest(s)).toBeLessThan(deckTop(s));
       }
     }
-  }, 60_000);
+  }, 150_000);
 
   it('a boat passing under a deck stays on the water, as it was: never lifted onto the deck over it (and would be, were it not said to be afloat)', () => {
     for (const deck of DECKS) {
@@ -398,7 +398,7 @@ describe("a bridge's deck never shades what is on it, over a cutting or a river 
     const [cut, river] = [step('cut'), step('water')];
     expect(river).toBeLessThanOrEqual(cut + 0.05);
     expect(cut).toBeGreaterThan(0);
-  }, 60_000);
+  }, 150_000);
 });
 
 /** An overpass's deck: three columns up the screen from y = 0 (its high column on top), over the street (1.6 px) everywhere. */

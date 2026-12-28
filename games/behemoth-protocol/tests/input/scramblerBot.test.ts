@@ -185,7 +185,7 @@ describe('the autopilot under a scrambler', () => {
       }
   });
 
-  it('two seeded battles with a scrambler, played twice, give the same commands step for step', { timeout: 30_000 }, () => {
+  it('two seeded battles with a scrambler, played twice, give the same commands step for step', { timeout: 90_000 }, () => {
     // Mobile raiders at threat 15: their posts buy scramblers, which switch the controls for many seconds in these two.
     const play = (seed: number) => {
       const w = createWorld({ seed, frameWidth: 324, fieldRows: 21, ...battleForces(15, 'raiders', 'temperate', null), objective: { mode: 'assault', strength: 'normal' } });

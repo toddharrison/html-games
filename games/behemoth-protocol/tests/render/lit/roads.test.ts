@@ -6,9 +6,9 @@ import { matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { hashOf, oldPicture, oldSheets } from '../../../src/render/lit/old';
 import { rgbaOf } from '../../../src/render/lit/picture';
-import { FAMILY } from '../../../src/render/lit/terrain/roads';
+import { FAMILY, wreckSheet, wrecksFor } from '../../../src/render/lit/terrain/roads';
 import { LOOKS, lookPalette } from '../../../src/render/looks';
-import { frameName, sheetFrameNames, TILE } from '../../../src/render/views/tileFrames';
+import { frameName, sheetFrameNames, TILE, WRECK_KINDS } from '../../../src/render/views/tileFrames';
 
 /** Roads, walls, bridges, and cars as lit pictures (render/lit/terrain/roads.ts): what is particular to them. */
 
@@ -39,6 +39,20 @@ const SUNK_BEFORE: Record<string, [string, string]> = {
   sunk_plank2: ['f31073f2', '2d0e9549'],
   sunk_plank3: ['3a743bb9', 'ab4df404'],
 };
+
+/** The road bridges' wrecks in the water, lit, in temperate spring, as they were before the wrecks on dry ground were drawn beside them (the tree at e8bdf05). */
+const ROAD_SUNK_BEFORE: Record<string, string> = {
+  sunk_deck0: '665f9500',
+  sunk_deck1: 'f4e0aa62',
+  sunk_deck2: '70762385',
+  sunk_deck3: '12e42be5',
+  sunk_slab0: 'd9a08058',
+  sunk_slab1: 'b4c4f573',
+  sunk_slab2: '7eb23f7c',
+  sunk_slab3: 'df3d522e',
+};
+/** Every wreck on dry ground, by its frame and the wreck in the water it is drawn from. */
+const DRY = WRECK_KINDS.flatMap((kind) => [0, 1, 2, 3].map((v) => ({ dry: frameName.dryWreck(kind, v), wet: `sunk_${kind}${v}` })));
 
 /**
  * Two frames that join along an edge (`side`: b lies above a, or to its right) meet at the same
@@ -240,6 +254,59 @@ describe('roads, walls, bridges, and cars as lit pictures', () => {
         if (name.startsWith('w') ) expect(c, name).not.toBe(concreteHi);
       }
     }
+  });
+
+  it("lays a bridge's wreck on dry or frozen ground low and solid, every panel where the wreck in the water has it at its height and nothing over it, no foam, and the ground's own picture showing between, on every biome's and look's sheet of them", () => {
+    for (const { biome, look } of EVERY) {
+      const pal = lookPalette(biome, look);
+      const foam = [pal.foam, '#ffffff'].map((c) => rgbaOf(c).slice(0, 3).join(','));
+      const wrecks = wrecksFor(biome, look);
+      const water = own(biome, look).tiles;
+      expect([...wrecks.keys()].sort(), `${biome} ${look.id}`).toEqual(DRY.map((d) => d.dry).sort());
+      expect(wreckSheet(`${biome}_${look.id}`)).toBe(`lit_wrecks_${biome}_${look.id}`);
+      for (const { dry, wet } of DRY) {
+        const [pic, sunk] = [wrecks.get(dry)!, water.get(wet)!];
+        const name = `${biome} ${look.id} ${dry}`;
+        expect([pic.w, pic.h], name).toEqual([TILE, TILE]);
+        expect(pic.under, name).toBeUndefined();
+        expect(top(pic), name).toBeGreaterThan(0);
+        expect(top(pic), name).toBeLessThanOrEqual(top(sunk) + 1e-4);
+        let open = 0;
+        for (let y = 0; y < TILE; y++) {
+          for (let x = 0; x < TILE; x++) {
+            const i = y * TILE + x;
+            // A panel (anything of the wreck standing out of the water) lies where it lies in the water, as high, and solid.
+            if (sunk.height[i]! > 0) {
+              expect(opaqueAt(pic, x, y), `${name} ${x},${y}`).toBe(true);
+              expect(at(pic, x, y), `${name} ${x},${y}`).toBeCloseTo(sunk.height[i]!, 5);
+            }
+            if (!opaqueAt(pic, x, y)) {
+              open++;
+              continue;
+            }
+            expect(pic.rgba[i * 4 + 3], name).toBe(255);
+            expect(at(pic, x, y), `${name} ${x},${y}: nothing lies flat at the ground's own level`).toBeGreaterThan(0);
+            expect(foam, name).not.toContain(Array.from(pic.rgba.slice(i * 4, i * 4 + 3)).join(','));
+          }
+        }
+        // The ground under it shows between its panels.
+        expect(open, name).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("leaves the tile sheets as they were: no wreck on dry ground is on them, and the road bridges' wrecks in the water are byte for byte what they were", () => {
+    for (const biome of BIOME_IDS) expect([...sheetFrameNames(biome).tiles, ...sheetFrameNames(biome).clumps].filter((n) => n.startsWith('dry_'))).toEqual([]);
+    for (const { tiles } of EVERY.map(({ biome, look }) => own(biome, look))) expect([...tiles.keys()].filter((n) => n.startsWith('dry_'))).toEqual([]);
+    expect(Object.fromEntries(Object.keys(ROAD_SUNK_BEFORE).map((name) => [name, pin(tile(name))]))).toEqual(ROAD_SUNK_BEFORE);
+  });
+
+  it('makes the wrecks on dry ground the same bytes twice', async () => {
+    const pins = (m: ReadonlyMap<string, LitPicture>) => [...m].map(([name, pic]) => `${name} ${pin(pic)}`);
+    const first = EVERY.map(({ biome, look }) => pins(wrecksFor(biome, look)));
+    vi.resetModules();
+    const again = await import('../../../src/render/lit/terrain/roads');
+    expect(EVERY.map(({ biome, look }) => pins(again.wrecksFor(biome, look)))).toEqual(first);
   });
 
   it('makes the same bytes twice', () => {

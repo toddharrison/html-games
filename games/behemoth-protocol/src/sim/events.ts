@@ -166,8 +166,11 @@ export type SimEvent =
   | { type: 'tileChanged'; col: number; row: number; state: TileState; mat: MaterialId }
   /** A civilian car (sim/civilians.ts) pulls out to flee, or is run down. */
   | { type: 'civilian'; what: 'flees' | 'crushed'; x: number; y: number }
-  /** A whole bridge span came down (shot out, or overloaded). */
-  | { type: 'bridgeCollapse'; x: number; y: number; tiles: number; mat: MaterialId }
+  /**
+   * A whole bridge span came down (shot out, or overloaded). `dry`: none of it fell into water (every
+   * tile it lay over is not wet: a wadi's bed, solid ice), so nothing splashes; absent on any fall into water.
+   */
+  | { type: 'bridgeCollapse'; x: number; y: number; tiles: number; mat: MaterialId; dry?: true }
   /** The machine drove into something; `trailer` when it was the trailer in tow that met it. */
   | { type: 'collision'; obstacle: ObstacleClass; x: number; y: number; trailer?: true }
   /** Armor grinding along rock: sparks at the contact point. */

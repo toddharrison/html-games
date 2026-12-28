@@ -120,6 +120,9 @@ describe('cuesFor', () => {
     expect(sounds({ ...ev, mat: 'ground' })).toEqual([]);
     // A bridge giving way under the hull: masonry or girders, then the splash.
     expect(sounds({ type: 'bridgeCollapse', x: 0, y: 0, tiles: 9, mat: 'bridge' })).toEqual(['collapse', 'splash']);
+    // Onto dry or frozen ground: the same collapse, no splash.
+    expect(sounds({ type: 'bridgeCollapse', x: 0, y: 0, tiles: 9, mat: 'bridge', dry: true })).toEqual(['collapse']);
+    expect(cuesFor({ type: 'bridgeCollapse', x: 0, y: 0, tiles: 9, mat: 'bridge', dry: true }, context())[0]).toEqual(cuesFor({ type: 'bridgeCollapse', x: 0, y: 0, tiles: 9, mat: 'bridge' }, context())[0]);
   });
 
   it('plays harder rams louder and ignores trivial ones', () => {

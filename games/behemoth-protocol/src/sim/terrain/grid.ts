@@ -1,4 +1,4 @@
-import { draftSpeed, hoverable, isLine, MATERIALS, skiable, walkerSpeed, type MaterialId, type TileState, type UnitMobility } from '../../content/terrain';
+import { draftSpeed, hoverable, isLine, isWet, MATERIALS, skiable, walkerSpeed, type MaterialId, type TileState, type UnitMobility } from '../../content/terrain';
 import type { EnemyId } from '../../content/enemies';
 import type { ObstacleClass } from '../../content/obstacles';
 import { BEARING, SKI, TERRAIN_GEN, WALKER } from '../../content/tuning';
@@ -58,6 +58,16 @@ export interface Underfoot {
   grip: number;
   /** The HUD's speed tag for what it's in (FORD, WADE, DRIFT, ICE), or null on firm ground. */
   label: string | null;
+}
+
+/**
+ * What a fallen span's tile becomes: what it was built over, unless that gives way under weight
+ * (thin ice, `bearing.give` 'crack'), which a falling span goes through into what it breaks to
+ * (open water), the wreck lying there as in any river.
+ */
+function fallenOnto(under: MaterialId | undefined): MaterialId | undefined {
+  const def = under && MATERIALS[under];
+  return def && def.bearing?.give === 'crack' && def.breaksTo && def.breaksTo !== 'under' ? def.breaksTo : under;
 }
 
 /** Below this traction the HUD tags the speed ICE. */
@@ -496,7 +506,8 @@ export class Terrain {
     // An armored train's line: enemy fire never breaks it, and nothing does under the train.
     if (isLine(t.mat) && (!credit || this.shielded(col, row, t.mat))) return;
     if (def.maxHp <= 0) {
-      if (def.scars !== undefined && amount >= def.scars) this.turnInto(col, row, t, 'crater', 'destroyed', events);
+      // A fallen span lies where it fell for the rest of the battle: the ground under it takes no crater.
+      if (def.scars !== undefined && amount >= def.scars && !t.sunk) this.turnInto(col, row, t, 'crater', 'destroyed', events);
       return;
     }
     if (t.state === 'destroyed' || t.state === 'flattened') return;
@@ -628,6 +639,7 @@ export class Terrain {
     let sx = 0;
     let sy = 0;
     let n = 0;
+    let wet = false;
     while (queue.length) {
       const [c, r] = queue.pop()!;
       const key = `${c},${r}`;
@@ -636,12 +648,13 @@ export class Terrain {
       const t = standingAt(c, r);
       if (!t) continue;
       this.knockDown(c, r, t, 'destroyed', events, false);
+      wet ||= isWet(t.mat);
       sx += c;
       sy += r;
       n++;
       queue.push([c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]);
     }
-    if (n > 0) events.push({ type: 'bridgeCollapse', x: (sx / n + 0.5) * TS, y: (sy / n + 0.5) * TS, tiles: n, mat });
+    if (n > 0) events.push({ type: 'bridgeCollapse', x: (sx / n + 0.5) * TS, y: (sy / n + 0.5) * TS, tiles: n, mat, ...(wet ? {} : { dry: true as const }) });
   }
 
   /**
@@ -652,11 +665,11 @@ export class Terrain {
     const def = MATERIALS[t.mat];
     if (credit) this.razed(col, row, t, t.state);
     if (def.explodes) this.blasts.push({ x: (col + 0.5) * TS, y: (row + 0.5) * TS, ...def.explodes });
-    const next = def.breaksTo === 'under' ? t.under : def.breaksTo;
+    const next = def.breaksTo === 'under' ? fallenOnto(t.under) : def.breaksTo;
     if (next) {
       const was = t.mat;
       this.turnInto(col, row, t, next, state, events);
-      // A bridge falls into its river: its wreckage lies there.
+      // A bridge falls into its river (or onto its dry bed, or its ice): its wreckage lies there.
       if (def.breaksTo === 'under') t.sunk = was;
       return;
     }

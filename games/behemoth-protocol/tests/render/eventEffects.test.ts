@@ -298,6 +298,11 @@ describe('the ground', () => {
     expect(calls({ type: 'bridgeCollapse', ...at, tiles: 4, mat: 'footbridge' })).toEqual(['fx.buildingCollapse(5, 6)', 'fx.splash(5, 6, 14)']);
   });
 
+  it('a span that fell onto dry or frozen ground comes down and jolts as one into water does, with no splash', () => {
+    expect(calls({ type: 'bridgeCollapse', ...at, tiles: 4, mat: 'bridge', dry: true })).toEqual(['fx.buildingCollapse(5, 6)', 'cam.shake(220, 3)']);
+    expect(calls({ type: 'bridgeCollapse', ...at, tiles: 4, mat: 'lightBridge', dry: true })).toEqual(['fx.buildingCollapse(5, 6)', 'cam.shake(220, 3)']);
+  });
+
   it('a ram throws debris, jolts the plow (or the trailer, with its row on the HUD), and shakes by what was hit', () => {
     expect(calls({ type: 'collision', obstacle: 'heavy', ...at })).toEqual(['fx.plow(5, 6, true)', 'hull.onRam()', 'cam.shake(140, 2.8)']);
     expect(calls({ type: 'collision', obstacle: 'light', ...at })).toEqual(['fx.plow(5, 6, false)', 'hull.onRam()', 'cam.shake(140, 0.525)']);
@@ -572,7 +577,10 @@ const ROLLS: { [K in keyof typeof EFFECTS]: readonly (readonly [rolls: number, e
     [0, { type: 'tileChanged', col: 1, row: 1, state: 'destroyed', mat: 'building' }],
     [0, { type: 'tileChanged', col: 1, row: 1, state: 'destroyed', mat: 'thinIce' }],
   ],
-  bridgeCollapse: [[0, { type: 'bridgeCollapse', ...at, tiles: 4, mat: 'bridge' }]],
+  bridgeCollapse: [
+    [0, { type: 'bridgeCollapse', ...at, tiles: 4, mat: 'bridge' }],
+    [0, { type: 'bridgeCollapse', ...at, tiles: 4, mat: 'bridge', dry: true }],
+  ],
   civilian: [
     [1, { type: 'civilian', what: 'crushed', ...at }],
     [0, { type: 'civilian', what: 'flees', ...at }],

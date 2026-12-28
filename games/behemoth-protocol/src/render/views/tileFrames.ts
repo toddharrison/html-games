@@ -1,6 +1,6 @@
 import type { BiomeId } from '../../content/biomes';
 import { HALL_STYLES, ROAD_STYLES, SPARSE_TREES, STRUCTURES, structuresOf, TREE_IDS, type RoadStyle, type StructureId, type TileArt, type TreeId } from '../../content/structures';
-import { MATERIALS } from '../../content/terrain';
+import { isWet, MATERIALS, type MaterialId } from '../../content/terrain';
 import { TERRAIN_GEN } from '../../content/tuning';
 import { hashSeed } from '../../sim/rng';
 import { BEND, LINK, type Tile } from '../../sim/terrain';
@@ -357,9 +357,7 @@ export function tileFrame(t: Tile, shimmer: number, around?: Around): string {
     case 'water':
       // The water is painted in the ground layer (render/views/ground.ts); its tile is the ripples, or the
       // wreckage of a bridge that fell into it: a road bridge's deck in slabs or lengths, a rail bridge's girders, or a footbridge's planks.
-      if (t.sunk === 'lightBridge') return frameName.sunkDeck(t.variant & 3);
-      if (t.sunk === 'bridge') return frameName.sunkSlab(t.variant & 3);
-      if (t.sunk) return `sunk_${MATERIALS[t.sunk].debris === 'metal' ? 'girder' : 'plank'}${t.variant & 3}` as TileFrame;
+      if (t.sunk) return `sunk_${wreckKind(t.sunk)}${t.variant & 3}`;
       return `${t.mat}${v1 ^ shimmer}` as TileFrame;
     case 'crater': {
       const p = around ? craterPiece(around, t.variant) : { size: 1, dc: 0, dr: 0, v: t.variant % CRATER_VARIANTS[1] };
@@ -487,6 +485,29 @@ export function tileOverlay(t: Tile, around?: Around): string | null {
 }
 
 
+/**
+ * What a fallen bridge's wreck is drawn as, by the bridge (`Tile.sunk`): a light road bridge's lengths
+ * of deck, a girder road bridge's slabs, a rail bridge's slab and girders, a footbridge's planks.
+ */
+export type WreckKind = 'deck' | 'slab' | 'girder' | 'plank';
+export const WRECK_KINDS: readonly WreckKind[] = ['deck', 'slab', 'girder', 'plank'];
+
+function wreckKind(sunk: MaterialId): WreckKind {
+  if (sunk === 'lightBridge') return 'deck';
+  if (sunk === 'bridge') return 'slab';
+  return MATERIALS[sunk].debris === 'metal' ? 'girder' : 'plank';
+}
+
+/**
+ * A bridge's wreck lying on ground that is not wet (a wadi's bed, solid ice; whatever a span fell
+ * onto that `isWet` says is dry), or null: drawn over that ground's own frame, which shows between
+ * its panels (`frameName.dryWreck`, on the look's own sheet of them, render/lit/terrain/roads.ts
+ * `wrecksFor`). A wreck in water is the water tile's own frame (`tileFrame`).
+ */
+export function dryWreck(t: Tile): string | null {
+  return t.sunk && !isWet(t.mat) ? frameName.dryWreck(wreckKind(t.sunk), t.variant & 3) : null;
+}
+
 /** Settlement frame names (SPEC §4.6 "Settlements"); each takes `.d` once damaged. `Tile.links` bits are screen directions too (ahead is up). */
 export const frameName = {
   /** A piece of a structure's footprint. */
@@ -514,6 +535,8 @@ export const frameName = {
   sunkDeck: (v: number) => `sunk_deck${v}`,
   /** A girder road bridge's wreck in the river (the river's section 3): slabs of its deck and its girders, by the tile's variant; as `sunkDeck`, not in `TILE_FRAMES`. */
   sunkSlab: (v: number) => `sunk_slab${v}`,
+  /** A bridge's wreck lying on dry or frozen ground (`dryWreck`), by its kind and the tile's variant (0–3): on a sheet of its own, never the tile sheet. */
+  dryWreck: (kind: WreckKind, v: number) => `dry_${kind}${v}`,
   /** A piece of a trench (SPEC §4.5 "Trenches"), by the trench tiles beside it (`trenchLinks`) and its variant; as `sunkDeck`, not in `TILE_FRAMES`, so it goes after every other frame on the sheet. */
   trench: (links: number, v: number) => `tr.${links}.${v}`,
 };

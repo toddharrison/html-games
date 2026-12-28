@@ -12,7 +12,7 @@ import { sightRadius } from '../../sim/conditions';
 import type { World } from '../../sim/world';
 import { viewX, viewY } from '../../viewTransform';
 import { hashSeed } from '../../sim/rng';
-import { BASE_FRAME, LIT_POSTS, LIT_ROCKS, litOverlays, litSheet, makeLitSet, MIDDLE, rockChoice, rocksFor, rockSheet, stepSheet, stepsFor, type LitPicture, type LitSheet } from '../lit';
+import { BASE_FRAME, LIT_POSTS, LIT_ROCKS, litOverlays, litSheet, makeLitSet, MIDDLE, rockChoice, rocksFor, rockSheet, stepSheet, stepsFor, wreckSheet, wrecksFor, type LitPicture, type LitSheet } from '../lit';
 import { lightOnce, pictureOnce, setOnce, sheetOnce } from '../lit/once';
 import { armorKeys, armorSet } from '../lit/armor';
 import { HEIGHTS } from '../lit/heights';
@@ -125,7 +125,7 @@ export class LightPilot {
   private readonly once = setOnce(this.set, litOverlays());
   /** A biome and look's two terrain sheets lit once, made when a battle at off first needs them. */
   private readonly onceSheets = new Map<string, LitSheet>();
-  /** A biome and look's boulders at their other heights (`rocksFor`) and its steps' bands (`stepsFor`) lit once, by the key of their texture, made when a battle at off first needs them. */
+  /** A biome and look's boulders at their other heights (`rocksFor`), its steps' bands (`stepsFor`), and its dry wrecks (`wrecksFor`) lit once, by the key of their texture, made when a battle at off first needs them. */
   private readonly onceLooks = new Map<string, ReadonlyMap<string, LitPicture>>();
   /** Which pictures a texture holds now: the lit ones, for the light to work over (true), or lit once (false). */
   private readonly holds = new WeakMap<Phaser.Textures.Texture, boolean>();
@@ -203,11 +203,13 @@ export class LightPilot {
           if (textures.exists(key) && this.holds.get(textures.get(key)) !== worked) this.put(textures, key, litSheet(biome, look)[part], (worked ? litSheet(biome, look) : this.sheetOnce(biome, look))[part], worked, false);
         }
         if (!textures.exists(`clumps_${biome}_${look.id}`)) continue;
-        for (const [key, frames] of [
-          [rockSheet(`${biome}_${look.id}`), rocksFor(biome, look)],
-          [stepSheet(`${biome}_${look.id}`), stepsFor(biome, look)],
+        for (const [key, frames, edges] of [
+          [rockSheet(`${biome}_${look.id}`), rocksFor(biome, look), 'clear'],
+          [stepSheet(`${biome}_${look.id}`), stepsFor(biome, look), 'clear'],
+          // A wreck on dry ground is lit once as the wreck in the water is, a tile that joins its neighbours.
+          [wreckSheet(`${biome}_${look.id}`), wrecksFor(biome, look), 'repeat'],
         ] as const)
-          this.own(textures, key, frames, worked ? frames : this.lookOnce(key, frames), worked);
+          this.own(textures, key, frames, worked ? frames : this.lookOnce(key, frames, edges), worked);
       }
     }
     for (const key of OWN_SHEETS) this.own(textures, key, this.set.get(key)!, worked ? this.set.get(key)! : this.once.get(key)!, worked);
@@ -253,10 +255,10 @@ export class LightPilot {
     this.put(textures, key, lit, worked ? lit : once, worked, litOverlays().has(key), kind);
   }
 
-  /** A look's own sheet (its boulders at their other heights, its steps' bands) lit once, made the first time it is asked for, and kept. */
-  private lookOnce(key: string, frames: ReadonlyMap<string, LitPicture>): ReadonlyMap<string, LitPicture> {
+  /** A look's own sheet (its boulders at their other heights, its steps' bands, its dry wrecks) lit once, made the first time it is asked for, and kept. */
+  private lookOnce(key: string, frames: ReadonlyMap<string, LitPicture>, edges: 'clear' | 'repeat'): ReadonlyMap<string, LitPicture> {
     let once = this.onceLooks.get(key);
-    if (!once) this.onceLooks.set(key, (once = new Map([...frames].map(([name, pic]) => [name, pictureOnce(pic)]))));
+    if (!once) this.onceLooks.set(key, (once = new Map([...frames].map(([name, pic]) => [name, pictureOnce(pic, edges)]))));
     return once;
   }
 

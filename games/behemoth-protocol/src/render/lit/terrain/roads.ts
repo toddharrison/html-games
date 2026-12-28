@@ -1,8 +1,9 @@
+import type { BiomeId } from '../../../content/biomes';
 import { ROAD_STYLES, type RoadStyle } from '../../../content/structures';
 import { Rng } from '../../../sim/rng';
-import type { Pal } from '../../looks';
+import { lookPalette, type Look, type Pal } from '../../looks';
 import { shadeOf } from '../../oldPictures/structureArt';
-import { BEND_W, BENDS, CLUMP, frameName, TILE, TILE_FRAMES, type TileFrame } from '../../views/tileFrames';
+import { BEND_W, BENDS, CLUMP, frameName, TILE, TILE_FRAMES, WRECK_KINDS, type TileFrame, type WreckKind } from '../../views/tileFrames';
 import type { LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { dome, paint, type LitPainter, type LitPicture } from '../picture';
@@ -21,7 +22,8 @@ import { scorch } from './woods';
  * **Open air:** a bridge's deck, a rail bridge's, and a footbridge's stand over the water with air
  * under them (`LitPicture.under`), so a low sun throws the deck's shadow on the water beside it and
  * lights under it. A damaged deck's holes are open to the water (see-through: the painted river shows).
- * A fallen bridge lies in the water, solid.
+ * A fallen bridge lies in the water, solid; one fallen onto dry or frozen ground lies on it, the same
+ * panels with no foam, on a look's sheet of its own (`wrecksFor`).
  */
 
 const R = HEIGHTS.road;
@@ -363,9 +365,12 @@ function foot(overShallows: boolean, damaged: boolean, pal: Pal, rng: Rng): LitP
  * half under (`girder`); a footbridge, planks adrift and perhaps a post stub (`plank`); a girder
  * road bridge, great slabs of its deck tipped and jammed across the tile, girders bent over them
  * (`slab`); a light road bridge, lengths of its deck tipped and jammed, and its posts (`deck`).
- * Foam where each breaks the surface.
+ * Foam where each breaks the surface. `dry`: the same wreck lying on dry or frozen ground, from the
+ * same rolls: where foam would be on the water, a chip of it (rubble, or a splinter of a wooden deck)
+ * lies on the ground; where it would be on the wreck, nothing. The ground's own picture shows between.
  */
-function sunk(kind: 'girder' | 'plank' | 'slab' | 'deck', v: number, pal: Pal, rng: Rng): LitPicture {
+function sunk(kind: WreckKind, v: number, pal: Pal, rng: Rng, dry = false): LitPicture {
+  const chip = kind === 'slab' || kind === 'girder' ? [pal.rubble, pal.rubbleDark] : [pal.plank, pal.plankDark];
   return paint(TILE, TILE, (p) => {
     const slab = (x0: number, y0: number, w: number, h: number, skew: number) => {
       for (let y = 0; y < h; y++) {
@@ -374,10 +379,15 @@ function sunk(kind: 'girder' | 'plank' | 'slab' | 'deck', v: number, pal: Pal, r
       }
       p.speckle(rng, x0, y0, w, h, 4, pal.girderHi);
     };
-    // Foam on the water at its foot, or splashed on what stands there.
+    // Foam on the water at its foot, or splashed on what stands there; on dry ground, chips at its foot.
     const foam = (x: number, y: number, n: number) => {
       for (let i = 0; i < n; i++) {
-        const [fx, fy, color] = [x + rng.int(-2, 2), y + rng.int(-1, 1), rng.chance(0.6) ? pal.foam : '#ffffff'];
+        const [fx, fy, light] = [x + rng.int(-2, 2), y + rng.int(-1, 1), rng.chance(0.6)];
+        if (dry) {
+          if (!p.opaque(fx, fy)) p.px(fx, fy, light ? chip[0]! : chip[1]!, S.chip);
+          continue;
+        }
+        const color = light ? pal.foam : '#ffffff';
         if (p.opaque(fx, fy)) p.mark(fx, fy, color);
         else p.px(fx, fy, color, 0);
       }
@@ -538,6 +548,34 @@ function car(vertical: boolean, v: number, state: number, pal: Pal, rng: Rng): L
   });
 }
 
+/** A biome and look's sheet of the wrecks of bridges fallen onto dry or frozen ground (`wrecksFor`; the light pilot puts them on a texture of this key). */
+export const wreckSheet = (sheet: string): string => `lit_wrecks_${sheet}`;
+
+const wreckLooks = new Map<string, ReadonlyMap<string, LitPicture>>();
+
+/**
+ * A biome and look's wrecks of bridges fallen onto ground that is not wet (`wreckSheet`), framed
+ * `frameName.dryWreck(kind, v)`: each the wreck in the water from the same seed (`sunk`), dry. The
+ * terrain view lays one over the tile's own frame (render/views/tileFrames.ts `dryWreck`). Made the
+ * first time a battle in that look needs them, and kept.
+ */
+export function wrecksFor(biome: BiomeId, look: Look): ReadonlyMap<string, LitPicture> {
+  const id = `${biome}_${look.id}`;
+  let frames = wreckLooks.get(id);
+  if (frames) return frames;
+  const pal = lookPalette(biome, look);
+  frames = new Map(WRECK_KINDS.flatMap((kind) => [0, 1, 2, 3].map((v) => [frameName.dryWreck(kind, v), sunk(kind, v, pal, wreckSeed(kind, v), true)] as const)));
+  wreckLooks.set(id, frames);
+  return frames;
+}
+
+/** The seed a wreck's picture is drawn from, in the water and dry alike: a rail bridge's and a footbridge's the old sheet's (`tilePieces`), a road bridge's their own. */
+function wreckSeed(kind: WreckKind, v: number): Rng {
+  if (kind === 'deck') return new Rng(6980 + v);
+  if (kind === 'slab') return new Rng(6990 + v);
+  return new Rng(1000 + TILE_FRAMES.indexOf(`sunk_${kind}${v}` as TileFrame) * 77);
+}
+
 export const FAMILY: LitFamily = {
   id: 'roads',
   title: 'Roads, walls, bridges, and cars',
@@ -560,15 +598,10 @@ export const FAMILY: LitFamily = {
     for (let edges = 0; edges < 4; edges++) {
       for (const rails of [false, true]) for (const d of [false, true]) tiles.set(frameName.railBridge(edges, rails, d), deck(false, d, edges, rails, pal, new Rng(6950)));
     }
-    for (const kind of ['girder', 'plank'] as const) {
-      for (let v = 0; v < 4; v++) {
-        const name = `sunk_${kind}${v}` as TileFrame;
-        tiles.set(name, sunk(kind, v, pal, seed(name)));
-      }
-    }
+    for (const kind of ['girder', 'plank'] as const) for (let v = 0; v < 4; v++) tiles.set(`sunk_${kind}${v}`, sunk(kind, v, pal, wreckSeed(kind, v)));
     for (let v = 0; v < 4; v++) {
-      tiles.set(frameName.sunkDeck(v), sunk('deck', v, pal, new Rng(6980 + v)));
-      tiles.set(frameName.sunkSlab(v), sunk('slab', v, pal, new Rng(6990 + v)));
+      tiles.set(frameName.sunkDeck(v), sunk('deck', v, pal, wreckSeed('deck', v)));
+      tiles.set(frameName.sunkSlab(v), sunk('slab', v, pal, wreckSeed('slab', v)));
     }
     for (const s of [false, true]) for (const d of [false, true]) tiles.set(frameName.footbridge(s, d), foot(s, d, pal, new Rng(6500 + (s ? 1 : 0))));
     const clumps = new Map<string, LitPicture>();

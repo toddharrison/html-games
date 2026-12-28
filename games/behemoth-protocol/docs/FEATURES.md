@@ -51,7 +51,7 @@ Terrain chunks · Rock outcrops and ridges · Rock can't box a hull in · Rivers
 ## [3. Terrain: settlements, roads, craters, the way forward, civilian traffic](features/03-settlements-and-roads.md)
 Settlements, roads, cars, and footbridges · Round craters, bridge edges, and painted dunes and drifts · The way forward: a wider lane, wider gaps, a ford on the lane, crossings that lead to it · Civilian traffic
 
-## [3. Terrain: the city, its second pass, its look cleaned up, buildings that let rounds by](features/03-city.md)
+## [3. Terrain: the city, its second pass, bridges that fall in a city, its look cleaned up, buildings that let rounds by](features/03-city.md)
 The city: one district to a chunk, a boulevard down the lane, new buildings, rail lines · The city, second pass: planting, gravel and cross rails, gun cars on sidings, a boulevard bridge, explosive buildings · The city's look, cleaned up · Low, open, and holed buildings let rounds by
 
 ## [3. Terrain: the buildings and the city under the light, street lamps, lit buildings](features/03-settlements-under-the-light.md)

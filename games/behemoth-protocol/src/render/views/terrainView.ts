@@ -6,12 +6,13 @@ import { TERRAIN_GEN } from '../../content/tuning';
 import { GroundPainter, groundKey } from './ground';
 import { RockHeights } from './rockHeights';
 import { rockSteps, stepSheet } from '../lit/terrain/rock';
+import { wreckSheet } from '../lit/terrain/roads';
 import { lightPilot, lightQuality } from '../light/lightSwitch';
 import { lookFor, lookPalette, type Look, type Pal } from '../looks';
 import { lookSheets } from '../oldPictures/tileArt';
-import { CLUMP, TILE, tileFrame, tileOverlay } from './tileFrames';
+import { CLUMP, dryWreck, TILE, tileFrame, tileOverlay } from './tileFrames';
 
-/** A bend's overlay lies on the ground: over the tiles, under everything that stands on them. */
+/** A bend's overlay, and a bridge's wreck on dry ground, lie on the ground: over the tiles, under everything that stands on them. */
 const BEND_DEPTH = 0.2;
 /** A step's band lies over the boulders (0.5): the taller one's foot, where it comes over the lower tile, is the band's face. */
 const STEP_DEPTH = 0.55;
@@ -183,7 +184,8 @@ export class TerrainView {
           column.imgs[row]!.setFrame(frame).setVisible(frame !== 'clear');
           if (t) this.light?.still(column.imgs[row]!, isFloor(t));
         }
-        const overlay = t ? tileOverlay(t, around) : null;
+        // A bridge fallen onto dry or frozen ground lies over that ground's own frame.
+        const overlay = t ? (tileOverlay(t, around) ?? dryWreck(t)) : null;
         if (column.overlayFrames[row] !== overlay) {
           column.overlayFrames[row] = overlay;
           column.overlays[row]?.destroy();
@@ -286,7 +288,12 @@ export class TerrainView {
     this.grounds.delete(ci);
   }
 
-  private makeOverlay(col: number, row: number, frame: string): Phaser.GameObjects.Image {
+  private makeOverlay(col: number, row: number, frame: string): Phaser.GameObjects.Image | null {
+    // A bridge's wreck on dry ground: square on its tile, from the look's sheet of them, where the light pilot has made it (not in the terrain preview).
+    if (frame.startsWith('dry_')) {
+      const key = wreckSheet(`${this.terrain.recipe.biome}_${this.look.id}`);
+      return this.scene.textures.exists(key) ? this.scene.add.image(row * TILE, -(col + 1) * TILE, key, frame).setOrigin(0, 0).setDepth(BEND_DEPTH) : null;
+    }
     // A bend's curve: the tile and half a tile either side of it.
     if (frame.startsWith('bend.')) {
       return this.scene.add

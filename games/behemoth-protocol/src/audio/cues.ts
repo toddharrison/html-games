@@ -323,10 +323,9 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
     }
     case 'bridgeCollapse': {
       const k = MATERIALS[ev.mat].bearing?.quiet ? 0.45 : 1;
-      return [
-        { sound: 'collapse', size: 1.4 * k, x: ev.x, y: ev.y },
-        { sound: 'splash', size: 1.2 * k, x: ev.x, y: ev.y },
-      ];
+      const collapse: Cue = { sound: 'collapse', size: 1.4 * k, x: ev.x, y: ev.y };
+      // A span that fell onto dry or frozen ground makes no splash.
+      return ev.dry ? [collapse] : [collapse, { sound: 'splash', size: 1.2 * k, x: ev.x, y: ev.y }];
     }
     case 'collision': {
       const size = RAM_SIZE[ev.obstacle];

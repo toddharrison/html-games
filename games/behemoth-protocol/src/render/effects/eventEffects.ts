@@ -476,10 +476,10 @@ export const EFFECTS: { [K in Drawn]: Handler<K> } = {
     else if (debris && debris !== 'ice' && down) c.fx.buildingCollapse(x, y);
   },
   bridgeCollapse(ev, c) {
-    // A footbridge goes with a splash, not a jolt.
+    // A footbridge goes with a splash, not a jolt; a span that fell onto dry or frozen ground, with no splash.
     const slight = MATERIALS[ev.mat].bearing?.quiet;
     c.fx.buildingCollapse(ev.x, ev.y);
-    c.fx.splash(ev.x, ev.y, (slight ? 8 : 18) + ev.tiles * 1.5);
+    if (!ev.dry) c.fx.splash(ev.x, ev.y, (slight ? 8 : 18) + ev.tiles * 1.5);
     if (!slight) shake(c, 220, 3);
   },
   civilian(ev, c) {

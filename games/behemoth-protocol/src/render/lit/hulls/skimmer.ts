@@ -4,7 +4,7 @@ import { PAL } from '../../palette';
 import type { Entry, LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { dome, inset, paint, type LitPicture } from '../picture';
-import { compositePlates, type HullPlates } from './kinds';
+import { compositePlates, paints, type HullPlates, type PlateCut } from './kinds';
 import { faceOf, topRows, wearSheet } from './shared';
 
 /**
@@ -106,8 +106,19 @@ export function skimmerPlates(): HullPlates {
       { arc: 'frontRight', keep: (x, y) => front(x, y) && !leftHalf(y), wear: [(x, y) => face(x, y) && x > seamAt(SEAMS[2], y) + 1 && !leftHalf(y), 3, 44] },
       { arc: 'rear', keep: rear, wear: [(x, y) => face(x, y) && x < seamAt(SEAMS[0], y) - 1, 3, 42] },
     ],
+    // A flank is the deck's edge rows between the plates (the far one the near mirrored, as its wear
+    // is), and the skirts on that side: their proud fingers in the kind's colour, the rubber between
+    // them its own, so they still flutter, tear, and hang slack as a skirt.
+    sides: [
+      { key: 'sk_hull', pictures: hull, cover: (_p, x, y) => y < FLANK_ROWS && !front(x, y) && !rear(x, y), look: { surface: roof }, mirror: FLANK_ROWS },
+      { key: 'sk_skirt', pictures: skirtSheet(), cover: (pic, x, y) => paints(pic, x, y, PAL.treadLink), look: { colour: 'light' } },
+    ],
+    sideWear: [{ key: 'sk_wear_flank', w: SK.deck.w, h: FLANK_ROWS, parts: [{ piece: 'sk_hull', x: 0, wear: FLANK_WEAR }] }],
   };
 }
+
+/** Where a flank's wear lies on the deck's edge rows, marks a stage, and seed. */
+const FLANK_WEAR: PlateCut['wear'] = [(x, y) => x >= 14 && x < SK.deck.w - 10 && y >= 1 && y < FLANK_ROWS - 1, 4, 43];
 
 function deckParts(): Entry[] {
   const plates = skimmerPlates();
@@ -116,7 +127,7 @@ function deckParts(): Entry[] {
     ['sk_hull', hull],
     ...compositePlates(plates),
     // The flanks' wear is along the deck's edge over each side's skirts (the right one is this flipped).
-    ['sk_wear_flank', wearSheet(topRows(hull, FLANK_ROWS), (x, y) => x >= 14 && x < SK.deck.w - 10 && y >= 1 && y < FLANK_ROWS - 1, 4, 43)],
+    ['sk_wear_flank', wearSheet(topRows(hull, FLANK_ROWS), ...FLANK_WEAR)],
   ];
 }
 
@@ -144,8 +155,8 @@ function skirtGeometry() {
   return { depth, along };
 }
 
-/** The sheet of flutter frames, healthy, torn, and shredded (`sk_skirt`), and the wreck. */
-function skirts(): Entry[] {
+/** The sheet of flutter frames, healthy, torn, and shredded (`sk_skirt`). */
+function skirtSheet(): LitPicture[] {
   const { w, h, frames } = SK.skirt;
   const { depth, along } = skirtGeometry();
   // Rips: where a hit tore the skirt, the same on every frame of a state (the old art's, from the same seed).
@@ -188,7 +199,13 @@ function skirts(): Entry[] {
       );
     }
   }
-  // Gone: the bag hangs slack against the deck's edge, charred, with scraps (the old art's, from the same seed).
+  return sheet;
+}
+
+/** Gone: the bag hangs slack against the deck's edge, charred, with scraps (the old art's, from the same seed). */
+function skirtWreck(): LitPicture {
+  const { w, h } = SK.skirt;
+  const { depth } = skirtGeometry();
   const scraps = new Rng(58);
   const wreck = paint(w, h, (p) => {
     for (let y = 0; y < h; y++) {
@@ -207,7 +224,7 @@ function skirts(): Entry[] {
       if (d >= 0.5 && d < 2) p.px(x, y, scraps.chance(0.5) ? PAL.tread : PAL.ash, K.scrap);
     }
   });
-  return [['sk_skirt', sheet], ['sk_skirt_wreck', wreck]];
+  return wreck;
 }
 
 // ── The fans ─────────────────────────────────────────────────────────────────────────────────
@@ -232,7 +249,7 @@ function fans(): Entry {
 export const FAMILY: LitFamily = {
   id: 'hull-skimmer',
   title: 'The Skimmer',
-  pictures: () => [...deckParts(), ...skirts(), fans()],
+  pictures: () => [...deckParts(), ['sk_skirt', skirtSheet()], ['sk_skirt_wreck', skirtWreck()], fans()],
   overlays: ['sk_wear_frontLeft', 'sk_wear_frontRight', 'sk_wear_rear', 'sk_wear_flank'],
   pending: [],
   exempt: {},

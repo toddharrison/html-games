@@ -2,7 +2,7 @@ import { Rng } from '../../../sim/rng';
 import { CASEMATE, FRONT, halfW, HULL, OUTER, PROW, STERN, TREAD } from '../../hulls/lance';
 import { PAL } from '../../palette';
 import { BH, TURRET_BARREL } from '../../oldPictures/placeholder';
-import { behemothPictures, heat, stub, treadFrame } from '../behemoth';
+import { behemothPictures, heat, podPieces, stub, treadFrame } from '../behemoth';
 import type { Entry, LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { derive, dome, inset, paint, rgbaOf, type LitPicture } from '../picture';
@@ -120,6 +120,9 @@ export function lancePlates(): HullPlates {
       { arc: 'right', keep: (x, y) => flank(x, y) && !upper(y), wear: [(x, y) => face(x, y) && flank(x, y) && x > STERN && !upper(y), 3, 46] },
       { arc: 'rear', keep: (x) => x < STERN, wear: [(x, y) => face(x, y) && x < STERN, 2, 42] },
     ],
+    // A flank is the strip along its face and the pods under it: their skirts (the strip's wear is the flank's).
+    sides: podPieces(podParts(), HEIGHTS.behemoth.skirt * L.pods),
+    sideWear: [],
   };
 }
 

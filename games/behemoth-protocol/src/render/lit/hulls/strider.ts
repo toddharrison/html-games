@@ -3,7 +3,7 @@ import { PAL } from '../../palette';
 import type { Entry, LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { dome, paint, type LitPainter, type LitPicture } from '../picture';
-import { compositePlates, type HullPlates } from './kinds';
+import { compositePlates, paints, type HullPlates, type PlateCut } from './kinds';
 import { faceOf, topRows, wearSheet } from './shared';
 
 /**
@@ -85,6 +85,7 @@ export function striderPlates(): HullPlates {
   const front = (x: number, y: number) => x > seamAt(SEAMS[2], y);
   const rear = (x: number, y: number) => x < 7 - Math.abs(y + 0.5 - CY) * 0.3;
   const leftHalf = (y: number) => y + 0.5 < CY;
+  const thigh = thighs();
   return {
     prefix: 'st',
     body: hull,
@@ -95,8 +96,18 @@ export function striderPlates(): HullPlates {
       { arc: 'frontRight', keep: (x, y) => front(x, y) && !leftHalf(y), wear: [(x, y) => face(x, y) && x > seamAt(SEAMS[2], y) + 1 && !leftHalf(y), 3, 54] },
       { arc: 'rear', keep: rear, wear: [(x, y) => face(x, y) && rear(x - 1, y), 3, 52] },
     ],
+    // A flank is the body's edge rows between the plates (the far one the near mirrored, as its wear
+    // is), and the legs on that side: each thigh's shell in the kind's colour, the knee, shin, and foot their own.
+    sides: [
+      { key: 'st_hull', pictures: hull, cover: (_p, x, y) => y < FLANK_ROWS && !front(x, y) && !rear(x, y), look: { surface: roofZ }, mirror: FLANK_ROWS },
+      { key: 'st_leg', pictures: legSheet(), cover: (pic, x, y, frame) => thigh[frame]!(x, y) && paints(pic, x, y, STEEL), look: { colour: 'main' } },
+    ],
+    sideWear: [{ key: 'st_wear_flank', w: ST.body.w, h: FLANK_ROWS, parts: [{ piece: 'st_hull', x: 0, wear: FLANK_WEAR }] }],
   };
 }
+
+/** Where a flank's wear lies on the body's edge rows, marks a stage, and seed. */
+const FLANK_WEAR: PlateCut['wear'] = [(x, y) => x >= 9 && x < 30 && y >= 1 && y < FLANK_ROWS - 1, 4, 53];
 
 function bodyParts(): Entry[] {
   const plates = striderPlates();
@@ -105,7 +116,7 @@ function bodyParts(): Entry[] {
     ['st_hull', hull],
     ...compositePlates(plates),
     // The flanks' wear is along the body's edge between the hips (the right one is this flipped).
-    ['st_wear_flank', wearSheet(topRows(hull, FLANK_ROWS), (x, y) => x >= 9 && x < 30 && y >= 1 && y < FLANK_ROWS - 1, 4, 53)],
+    ['st_wear_flank', wearSheet(topRows(hull, FLANK_ROWS), ...FLANK_WEAR)],
   ];
 }
 
@@ -190,12 +201,38 @@ function legWreck(): LitPicture {
   });
 }
 
-function legParts(): Entry[] {
+/** Each place of the stride, sound and damaged, in the sheet's order. */
+function legSheet(): LitPicture[] {
   const frames: LitPicture[] = [];
   for (let state = 0; state < LEG_STATES; state++) {
     for (const lifted of [false, true]) for (const off of OFFSETS) frames[legFrame(state, lifted, off)] = leg(state, lifted, off);
   }
-  return [['st_leg', frames], ['st_leg_wreck', legWreck()]];
+  return frames;
+}
+
+/** Each frame's thigh, from the hip to the knee's pad: the leg's shell, which armor covers (the knee, shin, and foot are the mechanism). */
+function thighs(): ((x: number, y: number) => boolean)[] {
+  const out: ((x: number, y: number) => boolean)[] = [];
+  for (let state = 0; state < LEG_STATES; state++) {
+    for (const lifted of [false, true]) {
+      for (const off of OFFSETS) {
+        const j = legJoints(lifted, off);
+        const [hip, knee] = [j.hip, j.knee].map((q) => ({ x: q.x - LEG_SHEET.x, y: q.y - LEG_SHEET.y }));
+        const [dx, dy] = [knee!.x - hip!.x, knee!.y - hip!.y];
+        const len2 = Math.max(1e-9, dx * dx + dy * dy);
+        out[legFrame(state, lifted, off)] = (x, y) => {
+          const t = Math.min(1, Math.max(0, ((x + 0.5 - hip!.x) * dx + (y + 0.5 - hip!.y) * dy) / len2));
+          const along = Math.hypot(x + 0.5 - (hip!.x + dx * t), y + 0.5 - (hip!.y + dy * t));
+          return along <= 1.1 && Math.hypot(x + 0.5 - knee!.x, y + 0.5 - knee!.y) > 1.5;
+        };
+      }
+    }
+  }
+  return out;
+}
+
+function legParts(): Entry[] {
+  return [['st_leg', legSheet()], ['st_leg_wreck', legWreck()]];
 }
 
 // ── The deck bay's hatch ─────────────────────────────────────────────────────────────────────

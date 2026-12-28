@@ -309,8 +309,9 @@ const KIND_NAMES: Record<ArmorKind, string> = { faceHardened: 'face-hardened', r
 /**
  * Each hull's plates in each kind of armor (render/lit/armor.ts; docs/features/14-hull-art.md "Kinds of
  * armor on the plates"), a group a hull after the families: the hull in the four armors composed
- * (its plates laid on its body; the Class II's stock hull as `stockHull` lays it), then each kind's
- * plates and wear frames, named `<kind>: <key>#<frame>`, made when the group is first opened.
+ * (its plates laid on its body, its flank rows dressed; the Class II's stock hull as `stockHull` lays
+ * it, on the kind's pods), then each kind's plates and wear frames and its side pieces' (pods, legs,
+ * skirts, flank rows) and their wear, named `<kind>: <key>#<frame>`, made when the group is first opened.
  * Composite's own are in the hull's family.
  */
 export function armorFamilies(): DeskFamily[] {
@@ -322,8 +323,11 @@ export function armorFamilies(): DeskFamily[] {
         [...armorKeys(chassis)].filter((key) => key.includes('_plate_')).map((key) => (kind ? armorSet(chassis, kind).lit.get(key)!.get(BASE_FRAME)! : litPicture(key)!));
       const composed = [undefined, ...ARMOR_KINDS].map((kind): DeskEntry => {
         const plates = platesIn(kind);
-        const stock = chassis === 'class2' ? stockParts(litPicture, plates) : null;
-        const picture = composeLit(stock ?? [h.body, ...plates].map((pic) => ({ pic, x: 0, y: 0 })));
+        // The kind's side pieces where it has them (the pods, the body's flank rows), composite's for the rest.
+        const get = (key: string, frame?: string) => (kind && armorSet(chassis, kind).lit.get(key)?.get(frame ?? BASE_FRAME)) || litPicture(key, frame);
+        const body = h.sides.find((s) => s.pictures === h.body);
+        const stock = chassis === 'class2' ? stockParts(get, plates) : null;
+        const picture = composeLit(stock ?? [body ? get(body.key)! : h.body, ...plates].map((pic) => ({ pic, x: 0, y: 0 })));
         return { name: `${CHASSIS[chassis].name} in ${kind ? KIND_NAMES[kind] : 'composite'} armor (composed)`, picture };
       });
       const pictures = ARMOR_KINDS.flatMap((kind) =>

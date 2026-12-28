@@ -22,9 +22,27 @@ const HULLS = Object.keys(CHASSIS) as ChassisId[];
 const PREFIX: Record<ChassisId, string> = { class2: 'bh', lance: 'ln', strider: 'st', skimmer: 'sk', dreadnought: 'dn', carrier: 'cv' };
 const arcsOf = (chassis: ChassisId) => (chassis === 'lance' ? ['frontLeft', 'frontRight', 'left', 'right', 'rear'] : ['frontLeft', 'frontRight', 'rear']);
 const A = HEIGHTS.armor;
+/** What stands for each hull's side zones besides plates: its pods (and their wrecks and the outboard pods'), legs, skirts, the body for its flank rows, and the side wear sheets. */
+const PODS = (p: string) => [`${p}_tread`, `${p}_tread_wreck`, `${p}_tread_outer`, `${p}_tread_outer_wreck`];
+const SIDES: Record<ChassisId, string[]> = {
+  class2: [...PODS('bh'), 'bh_wear_side'],
+  carrier: [...PODS('bh'), 'bh_wear_side'],
+  dreadnought: [...PODS('dn'), 'dn_wear_side'],
+  lance: PODS('ln'),
+  strider: ['st_hull', 'st_leg', 'st_wear_flank'],
+  skimmer: ['sk_hull', 'sk_skirt', 'sk_wear_flank'],
+};
+/** Composite's frame names of a key, as the boot set has them. */
+const framesOf = (key: string) => {
+  const names: string[] = [];
+  if (litPicture(key, BASE_FRAME) && !litPicture(key, 0)) return [BASE_FRAME];
+  for (let f = 0; litPicture(key, f); f++) names.push(String(f));
+  return names;
+};
 
 const at = (p: LitPicture, i: number) => [p.rgba[i * 4]!, p.rgba[i * 4 + 1]!, p.rgba[i * 4 + 2]!] as const;
 const is = (p: LitPicture, i: number, color: string) => at(p, i).every((v, k) => v === rgbaOf(color)[k]);
+const hexAt = (p: LitPicture, i: number) => '#' + at(p, i).map((v) => v.toString(16).padStart(2, '0')).join('');
 const luma = ([r, g, b]: readonly number[]) => 0.299 * r! + 0.587 * g! + 0.114 * b!;
 const plate = (chassis: ChassisId, kind: ArmorKind, arc: string) => armorSet(chassis, kind).lit.get(`${PREFIX[chassis]}_plate_${arc}`)!.get(BASE_FRAME)!;
 const wear = (chassis: ChassisId, kind: ArmorKind, arc: string) => [...armorSet(chassis, kind).lit.get(`${PREFIX[chassis]}_wear_${arc}`)!.values()];
@@ -47,14 +65,14 @@ const each = (fn: (chassis: ChassisId, kind: ArmorKind, arc: string) => void) =>
 describe('the kinds of armor on the plates', () => {
   it('every hull has every plate and its wear in every kind, under composite’s keys and frames, the wear an overlay', () => {
     for (const chassis of HULLS) {
-      const keys = arcsOf(chassis).flatMap((arc) => [`${PREFIX[chassis]}_plate_${arc}`, `${PREFIX[chassis]}_wear_${arc}`]);
+      const keys = [...arcsOf(chassis).flatMap((arc) => [`${PREFIX[chassis]}_plate_${arc}`, `${PREFIX[chassis]}_wear_${arc}`]), ...SIDES[chassis]];
       expect([...armorKeys(chassis)].sort(), chassis).toEqual(keys.sort());
       for (const kind of ARMOR_KINDS) {
         const set = armorSet(chassis, kind);
         expect([...set.lit.keys()].sort(), `${chassis} ${kind}`).toEqual(keys.sort());
         expect([...set.once.keys()].sort()).toEqual(keys.sort());
         for (const key of keys) {
-          expect([...set.lit.get(key)!.keys()], `${key} ${kind}`).toEqual(key.includes('_wear_') ? Array.from({ length: ARMOR_STAGES }, (_, f) => String(f)) : [BASE_FRAME]);
+          expect([...set.lit.get(key)!.keys()], `${key} ${kind}`).toEqual(key.includes('_wear_') ? Array.from({ length: ARMOR_STAGES }, (_, f) => String(f)) : framesOf(key));
           for (const [name, pic] of set.lit.get(key)!) {
             const old = litPicture(key, name)!;
             expect([pic.w, pic.h], `${key}#${name} ${kind}`).toEqual([old.w, old.h]);
@@ -213,6 +231,111 @@ describe('the kinds of armor on the plates', () => {
       }
     });
   }, 30_000);
+
+  /** Each hull's side pieces (not their wear) in each kind, beside composite's, frame by frame. */
+  const eachSide = (fn: (chassis: ChassisId, kind: ArmorKind, key: string, frames: [composite: LitPicture, kind: LitPicture][]) => void) => {
+    for (const chassis of HULLS) {
+      for (const kind of ARMOR_KINDS) {
+        for (const key of SIDES[chassis].filter((k) => !k.includes('_wear_'))) {
+          fn(chassis, kind, key, [...armorSet(chassis, kind).lit.get(key)!].map(([name, pic]) => [litPicture(key, name)!, pic]));
+        }
+      }
+    }
+  };
+  const changed = (c: LitPicture, k: LitPicture) => opaque(c).filter((i) => !is(k, i, hexAt(c, i)) || k.height[i] !== c.height[i]);
+  const MAIN: Record<ArmorKind, string> = { faceHardened: KIND_TONES.faceHardened.face, reactive: KIND_TONES.reactive.brick, ablative: KIND_TONES.ablative.coat };
+  const LIGHT: Record<ArmorKind, string> = { ...MAIN, faceHardened: KIND_TONES.faceHardened.edge };
+
+  it('the side pieces (pods, legs, skirts, flank rows) keep composite’s outline in every frame, stand no lower and at most a pixel over it, and are dressed only where armor covers them', () => {
+    eachSide((chassis, kind, key, frames) => {
+      const what = `${chassis} ${kind} ${key}`;
+      let dressed = 0;
+      frames.forEach(([c, k], f) => {
+        for (let i = 0; i < c.w * c.h; i++) {
+          expect(k.rgba[i * 4 + 3], `${what}#${f} alpha at ${i}`).toBe(c.rgba[i * 4 + 3]);
+          if (!c.rgba[i * 4 + 3]) continue;
+          expect(k.height[i]!, `${what}#${f} lower than composite at ${i}`).toBeGreaterThanOrEqual(c.height[i]! - 1e-6);
+          expect(k.height[i]!, `${what}#${f} too high at ${i}`).toBeLessThanOrEqual(c.height[i]! + A.most + 1e-6);
+        }
+        const moved = changed(c, k);
+        dressed += moved.length;
+        for (const i of moved) {
+          const [x, y] = [i % c.w, Math.floor(i / c.w)];
+          expect(is(c, i, PAL.outline), `${what}#${f}: the outline dressed at ${x},${y}`).toBe(false);
+          if (key.includes('_tread')) expect(x >= 5 && x < c.w - 5 && y >= 4 && y < c.h - 1, `${what}#${f}: dressed off the skirt at ${x},${y}`).toBe(true);
+          if (key === 'st_leg') expect(is(c, i, PAL.steelMid) && is(k, i, MAIN[kind]), `${what}#${f}: dressed off the thigh's steel at ${x},${y}`).toBe(true);
+          if (key === 'sk_skirt') expect(is(c, i, PAL.treadLink) && is(k, i, LIGHT[kind]), `${what}#${f}: dressed off a proud finger at ${x},${y}`).toBe(true);
+          if (key.endsWith('_hull')) {
+            const rows = hullPlates(chassis).sides.find((p) => p.key === key)!.mirror!;
+            expect(y < rows || y >= c.h - rows, `${what}: dressed off the flank rows at ${x},${y}`).toBe(true);
+            // The far flank is the near one mirrored, so the same wear sheet flipped lies on it.
+            if (y >= c.h - rows) expect(at(k, i), `${what}: the far flank not the near mirrored at ${x},${y}`).toEqual(at(k, (c.h - 1 - y) * c.w + x));
+          }
+        }
+        // What is the mechanism still reads as it: a leg's knee and foot are steel, a skirt's rubber is rubber.
+        if (key === 'st_leg' && opaque(c).some((i) => is(c, i, PAL.steelMid))) {
+          expect(moved.length, `${what}#${f}: the thigh`).toBeGreaterThan(0);
+          expect(opaque(k).some((i) => is(k, i, PAL.steelMid)), `${what}#${f}: no steel left`).toBe(true);
+        }
+        if (key === 'sk_skirt') expect(opaque(k).some((i) => is(k, i, PAL.tread)), `${what}#${f}: no rubber left`).toBe(true);
+      });
+      expect(dressed, `${what}: not dressed`).toBeGreaterThan(0);
+      // What runs in frames still runs: a pod's links, a skirt's flutter, a leg's stride.
+      if (frames.length > 1) expect(new Set(frames.map(([, k]) => hashOf(k.rgba))).size, `${what}: frames all alike`).toBeGreaterThan(1);
+      if (key.includes('_tread') && !key.endsWith('_wreck')) for (const [c, k] of frames) for (let i = 0; i < c.w * 4; i++) expect(is(k, i, hexAt(c, i)), `${what}: the track changed`).toBe(true);
+    });
+  }, 60_000);
+
+  it('the kind’s surface shows on the pods and the flank rows: the blued slab and its line, bricks and gaps, the coat and its soot', () => {
+    eachSide((chassis, kind, key, frames) => {
+      if (key === 'st_leg' || key === 'sk_skirt') return;
+      const [c, k] = frames[0]!;
+      const has = (color: string) => changed(c, k).some((i) => is(k, i, color));
+      const what = `${chassis} ${kind} ${key}`;
+      if (kind === 'faceHardened') expect(has(KIND_TONES.faceHardened.face) && has(KIND_TONES.faceHardened.edge), what).toBe(true);
+      if (kind === 'reactive') expect(has(KIND_TONES.reactive.brick) && has(KIND_TONES.reactive.gap), what).toBe(true);
+      if (kind === 'ablative') expect(has(KIND_TONES.ablative.coat) && (has(KIND_TONES.ablative.soot) || has(KIND_TONES.ablative.sootDark)), what).toBe(true);
+    });
+  }, 60_000);
+
+  it('each kind’s side wear: composite’s sheet and steps, on the dressed cover, each stage adding to the last; bricks lost, char, gouges', () => {
+    for (const chassis of HULLS) {
+      for (const sw of hullPlates(chassis).sideWear) {
+        const pieces = new Map(hullPlates(chassis).sides.map((p) => [p.key, p]));
+        const region = (x: number, y: number) =>
+          sw.parts.some((part) => {
+            const pic = pieces.get(part.piece)!.pictures;
+            const w = (Array.isArray(pic) ? pic[0]! : (pic as LitPicture)).w;
+            return x >= part.x && x < part.x + w && part.wear[0](x - part.x, y);
+          });
+        for (const kind of ARMOR_KINDS) {
+          const frames = [...armorSet(chassis, kind).lit.get(sw.key)!.values()];
+          const what = `${chassis} ${sw.key} ${kind}`;
+          expect(frames.length).toBe(ARMOR_STAGES);
+          let before = new Set<number>();
+          frames.forEach((f, stage) => {
+            const old = litPicture(sw.key, stage)!;
+            expect([f.w, f.h], what).toEqual([old.w, old.h]);
+            const now = new Set(opaque(f));
+            for (const i of now) expect(region(i % f.w, Math.floor(i / f.w)), `${what}: wear outside its region at ${i}`).toBe(true);
+            for (const i of before) expect(now.has(i), `${what}: stage ${stage + 1} lost a mark of the last`).toBe(true);
+            expect(now.size, `${what}: stage ${stage + 1} adds nothing`).toBeGreaterThan(before.size);
+            before = now;
+          });
+          const last = frames[3]!;
+          // Along the sheet as composite's lies (a Dreadnought's flank on both its pods): marks in each half of it where composite's has them.
+          const old = litPicture(sw.key, 3)!;
+          for (const half of [0, 1]) {
+            const inHalf = (i: number) => Math.floor((2 * (i % old.w)) / old.w) === half;
+            if (opaque(old).some(inHalf)) expect(opaque(last).some(inHalf), `${what}: no wear in half ${half} of the sheet`).toBe(true);
+          }
+          if (kind === 'reactive') for (const i of opaque(last)) expect(is(last, i, KIND_TONES.reactive.socket), `${what}: a socket`).toBe(true);
+          if (kind === 'ablative') expect(opaque(last).some((i) => KIND_TONES.ablative.char.some((c) => is(last, i, c))), `${what}: char`).toBe(true);
+          if (kind === 'faceHardened') expect(opaque(last).some((i) => is(last, i, KIND_TONES.faceHardened.bare)), `${what}: a bright gouge`).toBe(true);
+        }
+      }
+    }
+  }, 60_000);
 
   it('is made the same every time, and the once-lit twin differs from the picture', () => {
     const again = makeArmorSet('class2', 'reactive');

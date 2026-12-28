@@ -4,7 +4,7 @@ import { behemothPlates } from './behemoth';
 import { BASE_FRAME } from './family';
 import { carrierPlates } from './hulls/carrier';
 import { dreadnoughtPlates } from './hulls/dreadnought';
-import { bodyWith, kindPlates, plateKeys, type HullPlates } from './hulls/kinds';
+import { kindPlates, plateKeys, type HullPlates } from './hulls/kinds';
 import { lancePlates } from './hulls/lance';
 import { skimmerPlates } from './hulls/skimmer';
 import { striderPlates } from './hulls/strider';
@@ -39,7 +39,7 @@ export function hullPlates(chassis: ChassisId): HullPlates {
 }
 
 const keys = new Map<ChassisId, ReadonlySet<string>>();
-/** The keys a hull's kind of armor changes: each plate's and its wear's. */
+/** The keys a hull's kind of armor changes: each plate's and its wear's, each side piece's and side wear's. */
 export function armorKeys(chassis: ChassisId): ReadonlySet<string> {
   let k = keys.get(chassis);
   if (!k) keys.set(chassis, (k = new Set(plateKeys(hullPlates(chassis)))));
@@ -64,14 +64,12 @@ export function armorSet(chassis: ChassisId, kind: ArmorKind): Dressed {
 
 /** A hull's plates and wear in a kind, made afresh (the same bytes every time). */
 export function makeArmorSet(chassis: ChassisId, kind: ArmorKind): Dressed {
-  const h = hullPlates(chassis);
-  const entries = kindPlates(h, kind);
+  const { entries, bases } = kindPlates(hullPlates(chassis), kind);
   const lit = new Map<string, ReadonlyMap<string, LitPicture>>(entries.map(([key, pics]) => [key, Array.isArray(pics) ? new Map(pics.map((p, i) => [String(i), p])) : new Map([[BASE_FRAME, pics as LitPicture]])]));
-  const body = bodyWith(h, h.plates.map((_, k) => entries[k]![1] as LitPicture));
   const once = new Map<string, ReadonlyMap<string, LitPicture>>();
-  entries.forEach(([key], k) => {
-    const frames = lit.get(key)!;
-    once.set(key, new Map([...frames].map(([name, pic]) => [name, k < h.plates.length ? pictureOnce(pic) : overlayOnce(pic, body)])));
-  });
+  for (const [key, frames] of lit) {
+    const base = bases.get(key);
+    once.set(key, new Map([...frames].map(([name, pic]) => [name, base ? overlayOnce(pic, base) : pictureOnce(pic)])));
+  }
   return { lit, once };
 }

@@ -1,10 +1,10 @@
 import { BH } from '../../oldPictures/placeholder';
 import { PAL } from '../../palette';
-import { stub, treadFrame, treadWreck, type PodWreckHeights } from '../behemoth';
+import { podPieces, stub, treadFrame, treadWreck, type PodWreckHeights } from '../behemoth';
 import type { Entry, LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { dome, inset, paint, type LitPicture } from '../picture';
-import { compositePlates, type HullPlates } from './kinds';
+import { compositePlates, type HullPlates, type PlateCut } from './kinds';
 import { wearSheet } from './shared';
 
 /**
@@ -122,8 +122,16 @@ export function dreadnoughtPlates(): HullPlates {
       { arc: 'frontRight', keep: (x, y) => front(x, y) && !leftHalf(y), wear: [(x, y) => frontFace(x, y) && !leftHalf(y), 3, 74] },
       { arc: 'rear', keep: rear, wear: [(x, y) => face(x, y) && x < seamX(SIZE.seams[0], y) - 1, 3, 72] },
     ],
+    // Its flanks are its pods: a flank's wear lies on its two, aft and fore, each its own marks.
+    sides: podPieces(treadParts(), D.skirt),
+    sideWear: [{ key: 'dn_wear_side', w: SIDE_SPAN, h: SIZE.pod.h, parts: [{ piece: 'dn_tread', x: 0, wear: podWear(73) }, { piece: 'dn_tread', x: SIDE_SPAN - SIZE.pod.w, wear: podWear(74) }] }],
   };
 }
+
+/** A flank's two pods, aft and fore, end to end as its wear sheet spans them. */
+const SIDE_SPAN = 2 * (SIZE.pod.x + SIZE.pod.w / 2);
+/** Where a kind's flank wear lies on one pod (the skirt's rows outside the hull, as composite's on each of the two), marks a stage, and seed. */
+const podWear = (seed: number): PlateCut['wear'] => [(x, y) => x >= 5 && x < SIZE.pod.w - 5 && y >= 4 && y <= 6, 3, seed];
 
 function hullParts(): Entry[] {
   const plates = dreadnoughtPlates();
@@ -138,27 +146,26 @@ function treadParts(): Entry[] {
   const sheet = Array.from({ length: frames }, (_, f) => treadFrame(f, pod.w, pod.h, D));
   // The wear on a flank's two skirts (the rows outside the hull) lies over both pods: the aft one
   // at the sheet's left, the fore one from x 46, as the old art's `dn_wear_side`.
-  const span = 2 * (pod.x + pod.w / 2);
-  const side = paint(span, pod.h, (p) => {
-    for (const x0 of [0, span - pod.w]) {
+  const side = paint(SIDE_SPAN, pod.h, (p) => {
+    for (const x0 of [0, SIDE_SPAN - pod.w]) {
       const f = sheet[0]!;
       for (let y = 0; y < pod.h; y++) {
         for (let x = 0; x < pod.w; x++) {
           const i = y * pod.w + x;
           if (f.rgba[i * 4 + 3]) p.px(x0 + x, y, '#000000', f.height[i]!);
-          p.rgba.set(f.rgba.subarray(i * 4, i * 4 + 4), (y * span + x0 + x) * 4);
+          p.rgba.set(f.rgba.subarray(i * 4, i * 4 + 4), (y * SIDE_SPAN + x0 + x) * 4);
         }
       }
     }
   });
   const aftEnd = pod.w - 5;
-  const foreStart = span - pod.w + 5;
+  const foreStart = SIDE_SPAN - pod.w + 5;
   return [
     ['dn_tread', sheet],
     ['dn_tread_wreck', treadWreck(pod.w, pod.h, D, WRECK)],
     ['dn_tread_outer', Array.from({ length: frames }, (_, f) => treadFrame(f, outer.w, outer.h, D))],
     ['dn_tread_outer_wreck', treadWreck(outer.w, outer.h, D, WRECK)],
-    ['dn_wear_side', wearSheet(side, (x, y) => ((x >= 5 && x < aftEnd) || (x >= foreStart && x < span - 5)) && y >= 4 && y <= 6, 5, 73)],
+    ['dn_wear_side', wearSheet(side, (x, y) => ((x >= 5 && x < aftEnd) || (x >= foreStart && x < SIDE_SPAN - 5)) && y >= 4 && y <= 6, 5, 73)],
   ];
 }
 

@@ -190,6 +190,26 @@ describe('the battle hull’s plates in its armor’s look', () => {
     holds(p, 'class2', undefined, true);
   }, 60_000);
 
+  it('the side zones go with the plates: the pods, legs, skirts, and flank rows show the kind, live, and the Carrier on the Class II’s pods shows its own', async () => {
+    const SIDE: [ChassisId, string, string][] = [['class2', 'bh_tread', '0'], ['class2', 'bh_wear_side', '3'], ['dreadnought', 'dn_tread_outer', '1'], ['lance', 'ln_tread', '2'], ['strider', 'st_leg', '0'], ['strider', 'st_hull', BASE_FRAME], ['skimmer', 'sk_skirt', '4'], ['skimmer', 'sk_wear_flank', '2']];
+    const p = await page('full');
+    for (const [chassis, key, name] of SIDE) {
+      const w = world(chassis);
+      const light = battle(p, w);
+      expect(p.pixels(key, name), `${key}#${name} composite`).toBe(bytes(boot().lit.get(key)!.get(name)!));
+      devArmorKind(w, 'ablative');
+      light.update(0, w);
+      const dressed = armorSet(chassis, 'ablative').lit.get(key)!.get(name)!;
+      expect(p.pixels(key, name), `${key}#${name} ablative`).toBe(bytes(dressed));
+      expect(bytes(dressed), `${key}#${name}`).not.toBe(bytes(boot().lit.get(key)!.get(name)!));
+    }
+    battle(p, world('class2', 'reactive'));
+    battle(p, world('carrier', 'faceHardened'));
+    expect(p.pixels('bh_tread', '0')).toBe(bytes(armorSet('carrier', 'faceHardened').lit.get('bh_tread')!.get('0')!));
+    battle(p, world('strider'));
+    expect(p.pixels('bh_tread', '0')).toBe(bytes(boot().lit.get('bh_tread')!.get('0')!));
+  }, 60_000);
+
   it('every hull’s plates take every kind', async () => {
     const p = await page('full');
     for (const chassis of ['class2', 'lance', 'strider', 'skimmer', 'dreadnought', 'carrier'] as const) {

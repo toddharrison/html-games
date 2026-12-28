@@ -1,7 +1,7 @@
 import { CARRIER } from '../../../content/hulls/carrier';
 import { PAL } from '../../palette';
 import { TR } from '../../oldPictures/placeholder';
-import { stub } from '../behemoth';
+import { podSides, stub } from '../behemoth';
 import type { Entry, LitFamily } from '../family';
 import { HEIGHTS } from '../heights';
 import { dome, inset, paint, type LitPicture } from '../picture';
@@ -113,6 +113,8 @@ export function carrierPlates(): HullPlates {
       { arc: 'frontRight', keep: (x, y) => front(x, y) && !leftHalf(y), wear: [(x, y) => frontFace(x, y) && !leftHalf(y), 3, 94] },
       { arc: 'rear', keep: rear, wear: [(x, y) => face(x, y) && x < seamX(SIZE.seams[0], y) - 1, 3, 92] },
     ],
+    // It rides on the Class II's pods: its flanks are theirs.
+    ...podSides(),
   };
 }
 

@@ -1,7 +1,7 @@
 // What the game's start costs with the pictures lit once (src/render/lit/once.ts; docs/features/12-pictures-lit-once.md
 // "Pictures lit once"), timed in Node on this machine: every picture the boot makes today (the old art), the lit set,
-// the lit set and its once-lit set together; a hull's plates in a kind of armor, lit and lit once (made when a battle
-// first needs them), and every hull's in every kind; one terrain sheet of a biome and look, raw and lit once; one painted
+// the lit set and its once-lit set together; each hull's armor in a kind (its plates and side pieces and their wear),
+// lit and lit once (made when a battle first needs them), and every hull's in every kind; one terrain sheet of a biome and look, raw and lit once; one painted
 // ground chunk, painted and lit once; and whether the CPU lighter makes a small night scene cheap (256 × 192, a moon and
 // a handful of lamps). Each step is timed once, cold, as a page's start meets it (every module loaded afresh), and the
 // median of a few such starts is printed. No browser.
@@ -60,14 +60,16 @@ try {
     rows.push(['  and its once-lit set (setOnce)', both.ms, `${count(both.last)} pictures lit once`]);
     rows.push(['the lit set and its once-lit set together', set.ms + both.ms, '']);
 
-    // A battle's start in a kind of armor: its hull's plates and wear in the kind, lit and lit once (makeArmorSet; the hull's body made too).
+    // A battle's start in a kind of armor: its hull's plates and side pieces (pods, legs, skirts, flank rows) and their wear in the kind, lit and lit once (makeArmorSet; the hull's body and side pieces made too).
     const pictures = (d) => [...d.lit.values()].reduce((n, f) => n + f.size, 0);
-    const one = time(() => armor.makeArmorSet('class2', 'reactive'));
-    rows.push(["the Class II's plates in one kind, lit and lit once (makeArmorSet)", one.ms, `${pictures(one.last)} pictures, and as many lit once`]);
     const { CHASSIS } = await game.load('/src/content/chassis.ts');
     const { ARMOR_KINDS } = await game.load('/src/content/upgrades.ts');
+    for (const c of Object.keys(CHASSIS)) {
+      const one = time(() => armor.makeArmorSet(c, 'reactive'));
+      rows.push([`${CHASSIS[c].name}'s armor in one kind, lit and lit once (makeArmorSet)`, one.ms, `${pictures(one.last)} pictures, and as many lit once`]);
+    }
     const every = time(() => Object.keys(CHASSIS).flatMap((c) => ARMOR_KINDS.map((k) => armor.makeArmorSet(c, k))));
-    rows.push([`every hull's plates in every kind (${every.last.length}), lit and lit once`, every.ms, `${every.last.reduce((n, d) => n + pictures(d), 0)} pictures, and as many lit once`]);
+    rows.push([`every hull's armor in every kind (${every.last.length}), lit and lit once`, every.ms, `${every.last.reduce((n, d) => n + pictures(d), 0)} pictures, and as many lit once`]);
 
     // A battle's start in a biome and look: its two terrain sheets.
     const oldSheet = time(() => old.oldSheets(biome, look));

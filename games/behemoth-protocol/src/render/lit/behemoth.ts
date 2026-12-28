@@ -5,7 +5,7 @@ import { HEIGHTS } from './heights';
 import { MOUNTS } from './mounts';
 import { derive, dome, inset, paint, rgbaOf, type LitPainter, type LitPicture, type Rgba } from './picture';
 import type { Entry, LitFamily } from './family';
-import { compositePlates, type HullPlates } from './hulls/kinds';
+import { compositePlates, type HullPlates, type SidePiece } from './hulls/kinds';
 import { wearSheet } from './hulls/shared';
 
 /**
@@ -100,6 +100,7 @@ export function behemothPlates(): HullPlates {
       { arc: 'frontRight', keep: (x, y) => front(x, y) && !leftHalf(y), wear: [(x, y) => frontFace(x, y) && !leftHalf(y), 3, 34] },
       { arc: 'rear', keep: rear, wear: [(x, y) => face(x, y) && x < seamX(BH.seams[0], y) - 1, 3, 32] },
     ],
+    ...podSides(),
   };
 }
 
@@ -217,19 +218,39 @@ export function treadWreck(w: number, h: number, pod: PodHeights = H, broken: Po
   });
 }
 
+/** The Class II's pods, and the Carrier's: each pod's sheet and wreck, the outboard pod's, and the wear on the skirt's rows that show outside a hull. */
 function treadParts(): Entry[] {
-  const { w, h, frames } = BH.tread;
+  const { frames } = BH.tread;
   const { w: ow, h: oh } = BH.outerTread;
   const sheet = Array.from({ length: frames }, (_, f) => treadFrame(f));
   return [
     ['bh_tread', sheet],
-    ['bh_tread_wreck', treadWreck(w, h)],
+    ['bh_tread_wreck', treadWreck(BH.tread.w, BH.tread.h)],
     // Wear on the skirt's rows that show outside a hull (as the old `bh_wear_side`).
-    ['bh_wear_side', wearSheet(sheet[0]!, (x, y) => x >= 6 && x < w - 6 && y >= 4 && y <= 6, 4, 33)],
+    ['bh_wear_side', wearSheet(sheet[0]!, ...SIDE_WEAR)],
     // The outboard pods: the same pod, shorter and narrower, its track at the same height.
     ['bh_tread_outer', Array.from({ length: frames }, (_, f) => treadFrame(f, ow, oh))],
     ['bh_tread_outer_wreck', treadWreck(ow, oh)],
   ];
+}
+
+/** Where a flank's wear lies on a pod (the skirt's rows outside the hull), marks a stage, and seed. */
+const SIDE_WEAR = [(x: number, y: number) => x >= 6 && x < BH.tread.w - 6 && y >= 4 && y <= 6, 4, 33] as const;
+
+/** A pod's skirt, what armor covers on it (with its seams, and a wreck's torn lip), not the track or the links wrapping its ends. */
+export const onSkirt = (pic: LitPicture, x: number, y: number) => x >= 5 && x < pic.w - 5 && y >= 4 && y < pic.h - 1;
+
+/** A tracked hull's pods as side pieces (render/lit/hulls/kinds.ts): every pod and wreck in `parts`, dressed on its skirt, whose surface is at `skirt`. */
+export function podPieces(parts: readonly Entry[], skirt: number): SidePiece[] {
+  return parts.filter(([key]) => !key.includes('_wear_')).map(([key, pictures]) => ({ key, pictures: pictures as LitPicture | LitPicture[], cover: onSkirt, look: { surface: () => skirt } }));
+}
+
+/** The Class II's pods as the side zones it shows (the Carrier's too: it rides on them), and their wear. */
+export function podSides(): Pick<HullPlates, 'sides' | 'sideWear'> {
+  return {
+    sides: podPieces(treadParts(), H.skirt),
+    sideWear: [{ key: 'bh_wear_side', w: BH.tread.w, h: BH.tread.h, parts: [{ piece: 'bh_tread', x: 0, wear: SIDE_WEAR }] }],
+  };
 }
 
 // ── Thrown and shed track ────────────────────────────────────────────────────────────────────

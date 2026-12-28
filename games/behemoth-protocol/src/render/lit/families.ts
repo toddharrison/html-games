@@ -14,6 +14,7 @@ import { FAMILY as city } from './terrain/city';
 import { FAMILY as cutting } from './terrain/cutting';
 import { FAMILY as ground } from './terrain/ground';
 import { FAMILY as hazards } from './terrain/hazards';
+import { FAMILY as overpass } from './terrain/overpass';
 import { FAMILY as posts } from './terrain/posts';
 import { FAMILY as roads } from './terrain/roads';
 import { FAMILY as trenches } from './terrain/trenches';
@@ -49,6 +50,7 @@ export const FAMILIES: readonly LitFamily[] = [
   city,
   roads,
   cutting,
+  overpass,
   posts,
   hazards,
   trenches,

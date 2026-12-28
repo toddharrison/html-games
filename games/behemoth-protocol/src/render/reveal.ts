@@ -34,6 +34,13 @@ interface Reveal {
   glimpse: boolean;
   /** Whether the sim hid it at the last step. */
   hidden: boolean;
+  /**
+   * How much of its own picture is drawn (`coveredShare`): its share, but while it is under an
+   * overpass's deck it goes on as it went in (the deck's picture covers it, so the sim's hiding it
+   * there is not faded), and `bodyHidden` is the hiding it went in with.
+   */
+  body: number;
+  bodyHidden: boolean;
 }
 const kept = new WeakMap<Enemy, Reveal>();
 /** Each storm battle's lightning marks waiting to land at the last step: one gone since has landed, and its flash shown what was in the frame. */
@@ -67,7 +74,7 @@ export function stepReveal(w: World, dt: number): void {
     // In a storm a train's vehicle under the ground is put out of sight by its views at once, as by day.
     const hidden = e.hidden || (night && !!e.ai.under);
     let r = kept.get(e);
-    if (!r) kept.set(e, (r = { share: hidden ? 0 : 1, fade: false, glimpse: false, hidden }));
+    if (!r) kept.set(e, (r = { share: hidden ? 0 : 1, fade: false, glimpse: false, hidden, body: hidden ? 0 : 1, bodyHidden: hidden }));
     if (night) r.fade = true;
     else if (hidden && !r.hidden) r.fade = beyondSight(w, e) || r.glimpse;
     else if (hidden && r.share === 0) {
@@ -82,6 +89,9 @@ export function stepReveal(w: World, dt: number): void {
     const goal = hidden ? 0 : 1;
     const step = dt / (r.fade ? LIGHT.reveal.seconds : hidden ? COVER_FADE.out : COVER_FADE.in);
     r.share = goal > r.share ? Math.min(goal, r.share + step) : Math.max(goal, r.share - step);
+    if (!e.ai.deck) r.bodyHidden = hidden;
+    const body = r.bodyHidden ? 0 : 1;
+    r.body = body > r.body ? Math.min(body, r.body + step) : Math.max(body, r.body - step);
   }
 }
 
@@ -100,6 +110,18 @@ export function onBeat(carry: Map<number, number>, key: number, share: number): 
 export function revealed(e: Enemy): number {
   const r = kept.get(e);
   return r?.fade ? r.share : e.hidden ? 0 : 1;
+}
+
+/**
+ * How much of unit `e`'s own picture is drawn on the fade (by night, what a squall hid) while an
+ * overpass's deck may cover it: its share, but under a standing deck (`e.ai.deck`) it goes on as it
+ * went in, since the deck's picture covers it there (render/views/unitViews.ts), so it never fades out
+ * at the deck's edge. Everything else of it (its marks, flames, smoke, and lights) is `revealed`'s.
+ * Off the fade, as `revealed`.
+ */
+export function coveredShare(e: Enemy): number {
+  const r = kept.get(e);
+  return r?.fade ? r.body : revealed(e);
 }
 
 /** Whether unit `e` comes and goes on the fade (by night, or what a squall hid): its pictures are its share, and it gives no white flash when it is spotted. */

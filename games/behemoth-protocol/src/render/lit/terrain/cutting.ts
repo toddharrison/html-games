@@ -91,7 +91,7 @@ const STAGGER = STONE / 2;
  * each a flat stone tone, a dark joint between two courses and upright joints set half a stone
  * along from one course to the next; at the foot, a few pixels of grime (`grimy`).
  */
-function faceAt(k: number, along: number, batter: number, grimy: boolean, pal: Pal): string {
+export function faceAt(k: number, along: number, batter: number, grimy: boolean, pal: Pal): string {
   // A face of four: a course of one, the joint, a course of two; a narrow face of two is one course.
   const course = batter >= 4 ? (k === 0 ? 0 : k === 1 ? -1 : 1) : 0;
   if (course < 0) return pal.stoneDark;

@@ -85,7 +85,7 @@ describe('every picture a battle draws has one lit once', () => {
     for (const part of ['tiles', 'clumps'] as const) for (const [name, pic] of one[part]) expect(bytes(pic), name).toBe(bytes(two[part].get(name)!));
   }, 30_000);
 
-  it("on every family's own sheet of every biome and look (the wrecks on dry ground, a cutting's pieces), by its own edges, the same way, and lit", () => {
+  it("on every family's own sheet of every biome and look (the wrecks on dry ground, a cutting's pieces, an overpass's), by its own edges, the same way, and lit", () => {
     for (const { biome, look } of LOOKED) {
       for (const { key, frames, edges } of litOwnSheets(biome, look)) {
         for (const [name, pic] of frames) {

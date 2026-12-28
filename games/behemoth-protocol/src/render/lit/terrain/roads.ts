@@ -168,6 +168,11 @@ function road(style: RoadStyle, links: number, v: number, pal: Pal, rng: Rng): L
   });
 }
 
+/** A road tile for one set of links as the roads' own sheet has it (`frameName.road`), from the same seed: what an overpass carries is this road (render/lit/terrain/overpass.ts). */
+export function roadTile(style: RoadStyle, links: number, v: number, pal: Pal): LitPicture {
+  return road(style, links, v, pal, new Rng(5000 + ROAD_STYLES.indexOf(style) * 101 + links * 7 + v));
+}
+
 /** The plain road (`road0`/`road1`): worn paving, level; `road1` with a patch and a crack. */
 function plainRoad(name: 'road0' | 'road1', pal: Pal, rng: Rng): LitPicture {
   return paint(TILE, TILE, (p) => {
@@ -583,9 +588,7 @@ export const FAMILY: LitFamily = {
     // The old sheets' seeds (render/oldPictures/tileArt.ts `tilePieces`, `clumpPieces`, `drawTile`'s).
     const seed = (name: TileFrame) => new Rng(1000 + TILE_FRAMES.indexOf(name) * 77);
     const tiles = new Map<string, LitPicture>();
-    ROAD_STYLES.forEach((style, si) => {
-      for (let links = 0; links < 16; links++) for (let v = 0; v < 2; v++) tiles.set(frameName.road(style, links, v), road(style, links, v, pal, new Rng(5000 + si * 101 + links * 7 + v)));
-    });
+    for (const style of ROAD_STYLES) for (let links = 0; links < 16; links++) for (let v = 0; v < 2; v++) tiles.set(frameName.road(style, links, v), roadTile(style, links, v, pal));
     for (const name of ['road0', 'road1'] as const) tiles.set(name, plainRoad(name, pal, seed(name)));
     for (let links = 0; links < 16; links++) for (const d of [false, true]) tiles.set(frameName.wall(links, d), wall(links, d, pal, new Rng(6000 + links)));
     tiles.set('wall_intact', plainWall(false, pal, seed('wall_intact')));

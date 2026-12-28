@@ -4,6 +4,7 @@ import { LIGHT } from '../../../src/content/tuning';
 import { sunOf } from '../../../src/render/light/lights';
 import { BASE_FRAME, OUTCROP, rockSheet, type LitFamily, type LitPicture } from '../../../src/render/lit';
 import { cutPieces } from '../../../src/render/lit/terrain/cutting';
+import { ovPieces } from '../../../src/render/lit/terrain/overpass';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { deskFamilies, pictureDesk } from '../../../src/render/lit/desk';
 import { FAMILIES } from '../../../src/render/lit/families';
@@ -124,6 +125,15 @@ describe('the picture desk’s content', { timeout: 30_000 }, () => {
     expect(pieces.length).toBe(cutPieces('temperate', SPRING).size);
     for (const e of pieces) expect(e.name).toMatch(/^lit_cutting_temperate_spring#cut\./);
     expect(named.get('lit_cutting_temperate_spring#cut.floor.track.0')!.picture).toBe(cutPieces('temperate', SPRING).get('cut.floor.track.0'));
+  });
+
+  it("lists an overpass's pieces in parts by what they are: the deck, its ends, the ramps, a ramp knocked down, a fallen span's end", () => {
+    const overpass = desk.families.filter((d) => d.name.startsWith(`${FAMILIES.find((f) => f.id === 'overpass')!.title}: `));
+    expect(overpass.map((d) => d.name)).toEqual(['Overpasses: ov.deck', 'Overpasses: ov.end', 'Overpasses: ov.ramp', 'Overpasses: ov.rubble', 'Overpasses: ov.fall']);
+    const pieces = overpass.flatMap(entriesOf);
+    expect(pieces.length).toBe(ovPieces('temperate', SPRING).size);
+    for (const e of pieces) expect(e.name).toMatch(/^lit_overpass_temperate_spring#ov\./);
+    expect(named.get('lit_overpass_temperate_spring#ov.deck.lo.0')!.picture).toBe(ovPieces('temperate', SPRING).get('ov.deck.lo.0'));
   });
 
   it('splits a family of hundreds of pictures by what they are, each part still under the family’s name', () => {

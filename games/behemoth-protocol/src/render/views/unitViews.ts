@@ -13,7 +13,7 @@ import { lightPilot, lightQuality } from '../light/lightSwitch';
 import { trainRide } from '../lit/heights/trains';
 import { trench } from '../lit/heights/trenches';
 import { apc, pdRide } from '../lit/heights/vehicles';
-import { byNight, COVER_FADE, onFade, revealed } from '../reveal';
+import { byNight, COVER_FADE, coveredShare, onFade, revealed } from '../reveal';
 import { ENEMY_ART, INFANTRY, PD_MOUNT, type EnemyArt } from '../oldPictures/placeholder';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
 
@@ -266,10 +266,13 @@ class EnemyView {
       v.img.setPosition(viewX(p.x, p.y), viewY(p.x)).setRotation(viewAngle(g.turret));
       showGlint(v.glint, g, g.def.aimTime, p.x, p.y, g.turret, tell);
     });
+    // Under a standing overpass's deck the sim hides it, and the deck's picture, drawn over it, covers it: its own
+    // pictures go on as they went in (never faded out at the deck's edge), and coming out is no spotting.
+    const underDeck = !!e.ai.deck;
     // Being hit flashes white, and so does being spotted out of cover (what the dark or a squall hid fades in, with no snap of white).
     if (e.hp < this.lastHp || (!eased && this.wasHidden && !e.hidden)) this.flash = 0.06;
     this.lastHp = e.hp;
-    this.wasHidden = e.hidden;
+    if (!underDeck) this.wasHidden = e.hidden;
     this.flash = Math.max(0, this.flash - dt);
     this.clock += dt;
     // A bomb truck on its run strobes white like a Behemoth on its reactor fuse (SPEC §7.4), faster
@@ -278,7 +281,7 @@ class EnemyView {
     const strobe = (kinds.some((k) => k.strobes?.(e)) || !!e.train) && !!e.ai.charging && Math.floor(this.clock * (e.ai.bomb?.close ? 20 : 8)) % 2 === 0;
     // Concealed units melt into the trees, and pop out quickly when spotted; by night, and out of a squall, they come and go with their share.
     const fade = e.hidden ? -dt / COVER_FADE.out : dt / COVER_FADE.in;
-    this.visibility = eased ? shown : Phaser.Math.Clamp(this.visibility + fade, 0, 1);
+    this.visibility = eased ? coveredShare(e) : underDeck ? this.visibility : Phaser.Math.Clamp(this.visibility + fade, 0, 1);
     const shaded = lightQuality() === 'off' && (inTrench(w, e) || onCuttingFloor(w, e));
     // The bars go with it (and are hidden with its guns while a masked unit is drawn as what it pretends to be).
     for (const img of [this.body, ...(this.turret ? [this.turret] : []), ...(this.column ? [this.column] : []), ...(this.pd ? [this.pd] : []), ...this.extra.map((v) => v.img), ...(this.bars ? [this.bars] : [])]) {

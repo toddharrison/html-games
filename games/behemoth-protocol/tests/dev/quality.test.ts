@@ -535,9 +535,9 @@ describe('the pictures lit once: what off draws, and what the screens outside th
     for (const [name, pic] of sheet.clumps) expect(pixels('clumps_temperate_spring', name), name).toBe(bytes(pic));
   }, 60_000);
 
-  it("a family's own sheets (the wrecks on dry ground, a cutting's pieces) are made under their own keys: lit once at off, as drawn at full and low", async () => {
+  it("a family's own sheets (the wrecks on dry ground, a cutting's pieces, an overpass's) are made under their own keys: lit once at off, as drawn at full and low", async () => {
     const own = litOwnSheets('temperate', LOOKS.temperate[0]!);
-    expect(own.map((o) => o.key).sort()).toEqual(['lit_cutting_temperate_spring', 'lit_wrecks_temperate_spring']);
+    expect(own.map((o) => o.key).sort()).toEqual(['lit_cutting_temperate_spring', 'lit_overpass_temperate_spring', 'lit_wrecks_temperate_spring']);
     for (const quality of ['full', 'low', 'off'] as const) {
       const pilot = await withLitPilot(quality);
       const { manager, pixels } = battleTextures();

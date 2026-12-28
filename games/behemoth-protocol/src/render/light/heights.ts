@@ -97,6 +97,12 @@ export interface Footing {
   level: Uint16Array;
   floor?: Uint32Array;
   decks?: Uint8Array;
+  /**
+   * Over the same window: where an overpass's deck stands (`StillKind` 'over'), its top and its
+   * underside as a field holds them, else 0; left out where there is none in the window. What is
+   * placed with `Placing.overpass` reads it.
+   */
+  over?: Uint32Array;
 }
 
 /** How a picture is placed (`place`). */
@@ -117,6 +123,14 @@ export interface Placing {
    * floor beside it too, and over the deck's own tallest part.
    */
   deck?: number;
+  /**
+   * How it is drawn against an overpass's deck (`Footing.over`), where one stands: drawn under it (a
+   * unit going under), it stands in the deck's open air, its top held under the deck's underside, so
+   * nothing of it comes up through the deck; drawn over it (the hull, the trailer), it covers the
+   * deck where it has a pixel, standing on its ground, so it is never beneath the deck nor merged
+   * with it. Elsewhere, as ever.
+   */
+  overpass?: 'under' | 'over';
   /** Only the field's pixels from (x0, y0) up to, not including, (x1, y1). */
   clip?: readonly [x0: number, y0: number, x1: number, y1: number];
   /**
@@ -153,7 +167,8 @@ export function place(field: HeightField, pic: HeightPicture, m: Affine, how: Pl
   const [a, b, c, d, e, f] = m;
   const det = a * d - b * c;
   if (det === 0) return 0;
-  const { on, sink, clip, cover, tile, behind } = how;
+  const { on, sink, clip, cover, tile, behind, overpass } = how;
+  const overs = overpass && on?.over;
   const deck = how.deck ?? 0;
   const ride = how.ride ?? 0;
   // The area it covers: the picture, or the tiled area.
@@ -195,10 +210,17 @@ export function place(field: HeightField, pic: HeightPicture, m: Affine, how: Pl
           if (under > 0) under += g;
         }
       }
+      // Against an overpass's deck: under it, held in its open air; over it, covering it.
+      const deckHere = overs && ground >= 0 ? overs[ground]! : 0;
+      if (deckHere && overpass === 'under') {
+        const air = (deckHere >>> 8) & 0xff;
+        if (air > 0) top = Math.min(top, (air << 8) - 1);
+      }
       top = top < 1 ? 1 : top > FULL ? FULL : top;
       // An underside is a whole level, and never over its own top.
       const u8 = under > 0 ? Math.min((under + LEVEL / 2) >> 8, top >> 8) : 0;
-      if (cover) {
+      // Over the deck, it covers the deck's own pixel; where another part of it is already there, it stacks on that as ever.
+      if (cover || (deckHere && overpass === 'over' && topOf(data[at]!) === topOf(deckHere))) {
         // As `stackHeight` stands it on nothing: its top, its underside, and nothing beneath.
         data[at] = (((top & 0xff) << 24) | (u8 << 8) | (top >> 8)) >>> 0;
         continue;
@@ -305,10 +327,11 @@ function tiled(pic: HeightPicture, at: Affine, u: number, v: number): number {
 
 /**
  * What kind of thing never moves: the painted `ground`; a `floor` lying on it, which things stand on;
- * a bridge's `deck`, a floor that a thing partly on it stands on whole (`deckUnder`); or a
- * thing `standing` on it.
+ * a bridge's `deck`, a floor that a thing partly on it stands on whole (`deckUnder`); a thing
+ * `standing` on it; or an overpass's deck (`over`), standing with open air under it and drawn over
+ * the units that pass under it, which the movers are placed against (`Footing.over`, `Placing.overpass`).
  */
-export type StillKind = 'ground' | 'floor' | 'deck' | 'standing';
+export type StillKind = 'ground' | 'floor' | 'deck' | 'standing' | 'over';
 
 /** A picture that never moves, and where in the world it is (`m`: its pixels to the world's). */
 export interface StillThing {
@@ -362,6 +385,9 @@ export class Still {
   private readonly floor: Uint32Array;
   private readonly level: Uint16Array;
   private readonly stands: Uint32Array;
+  /** An overpass's decks alone, as they stand (`Footing.over`), and how many are held. */
+  private readonly overs: Uint32Array;
+  private overCount = 0;
   /** Each block's mean ground level, whether a bridge's deck lies in it, and what of it is out of date. */
   private readonly means: Float32Array;
   private readonly decks: Uint8Array;
@@ -386,6 +412,7 @@ export class Still {
     this.floor = new Uint32Array(this.w * this.h);
     this.level = new Uint16Array(this.w * this.h);
     this.stands = new Uint32Array(this.w * this.h);
+    this.overs = new Uint32Array(this.w * this.h);
     this.means = new Float32Array(this.bw * this.bh);
     this.decks = new Uint8Array(this.bw * this.bh);
     this.stale = new Uint8Array(this.bw * this.bh).fill(FLOOR | LEVELS | STANDS);
@@ -404,6 +431,7 @@ export class Still {
     const was = this.things.get(key);
     if (was && thing && was.kind === thing.kind && same(was.pic, thing.pic) && was.m.every((v, i) => v === thing.m[i])) return;
     if (was) {
+      if (was.kind === 'over') this.overCount--;
       this.things.delete(key);
       this.each(was.box, (k) => this.blocks.get(k)?.delete(was));
       this.touch(was);
@@ -417,6 +445,7 @@ export class Still {
     const box = [Math.floor(Math.floor(Math.min(...xs)) / BLOCK), Math.floor(Math.floor(Math.min(...ys)) / BLOCK), Math.floor(Math.ceil(Math.max(...xs)) / BLOCK), Math.floor(Math.ceil(Math.max(...ys)) / BLOCK)] as const;
     const entry: Entry = { ...thing, box };
     this.things.set(key, entry);
+    if (entry.kind === 'over') this.overCount++;
     this.each(box, (k) => {
       let list = this.blocks.get(k);
       if (!list) this.blocks.set(k, (list = new Set()));
@@ -429,6 +458,7 @@ export class Still {
   clear(): void {
     this.things.clear();
     this.blocks.clear();
+    this.overCount = 0;
     this.stale.fill(FLOOR | LEVELS | STANDS);
     this.dirty = true;
   }
@@ -447,7 +477,7 @@ export class Still {
       const from = (y + dy) * this.w + dx;
       field.data.set(this.stands.subarray(from, from + field.w), y * field.w);
     }
-    return { w: this.w, h: this.h, x: dx, y: dy, level: this.level, floor: this.floor, decks: this.decks };
+    return { w: this.w, h: this.h, x: dx, y: dy, level: this.level, floor: this.floor, decks: this.decks, ...(this.overCount > 0 ? { over: this.overs } : {}) };
   }
 
   /** A key for a block of the world. */
@@ -462,7 +492,7 @@ export class Still {
   /** The window's blocks a thing lies in are out of date: the ground under it, or what stands there. */
   private touch(t: Entry): void {
     const [bx, by] = [this.x / BLOCK, this.y / BLOCK];
-    const flag = t.kind === 'standing' ? STANDS : FLOOR;
+    const flag = t.kind === 'standing' || t.kind === 'over' ? STANDS : FLOOR;
     for (let j = Math.max(t.box[1] - by, 0); j <= Math.min(t.box[3] - by, this.bh - 1); j++) {
       for (let i = Math.max(t.box[0] - bx, 0); i <= Math.min(t.box[2] - bx, this.bw - 1); i++) {
         this.stale[j * this.bw + i]! |= flag;
@@ -492,7 +522,7 @@ export class Still {
       else if (by < 0) a.copyWithin(0, -by);
     };
     const px = (sy * this.w + sx) * BLOCK;
-    for (const a of [this.ground, this.floor, this.level, this.stands]) shift(a, px);
+    for (const a of [this.ground, this.floor, this.level, this.stands, this.overs]) shift(a, px);
     shift(this.means, sy * this.bw + sx);
     shift(this.decks, sy * this.bw + sx);
     shift(this.stale, sy * this.bw + sx);
@@ -544,15 +574,25 @@ export class Still {
     // The ring's blocks wait until the window has moved on and their neighbours are known.
     const on: Footing = { w, h: this.h, x: 0, y: 0, level: this.level, floor: this.floor };
     const stands: HeightField = { w, h: this.h, data: this.stands };
+    const overs: HeightField = { w, h: this.h, data: this.overs };
     for (let j = 1; j < bh - 1; j++) {
       for (let i = 1; i < bw - 1; i++) {
         const flags = stale[j * bw + i]!;
         if (!(flags & (LEVELS | STANDS))) continue;
         const clip = [i * BLOCK, j * BLOCK, (i + 1) * BLOCK, (j + 1) * BLOCK] as const;
         if (flags & LEVELS) this.smooth(i, j);
-        for (let y = clip[1]; y < clip[3]; y++) this.stands.set(this.floor.subarray(y * w + clip[0], y * w + clip[2]), y * w + clip[0]);
+        for (let y = clip[1]; y < clip[3]; y++) {
+          this.stands.set(this.floor.subarray(y * w + clip[0], y * w + clip[2]), y * w + clip[0]);
+          this.overs.fill(0, y * w + clip[0], y * w + clip[2]);
+        }
         const here = this.blocks.get(this.key(wx + i, wy + j));
-        if (here) for (const t of here) if (t.kind === 'standing') put(stands, t, { clip, on });
+        if (here) {
+          for (const t of here) {
+            if (t.kind !== 'standing' && t.kind !== 'over') continue;
+            put(stands, t, { clip, on });
+            if (t.kind === 'over') put(overs, t, { clip, on });
+          }
+        }
         stale[j * bw + i] = 0;
       }
     }

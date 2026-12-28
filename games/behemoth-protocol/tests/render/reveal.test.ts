@@ -638,6 +638,52 @@ describe('a train going under the ground in a tunnel', () => {
   });
 });
 
+describe("a unit under an overpass's deck (the deck's picture drawn over it)", () => {
+  /** A tank, in view, that drives under a standing deck at frame 10 (the sim hides it there, and quiets its guns) and out at frame 50: its body, whether it is white, and its share, each frame. */
+  async function underDeck(make: () => World, quality: 'full' | 'off' = 'full', inView = true) {
+    await at(quality);
+    const w = make();
+    const e = spawnEnemy(w, 'lightTank', w.behemoth.x + 60, w.behemoth.y);
+    const views = new UnitViews(fakeScene());
+    const out: { body: number; white: boolean; share: number }[] = [];
+    for (let i = 0; i < 90; i++) {
+      if (i === 10) e.ai.deck = true;
+      if (i === 50) delete e.ai.deck;
+      e.hidden = !!e.ai.deck || !inView;
+      stepReveal(w, DT);
+      views.update(w, new Interp(), DT, -Infinity);
+      const p = picturesOf(views).get(e.id)!;
+      out.push({ body: p.get('body')!.drawn, white: p.get('body')!.white, share: revealed(e) });
+    }
+    return out;
+  }
+
+  it('by day, by night, and in a squall, at full and at off: its body goes on drawn as it went in, never fading out at the deck\'s edge nor popping back, with no white flash coming out', async () => {
+    for (const quality of ['full', 'off'] as const) {
+      for (const make of [() => world(), () => world('night'), () => inSquall()]) {
+        const seen = await underDeck(make, quality);
+        expect(seen.map((f) => f.body).every((d) => d === 1), quality).toBe(true);
+        expect(seen.some((f) => f.white)).toBe(false);
+      }
+    }
+  });
+
+  it('shows no more of it than before: its share (its marks, flames, smoke, and lights) goes as the sim hides it, as it did', async () => {
+    const day = await underDeck(() => world());
+    expect(day.slice(10, 50).every((f) => f.share === 0)).toBe(true);
+    expect([day[9]!.share, day[50]!.share]).toEqual([1, 1]);
+    const night = await underDeck(() => world('night'));
+    expect(night[10]!.share).toBeCloseTo(1 - STEP, 12);
+    expect(night[49]!.share).toBe(0);
+    expect(night[50]!.share).toBeCloseTo(STEP, 12);
+  });
+
+  it('one that went in out of sight (by night, past it) stays undrawn under the deck and after', async () => {
+    const seen = await underDeck(() => world('night'), 'full', false);
+    expect(seen.every((f) => f.body === 0 && f.share === 0)).toBe(true);
+  });
+});
+
 describe("a unit's lights come and go with it", () => {
   /** Node has no ImageData: one that holds a size. */
   function standInImageData(): void {

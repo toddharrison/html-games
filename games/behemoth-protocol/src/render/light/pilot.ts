@@ -87,7 +87,7 @@ interface Declared {
 }
 
 /** What the terrain says a still picture is to what stands on it (`LightPilot.still`). */
-type Floor = boolean | 'deck';
+type Floor = boolean | 'deck' | 'over';
 
 /** What of a Phaser game object the light reads: where it is drawn, and what with. */
 export interface Thing {
@@ -358,8 +358,10 @@ export class LightPilot {
    * it (a road, a bridge's deck, fallen trees: its heights lie on the painted ground and are ground
    * too); else it stands on the ground itself (a tree, a house, a wall). 'deck': a bridge's deck
    * (over water, a dry bed, ice, or a rail cutting), a floor that a unit any part of which is on it
-   * stands on whole, over what is beside it too, so nothing of the deck shades it. Say it again when
-   * that changes.
+   * stands on whole, over what is beside it too, so nothing of the deck shades it. 'over': an
+   * overpass's deck, standing with open air under it, lifting nothing and no bridge's deck to the
+   * rule above: what moves and is drawn under it stands in its open air, what is drawn over it (the
+   * hull, the trailer) covers it where the two meet (`Placing.overpass`). Say it again when that changes.
    */
   still(o: object, floor: Floor): void {
     const said = this.stills.get(o);
@@ -623,6 +625,8 @@ export class FieldBuild {
   private turn = 0;
   private readonly kept = new Map<Thing, Kept>();
   private readonly movers: Thing[] = [];
+  /** The depth an overpass's deck is drawn at (the terrain view's), once one is said: what moves is placed under it or over it by its own depth. */
+  private overDepth = 0;
 
   constructor(
     private readonly lit: Reader,
@@ -671,7 +675,7 @@ export class FieldBuild {
     if (covers) this.movers.sort((a, b) => a.depth! - b.depth!);
     // Only where a bridge's deck is in the window is anything asked whether it is on one.
     const decks = !!on.decks?.includes(1);
-    for (const o of this.movers) this.stand(o, world, 0, on, false, 1, decks ? this.deckOf(o, world, on, 1) : 0);
+    for (const o of this.movers) this.stand(o, world, 0, on, false, 1, decks ? this.deckOf(o, world, on, 1) : 0, on.over ? (o.depth! > this.overDepth ? 'over' : 'under') : undefined);
   }
 
   /**
@@ -714,7 +718,8 @@ export class FieldBuild {
     // The painted ground is the ground whatever its alpha; a thing on it stands as much of its height as is drawn.
     const pic = alpha <= 0 ? undefined : said.heights ? this.lit.groundOf(said) : o.frame && this.lit.heightsOf(o.frame);
     const s = pic && !said.heights ? standingAt(pic, alpha) : pic;
-    this.still.set(o, s ? { pic: s, m: placing(WORLD, o, s.w, s.h), kind: said.heights ? 'ground' : said.floor === 'deck' ? 'deck' : said.floor ? 'floor' : 'standing' } : undefined);
+    if (said.floor === 'over') this.overDepth = o.depth!;
+    this.still.set(o, s ? { pic: s, m: placing(WORLD, o, s.w, s.h), kind: said.heights ? 'ground' : said.floor === 'deck' ? 'deck' : said.floor === 'over' ? 'over' : said.floor ? 'floor' : 'standing' } : undefined);
     this.kept.set(o, { frame: o.frame, x: o.x, y: o.y, rotation: o.rotation, scaleX: o.scaleX, scaleY: o.scaleY, flipX: o.flipX, flipY: o.flipY, alpha, floor: said.floor, heights: said.heights, turn: this.turn });
   }
 
@@ -724,16 +729,17 @@ export class FieldBuild {
    * its picture says; covering what is under it if it or its container `covers`; nothing where the
    * part it is drawn under (`drawnUnder`) is drawn. Drawn at an alpha (its own times its
    * container's, `alpha`), it stands that share of its height and its ride. On a deck (`deck`, from
-   * `deckOf`), it stands on that wherever the ground under it is lower.
+   * `deckOf`), it stands on that wherever the ground under it is lower. Where an overpass's deck stands,
+   * it is placed under it or over it as it is drawn (`overpass`, by its depth against the deck's).
    */
-  private stand(o: Thing, parent: Affine, ride: number, on: Footing, covers: boolean, alpha: number, deck: number): void {
+  private stand(o: Thing, parent: Affine, ride: number, on: Footing, covers: boolean, alpha: number, deck: number, overpass?: 'under' | 'over'): void {
     alpha *= drawnAlpha(o);
     if (alpha <= 0) return;
     ride += this.lit.rideOf(o);
     covers ||= this.lit.coversOf(o);
     if (o.list) {
       const m = within(parent, o.x, o.y, o.rotation, o.scaleX, o.scaleY);
-      for (const part of o.list) this.stand(part, m, ride, on, covers, alpha, deck);
+      for (const part of o.list) this.stand(part, m, ride, on, covers, alpha, deck, overpass);
       return;
     }
     const pic = o.frame && this.lit.heightsOf(o.frame);
@@ -747,6 +753,7 @@ export class FieldBuild {
       ...(hider ? { behind: { pic: hider, m: placing(parent, over!, hider.w, hider.h) } } : {}),
       on: covers ? undefined : on,
       ...(deck > 0 ? { deck } : {}),
+      ...(overpass ? { overpass } : {}),
       cover: covers,
       tile,
       ride: Math.round(((ride * alpha) / LIGHT.top) * FULL),

@@ -10,8 +10,10 @@ import { sunOf } from '../../../src/render/light/lights';
 import { FieldBuild, type LightPilot, type Thing } from '../../../src/render/light/pilot';
 import { litPicture, litSheet, type LitPicture } from '../../../src/render/lit';
 import { cutPieces } from '../../../src/render/lit/terrain/cutting';
+import { ovPieces } from '../../../src/render/lit/terrain/overpass';
 import { LOOKS } from '../../../src/render/looks';
 import { ENEMY_ART } from '../../../src/render/oldPictures/placeholder';
+import { DECK_DEPTH, ovFrame } from '../../../src/render/views/overpassPieces';
 import { TILE } from '../../../src/render/views/tileFrames';
 import { practiceBehemoth } from '../../../src/sim/practice';
 import { restoreBehemoth } from '../../../src/sim/run';
@@ -49,7 +51,7 @@ function frameOf(key: string, name?: string | number): Frame {
 /** The pilot as the views and the frame build ask it. */
 const riding = new WeakMap<object, number>();
 const beneath = new WeakMap<object, Thing>();
-const stills = new Map<object, { floor: boolean | 'deck'; heights?: Float32Array; width?: number }>();
+const stills = new Map<object, { floor: boolean | 'deck' | 'over'; heights?: Float32Array; width?: number }>();
 const floating = new WeakSet<object>();
 const pilot = {
   layer: null,
@@ -397,4 +399,104 @@ describe("a bridge's deck never shades what is on it, over a cutting or a river 
     expect(river).toBeLessThanOrEqual(cut + 0.05);
     expect(cut).toBeGreaterThan(0);
   }, 60_000);
+});
+
+/** An overpass's deck: three columns up the screen from y = 0 (its high column on top), over the street (1.6 px) everywhere. */
+const OV = 3 * TILE;
+/** The deck's span across the screen: an end tile at each curb and four between. */
+const OV_SPAN: [number, number] = [2 * TILE, 8 * TILE];
+const ovSheet = ovPieces('temperate', look);
+sheets.ov = ovSheet;
+
+/** The street round (cx, cy) with an overpass's deck across it (drawn at the terrain view's deck depth, said 'over'), or none. */
+function overpassScene(cx: number, cy: number, deck: boolean): { things: Thing[]; x0: number; y0: number } {
+  const [x0, y0] = [Math.round(cx) - W / 2, Math.round(cy) - W / 2];
+  const gw = W + 4 * TILE;
+  const [gx, gy] = [x0 - 2 * TILE, y0 - 2 * TILE];
+  const ground = make('Image', gx, gy);
+  stills.set(ground, { floor: true, heights: new Float32Array(gw * gw).fill(STREET), width: gw });
+  const things = [ground];
+  if (!deck) return { things, x0, y0 };
+  const roles = ['hi', 'mid', 'lo'] as const;
+  for (let x = OV_SPAN[0]; x < OV_SPAN[1]; x += TILE) {
+    for (let c = 0; c < 3; c++) {
+      const role = roles[c]!;
+      const k = role === 'lo' ? 'x0' : role === 'hi' ? '0x' : '00';
+      const frame = x === OV_SPAN[0] ? ovFrame.end(role, 'w', k, 'i') : x + TILE === OV_SPAN[1] ? ovFrame.end(role, 'e', k, 'i') : ovFrame.deck(role, '0');
+      const img = scene.add.image(x, c * TILE, 'ov', frame).setOrigin(0, 0);
+      (img as unknown as { depth: number }).depth = DECK_DEPTH;
+      stills.set(img, { floor: 'over' });
+      things.push(img);
+    }
+  }
+  return { things, x0, y0 };
+}
+
+/** `units` at (cx, cy), drawn at `depth`, over the street with an overpass's deck (or none): the field, and the pixels they stand on. */
+function underOrOver(units: (x: number, y: number) => Thing[], cx: number, cy: number, depth: number, deck = true) {
+  const s = overpassScene(cx, cy, deck);
+  const mine = units(cx, cy);
+  for (const o of mine) (o as unknown as { depth: number }).depth = depth;
+  const field = built([...s.things, ...mine], s.x0, s.y0);
+  const empty = built(overpassScene(cx, cy, deck).things, s.x0, s.y0);
+  return { ...s, field, empty, mine: Array.from({ length: W * W }, (_, i) => i).filter((i) => field.data[i] !== empty.data[i]) };
+}
+/** Whether a field's pixel is the deck's: open air under it. */
+const open = (v: number) => ((v >>> 8) & 0xff) > ((v >>> 16) & 0xff);
+
+describe("an overpass's deck over the units that pass under it, under the hull (render/light/heights.ts `Placing.overpass`)", () => {
+  const MIDDLE = (OV_SPAN[0] + OV_SPAN[1]) / 2;
+  it('a light tank and a squad wholly under the deck stand at street level in its open air: the deck over them as it stands, nothing of them up through it, not lifted onto it', () => {
+    for (const [units, name] of [[tank, 'tank'], [squad, 'squad']] as const) {
+      const s = underOrOver(units, MIDDLE, OV / 2, 3);
+      const alone = underOrOver(units, MIDDLE, OV / 2, 3, false);
+      expect(s.mine.length, name).toBeGreaterThan(0);
+      for (const i of s.mine) {
+        const [v, was] = [s.field.data[i]!, s.empty.data[i]!];
+        // The deck's top and its underside as they were; the unit stands under them, on the street, as it would with no deck there.
+        expect(topPx(v), `${name} ${i}`).toBe(topPx(was));
+        expect((v >>> 8) & 0xff).toBe((was >>> 8) & 0xff);
+        expect(open(v)).toBe(true);
+        // Its own top in the air beneath (a level either way for the fine part's rounding), held under the underside.
+        expect(Math.abs(((v >>> 16) & 0xff) - Math.min(alone.field.data[i]! & 0xff, ((was >>> 8) & 0xff) - 1))).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('half under, the part out from under the deck stands as it would with no deck there, and the part under it stays under', () => {
+    const edge = OV; // The deck's low edge on the screen: the tank's middle there.
+    const s = underOrOver(tank, MIDDLE, edge, 3);
+    const alone = underOrOver(tank, MIDDLE, edge, 3, false);
+    const out = s.mine.filter((i) => Math.floor(i / W) + s.y0 >= OV);
+    const under = s.mine.filter((i) => Math.floor(i / W) + s.y0 < OV);
+    expect(out.length).toBeGreaterThan(0);
+    expect(under.length).toBeGreaterThan(0);
+    for (const i of out) expect(s.field.data[i]).toBe(alone.field.data[i]);
+    for (const i of under) expect(topPx(s.field.data[i]!)).toBe(topPx(s.empty.data[i]!));
+  });
+
+  it("the hull drawn over the deck where the two meet covers it, standing on its own ground: not lifted onto the deck, nothing of it beneath the deck, as it stands with no deck there", () => {
+    for (const chassis of ['class2', 'dreadnought', 'skimmer'] as ChassisId[]) {
+      // Its prow under the deck's low edge, and wholly across it.
+      for (const y of [OV + 20, OV / 2]) {
+        const s = underOrOver((cx, cy) => hull(chassis, cx, cy), MIDDLE, y, 5);
+        const alone = underOrOver((cx, cy) => hull(chassis, cx, cy), MIDDLE, y, 5, false);
+        const met = s.mine.filter((i) => open(s.empty.data[i]!));
+        expect(met.length, `${chassis} at ${y}`).toBeGreaterThan(0);
+        // Its top the same at every pixel to within a level's fine part, and its underside (what lies beneath a solid pixel the light never reads).
+        for (const i of s.mine) {
+          const [v, was] = [s.field.data[i]!, alone.field.data[i]!];
+          expect(Math.abs(topPx(v) - topPx(was)), `${chassis} at ${y}, ${i}`).toBeLessThan(LIGHT.top / 255);
+          expect((v >>> 8) & 0xff).toBe((was >>> 8) & 0xff);
+        }
+      }
+    }
+  }, 30_000);
+
+  it('a deck said as an overpass changes nothing of a field with no unit near it but its own pixels; with no overpass in the window, no footing has one', () => {
+    const s = underOrOver(squad, MIDDLE, 100, 3);
+    expect(s.mine.every((i) => !open(s.empty.data[i]!))).toBe(true);
+    const alone = underOrOver(squad, MIDDLE, 100, 3, false);
+    for (const i of s.mine) expect(s.field.data[i]).toBe(alone.field.data[i]);
+  });
 });

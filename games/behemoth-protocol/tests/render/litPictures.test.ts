@@ -51,7 +51,7 @@ const sheets: Held[] = LOOKED.flatMap(({ biome, look }) => {
   return (['tiles', 'clumps'] as const).flatMap((part) => [...lit[part]].map(([frame, pic]) => ({ name: `${part}_${biome}_${look.id}#${frame}`, pic, old: oldPicture(old[part], frame), known: true })));
 });
 
-/** A family's own sheets (`LitFamily.own`: the wrecks on dry ground, a cutting's pieces), which no old picture stands behind. */
+/** A family's own sheets (`LitFamily.own`: the wrecks on dry ground, a cutting's pieces, an overpass's), which no old picture stands behind. */
 const owned: Held[] = LOOKED.flatMap(({ biome, look }) => litOwnSheets(biome, look).flatMap(({ key, frames }) => [...frames].map(([frame, pic]) => ({ name: `${key}#${frame}`, pic, old: undefined, known: false }))));
 
 const all = [...boot, ...sheets, ...owned];
@@ -152,7 +152,7 @@ describe('the registry of lit pictures', { timeout: 60_000 }, () => {
   it("gives every family's own sheets in every biome and look, each by a key of its own that names the look, its frames a tile each", () => {
     for (const { biome, look } of LOOKED) {
       const own = litOwnSheets(biome, look);
-      expect(own.map((s) => s.key).sort(), `${biome} ${look.id}`).toEqual([`lit_cutting_${biome}_${look.id}`, `lit_wrecks_${biome}_${look.id}`]);
+      expect(own.map((s) => s.key).sort(), `${biome} ${look.id}`).toEqual([`lit_cutting_${biome}_${look.id}`, `lit_overpass_${biome}_${look.id}`, `lit_wrecks_${biome}_${look.id}`]);
       for (const { key, frames, edges } of own) {
         expect(['clear', 'repeat']).toContain(edges);
         expect(frames.size, key).toBeGreaterThan(0);

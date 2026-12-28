@@ -5,6 +5,7 @@ import type { DecalKind, Look, Pal, Ramp, Verge } from '../looks';
 import { drifts as DRIFT, fringeRise, groundDecals, groundLevel as LEVEL, ruts as RUT } from '../lit/heights/ground';
 import { PAL } from '../palette';
 import { cornersOf, type Corners, cutCorner, distToTile, paints, ROUND, softClass, type SoftClass } from './softEdges';
+import { cuttingColumns } from './cuttingPieces';
 
 /**
  * The open ground under a chunk of terrain (SPEC §4.6 "Looks"), painted per pixel from the terrain
@@ -336,6 +337,8 @@ export class GroundPainter {
   private readonly ruts: Rut[];
   /** The look's river green, its ramps, and the noises its two edges wander on; null in a look without one. */
   private readonly verge: { look: Verge; near: RampRgb; far: RampRgb; nearEdge: Grid; farEdge: Grid } | null;
+  /** Under the light, which columns are a city's rail cutting's (render/views/cuttingPieces.ts); null without `lit`. */
+  private readonly cut: ReturnType<typeof cuttingColumns> | null;
 
   constructor(
     private readonly src: GroundSource,
@@ -351,6 +354,7 @@ export class GroundPainter {
     this.pixels = new Uint8ClampedArray(this.width * this.height * 4);
     const lit = !!opts.lit;
     this.heights = lit ? new Float32Array(this.width * this.height) : null;
+    this.cut = lit ? cuttingColumns((c, r) => src.tile(c, r), src.rows) : null;
     const seed = src.seed;
     this.firstCol = ci * cols;
     // World pixel coordinates: u across the field, v forward (bottom of the chunk = v0).
@@ -517,7 +521,8 @@ export class GroundPainter {
               const bank = f === 'bank';
               const flat = bank && (base === 'deep' || base === 'shallow') ? SHORE.max : 0;
               srise!.push(RISE[f] ?? 0);
-              sreach!.push(bank ? FRINGE_WIDTH.bank + flat : RISE[f] ? FRINGE_WIDTH[f] : 0);
+              // A bridge over a rail cutting has no bank (a fringe of no reach lies flat); its ends meet the street as it is.
+              sreach!.push(n!.under === 'cutting' ? 0 : bank ? FRINGE_WIDTH.bank + flat : RISE[f] ? FRINGE_WIDTH[f] : 0);
               sflat!.push(flat);
               sfoot!.push(bank ? basinOf(n!) : 0);
             }
@@ -537,6 +542,12 @@ export class GroundPainter {
       }
       const own = nbCorners[4]!;
       const spills = skey.length;
+      // Under the light, a rail cutting's ground (render/views/cuttingPieces.ts): under its floor, a bridge over
+      // it, and its crossing's middle, the lowest there is; under the crossing in the band's outer columns (its
+      // road on a shoulder, its rail on a track at a district's end), a ramp from the street's ground at the
+      // cutting's outer edge to that at its inner, with no step.
+      const cutCol = this.cut && here ? this.cut(col) : null;
+      const cutAt: 'floor' | 'lo' | 'hi' | null = !cutCol ? null : cutCol.edge && here!.mat !== 'cutting' && here!.under !== 'cutting' ? cutCol.edge : 'floor';
       // The river green: on open ground, the boxes of the water's tiles within reach that face the land
       // (the nearest water to any point of land is on one of those).
       const vx: number[] = [];
@@ -682,7 +693,7 @@ export class GroundPainter {
               else if (phase > 0.7 || (phase > 0.45 && b + 0.5 < (phase - 0.45) * 3)) c = tones[1];
             }
           }
-          if (heights) heights[y * W + x] = relief!(xi + 0.5, yi + 0.5, heaped);
+          if (heights) heights[y * W + x] = !cutAt ? relief!(xi + 0.5, yi + 0.5, heaped) : cutAt === 'floor' ? 0 : relief!(xi + 0.5, yi + 0.5, heaped) * (1 - smooth((cutAt === 'lo' ? tile - yi - 0.5 : yi + 0.5) / tile));
           const k = (y * W + x) * 4;
           out[k] = c[0];
           out[k + 1] = c[1];

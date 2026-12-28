@@ -7,9 +7,9 @@ import { LIGHT } from '../../src/content/tuning';
 import { demoCommand } from '../../src/input/demoBot';
 import { Interp } from '../../src/render/interp';
 import { BattleLight, LightPilot } from '../../src/render/light/pilot';
-import { BASE_FRAME, litOverlays, litSheet, makeLitSet, type LitPicture, type LitSet } from '../../src/render/lit';
+import { BASE_FRAME, litOverlays, litOwnSheets, litSheet, makeLitSet, type LitPicture, type LitSet } from '../../src/render/lit';
 import { hashOf, oldArt, oldSheets, type OldTexture } from '../../src/render/lit/old';
-import { setOnce, sheetOnce } from '../../src/render/lit/once';
+import { pictureOnce, setOnce, sheetOnce } from '../../src/render/lit/once';
 import { keepOutside, lightPilot, lightQuality, outsideKey, setLightQuality, startLight } from '../../src/render/light/lightSwitch';
 import { LOOKS } from '../../src/render/looks';
 import { TILE } from '../../src/render/views/tileFrames';
@@ -533,6 +533,21 @@ describe('the pictures lit once: what off draws, and what the screens outside th
     const sheet = sheetOnce(litSheet('temperate', LOOKS.temperate[0]!));
     for (const [name, pic] of sheet.tiles) expect(pixels('tiles_temperate_spring', name), name).toBe(bytes(pic));
     for (const [name, pic] of sheet.clumps) expect(pixels('clumps_temperate_spring', name), name).toBe(bytes(pic));
+  }, 60_000);
+
+  it("a family's own sheets (the wrecks on dry ground, a cutting's pieces) are made under their own keys: lit once at off, as drawn at full and low", async () => {
+    const own = litOwnSheets('temperate', LOOKS.temperate[0]!);
+    expect(own.map((o) => o.key).sort()).toEqual(['lit_cutting_temperate_spring', 'lit_wrecks_temperate_spring']);
+    for (const quality of ['full', 'low', 'off'] as const) {
+      const pilot = await withLitPilot(quality);
+      const { manager, pixels } = battleTextures();
+      keepOutside(manager, pilot.bootKeys());
+      pilot.swap(manager);
+      for (const { key, frames, edges } of own) {
+        expect(manager.exists(key), `${quality} ${key}`).toBe(true);
+        for (const [name, pic] of frames) expect(pixels(key, name), `${quality} ${key}#${name}`).toBe(bytes(quality === 'off' ? pictureOnce(pic, edges) : pic));
+      }
+    }
   }, 60_000);
 
   it('the lever, full to off and back, gives the same pictures under the battle\'s keys as a battle started at each', async () => {

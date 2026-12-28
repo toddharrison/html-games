@@ -233,11 +233,15 @@ describe('troops in a trench, drawn', () => {
     await startLight(quality, async () => ({ makeLight: () => pilot }));
   }
 
-  /** The squad, the heavy weapons team, and a rifleman, each once on a trench tile and once two tiles behind it (open ground), drawn one frame; and the same with no trench dug. */
-  function drawn(dig: boolean): { units: Enemy[]; bodies: Noted[]; w: World } {
+  /**
+   * The squad, the heavy weapons team, and a rifleman, each once on a trench tile and once two tiles
+   * behind it (open ground), drawn one frame; and the same with no trench dug. With `mat` the tiles
+   * are a rail cutting's floor instead (docs/features/03-city.md "Rail cuttings, drawn").
+   */
+  function drawn(dig: boolean, mat: 'trench' | 'cutting' = 'trench'): { units: Enemy[]; bodies: Noted[]; w: World } {
     const w = field();
     const col = Math.floor(w.behemoth.x / T) + 12;
-    if (dig) for (let r = 0; r < ROWS; r++) w.terrain.tile(col, r)!.mat = 'trench';
+    if (dig) for (let r = 0; r < ROWS; r++) w.terrain.tile(col, r)!.mat = mat;
     const ids: EnemyId[] = ['infantry', 'weaponsTeam', 'infantryRegiment'];
     const units = ids.flatMap((id, i) => [spawnEnemy(w, id, (col + 0.5) * T, (4 + 5 * i + 0.5) * T), spawnEnemy(w, id, (col - 2 + 0.5) * T, (4 + 5 * i + 0.5) * T)]);
     const views = new UnitViews(sceneOf() as never);
@@ -267,6 +271,19 @@ describe('troops in a trench, drawn', () => {
     const { units, bodies } = drawn(true);
     const tinted = (b: Noted) => b.calls.some((c) => c.startsWith('setTint(') && c !== `setTint(${0xffffff})`);
     units.forEach((e, i) => expect(tinted(bodies[i]!), `${e.def.id} ${i % 2 === 0 ? 'in' : 'beside'}`).toBe(i % 2 === 0));
+  });
+
+  it("with the light off, draws troops standing on a rail cutting's floor in the same shade, and those beside it as ever; under the light, neither is lowered (the floor is low of itself)", async () => {
+    await at('off');
+    const { units, bodies } = drawn(true, 'cutting');
+    const tinted = (b: Noted) => b.calls.some((c) => c.startsWith('setTint(') && c !== `setTint(${0xffffff})`);
+    units.forEach((e, i) => expect(tinted(bodies[i]!), `${e.def.id} ${i % 2 === 0 ? 'on' : 'beside'}`).toBe(i % 2 === 0));
+    await at('full');
+    const lit = drawn(true, 'cutting');
+    lit.bodies.forEach((b, i) => {
+      expect(rides.get(b) ?? 0, lit.units[i]!.def.id).toBe(0);
+      expect(tinted(b)).toBe(false);
+    });
   });
 
   it('draws troops off the trench exactly as with no trench dug, at either quality', async () => {

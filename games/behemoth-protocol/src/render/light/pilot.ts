@@ -12,13 +12,13 @@ import { sightRadius } from '../../sim/conditions';
 import type { World } from '../../sim/world';
 import { viewX, viewY } from '../../viewTransform';
 import { hashSeed } from '../../sim/rng';
-import { BASE_FRAME, LIT_POSTS, LIT_ROCKS, litOverlays, litSheet, makeLitSet, MIDDLE, rockChoice, rocksFor, rockSheet, stepSheet, stepsFor, wreckSheet, wrecksFor, type LitPicture, type LitSheet } from '../lit';
+import { BASE_FRAME, LIT_POSTS, LIT_ROCKS, litOverlays, litOwnSheets, litSheet, makeLitSet, MIDDLE, rockChoice, rocksFor, rockSheet, stepSheet, stepsFor, type LitPicture, type LitSheet } from '../lit';
 import { lightOnce, pictureOnce, setOnce, sheetOnce } from '../lit/once';
 import { armorKeys, armorSet } from '../lit/armor';
 import { HEIGHTS } from '../lit/heights';
 import { LOOKS, type Look } from '../looks';
 import { TILE } from '../views/tileFrames';
-import { FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine, type Footing, type HeightField, type HeightPicture } from './heights';
+import { deckUnder, FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine, type Footing, type HeightField, type HeightPicture } from './heights';
 import { beamLights, flamesOf, NOTHING_DRAWN, reactorLight, type Drawn } from './drawn';
 import { Fade, type Offer } from './fade';
 import { FireLights } from './fires';
@@ -77,14 +77,17 @@ function standing(pic: LitPicture, overlay: boolean): Standing {
 
 /** What the terrain has said of a picture it draws that never moves (`LightPilot.still`, `ground`). */
 interface Declared {
-  /** Things stand on it (a road, a deck, the painted ground); or it stands on the ground itself (a tree, a house). */
-  floor: boolean;
+  /** Things stand on it (a road, a deck, the painted ground; 'deck': a bridge's deck, which a thing partly on stands on whole); or it stands on the ground itself (a tree, a house). */
+  floor: Floor;
   /** The painted ground's own heights, in game pixels, a row `width` long at a time. */
   heights?: Float32Array;
   width?: number;
   /** Those heights as levels of the top they were made for. */
   made?: { top: number; pic: HeightPicture };
 }
+
+/** What the terrain says a still picture is to what stands on it (`LightPilot.still`). */
+type Floor = boolean | 'deck';
 
 /** What of a Phaser game object the light reads: where it is drawn, and what with. */
 export interface Thing {
@@ -125,7 +128,7 @@ export class LightPilot {
   private readonly once = setOnce(this.set, litOverlays());
   /** A biome and look's two terrain sheets lit once, made when a battle at off first needs them. */
   private readonly onceSheets = new Map<string, LitSheet>();
-  /** A biome and look's boulders at their other heights (`rocksFor`), its steps' bands (`stepsFor`), and its dry wrecks (`wrecksFor`) lit once, by the key of their texture, made when a battle at off first needs them. */
+  /** A biome and look's boulders at their other heights (`rocksFor`), its steps' bands (`stepsFor`), and the families' own sheets (`litOwnSheets`: the dry wrecks, a cutting's pieces) lit once, by the key of their texture, made when a battle at off first needs them. */
   private readonly onceLooks = new Map<string, ReadonlyMap<string, LitPicture>>();
   /** Which pictures a texture holds now: the lit ones, for the light to work over (true), or lit once (false). */
   private readonly holds = new WeakMap<Phaser.Textures.Texture, boolean>();
@@ -139,6 +142,7 @@ export class LightPilot {
   private readonly stills = new WeakMap<object, Declared>();
   private readonly riding = new WeakMap<object, number>();
   private readonly covering = new WeakSet<object>();
+  private readonly floating = new WeakSet<object>();
   private readonly beneath = new WeakMap<object, Thing>();
   private blends: { light: number; added: number } | null = null;
 
@@ -203,12 +207,12 @@ export class LightPilot {
           if (textures.exists(key) && this.holds.get(textures.get(key)) !== worked) this.put(textures, key, litSheet(biome, look)[part], (worked ? litSheet(biome, look) : this.sheetOnce(biome, look))[part], worked, false);
         }
         if (!textures.exists(`clumps_${biome}_${look.id}`)) continue;
-        for (const [key, frames, edges] of [
-          [rockSheet(`${biome}_${look.id}`), rocksFor(biome, look), 'clear'],
-          [stepSheet(`${biome}_${look.id}`), stepsFor(biome, look), 'clear'],
-          // A wreck on dry ground is lit once as the wreck in the water is, a tile that joins its neighbours.
-          [wreckSheet(`${biome}_${look.id}`), wrecksFor(biome, look), 'repeat'],
-        ] as const)
+        // The rock's by hand; every other family's from its own list (`LitFamily.own`: the dry wrecks, a cutting's pieces).
+        for (const { key, frames, edges } of [
+          { key: rockSheet(`${biome}_${look.id}`), frames: rocksFor(biome, look), edges: 'clear' as const },
+          { key: stepSheet(`${biome}_${look.id}`), frames: stepsFor(biome, look), edges: 'clear' as const },
+          ...litOwnSheets(biome, look),
+        ])
           this.own(textures, key, frames, worked ? frames : this.lookOnce(key, frames, edges), worked);
       }
     }
@@ -255,7 +259,7 @@ export class LightPilot {
     this.put(textures, key, lit, worked ? lit : once, worked, litOverlays().has(key), kind);
   }
 
-  /** A look's own sheet (its boulders at their other heights, its steps' bands, its dry wrecks) lit once, made the first time it is asked for, and kept. */
+  /** A look's own sheet (its boulders at their other heights, its steps' bands, a family's own: the dry wrecks, a cutting's pieces) lit once, made the first time it is asked for, and kept. */
   private lookOnce(key: string, frames: ReadonlyMap<string, LitPicture>, edges: 'clear' | 'repeat'): ReadonlyMap<string, LitPicture> {
     let once = this.onceLooks.get(key);
     if (!once) this.onceLooks.set(key, (once = new Map([...frames].map(([name, pic]) => [name, pictureOnce(pic, edges)]))));
@@ -326,8 +330,8 @@ export class LightPilot {
    * drawn at (`level`, render/views/rockHeights.ts), and turned over or not (`rockChoice`). The
    * terrain view says it as it makes the tile's overlay, at every quality; a frame's build says it
    * of everything it orders, and finds nothing to do for a boulder already given its picture (it is
-   * then no longer the old frame). Where the terrain's sheet holds the old pictures (the terrain
-   * preview, which never swaps them), nothing is done.
+   * then no longer the old frame). Where the terrain's sheet holds the old pictures (no swap yet),
+   * nothing is done.
    */
   vary(o: Thing, level = MIDDLE): void {
     // A sheet's numbered frames are named by numbers: only a terrain overlay sheet's names are read.
@@ -352,10 +356,12 @@ export class LightPilot {
    * The terrain says that a picture it draws never moves, so its heights are worked once and kept
    * until it changes (its frame, its place, whether it is shown) or goes. `floor`: things stand on
    * it (a road, a bridge's deck, fallen trees: its heights lie on the painted ground and are ground
-   * too); else it stands on the ground itself (a tree, a house, a wall). Say it again when that
-   * changes.
+   * too); else it stands on the ground itself (a tree, a house, a wall). 'deck': a bridge's deck
+   * (over water, a dry bed, ice, or a rail cutting), a floor that a unit any part of which is on it
+   * stands on whole, over what is beside it too, so nothing of the deck shades it. Say it again when
+   * that changes.
    */
-  still(o: object, floor: boolean): void {
+  still(o: object, floor: Floor): void {
     const said = this.stills.get(o);
     if (said) said.floor = floor;
     else this.stills.set(o, { floor });
@@ -392,6 +398,20 @@ export class LightPilot {
   /** Whether `o` covers what it is drawn over. */
   coversOf(o: object): boolean {
     return this.covering.has(o);
+  }
+
+  /**
+   * A view says that `o` floats (a boat, its wake, a boat going down): it passes under a bridge's
+   * deck and is never on one, so it stands on the water where it is, not on the deck over it
+   * (`FieldBuild.deckOf`). Once, when it is made.
+   */
+  afloat(o: object): void {
+    this.floating.add(o);
+  }
+
+  /** Whether `o` floats. */
+  afloatOf(o: object): boolean {
+    return this.floating.has(o);
   }
 
   /**
@@ -530,7 +550,7 @@ export function probeFrame(): OpenFrame {
 }
 
 /** What the pilot tells a frame's build of a thing Phaser draws. */
-type Reader = Pick<LightPilot, 'heightsOf' | 'vary' | 'stillOf' | 'rideOf' | 'groundOf' | 'coversOf' | 'drawnUnderOf'>;
+type Reader = Pick<LightPilot, 'heightsOf' | 'vary' | 'stillOf' | 'rideOf' | 'groundOf' | 'coversOf' | 'drawnUnderOf' | 'afloatOf'>;
 
 /** What a still picture was when its heights were last set: while it is the same, nothing is worked. */
 interface Kept {
@@ -543,7 +563,7 @@ interface Kept {
   flipX: boolean | undefined;
   flipY: boolean | undefined;
   alpha: number;
-  floor: boolean;
+  floor: Floor;
   heights: Float32Array | undefined;
   turn: number;
 }
@@ -649,7 +669,25 @@ export class FieldBuild {
     const world: Affine = [1, 0, 0, 1, -x0, -y0];
     // What covers takes only what was placed before it: so all of it goes in the order it is drawn (a stable sort, and a frame with nothing covering is placed as it comes).
     if (covers) this.movers.sort((a, b) => a.depth! - b.depth!);
-    for (const o of this.movers) this.stand(o, world, 0, on, false, 1);
+    // Only where a bridge's deck is in the window is anything asked whether it is on one.
+    const decks = !!on.decks?.includes(1);
+    for (const o of this.movers) this.stand(o, world, 0, on, false, 1, decks ? this.deckOf(o, world, on, 1) : 0);
+  }
+
+  /**
+   * What `o` stands on whole where any part of it drawn is over a bridge's deck (`deckUnder`), 0 if
+   * none: all its parts together (`Placing.deck`). Something that covers stands over the lowest the
+   * ground goes, on no deck; something afloat passes under a deck, never on it.
+   */
+  private deckOf(o: Thing, parent: Affine, on: Footing, alpha: number): number {
+    alpha *= drawnAlpha(o);
+    if (alpha <= 0 || this.lit.coversOf(o) || this.lit.afloatOf(o)) return 0;
+    if (o.list) {
+      const m = within(parent, o.x, o.y, o.rotation, o.scaleX, o.scaleY);
+      return o.list.reduce((top, part) => Math.max(top, this.deckOf(part, m, on, alpha)), 0);
+    }
+    const pic = o.type !== 'TileSprite' && o.frame && this.lit.heightsOf(o.frame);
+    return pic ? deckUnder(pic, placing(parent, o, pic.w, pic.h), on) : 0;
   }
 
   /** The drawing order put right for the light, with nothing placed: what a frame the light is not worked still does (render/light/rate.ts). */
@@ -676,7 +714,7 @@ export class FieldBuild {
     // The painted ground is the ground whatever its alpha; a thing on it stands as much of its height as is drawn.
     const pic = alpha <= 0 ? undefined : said.heights ? this.lit.groundOf(said) : o.frame && this.lit.heightsOf(o.frame);
     const s = pic && !said.heights ? standingAt(pic, alpha) : pic;
-    this.still.set(o, s ? { pic: s, m: placing(WORLD, o, s.w, s.h), kind: said.heights ? 'ground' : said.floor ? 'floor' : 'standing' } : undefined);
+    this.still.set(o, s ? { pic: s, m: placing(WORLD, o, s.w, s.h), kind: said.heights ? 'ground' : said.floor === 'deck' ? 'deck' : said.floor ? 'floor' : 'standing' } : undefined);
     this.kept.set(o, { frame: o.frame, x: o.x, y: o.y, rotation: o.rotation, scaleX: o.scaleX, scaleY: o.scaleY, flipX: o.flipX, flipY: o.flipY, alpha, floor: said.floor, heights: said.heights, turn: this.turn });
   }
 
@@ -685,16 +723,17 @@ export class FieldBuild {
    * area), or a container's parts in the order they are drawn, each `ride` game pixels higher than
    * its picture says; covering what is under it if it or its container `covers`; nothing where the
    * part it is drawn under (`drawnUnder`) is drawn. Drawn at an alpha (its own times its
-   * container's, `alpha`), it stands that share of its height and its ride.
+   * container's, `alpha`), it stands that share of its height and its ride. On a deck (`deck`, from
+   * `deckOf`), it stands on that wherever the ground under it is lower.
    */
-  private stand(o: Thing, parent: Affine, ride: number, on: Footing, covers: boolean, alpha: number): void {
+  private stand(o: Thing, parent: Affine, ride: number, on: Footing, covers: boolean, alpha: number, deck: number): void {
     alpha *= drawnAlpha(o);
     if (alpha <= 0) return;
     ride += this.lit.rideOf(o);
     covers ||= this.lit.coversOf(o);
     if (o.list) {
       const m = within(parent, o.x, o.y, o.rotation, o.scaleX, o.scaleY);
-      for (const part of o.list) this.stand(part, m, ride, on, covers, alpha);
+      for (const part of o.list) this.stand(part, m, ride, on, covers, alpha, deck);
       return;
     }
     const pic = o.frame && this.lit.heightsOf(o.frame);
@@ -707,6 +746,7 @@ export class FieldBuild {
     place(this.field, s, placing(parent, o, tile ? tile.w : s.w, tile ? tile.h : s.h), {
       ...(hider ? { behind: { pic: hider, m: placing(parent, over!, hider.w, hider.h) } } : {}),
       on: covers ? undefined : on,
+      ...(deck > 0 ? { deck } : {}),
       cover: covers,
       tile,
       ride: Math.round(((ride * alpha) / LIGHT.top) * FULL),

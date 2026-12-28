@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { EnemyDef } from '../../content/enemies';
 import { WEAPONS } from '../../content/weapons';
 import { gunPivot, muzzleAt, telegraph } from '../../sim/enemies';
-import type { Enemy, EnemyGun, Projectile } from '../../sim/entities';
+import { aloft, onHull, type Enemy, type EnemyGun, type Projectile } from '../../sim/entities';
 import { shieldFacing, shieldUp } from '../../sim/sappers';
 import { inTrench } from '../../sim/trenches';
 import type { World } from '../../sim/world';
@@ -44,6 +44,15 @@ const WAKE_DEPTH = 2.95;
  * lowers them instead (`trench.troops`, `rideOf`) and throws the bank's shadow over them.
  */
 const TRENCH_SHADE = 0x787884;
+
+/**
+ * Whether a unit is troops on foot standing on a rail cutting's floor (as `inTrench` asks of a
+ * trench): where the light is not worked they are drawn in the trench's shade, down there; where it
+ * is, the floor is low of itself and they stand on it with no ride.
+ */
+function onCuttingFloor(w: World, e: Enemy): boolean {
+  return e.def.mobility === 'foot' && !e.ai.riding && e.ai.carrier === undefined && !onHull(e) && !aloft(e) && w.terrain.tileAt(e.x, e.y)?.mat === 'cutting';
+}
 
 /**
  * How a tall emplacement is stood up the screen (`EnemyArt.tall`). With the lit pictures in (every
@@ -131,6 +140,8 @@ class EnemyView {
       img: scene.add.image(0, 0, t.key).setOrigin(t.pivotX / t.w, 0.5).setDepth(3.05),
       glint: scene.add.image(0, 0, 'glint').setDepth(6.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false),
     }));
+    // A boat passes under a bridge's deck: it and all it carries stand on the water, never on the deck over it.
+    if (art.afloat) for (const o of [this.body, this.turret, this.wake, this.pd, ...this.extra.map((t) => t.img)]) if (o) lightPilot()?.afloat(o);
     this.heading = e.heading;
     this.turretAngle = e.heading;
     this.lastHp = e.hp;
@@ -268,7 +279,7 @@ class EnemyView {
     // Concealed units melt into the trees, and pop out quickly when spotted; by night, and out of a squall, they come and go with their share.
     const fade = e.hidden ? -dt / COVER_FADE.out : dt / COVER_FADE.in;
     this.visibility = eased ? shown : Phaser.Math.Clamp(this.visibility + fade, 0, 1);
-    const shaded = lightQuality() === 'off' && inTrench(w, e);
+    const shaded = lightQuality() === 'off' && (inTrench(w, e) || onCuttingFloor(w, e));
     // The bars go with it (and are hidden with its guns while a masked unit is drawn as what it pretends to be).
     for (const img of [this.body, ...(this.turret ? [this.turret] : []), ...(this.column ? [this.column] : []), ...(this.pd ? [this.pd] : []), ...this.extra.map((v) => v.img), ...(this.bars ? [this.bars] : [])]) {
       if (this.flash > 0 || strobe) img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);

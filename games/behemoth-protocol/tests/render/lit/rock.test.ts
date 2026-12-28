@@ -447,11 +447,11 @@ describe('rock as lit pictures', { timeout: 60_000 }, () => {
       pilot.vary(o, 4);
       expect(o.set).toBeNull();
     }
-    // Where the terrain's sheet holds the old pictures (the terrain preview, which never swaps them), a rock keeps its old frame.
+    // Where the terrain's sheet still holds the old pictures (the pilot has not swapped them in yet), a rock keeps its old frame.
     const old = sheet('clumps_temperate_spring', [['boulder0', 22, 22]]);
-    const preview = tile(old, 'boulder0', 0, 0);
-    pilot.vary(preview, 4);
-    expect(preview.set).toBeNull();
+    const unswapped = tile(old, 'boulder0', 0, 0);
+    pilot.vary(unswapped, 4);
+    expect(unswapped.set).toBeNull();
     vi.unstubAllGlobals();
   });
 

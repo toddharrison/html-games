@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { decodeLight, encodeLight, lightHeights } from '@html-games/light/webgl';
 import { BIOME_IDS } from '../../src/content/biomes';
 import { LIGHT } from '../../src/content/tuning';
-import { litOverlays, litSheet, makeLitSet, type LitPicture } from '../../src/render/lit';
+import { litOverlays, litOwnSheets, litSheet, makeLitSet, type LitPicture } from '../../src/render/lit';
 import { lightOnce, pictureOnce, setOnce, sheetOnce } from '../../src/render/lit/once';
 import { HEIGHTS } from '../../src/render/lit/heights';
 import { hashOf } from '../../src/render/lit/old';
@@ -83,6 +83,19 @@ describe('every picture a battle draws has one lit once', () => {
     const sheet = litSheet(first!.biome, first!.look);
     const [one, two] = [sheetOnce(sheet), sheetOnce(sheet)];
     for (const part of ['tiles', 'clumps'] as const) for (const [name, pic] of one[part]) expect(bytes(pic), name).toBe(bytes(two[part].get(name)!));
+  }, 30_000);
+
+  it("on every family's own sheet of every biome and look (the wrecks on dry ground, a cutting's pieces), by its own edges, the same way, and lit", () => {
+    for (const { biome, look } of LOOKED) {
+      for (const { key, frames, edges } of litOwnSheets(biome, look)) {
+        for (const [name, pic] of frames) {
+          const lit = pictureOnce(pic, edges);
+          expect(fault(pic, lit), `${key}#${name}`).toBeNull();
+          expect(bytes(lit), `${key}#${name}`).not.toBe(bytes(pic));
+          expect(bytes(pictureOnce(pic, edges)), `${key}#${name}`).toBe(bytes(lit));
+        }
+      }
+    }
   }, 30_000);
 
   it('a picture that is painted is lit: none of the boot set comes out as it went in', () => {

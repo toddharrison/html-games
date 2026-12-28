@@ -51,6 +51,25 @@ const ROAD_SUNK_BEFORE: Record<string, string> = {
   sunk_slab2: '7eb23f7c',
   sunk_slab3: 'df3d522e',
 };
+/** The wrecks on dry ground, lit, in temperate spring, as section 1 drew them (the tree at 4f90132). */
+const DRY_BEFORE: Record<string, string> = {
+  dry_deck0: '493cbf19',
+  dry_deck1: '57c8f0d5',
+  dry_deck2: '82f67d24',
+  dry_deck3: '8389e3b2',
+  dry_slab0: 'ca45656d',
+  dry_slab1: '3317c429',
+  dry_slab2: 'f7fc07a8',
+  dry_slab3: 'd5fadaa8',
+  dry_girder0: '0a9c622c',
+  dry_girder1: 'bab6da1b',
+  dry_girder2: '1ab46db5',
+  dry_girder3: '0bf8b1aa',
+  dry_plank0: 'ad226e21',
+  dry_plank1: 'cf4d8328',
+  dry_plank2: 'ea61ba28',
+  dry_plank3: '89b06415',
+};
 /** Every wreck on dry ground, by its frame and the wreck in the water it is drawn from. */
 const DRY = WRECK_KINDS.flatMap((kind) => [0, 1, 2, 3].map((v) => ({ dry: frameName.dryWreck(kind, v), wet: `sunk_${kind}${v}` })));
 
@@ -299,6 +318,16 @@ describe('roads, walls, bridges, and cars as lit pictures', () => {
     for (const biome of BIOME_IDS) expect([...sheetFrameNames(biome).tiles, ...sheetFrameNames(biome).clumps].filter((n) => n.startsWith('dry_'))).toEqual([]);
     for (const { tiles } of EVERY.map(({ biome, look }) => own(biome, look))) expect([...tiles.keys()].filter((n) => n.startsWith('dry_'))).toEqual([]);
     expect(Object.fromEntries(Object.keys(ROAD_SUNK_BEFORE).map((name) => [name, pin(tile(name))]))).toEqual(ROAD_SUNK_BEFORE);
+  });
+
+  it("gives the wrecks on dry ground as a sheet of the family's own, by its own name and with its edges repeating, each byte for byte what it was before", () => {
+    for (const { biome, look } of EVERY) {
+      const sheets = FAMILY.own!(biome, look);
+      expect(sheets.map((s) => [s.key, s.edges]), `${biome} ${look.id}`).toEqual([[wreckSheet(`${biome}_${look.id}`), 'repeat']]);
+      expect(sheets[0]!.frames).toBe(wrecksFor(biome, look));
+    }
+    // Temperate spring's, as section 1 drew them (before the light pilot found them through the family).
+    expect(Object.fromEntries([...FAMILY.own!('temperate', LOOKS.temperate[0]!)[0]!.frames].map(([name, pic]) => [name, pin(pic)]))).toEqual(DRY_BEFORE);
   });
 
   it('makes the wrecks on dry ground the same bytes twice', async () => {

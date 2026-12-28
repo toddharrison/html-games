@@ -3,6 +3,7 @@ import type { DeskEntry, DeskFamily } from '@html-games/light/desk';
 import { LIGHT } from '../../../src/content/tuning';
 import { sunOf } from '../../../src/render/light/lights';
 import { BASE_FRAME, OUTCROP, rockSheet, type LitFamily, type LitPicture } from '../../../src/render/lit';
+import { cutPieces } from '../../../src/render/lit/terrain/cutting';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { deskFamilies, pictureDesk } from '../../../src/render/lit/desk';
 import { FAMILIES } from '../../../src/render/lit/families';
@@ -111,6 +112,18 @@ describe('the picture desk’s content', { timeout: 30_000 }, () => {
     expect(entriesOf(here!).length).toBeGreaterThan(0);
     expect(entriesOf(there!)).toEqual([]);
     expect(there!.name).toMatch(/^Only temperate: nothing lit .*\d+ pending/);
+  });
+
+  it("lists a family's own sheets for the biome and look by their keys and frames, a cutting's pieces in parts by what they are", () => {
+    // The wrecks on dry ground (the roads' own sheet) and every piece of the cutting.
+    expect(named.has('lit_wrecks_temperate_spring#dry_slab0')).toBe(true);
+    expect(named.get('lit_wrecks_temperate_spring#dry_slab0')!.old).toBeUndefined();
+    const cutting = desk.families.filter((d) => d.name.startsWith(`${FAMILIES.find((f) => f.id === 'cutting')!.title}: `));
+    expect(cutting.map((d) => d.name)).toEqual(['Rail cuttings: cut.floor', 'Rail cuttings: cut.wall', 'Rail cuttings: cut.end', 'Rail cuttings: cut.wreck']);
+    const pieces = cutting.flatMap(entriesOf);
+    expect(pieces.length).toBe(cutPieces('temperate', SPRING).size);
+    for (const e of pieces) expect(e.name).toMatch(/^lit_cutting_temperate_spring#cut\./);
+    expect(named.get('lit_cutting_temperate_spring#cut.floor.track.0')!.picture).toBe(cutPieces('temperate', SPRING).get('cut.floor.track.0'));
   });
 
   it('splits a family of hundreds of pictures by what they are, each part still under the family’s name', () => {

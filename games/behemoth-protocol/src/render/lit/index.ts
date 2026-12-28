@@ -2,7 +2,7 @@ import type { BiomeId } from '../../content/biomes';
 import type { ChassisId } from '../../content/chassis';
 import { lookPalette, type Look } from '../looks';
 import { FAMILIES } from './families';
-import { BASE_FRAME, type HullLamps } from './family';
+import { BASE_FRAME, type HullLamps, type OwnSheet } from './family';
 import type { LitPicture } from './picture';
 
 /**
@@ -21,11 +21,10 @@ import type { LitPicture } from './picture';
  * needs it (`tiles_<biome>_<look>`, `clumps_<biome>_<look>`): `litSheet`.
  */
 
-export { BASE_FRAME, type Entry, type LitFamily } from './family';
+export { BASE_FRAME, type Entry, type LitFamily, type OwnSheet } from './family';
 export type { LitPicture } from './picture';
 export { LIT_ROCKS, MIDDLE, OUTCROP, rockChoice, rockFrame, rocksFor, rockSheet, stepSheet, stepsFor } from './terrain/rock';
 export { LIT_POSTS } from './terrain/posts';
-export { wreckSheet, wrecksFor } from './terrain/roads';
 
 /** Every lit picture under a boot key: by texture key, then by frame name (`BASE_FRAME` for a texture that is one picture). */
 export type LitSet = ReadonlyMap<string, ReadonlyMap<string, LitPicture>>;
@@ -88,6 +87,11 @@ export function litSheet(biome: BiomeId, look: Look): LitSheet {
   let sheet = sheets.get(id);
   if (!sheet) sheets.set(id, (sheet = makeLitSheet(biome, look)));
   return sheet;
+}
+
+/** Every family's sheets of its own for a biome and look (`LitFamily.own`), in the families' order. */
+export function litOwnSheets(biome: BiomeId, look: Look): OwnSheet[] {
+  return FAMILIES.flatMap((family) => [...(family.own?.(biome, look) ?? [])]);
 }
 
 let overlays: ReadonlySet<string> | null = null;

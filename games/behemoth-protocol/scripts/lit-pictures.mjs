@@ -3,8 +3,9 @@
 // the fixed light from the upper left (src/render/lit/once.ts, `LIGHT.once`: what a battle at quality off and
 // the screens outside the battle show); its heights as a grey ramp (the family's tallest pixel white,
 // transparent pixels dark blue); and the old picture it replaces, as the old generators draw it
-// (src/render/lit/old.ts). The families are the registry's (src/render/lit/families.ts): a family added
-// there needs nothing here. The laser tower large, on its own, old and new, with the `enemies` family; a
+// (src/render/lit/old.ts); a picture on a family's own sheet (`LitFamily.own`: the dry wrecks, a cutting's
+// pieces) has none. The families are the registry's (src/render/lit/families.ts): a family added there
+// needs nothing here. The laser tower large, on its own, old and new, with the `enemies` family; a
 // stretch of painted ground as painted and lit once, with the `ground` family. No browser.
 //
 //   npm run lit:pictures [-- <family id> ...] [--biome <id>] [--look <id>] [--out DIR]
@@ -163,7 +164,7 @@ function contactSheets(file, title, items, ground, white) {
 const game = await loadGame(root, { phaser: '/scripts/phaser-stand-in.mjs' });
 try {
   const lit = await game.load('/src/render/lit/index.ts');
-  const { setOnce, sheetOnce, lightOnce } = await game.load('/src/render/lit/once.ts');
+  const { setOnce, sheetOnce, lightOnce, pictureOnce } = await game.load('/src/render/lit/once.ts');
   const { FAMILIES } = await game.load('/src/render/lit/families.ts');
   const { oldArt, oldSheets, oldPicture } = await game.load('/src/render/lit/old.ts');
   const { LOOKS, lookPalette } = await game.load('/src/render/looks.ts');
@@ -197,13 +198,17 @@ try {
     const old = family.sheets && oldSheets(biome, look);
     const once = sheetOnce({ tiles: frames.tiles ?? new Map(), clumps: frames.clumps ?? new Map() });
     const terrain = ['tiles', 'clumps'].flatMap((part) => [...(frames[part] ?? [])].map(([name, pic]) => ({ name, pic, once: once[part].get(name), old: oldPicture(old[part], name) })));
-    const where = family.sheets ? `${biome} ${look.id}` : '';
+    // Its own sheets for the biome and look, which no old picture stands behind (the dry wrecks, a cutting's pieces), lit once as the pilot lights them.
+    const own = (family.own?.(biome, look) ?? []).flatMap(({ frames, edges }) => [...frames].map(([name, pic]) => ({ name, pic, once: pictureOnce(pic, edges), old: undefined })));
+    terrain.push(...own);
+    const local = family.sheets || family.own;
+    const where = local ? `${biome} ${look.id}` : '';
     if (boot.length + terrain.length === 0) {
       console.log(`${family.id}: no lit pictures yet${where ? ` in ${where}` : ''}`);
       continue;
     }
     shown += boot.length + terrain.length;
-    const file = `${family.id}${family.sheets && away ? `-${biome}-${look.id}` : ''}`;
+    const file = `${family.id}${local && away ? `-${biome}-${look.id}` : ''}`;
     const title = `${family.title}${where ? ` (${where})` : ''}`;
     // White is the family's own tallest pixel (a whole pixel up), never the stage's `LIGHT.top`: under a top
     // that fits a city block a soldier's heights would be too dark to read.

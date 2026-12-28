@@ -7,15 +7,19 @@ import { GroundPainter, groundKey } from './ground';
 import { RockHeights } from './rockHeights';
 import { rockSteps, stepSheet } from '../lit/terrain/rock';
 import { wreckSheet } from '../lit/terrain/roads';
+import { cuttingSheet } from '../lit/terrain/cutting';
 import { lightPilot, lightQuality } from '../light/lightSwitch';
 import { lookFor, lookPalette, type Look, type Pal } from '../looks';
 import { lookSheets } from '../oldPictures/tileArt';
 import { CLUMP, dryWreck, TILE, tileFrame, tileOverlay } from './tileFrames';
+import { cutLay, cuttingColumns } from './cuttingPieces';
 
 /** A bend's overlay, and a bridge's wreck on dry ground, lie on the ground: over the tiles, under everything that stands on them. */
 const BEND_DEPTH = 0.2;
 /** A step's band lies over the boulders (0.5): the taller one's foot, where it comes over the lower tile, is the band's face. */
 const STEP_DEPTH = 0.55;
+/** A cutting's floor under a deck over it: over the painted ground, under the tiles. */
+const UNDER_DEPTH = -0.25;
 
 const CHUNK = TERRAIN_GEN.chunkCols;
 /** Ground columns painted per frame for the chunk coming up next (all of a chunk in view at once). */
@@ -34,6 +38,9 @@ interface Column {
   /** Tree clumps over forest tiles, created on demand. */
   overlays: (Phaser.GameObjects.Image | null)[];
   overlayFrames: (string | null)[];
+  /** A cutting's floor laid under a deck over it, created on demand. */
+  unders: (Phaser.GameObjects.Image | null)[];
+  underFrames: (string | null)[];
   /** The bands of the steps a rock tile lies at the foot of (`rockSteps`), and what they are, to notice them change. */
   steps: Phaser.GameObjects.Image[][];
   stepKeys: string[];
@@ -46,6 +53,8 @@ interface Column {
  * wall, a boulder).
  */
 const isFloor = (t: Tile): boolean => MATERIALS[t.mat].obstacle[t.state] === 'none';
+/** The materials that are a bridge's deck, standing: a unit with any part on one stands on it whole (render/light/pilot.ts `still`). */
+const DECKS: ReadonlySet<Tile['mat']> = new Set(['bridge', 'lightBridge', 'railBridge', 'footbridge']);
 
 /**
  * Renders the visible window of the tile grid with a pool of images, one sim column (a screen
@@ -77,6 +86,9 @@ export class TerrainView {
   private readonly pal: Pal;
   private readonly tiles: string;
   private readonly clumps: string;
+  /** The look's sheet of a city's rail cuttings (render/lit/terrain/cutting.ts), and which columns are a cutting's. */
+  private readonly cutting: string;
+  private readonly cut: ReturnType<typeof cuttingColumns>;
 
   /** The battle's sheet of raised overlays (trees, cars, …), for what else draws from it (civilian cars under way). */
   get overlaySheet(): string {
@@ -94,6 +106,8 @@ export class TerrainView {
     this.pal = lookPalette(terrain.recipe.biome, this.look);
     this.rocks = new RockHeights(terrain.seed, terrain.rows, terrain.recipe);
     ({ tiles: this.tiles, clumps: this.clumps } = lookSheets(scene, terrain.recipe.biome, this.look));
+    this.cutting = cuttingSheet(`${terrain.recipe.biome}_${this.look.id}`);
+    this.cut = cuttingColumns(this.tileAt, terrain.rows);
     // Drop every chunk's ground with the scene (a retry or the next battle starts a new view).
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       for (const ci of [...this.grounds.keys()]) this.dropGround(ci);
@@ -134,6 +148,7 @@ export class TerrainView {
       if (col < c0 || col > c1) {
         column.imgs.forEach((i) => i.destroy());
         column.overlays.forEach((i) => i?.destroy());
+        column.unders.forEach((i) => i?.destroy());
         column.steps.forEach((bands) => bands.forEach((i) => i.destroy()));
         this.columns.delete(col);
       }
@@ -144,7 +159,7 @@ export class TerrainView {
     for (let col = c0; col <= c1; col++) {
       let column = this.columns.get(col);
       if (!column) {
-        column = { imgs: [], frames: [], keys: [], overlays: [], overlayFrames: [], steps: [], stepKeys: [] };
+        column = { imgs: [], frames: [], keys: [], overlays: [], overlayFrames: [], unders: [], underFrames: [], steps: [], stepKeys: [] };
         for (let c = col - 1; c <= col + 1; c++) stepsDue.add(c);
         for (let row = 0; row < this.terrain.rows; row++) {
           // Sim tile (col, row) covers view x [row, row+1] and view y [-(col+1), -col] tiles.
@@ -152,6 +167,8 @@ export class TerrainView {
           column.frames.push('clear');
           column.overlays.push(null);
           column.overlayFrames.push(null);
+          column.unders.push(null);
+          column.underFrames.push(null);
           column.steps.push([]);
           column.stepKeys.push('');
         }
@@ -161,11 +178,13 @@ export class TerrainView {
         const t = this.terrain.tile(col, row);
         // Each tile ripples on its own beat, so the river shimmers rather than blinking in unison.
         const shimmer = Math.floor(time * RIPPLE_RATE + (hashSeed(col, row, 0x3a7e) & 7) / 8) & 1;
-        // Craters, trenches, bridges, roads, water, woods, and hedges are drawn by what's round them (a piece of a
-        // big crater, a trench's run, a span's edges, a road's bend, rounded corners).
-        const placed = t && (SOFT_MATS.has(t.mat) || t.mat === 'crater' || t.mat === 'trench' || t.mat === 'bridge' || t.mat === 'lightBridge' || t.mat === 'railBridge' || t.mat === 'tunnel' || (t.mat === 'road' && !t.art));
+        // Craters, trenches, bridges, roads, water, woods, hedges, and a cutting are drawn by what's round them (a piece of a
+        // big crater, a trench's run, a span's edges, a road's bend, rounded corners, a cutting's walls).
+        const placed = t && (SOFT_MATS.has(t.mat) || t.mat === 'crater' || t.mat === 'trench' || t.mat === 'bridge' || t.mat === 'lightBridge' || t.mat === 'railBridge' || t.mat === 'tunnel' || t.mat === 'cutting' || (t.mat === 'road' && !t.art));
         const around = placed ? { seed: this.terrain.seed, col, row, tile: this.tileAt } : undefined;
-        const frame = t ? tileFrame(t, shimmer, around) : 'clear';
+        // A rail cutting's tile lays its piece from the look's cutting sheet, where the light pilot has made it (every battle, and the terrain preview).
+        const lay = t && around && this.scene.textures.exists(this.cutting) ? cutLay(t, around, this.cut) : null;
+        const frame = lay?.tile ?? (t ? tileFrame(t, shimmer, around) : 'clear');
         const key = groundKey(t);
         if (column.keys[row] !== key) {
           // Changed under a painted chunk (not just come into view): repaint it, and its neighbor
@@ -178,14 +197,29 @@ export class TerrainView {
           }
           column.keys[row] = key;
         }
-        if (column.frames[row] !== frame) {
+        const was = column.frames[row]!;
+        if (was !== frame) {
           column.frames[row] = frame;
-          // Open ground is the painted layer underneath: skip drawing its see-through tile.
-          column.imgs[row]!.setFrame(frame).setVisible(frame !== 'clear');
-          if (t) this.light?.still(column.imgs[row]!, isFloor(t));
+          // Open ground is the painted layer underneath: skip drawing its see-through tile. A cutting's piece is on its own sheet.
+          const img = column.imgs[row]!;
+          const cut = frame.startsWith('cut.');
+          if (cut === was.startsWith('cut.')) img.setFrame(frame);
+          else img.setTexture(cut ? this.cutting : this.tiles, frame);
+          img.setVisible(frame !== 'clear');
+          // A bridge's deck (over water, a dry bed, ice, or a cutting): a unit partly on it stands on it whole.
+          if (t) this.light?.still(img, DECKS.has(t.mat) ? 'deck' : isFloor(t));
         }
-        // A bridge fallen onto dry or frozen ground lies over that ground's own frame.
-        const overlay = t ? (tileOverlay(t, around) ?? dryWreck(t)) : null;
+        // A cutting's floor under a deck over it, seen through the deck's holes and under its rail.
+        const under = lay?.under ?? null;
+        if (column.underFrames[row] !== under) {
+          column.underFrames[row] = under;
+          column.unders[row]?.destroy();
+          const made = under ? this.scene.add.image(row * TILE, -(col + 1) * TILE, this.cutting, under).setOrigin(0, 0).setDepth(UNDER_DEPTH) : null;
+          if (made) this.light?.still(made, true);
+          column.unders[row] = made;
+        }
+        // A bridge fallen onto dry or frozen ground lies over that ground's own frame; in a cutting, kept off its wall.
+        const overlay = t ? (lay ? lay.over : (tileOverlay(t, around) ?? dryWreck(t))) : null;
         if (column.overlayFrames[row] !== overlay) {
           column.overlayFrames[row] = overlay;
           column.overlays[row]?.destroy();
@@ -210,7 +244,7 @@ export class TerrainView {
   /**
    * The bands of the steps each rock tile of a column lies at the foot of (`rockSteps`): made, and
    * let go, as the rock round them stands or falls; at every quality, where the pilot has made the
-   * look's bands (not in the terrain preview).
+   * look's bands (every battle, and the terrain preview, which is drawn as a battle at off).
    */
   private steps(col: number): void {
     const column = this.columns.get(col);
@@ -289,7 +323,9 @@ export class TerrainView {
   }
 
   private makeOverlay(col: number, row: number, frame: string): Phaser.GameObjects.Image | null {
-    // A bridge's wreck on dry ground: square on its tile, from the look's sheet of them, where the light pilot has made it (not in the terrain preview).
+    // A fallen span's wreck on a cutting's outer column, kept off its wall: square on its tile, from the look's cutting sheet.
+    if (frame.startsWith('cut.')) return this.scene.add.image(row * TILE, -(col + 1) * TILE, this.cutting, frame).setOrigin(0, 0).setDepth(BEND_DEPTH);
+    // A bridge's wreck on dry ground: square on its tile, from the look's sheet of them, where the light pilot has made it (every battle, and the terrain preview).
     if (frame.startsWith('dry_')) {
       const key = wreckSheet(`${this.terrain.recipe.biome}_${this.look.id}`);
       return this.scene.textures.exists(key) ? this.scene.add.image(row * TILE, -(col + 1) * TILE, key, frame).setOrigin(0, 0).setDepth(BEND_DEPTH) : null;

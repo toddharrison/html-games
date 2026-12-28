@@ -279,7 +279,8 @@ describe('rail cuttings in a city: its spans fall as a river span does', () => {
           expect(t).toMatchObject({ mat: 'cutting', sunk: mat, state: 'destroyed' });
           expect(MATERIALS.cutting.obstacle[t.state]).toBe('rubble');
           expect(dryWreck(t)).toMatch(/^dry_(slab|deck)[0-3]$/);
-          expect(tileFrame(t, 0)).toMatch(/^(rail_across|ballast)$/);
+          // The floor has no frame on the tile sheet: the terrain view lays its piece of the look's cutting sheet, with the wreck over it (tests/render/cuttingView.test.ts).
+          expect(tileFrame(t, 0)).toBe('clear');
         }
       }
       // A minute on, heavy shells on it, the hull's treads over it: every wreck where it fell.

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { MaterialId } from '../../src/content/terrain';
 import { BIOME_IDS } from '../../src/content/biomes';
 import type { Tile } from '../../src/sim/terrain';
@@ -410,4 +410,133 @@ describe("the ground under the light (the painter's `lit`)", () => {
       expect(across).toBeLessThanOrEqual(within + 1e-6);
     });
   }
+});
+
+import { Terrain } from '../../src/sim/terrain';
+import { TERRAIN_GEN } from '../../src/content/tuning';
+import { hashOf } from '../../src/render/lit/old';
+
+// render/lit/old.ts (for `hashOf`) loads Phaser.
+vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
+
+describe("a rail cutting's ground under the light (SPEC §4.6 \"Bridges that fall in a city\", part 2)", () => {
+  const W = ROWS * T;
+  const H = C * T;
+  const OPEN = HEIGHTS.groundLevel.open;
+  // A temperate city with its cuttings on: a one-track cutting in columns 70 to 72 (chunk 4) and a two-track one in 150 to 154 (chunk 9).
+  const city = new Terrain(1, ROWS, { biome: 'temperate', approach: 'urban', cutting: 'on' });
+  city.ensure(0, 11 * C * TERRAIN_GEN.tileSize - 1);
+  const look = lookFor('temperate', city.seed);
+  const painted = (ci: number, lit: boolean) => {
+    const p = lit ? new GroundPainter(city, look, lookPalette('temperate', look), ci, C, T, { lit: true }) : new GroundPainter(city, look, lookPalette('temperate', look), ci, C, T);
+    for (let lc = 0; lc < C; lc++) p.paintColumn(lc);
+    return p;
+  };
+  const ofCut = (c: number, r: number) => city.tile(c, r)?.mat === 'cutting' || city.tile(c, r)?.under === 'cutting';
+  const cutCols = (ci: number) => Array.from({ length: C }, (_, lc) => ci * C + lc).filter((c) => Array.from({ length: ROWS }, (_, r) => r).some((r) => ofCut(c, r)));
+  /** The pixel index of tile-local (xi, yi) of (col, row) in chunk `ci`. */
+  const at = (ci: number, col: number, row: number, xi: number, yi: number) => ((C - 1 - (col - ci * C)) * T + yi) * W + row * T + xi;
+  const CHUNKS = [4, 9];
+
+  it('lays the two kinds of cutting this test reads', () => {
+    expect(cutCols(4)).toEqual([70, 71, 72]);
+    expect(cutCols(9)).toEqual([150, 151, 152, 153, 154]);
+  });
+
+  it('is 0 under the floor and under every bridge over it, and under the crossing in its middle', () => {
+    for (const ci of CHUNKS) {
+      const h = painted(ci, true).heights!;
+      const cols = cutCols(ci);
+      for (const col of cols) {
+        for (let r = 0; r < ROWS; r++) {
+          const t = city.tile(col, r)!;
+          const middle = col !== cols[0] && col !== cols.at(-1);
+          if (t.mat !== 'cutting' && t.under !== 'cutting' && !middle) continue;
+          for (let yi = 0; yi < T; yi++) for (let xi = 0; xi < T; xi++) expect(h[at(ci, col, r, xi, yi)], `${col},${r} ${t.mat}`).toBe(0);
+        }
+      }
+    }
+  });
+
+  it("ramps the crossing's road in a shoulder's column from the street at the outer edge to the floor at the inner, with no step", () => {
+    let ramps = 0;
+    for (const ci of CHUNKS) {
+      const h = painted(ci, true).heights!;
+      const cols = cutCols(ci);
+      const [lo, hi] = [cols[0]!, cols.at(-1)!];
+      for (let r = 0; r < ROWS; r++) {
+        if (ofCut(lo, r)) continue;
+        // Down the screen across the whole cutting and a tile either side, along every pixel column of the crossing's row.
+        for (let xi = 0; xi < T; xi++) {
+          let prev: number | undefined;
+          for (let col = hi + 1; col >= lo - 1; col--) {
+            for (let yi = 0; yi < T; yi++) {
+              const v = h[at(ci, col, r, xi, yi)]!;
+              if (prev !== undefined) expect(Math.abs(v - prev), `row ${r} column ${col} at ${xi},${yi}`).toBeLessThan(1);
+              prev = v;
+            }
+          }
+          // The outer edge of the lower shoulder meets the street; its inner edge is all but the floor.
+          expect(h[at(ci, lo, r, xi, T - 1)]!).toBeGreaterThan(OPEN);
+          expect(h[at(ci, lo, r, xi, 0)]!).toBeLessThan(0.1);
+        }
+        ramps++;
+      }
+    }
+    expect(ramps).toBeGreaterThanOrEqual(2 * 3);
+  });
+
+  it("ramps the crossing's rail in a track at a district's end, where the band has no shoulder on that side, from the street's ground at the chunk's edge to the floor, with no step", () => {
+    // Battle seed 4's industrial city (its terrain seed): cuttings at columns 92 to 95 and 124 to 127, a track outermost at the top of each, the street beyond it in the next chunk.
+    const ind = new Terrain(1321456100, ROWS, { biome: 'industrial', approach: 'urban', cutting: 'on' });
+    ind.ensure(0, 10 * C * TERRAIN_GEN.tileSize - 1);
+    const look = lookFor('industrial', ind.seed);
+    const heightsOf = (ci: number) => {
+      const p = new GroundPainter(ind, look, lookPalette('industrial', look), ci, C, T, { lit: true });
+      for (let lc = 0; lc < C; lc++) p.paintColumn(lc);
+      return p.heights!;
+    };
+    let ramps = 0;
+    for (const hi of [95, 127]) {
+      const ci = Math.floor(hi / C);
+      expect(hi % C, 'the band ends at the chunk').toBe(C - 1);
+      expect(ind.tile(hi, 0)!.mat === 'cutting' || ind.tile(hi, 0)!.under === 'cutting').toBe(true);
+      expect(ind.tile(hi + 1, 0)!.mat === 'cutting' || ind.tile(hi + 1, 0)!.under === 'cutting').toBe(false);
+      const [here, above] = [heightsOf(ci), heightsOf(ci + 1)];
+      for (let r = 0; r < ROWS; r++) {
+        const t = ind.tile(hi, r)!;
+        if (t.mat === 'cutting' || t.under === 'cutting') continue;
+        expect(t.mat).toBe('rail');
+        for (let xi = 0; xi < T; xi++) {
+          // Up the screen from the band's middle to the street beyond: this chunk's top rows, then the next one's bottom rows.
+          const column = [...Array.from({ length: T }, (_, yi) => here[(T - 1 - yi) * W + r * T + xi]!), ...Array.from({ length: T }, (_, yi) => above[(H - 1 - yi) * W + r * T + xi]!)];
+          for (let k = 1; k < column.length; k++) expect(Math.abs(column[k]! - column[k - 1]!), `row ${r} at ${xi}, ${k}`).toBeLessThan(1);
+          expect(column[0]!).toBeLessThan(0.1);
+          expect(column[T - 1]!).toBeGreaterThan(OPEN);
+        }
+        ramps++;
+      }
+    }
+    expect(ramps).toBe(6);
+  });
+
+  it("keeps the old painter's pixels and the lit painter's colours, and every height but the cutting's and its bridges' ends, as they were", () => {
+    const REACH = 7;
+    const pins: Record<number, [string, string, string]> = { 4: ['e382cbec', '4664536c', '3357daff'], 9: ['36409e67', '9a9e180f', '17cd24cb'] };
+    for (const ci of CHUNKS) {
+      const lit = painted(ci, true);
+      const h = Float32Array.from(lit.heights!);
+      const cols = new Set(cutCols(ci));
+      const bridges = [...cols].flatMap((c) => Array.from({ length: ROWS }, (_, r) => r).filter((r) => city.tile(c, r)!.under === 'cutting').map((r) => [c, r] as const));
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const col = ci * C + C - 1 - Math.floor(y / T);
+          const near = cols.has(col) || bridges.some(([c, r]) => x >= r * T - REACH && x < r * T + T + REACH && y >= (C - 1 - (c - ci * C)) * T - REACH && y < (C - 1 - (c - ci * C)) * T + T + REACH);
+          if (near) h[y * W + x] = 0;
+        }
+      }
+      // Pinned from the painter before the cutting was drawn (section 3's record of what must not change).
+      expect([hashOf(painted(ci, false).pixels), hashOf(lit.pixels), hashOf(h)], `chunk ${ci}`).toEqual(pins[ci]);
+    }
+  });
 });

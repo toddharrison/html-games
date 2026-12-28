@@ -24,6 +24,18 @@ export interface SheetFrames {
 }
 
 /**
+ * A sheet of a family's own for one biome and look, which no old picture stands behind (a texture
+ * the light pilot makes, `LightPilot.swap`): its texture's key (`lit_…`), its frames, and how a
+ * frame is lit once (render/lit/once.ts): with its edge repeated, a tile that joins its neighbours,
+ * or with nothing past it, a thing alone.
+ */
+export interface OwnSheet {
+  readonly key: string;
+  readonly frames: ReadonlyMap<string, LitPicture>;
+  readonly edges: 'clear' | 'repeat';
+}
+
+/**
  * Where a hull's three spotlights sit, where `LIGHT.lamps`' own places do not suit it: the prow's
  * pair (`inset` px back from the hull's front, `side` either side of its centerline, `z` up) and
  * the main turret's (`forward` and `side` of its pivot, `z` up). What is left out is `LIGHT.lamps`'.
@@ -45,6 +57,12 @@ export interface LitFamily {
    * palette, `lookPalette(biome, look)`), made afresh. Nothing for a biome it has not drawn yet.
    */
   sheets?(biome: BiomeId, look: Look, pal: Pal): SheetFrames;
+  /**
+   * Its sheets of its own for a biome in a look (`OwnSheet`), made the first time they are asked
+   * for and kept: pictures no old picture stands behind, which the pilot puts on textures of their
+   * own for a battle in that look, and the picture desk, the contact sheets, and the tests read here.
+   */
+  own?(biome: BiomeId, look: Look): readonly OwnSheet[];
   /**
    * Its keys that are wear laid over the part they belong to. A dent in one stands lower than the
    * part under it, so where it lies on its part its height is the one kept, not the taller

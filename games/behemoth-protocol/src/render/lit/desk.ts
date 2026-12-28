@@ -22,7 +22,8 @@ import { rgbaOf, type LitPicture } from './picture';
  * lights a picture as a battle does. Pure: the page opens the desk on it.
  *
  * A picture is named as the proof's patterns name it: a boot key (`bh_hull`), a key and its frame
- * (`bh_tread#2`), or a terrain sheet's frame (`tiles#s.house.0.0.0`, `clumps#t.birch.1`).
+ * (`bh_tread#2`), or a terrain sheet's frame (`tiles#s.house.0.0.0`, `clumps#t.birch.1`); one on a
+ * family's own sheet by that sheet's key and its frame (`lit_cutting_temperate_spring#cut.floor.track.0`).
  */
 
 /** The lamp the user drags: one of the hull's spotlights, or a vehicle's headlight. */
@@ -37,13 +38,16 @@ const OLD_TOWER_SHADOW = 0.5;
 /**
  * What a picture is, for splitting a large family: its key or frame name up to its first number,
  * without a trailing number (`s.house.0.1.0.d` is `s.house`, `forest_flattened2` is
- * `forest_flattened`, `inf_3` is `inf_`).
+ * `forest_flattened`, `inf_3` is `inf_`); on a family's own sheet (`lit_…#frame`) its frame's, to
+ * its second part at most (`cut.wall.shoulder.lo.w.0.1` is `cut.wall`, `dry_slab0` is `dry_slab`).
  */
 function kindOf(name: string): string {
-  const bare = name.replace(/^(tiles|clumps)#/, '').replace(/#.*$/, '');
+  // A frame named by numbers alone (the boulders' `<height>.<n>`) goes by its sheet's key, as a boot key's frame does.
+  const own = /^lit_[^#]*#(?=\D)/.exec(name);
+  const bare = own ? name.slice(own[0].length) : name.replace(/^(tiles|clumps)#/, '').replace(/#.*$/, '');
   const parts = bare.split('.');
   const first = parts.findIndex((s) => /^\d+$/.test(s));
-  return (first < 0 ? parts : parts.slice(0, Math.max(1, first))).join('.').replace(/(.)\d+$/, '$1');
+  return (first < 0 ? parts : parts.slice(0, Math.max(1, first))).slice(0, own ? 2 : undefined).join('.').replace(/(.)\d+$/, '$1');
 }
 
 /** A family's pictures under boot keys and on the biome and look's two sheets, each with its old picture. */
@@ -67,6 +71,8 @@ function entriesOf(family: LitFamily, biome: BiomeId, look: Look): DeskEntry[] {
       }
     }
   }
+  // Its own sheets' pictures for the biome and look, which no old picture stands behind (the dry wrecks, a cutting's pieces).
+  for (const { key, frames } of family.own?.(biome, look) ?? []) for (const [name, picture] of frames) entries.push({ name: `${key}#${name}`, picture });
   return entries;
 }
 
@@ -91,7 +97,7 @@ export function deskFamilies(families: readonly LitFamily[], biome: BiomeId, loo
   return families.flatMap((family): DeskFamily[] => {
     const entries = [...(COMPOSED[family.id]?.(biome, look) ?? []), ...entriesOf(family, biome, look)];
     if (!entries.length) {
-      const where = family.sheets ? ` in ${biome} ${look.id}` : '';
+      const where = family.sheets || family.own ? ` in ${biome} ${look.id}` : '';
       return [{ name: `${family.title}: nothing lit${where} yet (${pendingOf(family, biome)} pending)`, pictures: [] }];
     }
     if (entries.length <= SPLIT_OVER) return [{ name: family.title, pictures: entries }];

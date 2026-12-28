@@ -3,6 +3,7 @@ import * as behemoth from './heights/behemoth';
 import * as buildings from './heights/buildings';
 import * as carrier from './heights/carrier';
 import * as city from './heights/city';
+import * as cutting from './heights/cutting';
 import * as dreadnought from './heights/dreadnought';
 import * as emplacements from './heights/emplacements';
 import * as enemies from './heights/enemies';
@@ -52,6 +53,7 @@ export const HEIGHTS = {
   ...buildings,
   ...city,
   ...roads,
+  ...cutting,
   ...posts,
   ...hazards,
   ...trenches,

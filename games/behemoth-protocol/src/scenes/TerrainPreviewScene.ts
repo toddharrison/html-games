@@ -8,6 +8,7 @@ import { FONT_KEY, fontText } from '../render/text/pixelFont';
 import { hex, PAL } from '../render/palette';
 import { TILE } from '../render/oldPictures/tileArt';
 import { TerrainView } from '../render/views/terrainView';
+import { setLightQuality } from '../render/light/lightSwitch';
 import { hashSeed } from '../sim/rng';
 import { Terrain } from '../sim/terrain';
 import { page } from './page';
@@ -22,6 +23,8 @@ import { fitCamera } from './screen';
  * rest it reads off the address itself, in its own way, and `col` and `zoom` are its own, which it
  * writes back. Keys: up/down or W/S (Shift: faster) or the wheel to scroll, Z to zoom out, [ and ]
  * for the seed, B for the biome, A for the approach, L for the look, R for the river on and off.
+ * It is drawn as a battle with the light off draws (the page is put at quality off as it starts): every
+ * picture lit once, the painted ground lit once, and the look's own sheets made (a rail cutting's).
  */
 export class TerrainPreviewScene extends Phaser.Scene {
   private terrain!: Terrain;
@@ -51,6 +54,8 @@ export class TerrainPreviewScene extends Phaser.Scene {
     const cutting = page().values.cutting;
     this.terrain = new Terrain(hashSeed(seed, 0x7e44), layout.fieldTiles, { biome, approach, ...line, ...river, ...(cutting ? { cutting } : {}) });
     this.view = new TerrainView(this, this.terrain, page().values.look);
+    // Drawn as a battle at quality off draws it: every picture lit once, the look's own sheets (a cutting's among them) made.
+    setLightQuality('off', this.textures);
     this.left = Number(params.get('col') ?? 0) * TILE;
     this.zoomOut = params.get('zoom') === '2' ? 2 : 1;
     fitCamera(this);

@@ -11,6 +11,7 @@ import { FAMILY as strider } from './hulls/strider';
 import { FAMILY as monolith } from './monolith';
 import { FAMILY as buildings } from './terrain/buildings';
 import { FAMILY as city } from './terrain/city';
+import { FAMILY as cutting } from './terrain/cutting';
 import { FAMILY as ground } from './terrain/ground';
 import { FAMILY as hazards } from './terrain/hazards';
 import { FAMILY as posts } from './terrain/posts';
@@ -47,6 +48,7 @@ export const FAMILIES: readonly LitFamily[] = [
   buildings,
   city,
   roads,
+  cutting,
   posts,
   hazards,
   trenches,

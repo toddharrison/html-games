@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { FlameLayer } from './flameLayer';
 import type { BattleLights } from '../light/lights';
 import { underLight } from '../light/order';
-import { litSky } from '../light/lightSwitch';
+import { lightPilot, litSky } from '../light/lightSwitch';
 import { hex, PAL } from '../palette';
 import type { StatusEmitter } from './statusFx';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
@@ -277,6 +277,8 @@ export class Effects implements StatusEmitter {
     [x, y] = [viewX(x, y), viewY(x)];
     const [ms, bubbles] = [SINK.ms * size, Math.round(SINK.bubbles * size)];
     const hull = this.scene.add.image(x, y, key).setRotation(viewAngle(heading)).setDepth(SINK.depth);
+    // Going down under a bridge's deck, it stays on the water.
+    lightPilot()?.afloat(hull);
     this.scene.tweens.add({ targets: hull, scale: SINK.scale, alpha: 0, duration: ms, ease: 'quad.in', onComplete: () => hull.destroy() });
     for (let i = 1; i <= bubbles; i++) this.scene.time.delayedCall((i * ms) / (bubbles + 1), () => this.spray.explode(2, x, y));
   }

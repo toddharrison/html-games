@@ -6,7 +6,7 @@ import type { SimEvent } from '../../src/sim/events';
 import { newRun } from '../../src/sim/run';
 import type { Terrain } from '../../src/sim/terrain';
 import { createWorld } from '../../src/sim/world';
-import { startLight } from '../../src/render/light/lightSwitch';
+import { setLightQuality, startLight } from '../../src/render/light/lightSwitch';
 import { LightPilot } from '../../src/render/light/pilot';
 import { litSheet, MIDDLE, OUTCROP, rocksFor, stepSheet, stepsFor, type LitPicture } from '../../src/render/lit';
 import { HEIGHTS } from '../../src/render/lit/heights';
@@ -349,21 +349,32 @@ describe('the bands of the steps between rock tiles', { timeout: 60_000 }, () =>
     expect(await bandsAt('full')).toEqual(off);
   });
 
-  it('lays none in the terrain preview, whose sheets the pilot never swaps', async () => {
+  it('lays them in the terrain preview as a battle at off lays them: the preview makes its view, then puts the page at off', async () => {
+    const drive = (b: { view: TerrainView; live: Set<Img> }, t: Terrain) => {
+      const out: string[][] = [];
+      for (let left = 0; left <= 8 * TILE * 16; left += 4 * TILE) {
+        frameAt(b as ReturnType<typeof battle>, t, left);
+        out.push(bandsOf(b.live).map(said).sort());
+      }
+      return out;
+    };
+    await at('off');
+    const fought = field(3, 'temperate', 'pass');
+    const inBattle = drive(battle(fought), fought);
+    // The preview (scenes/TerrainPreviewScene.ts): the page's pilot swapped its pictures in at boot, at full; the
+    // preview makes its look's sheets and its view, then puts the page at off, which makes the look's bands.
     await at('full');
-    // The pilot swapped its pictures in at the page's boot, before the preview made its look's sheets.
     const t = field(3, 'temperate', 'pass');
     const s = stage();
     pilot.swap(s.manager);
     const look = lookFor('temperate', t.seed);
     s.sheets('temperate', look);
     const view = new TerrainView(s.scene, t);
-    for (let left = 0; left <= 8 * TILE * 16; left += 4 * TILE) {
-      t.ensure(left - 2 * TILE, left + SCREEN + CHUNK_PX);
-      view.update(left, SCREEN, 0);
-    }
-    expect(owed(t, 8 * TILE * 16).length, 'steps in view').toBeGreaterThan(10);
-    expect(bandsOf(s.live)).toEqual([]);
+    setLightQuality('off', s.manager);
+    const preview = drive({ view, live: s.live }, t);
+    expect(s.manager.exists(stepSheet(`temperate_${look.id}`))).toBe(true);
+    expect(preview.flat().length, 'bands in view').toBeGreaterThan(10);
+    expect(preview).toEqual(inBattle);
   });
 
   // ── What a band is ───────────────────────────────────────────────────────────────────────────────────────────────

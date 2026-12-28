@@ -283,7 +283,7 @@ function crushedWall(pal: Pal, rng: Rng): LitPicture {
  * on a light one. A damaged deck is open to the water where the old one showed it. A rail bridge
  * (`rails`, on the tiles that carry them) has the line's sleepers and rails over its deck.
  */
-function deck(light: boolean, damaged: boolean, edges: number, rails: boolean, pal: Pal, rng: Rng): LitPicture {
+export function deck(light: boolean, damaged: boolean, edges: number, rails: boolean, pal: Pal, rng: Rng): LitPicture {
   const K = light ? D.light : D.girder;
   return open(TILE, TILE, (p, air) => {
     p.rect(0, 0, TILE, TILE, light ? pal.plank : pal.deck, K.top);
@@ -613,6 +613,8 @@ export const FAMILY: LitFamily = {
     });
     return { tiles, clumps };
   },
+  // The wrecks of bridges fallen onto dry or frozen ground, each a tile that joins its neighbours.
+  own: (biome, look) => [{ key: wreckSheet(`${biome}_${look.id}`), frames: wrecksFor(biome, look), edges: 'repeat' }],
   pending: [],
   exempt: {},
 };

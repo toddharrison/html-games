@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BIOME_IDS } from '../../src/content/biomes';
 import { LIGHT } from '../../src/content/tuning';
 import { lampLights } from '../../src/render/light/lights';
-import { BASE_FRAME, hullLampsOf, LIT_POSTS, LIT_ROCKS, litKeys, litOverlays, litPicture, litSheet, makeLitSet, makeLitSheet, type LitFamily, type LitPicture } from '../../src/render/lit';
+import { BASE_FRAME, hullLampsOf, LIT_POSTS, LIT_ROCKS, litKeys, litOverlays, litOwnSheets, litPicture, litSheet, makeLitSet, makeLitSheet, type LitFamily, type LitPicture } from '../../src/render/lit';
 import { FAMILIES } from '../../src/render/lit/families';
 import { matches } from '../../src/render/lit/family';
 import { HEIGHTS } from '../../src/render/lit/heights';
@@ -51,7 +51,10 @@ const sheets: Held[] = LOOKED.flatMap(({ biome, look }) => {
   return (['tiles', 'clumps'] as const).flatMap((part) => [...lit[part]].map(([frame, pic]) => ({ name: `${part}_${biome}_${look.id}#${frame}`, pic, old: oldPicture(old[part], frame), known: true })));
 });
 
-const all = [...boot, ...sheets];
+/** A family's own sheets (`LitFamily.own`: the wrecks on dry ground, a cutting's pieces), which no old picture stands behind. */
+const owned: Held[] = LOOKED.flatMap(({ biome, look }) => litOwnSheets(biome, look).flatMap(({ key, frames }) => [...frames].map(([frame, pic]) => ({ name: `${key}#${frame}`, pic, old: undefined, known: false }))));
+
+const all = [...boot, ...sheets, ...owned];
 
 /** The first thing wrong with a picture's pixels, or null. */
 function fault(pic: LitPicture): string | null {
@@ -144,6 +147,19 @@ describe('the registry of lit pictures', { timeout: 60_000 }, () => {
       }
       expect({ tiles: sheet.tiles.size, clumps: sheet.clumps.size }, `${biome} ${look.id}`).toEqual(given);
     }
+  });
+
+  it("gives every family's own sheets in every biome and look, each by a key of its own that names the look, its frames a tile each", () => {
+    for (const { biome, look } of LOOKED) {
+      const own = litOwnSheets(biome, look);
+      expect(own.map((s) => s.key).sort(), `${biome} ${look.id}`).toEqual([`lit_cutting_${biome}_${look.id}`, `lit_wrecks_${biome}_${look.id}`]);
+      for (const { key, frames, edges } of own) {
+        expect(['clear', 'repeat']).toContain(edges);
+        expect(frames.size, key).toBeGreaterThan(0);
+        for (const [frame, pic] of frames) expect([pic.w, pic.h], `${key}#${frame}`).toEqual([16, 16]);
+      }
+    }
+    expect(owned.length).toBeGreaterThan(LOOKED.length * 100);
   });
 
   it('names the wear overlays by keys it holds', () => {

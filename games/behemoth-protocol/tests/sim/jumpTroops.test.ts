@@ -106,8 +106,8 @@ describe('jump troops: the unit', () => {
     expect(kindAdvice('jumpTroops')).toBe(lines[1]);
   });
 
-  it('Recognition has 51 kinds, the mobile radar among the field units', () => {
-    expect(RECOGNITION.flatMap((g) => g.kinds)).toHaveLength(51);
+  it('Recognition has 52 kinds, the mobile radar among the field units', () => {
+    expect(RECOGNITION.flatMap((g) => g.kinds)).toHaveLength(52);
     expect(RECOGNITION.find((g) => g.id === 'field')!.kinds).toContain('mobileRadar');
     const radar = ENEMIES.mobileRadar;
     expect(radar.name).toBe('Mobile radar');

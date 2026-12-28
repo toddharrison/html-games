@@ -65,7 +65,10 @@
 //              a line a hull: battles with one, totals of jeeps fielded, seen, and killed, the rounds
 //              of the armed units it commands (in the frame) a unit-minute, within a live jeep's
 //              reach and out of it, the hull's damage a battle with a jeep and without, and a jeep's
-//              life from first sight to its death (mean and range); and what killed the jeeps.
+//              life from first sight to its death (mean and range); and what killed the jeeps; then the scramblers
+//              (SPEC §7.15), a line a hull: battles with one, then means a battle of scramblers fielded, seconds of
+//              lock held (summed over them), seconds the controls were switched, scramblers killed and by what
+//              (crushed, missiles, shells, guns, beams, other), and how long one killed lived from its fielding.
 //
 // The command post (SPEC §7.9), mobile against static, instead of battles (src/dev/runBench.ts `benchPost`):
 //
@@ -101,6 +104,24 @@
 // the armor and treads left at the end; and a depot's bill to mend the hull (armor, parts, repairs),
 // over the hulls that came out alive. With all, a last table sets the four side by side.
 //
+// The scramblers (SPEC §7.15), as built and without, instead of battles (src/dev/bench.ts `runScramblerBench`):
+//
+//   npm run bench -- --scramblers [--count N] [--first K] [--seconds S] [--threat N] [--hull ID] [--style ID]
+//
+//   --count    clips a doctrine and hull (default 12)
+//   --first    the first clip (default 0)
+//   --seconds  most battle seconds each (default 300)
+//   --threat   every battle's threat (default 10, the battle bench's own; the posts field about 1.5
+//              scramblers a battle for the mobile raiders, 0.8 for the entrenched, 0.5 for combined arms)
+//   --hull     one hull, by chassis id (default every hull, the same battles)
+//   --style    the bot's play style (default standard)
+//
+// The three doctrines that buy a scrambler (mobile raiders, entrenched, combined arms), each the clips'
+// Assaults on the real battlefield, every hull on its stock loadout, played as built and again with the
+// scrambler's chance at 0 on the same seeds. It prints a table a doctrine, a line a hull and one for all:
+// the scramblers' columns as built (the --tally table's), then battles won, armor and parts lost, and
+// treads left, as built and with none.
+//
 // Whole runs instead of battles: `npm run bench -- --runs N [...]`, the run bench (scripts/run-bench.mjs,
 // whose header lists its flags): the bot plays N whole runs a hull and style, map, depots, and events.
 //
@@ -131,6 +152,7 @@ if (args.includes('--runs')) await import('./run-bench.mjs');
 else if (args.includes('--posts')) await postBench();
 else if (args.includes('--endless')) await endlessBench();
 else if (args.includes('--armor')) await armorBench();
+else if (args.includes('--scramblers')) await scramblerBench();
 else await battleBench();
 
 async function postBench() {
@@ -242,7 +264,7 @@ async function battleBench() {
     }
     if (args.includes('--tally')) {
       const groups = all.map(({ hull, rows }) => ({ name: CHASSIS[hull].name, tallies: rows.map((r) => r.tally) }));
-      console.log(`\n${bench.tallyReport(groups)}\n\n${bench.chaserTallyReport(groups)}\n\n${bench.fixedTallyReport(groups)}\n\n${bench.apcTallyReport(groups)}\n\n${bench.regimentTallyReport(groups)}\n\n${bench.jeepTallyReport(groups)}`);
+      console.log(`\n${bench.tallyReport(groups)}\n\n${bench.chaserTallyReport(groups)}\n\n${bench.fixedTallyReport(groups)}\n\n${bench.apcTallyReport(groups)}\n\n${bench.regimentTallyReport(groups)}\n\n${bench.jeepTallyReport(groups)}\n\n${bench.scramblerTallyReport(groups)}`);
     }
     const ms = performance.now() - t0;
     console.log(`\n${Math.round(simSeconds)} s of battle in ${(ms / 1000).toFixed(1)} s (${Math.round((simSeconds * 1000) / ms)}x real time)`);
@@ -278,6 +300,36 @@ async function armorBench() {
     console.log(`Armor: ${armor}; ${CHASSIS[opts.hull ?? 'class2'].name}, stock fit, Assault${style}\n`);
     console.log(bench.armorBenchReport(sets));
     if (kinds.length > 1) console.log(`\n${bench.armorCompareReport(sets)}`);
+    const ms = performance.now() - t0;
+    console.log(`\n${rows.length} battles, ${Math.round(simSeconds)} s of battle in ${(ms / 1000).toFixed(1)} s (${Math.round((simSeconds * 1000) / ms)}x real time)`);
+  } finally {
+    await game.close();
+  }
+}
+
+async function scramblerBench() {
+  const value = (name) => {
+    const i = args.indexOf(`--${name}`);
+    return i < 0 ? undefined : args[i + 1];
+  };
+  const given = (name, convert = String) => (value(name) === undefined ? {} : { [name]: convert(value(name)) });
+  const opts = { ...given('count', Number), ...given('first', Number), ...given('seconds', Number), ...given('threat', Number), ...given('hull'), ...given('style') };
+  const game = await loadGame(root);
+  try {
+    const bench = await game.load('/src/dev/bench.ts');
+    const { CHASSIS } = await game.load('/src/content/chassis.ts');
+    const { BOT_STYLES, DEFAULT_BOT_STYLE } = await game.load('/src/content/botStyles.ts');
+    if (opts.hull !== undefined && !(opts.hull in CHASSIS)) throw new Error(`--hull: no chassis "${opts.hull}" (${Object.keys(CHASSIS).join(', ')})`);
+    if (opts.style !== undefined && !(opts.style in BOT_STYLES)) throw new Error(`--style: no style "${opts.style}" (${Object.keys(BOT_STYLES).join(', ')})`);
+    if (opts.threat !== undefined && !(opts.threat > 0)) throw new Error('--threat: more than 0');
+    const t0 = performance.now();
+    const sets = bench.runScramblerBench(opts);
+    const rows = sets.flatMap((s) => [...s.built, ...s.without]);
+    const simSeconds = rows.reduce((t, r) => t + r.seconds, 0);
+    const style = opts.style !== undefined && opts.style !== DEFAULT_BOT_STYLE ? `; style: ${BOT_STYLES[opts.style].name}` : '';
+    const hulls = opts.hull !== undefined ? CHASSIS[opts.hull].name : 'every hull';
+    console.log(`Scramblers: ${hulls}, stock fits, Assault${style}\n`);
+    console.log(bench.scramblerBenchReport(sets, opts.threat ?? bench.SCRAMBLER_BENCH.threat));
     const ms = performance.now() - t0;
     console.log(`\n${rows.length} battles, ${Math.round(simSeconds)} s of battle in ${(ms / 1000).toFixed(1)} s (${Math.round((simSeconds * 1000) / ms)}x real time)`);
   } finally {

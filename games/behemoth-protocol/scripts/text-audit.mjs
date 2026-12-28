@@ -607,6 +607,27 @@ const CHASER_STAGE = `
 `;
 
 /**
+ * The scrambler (SPEC §7.15): its first-sight banner (the callout's text) over one put down where it
+ * has the hull, with `SCRAMBLER LOCKING` under it; that line alone, a fresh one taking its lock; then
+ * `CONTROLS SWITCHED` once a lock takes hold, alone and beside the brake's tank warning. The switched
+ * line blinks: each of its states waits for it to be shown (the audit reads only what is shown).
+ * Enemies held (their locks are stepped all the same) and the hull unhurt.
+ */
+const SCRAMBLER_STAGE = `
+  const b = scene('battle');
+  const w = b.world;
+  const { devChaser, devScrambler, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { ENEMIES } = await load('/src/content/enemies.ts');
+  setInvulnerable(w, true);
+  w.dev.frozen = true;
+  const shown = async (words) => { for (let i = 0; i < 240 && !(b.hud.warning.visible && b.hud.warning.text === words); i++) await frames(1); };
+  state('scrambler first sight, taking its lock', async () => { devScrambler(w); b.objectiveShown = { at: w.time, text: ENEMIES.scrambler.callout.text }; await frames(2); });
+  state('scrambler locking', async () => { w.enemies = w.enemies.filter((e) => !e.def.scrambler); b.objectiveShown = null; await frames(2); devScrambler(w); await shown('SCRAMBLER LOCKING'); });
+  state('controls switched', async () => { await shown('CONTROLS SWITCHED'); });
+  state('controls switched beside the brake tank', async () => { w.chaser.warning = null; devChaser(w, 'siegeTank'); await frames(2); await shown('CONTROLS SWITCHED'); });
+`;
+
+/**
  * The heavy laser tower (SPEC §7.11): its first-sight banner (its callout's text) over it, set in
  * view ahead (`devLaser`'s near). Enemies held and the hull unhurt, so the state stays as staged.
  */
@@ -907,6 +928,9 @@ const visits = [
   // The brake's tank warning (SPEC §7.14), each kind, beside the stock hull and the widest.
   { name: 'battle brake tank', path: '/?seed=3', stage: CHASER_STAGE },
   { name: 'battle brake tank dreadnought', path: '/?seed=3&chassis=dreadnought', stage: CHASER_STAGE },
+  // The scrambler's first-sight banner and its two HUD lines (SPEC §7.15), beside the stock hull, and by night on the widest.
+  { name: 'battle scrambler', path: '/?seed=3', stage: SCRAMBLER_STAGE },
+  { name: 'battle scrambler dreadnought night', path: '/?seed=3&chassis=dreadnought&condition=night', stage: SCRAMBLER_STAGE },
   { name: 'battle laser tower', path: '/?seed=3', stage: LASER_STAGE },
   { name: 'battle laser tower dreadnought', path: '/?seed=3&chassis=dreadnought', stage: LASER_STAGE },
   { name: 'battle apc', path: '/?seed=3', stage: APC_STAGE },

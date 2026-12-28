@@ -7,6 +7,7 @@ import type { BombState } from './bomb';
 import type { Owner } from './events';
 import type { MaskState } from './mask';
 import type { RadarState } from './radar';
+import type { ScramblerState } from './scrambler';
 import type { TrapdoorState } from './trapdoor';
 // The one import here that is not a type. This file is in the battle's import ring by it: `kindsOf` is a
 // `function` declaration, and it is called only inside `sealed` (see the head of sim/unitKinds.ts).
@@ -218,6 +219,8 @@ export interface AiMemory {
   radar?: RadarState;
   /** A boat (`EnemyDef.boat`, `sim/boat.ts`): a patrol boat's place beside the hull, and how long for; missing until its first step, and on a boat that holds a stretch. */
   boat?: BoatState;
+  /** A scrambler (`EnemyDef.scrambler`, `sim/scrambler.ts`): its lock on the hull; missing until its first look. (Where it stands is its behavior's, in the radar's block: `radar.spot`, written by the spotter it shares.) */
+  scrambler?: ScramblerState;
 }
 
 /**

@@ -35,7 +35,7 @@ import { createWorld, type World } from '../../src/sim/world';
  */
 
 /** The rows, in the order they are asked. */
-const ORDER: UnitKind[] = ['trapdoor', 'masked', 'jump', 'sappers', 'apc', 'regiment', 'laser', 'bomb', 'radar', 'command', 'shield', 'boat'];
+const ORDER: UnitKind[] = ['trapdoor', 'masked', 'jump', 'sappers', 'apc', 'regiment', 'laser', 'bomb', 'radar', 'command', 'shield', 'boat', 'scrambler'];
 
 /** Each row's hooks, and the function of the kind's own file each one is. */
 const HOOKS: Record<UnitKind, Partial<Record<keyof KindHooks, string>>> = {
@@ -51,6 +51,7 @@ const HOOKS: Record<UnitKind, Partial<Record<keyof KindHooks, string>>> = {
   command: { leaves: 'command.commandEnds', paces: 'command.pacing' },
   shield: { stops: 'shield.shieldStop' },
   boat: { topSpeed: 'boat.boatSpeed', crowds: 'boat.wreckAhead', aims: 'boat.boatTarget', mayFire: 'boat.bearsOn', sinks: 'boat.goesDown', passes: 'boat.underDeck' },
+  scrambler: {},
 };
 
 /** The hooks asked of the whole table about any unit (the second sort): `listen` leaves them as they are, and `listenRound` wraps them. */
@@ -154,7 +155,7 @@ describe('the table and the not-a-kind list', () => {
     for (const [field, words] of Object.entries(NOT_A_KIND)) expect(words.trim().length, field).toBeGreaterThan(5);
   });
 
-  it('the twelve kinds are its rows, in the order they are asked', () => {
+  it('the thirteen kinds are its rows, in the order they are asked', () => {
     expect(Object.keys(UNIT_KINDS)).toEqual(ORDER);
   });
 
@@ -239,6 +240,7 @@ describe('the enemy step asks through the table', () => {
       command: [],
       shield: [],
       boat: ['boat.aims', 'boat.mayFire', 'boat.topSpeed'],
+      scrambler: [],
     };
     for (const k of ORDER) {
       const w = field();
@@ -304,7 +306,7 @@ describe('the enemy step asks through the table', () => {
 
 describe('a unit bought and a unit made ask through the table', () => {
   it('buying one asks its kind what that puts on the field, and each unit made what it starts with', () => {
-    const asked: Record<UnitKind, string[]> = { trapdoor: [], masked: ['masked.starts'], jump: ['jump.fields'], sappers: [], apc: [], regiment: ['regiment.fields'], laser: [], bomb: [], radar: [], command: [], shield: [], boat: [] };
+    const asked: Record<UnitKind, string[]> = { trapdoor: [], masked: ['masked.starts'], jump: ['jump.fields'], sappers: [], apc: [], regiment: ['regiment.fields'], laser: [], bomb: [], radar: [], command: [], shield: [], boat: [], scrambler: [] };
     for (const k of ORDER) {
       const w = field();
       const log = listen();

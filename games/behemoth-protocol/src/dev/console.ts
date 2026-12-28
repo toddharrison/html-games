@@ -28,7 +28,7 @@ import { lampedSpots } from '../render/light/searchLamps';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, armorTakenLine, component, damageComponent, damageTaken, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devApc, devArmorKind, devBfr, devBlast, devBreakWall, devChaser, devDropSpan, devJeep, devRegiment, devTrench, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
+import { devApc, devArmorKind, devBfr, devBlast, devBreakWall, devChaser, devDropSpan, devJeep, devRegiment, devTrench, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devScrambler, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, scramblerStatus, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -555,6 +555,10 @@ export class DevConsole {
     // The mobile radar (SPEC §7.8): one put down ahead, beside a gun it serves or alone, tracking if it can.
     const radarLine = h('span', { class: 'hint' });
     const radar = (beside: Parameters<typeof devRadar>[1], tip: string) => button(beside, this.act((_, w) => void (radarLine.textContent = devRadar(w, beside))), tip);
+    // The scrambler (SPEC §7.15): one put down ahead, taking its lock if it can; its line says what the locks are doing, kept up while the console is open.
+    const scramblerLine = h('span', { class: 'hint' });
+    const scramblerSaid = h('span', { class: 'hint' });
+    this.syncs.push(() => void (scramblerLine.textContent = this.world ? scramblerStatus(this.world) : ''));
     // The heavy laser tower (SPEC §7.11): one put down in view or far ahead, laying its lane at once.
     const laserLine = h('span', { class: 'hint' });
     const laser = (where: Parameters<typeof devLaser>[1], tip: string) => button(where, this.act((_, w) => void (laserLine.textContent = devLaser(w, where))), tip);
@@ -648,6 +652,12 @@ export class DevConsole {
           radar('launcher', "A missile launcher 100 off the hull's line ahead, and a radar beside it (each press adds one)"),
           radar('none', "A radar alone 130 off the hull's line ahead, where it has a view of the hull (each press adds one)"),
           radarLine,
+        ),
+        row(
+          'Scrambler',
+          button('put down', this.act((_, w) => void (scramblerSaid.textContent = devScrambler(w))), `A scrambler 130 off the hull's line ahead, where it has a view of the hull: it takes its lock for ${ENEMIES.scrambler.scrambler!.warning} s, then switches surge and brake, left and right, while it holds it (each press adds one)`),
+          scramblerSaid,
+          scramblerLine,
         ),
         row(
           'Laser tower',

@@ -83,9 +83,10 @@ describe('lit pictures', { timeout: 60_000 }, () => {
     expect(all.length).toBeGreaterThan(60);
     const wrong: string[] = [];
     for (const { name, pic, old, known } of all) {
-      // A key the old art has no texture for is a sheet of the lit set's own, and says so by its name.
+      // A key the old art has no texture for is a sheet of the lit set's own, and says so by its name, or
+      // one of the scrambler's pictures, which no old picture stands behind (SPEC §7.15; the pilot makes their textures).
       if (!known) {
-        if (!name.startsWith('lit_')) wrong.push(`${name}: the old art has no such texture (a sheet of the lit set's own is named lit_…)`);
+        if (!name.startsWith('lit_') && !['scrambler_body', 'scrambler_wreck', 'scrambler_mast'].includes(name)) wrong.push(`${name}: the old art has no such texture (a sheet of the lit set's own is named lit_…)`);
       } else if (!old) wrong.push(`${name}: the old texture has no such frame`);
       else if (old.w !== pic.w || old.h !== pic.h) wrong.push(`${name}: ${pic.w}×${pic.h}, the old one ${old.w}×${old.h}`);
     }

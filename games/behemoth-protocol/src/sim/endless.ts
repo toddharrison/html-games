@@ -12,6 +12,7 @@ import { resetChaser } from './chaser';
 import { battleForces, planDefenders, type Forces } from './encounter';
 import { Rng, hashSeed } from './rng';
 import { newRun, type BehemothSnapshot } from './run';
+import { withoutScrambler } from './scrambler';
 import { enemyGens } from './spawner';
 import { START_X, type World, type WorldOptions } from './world';
 
@@ -195,7 +196,8 @@ export function stepSupplyLine(w: World): void {
   const forces = stretchForces(w.seed, w.terrain.recipe.biome, e.line);
   e.doctrine = endlessDoctrine(w.seed, e.line);
   w.threat = forces.threat;
-  w.mix = forces.mix;
+  // (Without the scrambler, which only a post buys: `withoutScrambler`.)
+  w.mix = withoutScrambler(forces.mix);
   w.encounter.waveScale = forces.waveScale;
   // The waves' stream goes on from line to line; it is made at the first line that can draw.
   if (w.gens) w.gens.sector = e.line + 1;

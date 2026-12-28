@@ -33,8 +33,8 @@ Offline audio rendering · Sound benchmark
 ## [1. Project and dev tools: the sound check, and where the music's cost is](features/01-sound-check.md)
 Sound check, and where the music's cost is
 
-## [1. Project and dev tools: the autopilot bench, the sim bot, the autopilot playtest](features/01-autopilot.md)
-Autopilot bench · Sim bot · Autopilot playtest
+## [1. Project and dev tools: the autopilot bench, the sim bot, the autopilot under a scrambler, the autopilot playtest](features/01-autopilot.md)
+Autopilot bench · Sim bot · The autopilot under a scrambler · Autopilot playtest
 
 ## [1. Project and dev tools: the page profile, the performance report](features/01-performance.md)
 Page profile · The performance report
@@ -95,6 +95,9 @@ Infantry regiment
 
 ## [7. Enemies and AI: the command jeep](features/07-command-jeep.md)
 Command jeep
+
+## [7. Enemies and AI: the scrambler](features/07-scrambler.md)
+Scrambler (the sim) · Scrambler (seen and heard)
 
 ## [7. Enemies and AI: the biome units](features/07-biome-units.md)
 Spider walker (the wasteland's biome unit) · Trapdoor team (the desert's biome unit) · Ski troops (arctic's biome unit) · Bomb truck (industrial's biome unit) · Hedge gun (temperate's biome unit)

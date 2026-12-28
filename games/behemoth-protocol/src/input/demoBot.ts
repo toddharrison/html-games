@@ -1,13 +1,15 @@
 import { BOT_STYLES, DEFAULT_BOT_STYLE, type BotFighting, type BotStyleId } from '../content/botStyles';
 import type { ArmorArc } from '../content/chassis';
-import { TERRAIN_GEN } from '../content/tuning';
+import { SCRAMBLER, TERRAIN_GEN } from '../content/tuning';
 import type { WeaponDef } from '../content/weapons';
 import { autoGroupFor, autoReach, baySites, firingBinding, hitched, hullToWorld, hullWidth, IDLE_COMMAND, mountPosition, mountWorldAngle, ringOf, ringOnAuto, turretTraverseScale, type BehemothState, type HardpointState, type PlayerCommand } from '../sim/behemoth';
 import { aloft, onHull, type Enemy } from '../sim/entities';
 import { frameRight } from '../sim/frame';
 import { angleDiff } from '../sim/math';
+import { SIM_DT } from '../sim/loop';
 import { roundRange } from '../sim/projectiles';
 import { pursuitLead } from '../sim/monolith';
+import { controlsSwitched } from '../sim/scrambler';
 import { unitThreat } from '../sim/spawner';
 import { legged } from '../sim/strider';
 import { aimsByHull } from '../sim/weapons';
@@ -18,7 +20,8 @@ import { DRIVE, planLine, steerPlan, type DriveFacts, type LineFight } from './b
  * The autopilot: turns the battle into commands the way a player's input would, so the sim plays
  * itself. It drives the title's attract mode and headless playtests. It reads only what a player
  * could see: terrain in view, mines the sensors have swept, marked artillery zones, units not
- * hidden. Pure, no Phaser (its one bit of memory, the line it has picked, is kept per world).
+ * hidden. Pure, no Phaser (its memory, the line it has picked and the switch as it has taken it in,
+ * is kept per world, off the World).
  *
  * - Driving (`input/bot/drive.ts`): it scores lines across the field by what the hull would meet over
  *   the stretch ahead, at what this hull pays for it (read from its data), holds the line it's on,
@@ -50,6 +53,10 @@ import { DRIVE, planLine, steerPlan, type DriveFacts, type LineFight } from './b
  *   rear, braking to let it back in front rather than overrun it; it shoots it as any target. In a
  *   Pursuit it never brakes for it (the Monolith is behind), and with nothing aboard that could shoot
  *   it, it surges onto it to ram it again and again.
+ * - A scrambler's switch (SPEC §7.15) it meets as a player does (`answered`): it reads only whether the
+ *   controls are switched now, as the HUD shows it, and answers each change a reaction time late
+ *   (`SCRAMBLER.botReaction`), driving the wrong way until then. Its fighting is untouched. It gives a
+ *   scrambler the priority any unit of its threat gets, a mobile radar's.
  */
 
 export const BOT = {
@@ -173,16 +180,54 @@ export function botCommand(w: World, style: BotStyleId): PlayerCommand {
   const aim = target ? aimAt(b, target, fireSecondary) : (plan.clear ?? { x: b.x + 200, y: b.y });
   // What it's shooting at is this big across: a unit, or the tile in its way.
   const size = target ? target.def.radius : TERRAIN_GEN.tileSize / 2;
+  // Answering the switch: the opposite surge or brake and steer, so the hull does what it means.
+  const flip = answered(w);
   return {
     ...IDLE_COMMAND,
-    throttle,
-    steer,
+    throttle: flip ? ((0 - throttle) as typeof throttle) : throttle,
+    steer: flip ? ((0 - steer) as typeof steer) : steer,
     aimX: aim.x,
     aimY: aim.y,
     fireMain: (target !== null || plan.clear !== null) && laid(b, 'lmb', aim, size),
     fireSecondary: fireSecondary && laid(b, 'rmb', aim, size),
     fireMissile: target !== null && (target.objective || unitThreat(target) >= BOT.missileThreat) && !bfrOnUs(b, aim),
   };
+}
+
+/**
+ * The switch as the bot has taken it in (SPEC §7.15), kept per world off the World (as drive.ts keeps
+ * its line): what the controls were last seen as (`seen`), the changes seen and not yet answered (when
+ * each was seen, and what to), and what it drives by now (`acting`: switched or not).
+ */
+interface Reaction {
+  seen: boolean;
+  changes: { at: number; to: boolean }[];
+  acting: boolean;
+}
+
+const reactions = new WeakMap<World, Reaction>();
+
+/**
+ * Whether the bot drives as if the controls were switched: a player's answer to a scrambler. It
+ * reads only what the HUD shows, whether they are switched now (never a lock being taken, its clock,
+ * or how long one has lasted), and acts on each change it sees `SCRAMBLER.botReaction` late, by the
+ * sim's clock: a change that is undone before then is still answered, late, as a player's would be.
+ * A battle whose controls were never switched has no memory here, and the answer is always no.
+ */
+function answered(w: World): boolean {
+  const seen = controlsSwitched(w);
+  let r = reactions.get(w);
+  if (!r) {
+    if (!seen) return false;
+    reactions.set(w, (r = { seen: false, changes: [], acting: false }));
+  }
+  if (seen !== r.seen) {
+    r.changes.push({ at: w.time, to: seen });
+    r.seen = seen;
+  }
+  // (Half a step's allowance: the reaction is a whole number of steps, and their sum may fall a hair short of it.)
+  while (r.changes.length > 0 && w.time - r.changes[0]!.at >= SCRAMBLER.botReaction - SIM_DT / 2) r.acting = r.changes.shift()!.to;
+  return r.acting;
 }
 
 /**

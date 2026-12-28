@@ -23,6 +23,7 @@ import { destroyMonolith } from './monolith';
 import { componentAt, goAboard, layCharge, sapperTargetKind, setCharge, startClimb } from './sappers';
 import { entryPoint, openSpot } from './spawner';
 import { lineToHull, parkSpots, placeRadar, radarGround, stepRadars } from './radar';
+import { controlsSwitched, scramblerLocks, stepScramblers } from './scrambler';
 import { light, shootBeam, spawnProjectile } from './weapons';
 import { firePulse } from './emp';
 import { sidePoint } from './ai/carrier';
@@ -501,6 +502,41 @@ export function devRadar(w: World, beside: 'battery' | 'launcher' | 'none'): str
   stepRadars(w);
   const what = gunId ? `Radar beside a ${ENEMIES[gunId].name.toLowerCase()}` : 'Radar alone';
   return `${what}, ${e.ai.radar?.track ? 'tracking' : 'no track yet'}`;
+}
+
+/**
+ * A scrambler (SPEC §7.15) for looking at, on any hull, frozen or not: in the frame ahead of the hull, as
+ * far off its line as it keeps (its spotter's `off`), on whichever side has ground and a clear view of it,
+ * clear of a unit already there (so each call adds one). It starts taking its lock at once if it can (the
+ * `scramblerLocking` event with it); the lock takes hold after its warning. Returns what it did, for the
+ * console to show.
+ */
+export function devScrambler(w: World): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull to lock on';
+  const def = ENEMIES.scrambler;
+  const off = def.behavior.kind === 'spotter' ? def.behavior.off : 0;
+  let e: Enemy | null = null;
+  for (const dx of DEV_RADAR.ahead) {
+    for (const side of [1, -1]) {
+      const x = b.x + dx;
+      const y = b.y + side * off;
+      if (e || !inFrame(w.frame, { x, def }) || w.enemies.some((o) => o.alive && Math.hypot(o.x - x, o.y - y) < 2 * def.radius)) continue;
+      if (radarGround(w, def, x, y) && lineToHull(w, x, y)) e = spawnEnemy(w, def.id, x, y);
+    }
+  }
+  if (!e) return 'No ground in view of the hull for a scrambler';
+  stepScramblers(w);
+  return `Scrambler, ${e.ai.scrambler?.lock != null ? 'taking its lock' : 'no lock yet'}`;
+}
+
+/** The console's line for the scramblers: each taking its lock and how far, how many hold one, and whether the controls are switched. */
+export function scramblerStatus(w: World): string {
+  const locks = scramblerLocks(w);
+  const taking = locks.filter((l) => !l.held).map((l) => `${Math.round(l.progress * 100)}%`);
+  const held = locks.filter((l) => l.held).length;
+  const what = [...(held > 0 ? [`${held} holding a lock`] : []), ...(taking.length > 0 ? [`taking its lock ${taking.join(', ')}`] : [])];
+  return `${what.length > 0 ? what.join(', ') : 'none locking'}; controls ${controlsSwitched(w) ? 'SWITCHED' : 'your own'}`;
 }
 
 /** Where `devRadar` puts things: this far ahead of the hull's middle (the first that fits), and the gun this far off its line (a field battery's shortest range is 90). */

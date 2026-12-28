@@ -163,7 +163,7 @@ A **command jeep** is a light wheeled jeep carrying officers and a radio mast: f
 
 **A battle where the count never fills plays exactly as it did before**: the same seed gives the same battle.
 
-## 7.15 The scrambler (a draft of Dec 27, 2026; not built)
+## 7.15 The scrambler (a draft of Dec 27, 2026; built, waiting on his play)
 
 *The user (Dec 27, 2026): "orchestrate a new enemy unit, the scrambler, that switches the forward/back and left/right inputs of the behemoth. like a radar truck, has to target the behemoth." That it is a unit of its own, that it switches the hull's driving inputs, and that it does so only while it targets the hull as the mobile radar does (§7.8), are his. The rest is mine, provisional (§15 "The scrambler (Dec 27)", §16 Q107).*
 
@@ -181,7 +181,7 @@ The **scrambler** is an unarmed, lightly armored truck with an emitter, the mobi
 
 **Where it is met.** Never in a run's opening battle, nor in the endless run's opening stretch. It is bought as the radar is, a post's chance by doctrine and never drawn from a mix: **mobile raiders 0.25, entrenched 0.15, combined arms 0.1**; none for the armored fist or the long guns (the long guns have the radar). It is at its worst where there is something to steer round: mines, tank traps, rock, a river's bank.
 
-**What the player sees.** A light truck in the enemy's rust, plainly neither the radar (no dish) nor a gun truck: a short mast amidships carrying two crossed bars that turn, with a magenta lamp at each tip. Magenta is the scrambler's colour and nothing else's on the field (the radar's trace is green, the jammer's cyan, the launchers' amber, the heavy weapons team's red, point defense's white).
+**What the player sees.** A light truck in the enemy's rust, plainly neither the radar (no dish) nor a gun truck: a short mast amidships carrying two crossed bars that turn, with a magenta lamp at each tip. Magenta is the scrambler's colour (the radar's trace is green, the jammer's cyan, the launchers' amber, the heavy weapons team's red, point defense's white). **It is not the only magenta on the field** (found by the build's lead, Dec 27): the heavy laser tower's targeting line and the walker's point-defense lens are magenta, and plasma is violet. So the scrambler's is a magenta set as far from both as still reads on every ground, and its line differs from the tower's in form: dotted, filling in, pulsing, and ending short of the hull, where the tower's is solid and ends at a point on the ground. Another colour is his to ask for (Q107).
 - **Taking the lock:** a dotted magenta line from the mast to the hull that fills in toward the hull over the warning's time, and on the HUD `SCRAMBLER LOCKING`.
 - **Locked:** the line whole, with pulses running along it toward the hull, so the eye follows it back to the truck; on the HUD `CONTROLS SWITCHED`, blinking, for as long as it lasts. The line is drawn over the night's and a storm's veil, as the radar's trace is.
 - **First sight** is the ordinary discovery: `Scrambler` over `Switches your controls: kill it first`.
@@ -193,3 +193,25 @@ The **scrambler** is an unarmed, lightly armored truck with an emitter, the mobi
 **Reachable from the dev console** (CLAUDE.md's rule): a practice address puts a scrambler in a battle, the mission builder shows it, and the console has a lever that puts one down with a line to the hull and a status line saying whether it is taking its lock or holds one.
 
 **Not built, and not planned without his word:** a way for the hull to resist it (the ECM suite shortening or breaking a lock); a scrambler that also switches the aim or the triggers; a setting that turns the switch off.
+
+**As built (Dec 27, 2026; FEATURES §7 "Scrambler (the sim)", "Scrambler (seen and heard)", §1 "The autopilot under a scrambler"), where this section left room** (mine, Q107):
+- **Bought** by a post's own roll on a stream of its own, before its guards and its radar, paid for out of the post's last-drawn units, at most one a post and never all that is left of one. No alert wave buys one. The chance is a post's, and a battle has several posts, so it is met often: over 200 seeds the planner fields **0.95 a mobile raiders battle at a threat of 7 and 1.5 to 1.7 at 10 and up** (in 125 to 166 battles of 200), 0.65 to 0.91 against the entrenched, 0.34 to 0.52 against combined arms. A practice `?mix=` cannot carry it, as it cannot carry the radar.
+- **The step:** the locks are worked at the head of each step and the command switched straight after, so a lock taking hold or a truck killed changes the very next step's driving.
+- **The radio call** comes as the battle's first lock starts to be taken, so it is part of the warning.
+- **The HUD's line** has a place of its own under the top message, so the siege tank's warning and a discovery never hide it; `CONTROLS SWITCHED` replaces `SCRAMBLER LOCKING`, on for 0.35 s of every 0.5 s.
+- **The colour** is `#e000f8`, the magenta farthest from both the laser tower's line and plasma.
+- **The mast** turns at 1.2 rad/s with no lock and 7 while taking or holding one. **The line** is a dot every 2 px, its pulses 18 px apart at 120 px/s.
+- **The cues** are a two-note warble, falling as the controls switch and rising as they come back. The engine's sound follows the command the hull takes, not the key.
+- **The autopilot** sees only whether the controls are switched, as the HUD shows it, and corrects half a second after each change, so it is wrong twice a lock.
+
+**What the bench found (Dec 27, 2026):** `npm run bench -- --scramblers` (432 battles, about three and a half minutes): every hull on its stock fit, each of the three doctrines' Assaults at a threat of 10, 12 battles a hull, the same seeds as built and with the chance at 0. Nothing was tuned to it.
+
+| Doctrine | Scramblers a battle | Controls switched, s a battle | Killed after, s | Won, as built / with none (of 72) | Armor lost | Parts lost |
+|---|---|---|---|---|---|---|
+| Mobile raiders | 1.08 | 2.4 (the Lance 6.0, the Skimmer 3.9) | 6.6 | 68 / 68 | 115 / 116 | 73 / 82 |
+| Entrenched | 0.58 | 1.5 (the Lance 2.8) | 7.7 | 68 / 67 | 119 / 116 | 75 / 88 |
+| Combined arms | 0.42 | 0.9 | 7.4 | 65 / 66 | 154 / 155 | 109 / 109 |
+
+- **On the autopilot it changes almost nothing.** A scrambler is dead six to eight seconds after it is fielded, by shells and guns (none crushed, none by a missile), the controls are switched a second or two a battle, and the battles end as they do without it. What it does to a person's hands the bench cannot say: that is his to play.
+- **The Lance is switched longest** (its guns are slowest onto a truck off its line).
+

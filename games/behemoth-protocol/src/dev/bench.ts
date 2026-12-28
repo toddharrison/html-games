@@ -24,6 +24,7 @@ import { laneDistance } from '../sim/laser';
 import type { KillCause } from '../sim/events';
 import { POINT_DEFENSE_SHOT } from '../sim/weapons';
 import { SIM_DT } from '../sim/loop';
+import { controlsSwitched } from '../sim/scrambler';
 import { pursuitLead } from '../sim/monolith';
 import { battleEnemy, battleSeed, newRun, snapshotBehemoth, type RunState } from '../sim/run';
 import { createWorld, stepWorld, type World } from '../sim/world';
@@ -198,6 +199,20 @@ export interface JeepTally {
 /** What killed a unit: the treads or a ram, or the last round that hurt it by its kind. */
 type KilledBy = 'crushed' | 'missile' | 'shell' | 'gun' | 'beam' | 'other';
 
+/** What a battle's scramblers (SPEC §7.15) came to. */
+export interface ScramblerTally {
+  /** Fielded, and killed. */
+  fielded: number;
+  killed: number;
+  /** Seconds from fielding to death, one a scrambler killed. */
+  lives: number[];
+  /** Seconds of lock held (taken hold, past the warning), summed over the battle's scramblers; and seconds the controls were switched. */
+  lock: number;
+  switched: number;
+  /** What killed them, as for the radars (one burnt by a laser tower's beam is `other`). */
+  by: Record<KilledBy, number>;
+}
+
 /** What the sappers, the guards, the jump troops, the mobile radars, the siege tanks, and the fixed guns and laser towers came to in a battle (counts and sums; the bench's `--tally`). */
 export interface BenchTally {
   /** Sapper teams that got aboard. */
@@ -265,10 +280,12 @@ export interface BenchTally {
   regiment: RegimentTally;
   /** Command jeeps, and the rounds of the units in and out of their reach. */
   jeep: JeepTally;
+  /** Scramblers, their locks, and the time the controls were switched. */
+  scrambler: ScramblerTally;
 }
 
-/** The tally's counts (all but the siege tanks', the fixed guns', the APCs', the regiments', and the jeeps' own). */
-type Count = Exclude<keyof BenchTally, 'tanks' | 'fixed' | 'apc' | 'compared' | 'regiment' | 'jeep'>;
+/** The tally's counts (all but the siege tanks', the fixed guns', the APCs', the regiments', the jeeps', and the scramblers' own). */
+type Count = Exclude<keyof BenchTally, 'tanks' | 'fixed' | 'apc' | 'compared' | 'regiment' | 'jeep' | 'scrambler'>;
 
 const TALLY: readonly (readonly [Count, string])[] = [
   ['aboard', 'aboard'],
@@ -393,6 +410,7 @@ export function newTally(): BenchTally {
       beside: Object.fromEntries(BESIDE_REGIMENT.map((k) => [k, { fielded: 0, seen: 0, hits: 0, damage: 0 }])) as Record<BesideRegiment, ComparedTally>,
     },
     jeep: { fielded: 0, seen: 0, killed: 0, lives: [], by: {}, inTime: 0, inShots: 0, outTime: 0, outShots: 0, damage: 0 },
+    scrambler: { fielded: 0, killed: 0, lives: [], lock: 0, switched: 0, by: { crushed: 0, missile: 0, shell: 0, gun: 0, beam: 0, other: 0 } },
   };
 }
 
@@ -434,6 +452,8 @@ interface Watch {
   /** Each command jeep and when it was first seen; the enemy's rounds in flight after the last step. */
   jeeps: Map<number, { seen: number | null }>;
   enemyRounds: Set<Projectile>;
+  /** When each scrambler was fielded. */
+  scramblers: Map<number, number>;
 }
 
 const WATCH = new WeakMap<World, Watch>();
@@ -513,6 +533,7 @@ export function tallyStep(w: World, t: BenchTally): void {
     }
     regimentEvent(w, jw, t.regiment, ev);
     jeepEvent(w, jw, t.jeep, ev);
+    if ((ev.type === 'enemyDestroyed' || ev.type === 'enemyBurned') && ev.enemy === 'scrambler') scramblerKilled(w, jw, t.scrambler, ev.id, ev.cause);
     if (ev.type === 'boarded') t.aboard++;
     else if (ev.type === 'chargeBlast') t.hullCharges++;
     else if (ev.type === 'chargeFired') t.groundCharges++;
@@ -528,6 +549,8 @@ export function tallyStep(w: World, t: BenchTally): void {
   jw.rockets = w.projectiles.filter((p) => p.alive && p.weapon.id === 'jumpRocket');
   jw.rounds = w.projectiles.filter((p) => p.alive && p.owner === 'enemy' && (p.kind === 'missile' || (p.weapon.projectile.kind === 'shell' && !!p.weapon.projectile.lobbed)));
   for (const e of w.enemies) if (e.def.radar && e.alive && e.ai.radar?.track) t.radarTrack += SIM_DT;
+  for (const e of w.enemies) if (e.def.scrambler && e.alive && e.ai.scrambler?.held) t.scrambler.lock += SIM_DT;
+  if (controlsSwitched(w)) t.scrambler.switched += SIM_DT;
   jw.lanes = w.lanes.map((l) => ({ ...l }));
   t.posts += Math.max(0, jw.posts - w.encounter.posts.length);
   jw.posts = w.encounter.posts.length;
@@ -738,6 +761,13 @@ function radarKilled(w: World, jw: Watch, t: BenchTally, id: number, cause: Kill
   t[RADAR_KILLED[killedBy(cause, jw.hurt.get(id))]]++;
 }
 
+function scramblerKilled(w: World, jw: Watch, s: ScramblerTally, id: number, cause: KillCause): void {
+  s.killed++;
+  const born = jw.scramblers.get(id);
+  if (born !== undefined) s.lives.push(w.time - born);
+  s.by[killedBy(cause, jw.hurt.get(id))]++;
+}
+
 function tankKilled(w: World, jw: Watch, k: TankTally, id: number, cause: KillCause): void {
   k.killed++;
   const seen = jw.tanks.get(id)?.seen ?? null;
@@ -749,10 +779,10 @@ function tankKilled(w: World, jw: Watch, k: TankTally, id: number, cause: KillCa
 function watch(w: World, t: BenchTally): Watch {
   let jw = WATCH.get(w);
   if (!jw) {
-    const kept: Watch = { born: new Map(), pairs: new Map(), hurt: new Map(), rockets: [], radars: new Map(), rounds: [], tanks: new Map(), tankRounds: [], fixed: new Map(), fixedRounds: [], lanes: [], posts: w.encounter.posts.length, compared: new Map(), riding: new Map(), fromApc: new Set(), unitRounds: [], regiments: new Map(), foot: new Map(), footRounds: [], jeeps: new Map(), enemyRounds: new Set() };
+    const kept: Watch = { born: new Map(), pairs: new Map(), hurt: new Map(), rockets: [], radars: new Map(), rounds: [], tanks: new Map(), tankRounds: [], fixed: new Map(), fixedRounds: [], lanes: [], posts: w.encounter.posts.length, compared: new Map(), riding: new Map(), fromApc: new Set(), unitRounds: [], regiments: new Map(), foot: new Map(), footRounds: [], jeeps: new Map(), enemyRounds: new Set(), scramblers: new Map() };
     if (w.objective.fortress) t.walls++;
     w.probe = (e, spec) => {
-      if (e.def.jump || e.def.radar || e.def.regiment || e.def.command || isTank(e.def.id)) kept.hurt.set(e.id, spec);
+      if (e.def.jump || e.def.radar || e.def.scrambler || e.def.regiment || e.def.command || isTank(e.def.id)) kept.hurt.set(e.id, spec);
     };
     WATCH.set(w, (jw = kept));
   }
@@ -760,6 +790,11 @@ function watch(w: World, t: BenchTally): Watch {
     if (!e.def.radar || jw.radars.has(e.id)) continue;
     jw.radars.set(e.id, w.time);
     t.radars++;
+  }
+  for (const e of w.enemies) {
+    if (!e.def.scrambler || jw.scramblers.has(e.id)) continue;
+    jw.scramblers.set(e.id, w.time);
+    t.scrambler.fielded++;
   }
   for (const e of w.enemies) {
     if (!isTank(e.def.id)) continue;
@@ -1099,6 +1134,35 @@ export function jeepTallyReport(groups: readonly { name: string; tallies: readon
     lines.push(`${pad(g.name, width)}${list.length > 0 ? list.map(([k, n]) => `${k} ${n}`).join(', ') : '-'}`);
   }
   return lines.join('\n');
+}
+
+/**
+ * The scramblers (SPEC §7.15; `--tally`, after the jeeps' tables), a line a group, in the radars'
+ * shape: battles with one, then means a battle of scramblers fielded, seconds of lock held (summed
+ * over them), seconds the controls were switched, scramblers killed and by what; and a scrambler's
+ * life from fielding to death, one killed.
+ */
+export function scramblerTallyReport(groups: readonly { name: string; tallies: readonly BenchTally[] }[]): string {
+  const pad = (v: string | number, n: number) => String(v).padEnd(n);
+  const width = Math.max(13, ...groups.map((g) => g.name.length + 2));
+  const lines = ['Scramblers, means a battle (with: battles with one); life in seconds from fielding, a scrambler killed:', `${pad('', width)}${pad('battles', 9)}${SCRAMBLER_TALLY.map((head) => pad(head, col(head))).join('')}life`];
+  for (const g of groups) lines.push(`${pad(g.name, width)}${pad(g.tallies.length, 9)}${scramblerCells(g.tallies.map((t) => t.scrambler)).map((v, i) => pad(v, col(SCRAMBLER_TALLY[i]!))).join('')}${scramblerLife(g.tallies.map((t) => t.scrambler))}`);
+  return lines.join('\n');
+}
+
+/** The scramblers' table's columns after `battles` (the life last, unpadded); each at least 8 wide. */
+const SCRAMBLER_TALLY = ['with', 'scramblers', 'lock s', 'switched s', 'killed', 'crushed', 'missiles', 'shells', 'guns', 'beams', 'other'];
+
+/** `SCRAMBLER_TALLY`'s cells over some battles' scramblers: battles with one, then means a battle. */
+function scramblerCells(ss: readonly ScramblerTally[]): string[] {
+  const mean = (f: (s: ScramblerTally) => number) => (ss.reduce((t, s) => t + f(s), 0) / Math.max(1, ss.length)).toFixed(2);
+  return [String(ss.filter((s) => s.fielded > 0).length), mean((s) => s.fielded), mean((s) => s.lock), mean((s) => s.switched), mean((s) => s.killed), ...(['crushed', 'missile', 'shell', 'gun', 'beam', 'other'] as const).map((k) => mean((s) => s.by[k]))];
+}
+
+/** A scrambler's mean life from fielding to death, over those killed; `-` with none. */
+function scramblerLife(ss: readonly ScramblerTally[]): string {
+  const lives = ss.flatMap((s) => s.lives);
+  return lives.length > 0 ? (lives.reduce((t, v) => t + v, 0) / lives.length).toFixed(1) : '-';
 }
 
 /** The jeeps' table's columns after `battles` (the life's range last, unpadded); each at least 8 wide. */
@@ -1545,3 +1609,71 @@ export function armorCompareReport(sets: readonly ArmorBenchSet[]): string {
   for (const sector of [...new Set(sets.map((s) => s.sector))]) row(`${sector} All`, (s) => s.sector === sector);
   return lines.join('\n');
 }
+
+/**
+ * The scrambler bench (SPEC §7.15): what scramblers do to a battle. Each doctrine that buys one fights
+ * `count` clips' Assaults (biome, approach, and condition the clip's) on the real battlefield at
+ * `threat`, every hull on its stock loadout, to extraction, destruction, or `seconds`: once as built and
+ * once with the scrambler's chance at 0 (a patch), on the same seeds, so the two compare battle for
+ * battle. Threat 10 is the battle bench's own; there the posts field about 1.5 scramblers a battle for
+ * the mobile raiders, 0.8 for the entrenched, and 0.5 for combined arms.
+ */
+export const SCRAMBLER_BENCH = { doctrines: ['raiders', 'entrenched', 'combined'] as const satisfies readonly DoctrineId[], threat: 10, count: 12, seconds: 300 };
+
+/** One doctrine's battles on one hull, as built and without scramblers. */
+export interface ScramblerBenchSet {
+  doctrine: DoctrineId;
+  hull: ChassisId;
+  built: BenchRow[];
+  without: BenchRow[];
+}
+
+/** The scrambler bench: a set a doctrine (in `SCRAMBLER_BENCH.doctrines`' order) and hull (every hull, in the Hull row's order, or `hull`). */
+export function runScramblerBench(opts: Partial<Pick<BenchOptions, 'count' | 'first' | 'seconds' | 'threat' | 'hull' | 'style'>> = {}): ScramblerBenchSet[] {
+  const { hull, ...rest } = opts;
+  const o = { count: SCRAMBLER_BENCH.count, seconds: SCRAMBLER_BENCH.seconds, threat: SCRAMBLER_BENCH.threat, ...rest, mode: 'assault' as const, loadout: 'stock' as const };
+  const hulls = hull ? [hull] : (Object.keys(CHASSIS) as ChassisId[]);
+  const none: BenchPatch = { doctrines: Object.fromEntries(SCRAMBLER_BENCH.doctrines.map((d) => [d, { mix: { scrambler: 0 } }])) };
+  return SCRAMBLER_BENCH.doctrines.flatMap((doctrine) =>
+    hulls.map((h) => ({ doctrine, hull: h, built: runBench({ ...o, doctrine, hull: h }), without: withBenchPatch(none, () => runBench({ ...o, doctrine, hull: h })) })),
+  );
+}
+
+/**
+ * The scrambler bench as a table a doctrine, a line a hull and one for all of them: the scramblers'
+ * columns as built (`scramblerTallyReport`'s), then the battle's outcome as built and at a chance of 0
+ * side by side: battles won, armor points lost, parts' integrity lost, treads left at the end.
+ */
+export function scramblerBenchReport(sets: readonly ScramblerBenchSet[], threat: number): string {
+  const pad = (v: string | number, n: number) => String(v).padEnd(n);
+  const f = (v: number) => v.toFixed(1);
+  const outcome = (rows: readonly BenchRow[]) => {
+    const m = armorMeans(rows);
+    return [`${m.won}/${rows.length}`, f(m.armor), f(m.parts), `${Math.round(m.treadsLeft * 100)}%`];
+  };
+  const lines: string[] = [];
+  for (const doctrine of [...new Set(sets.map((s) => s.doctrine))]) {
+    const group = sets.filter((s) => s.doctrine === doctrine);
+    lines.push(`== ${DOCTRINES[doctrine].name} (threat ${threat}): ${group[0]!.built.length} battle${group[0]!.built.length === 1 ? '' : 's'} a hull, as built and with no scramblers ==`, `${pad('hull', 13)}${SCRAMBLER_COMPARE.map((head) => pad(head, col(head))).join('')}`.trimEnd());
+    const line = (name: string, built: readonly BenchRow[], without: readonly BenchRow[]) => {
+      const ss = built.map((r) => r.tally.scrambler);
+      const [won, armor, parts, treads] = outcome(built);
+      const [won0, armor0, parts0, treads0] = outcome(without);
+      const cells = [...scramblerCells(ss), scramblerLife(ss), won!, won0!, armor!, armor0!, parts!, parts0!, treads!, treads0!];
+      lines.push(`${pad(name, 13)}${cells.map((v, i) => pad(v, col(SCRAMBLER_COMPARE[i]!))).join('')}`.trimEnd());
+    };
+    for (const s of group) line(CHASSIS[s.hull].name, s.built, s.without);
+    if (group.length > 1) line('All', group.flatMap((s) => s.built), group.flatMap((s) => s.without));
+    lines.push('');
+  }
+  lines.push(
+    'with: battles with a scrambler; then means a battle as built: scramblers fielded, seconds of lock held (summed over them), seconds the controls',
+    'were switched, scramblers killed and by what; life: seconds from fielding to death, a scrambler killed. won, armor, parts, treads: battles',
+    "extracted, means a battle of armor points lost and parts' integrity lost (treads included), treads left at the end; each as built, then (0) with",
+    "the scrambler's chance at 0 on the same seeds.",
+  );
+  return lines.join('\n');
+}
+
+/** The scrambler bench's columns after the hull; each at least 8 wide. */
+const SCRAMBLER_COMPARE = [...SCRAMBLER_TALLY, 'life', 'won', 'won 0', 'armor', 'armor 0', 'parts', 'parts 0', 'treads', 'treads 0'];

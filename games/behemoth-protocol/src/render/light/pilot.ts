@@ -12,7 +12,7 @@ import { sightRadius } from '../../sim/conditions';
 import type { World } from '../../sim/world';
 import { viewX, viewY } from '../../viewTransform';
 import { hashSeed } from '../../sim/rng';
-import { LIT_POSTS, LIT_ROCKS, litOverlays, litSheet, makeLitSet, MIDDLE, rockChoice, rocksFor, rockSheet, stepSheet, stepsFor, type LitPicture, type LitSheet } from '../lit';
+import { BASE_FRAME, LIT_POSTS, LIT_ROCKS, litOverlays, litSheet, makeLitSet, MIDDLE, rockChoice, rocksFor, rockSheet, stepSheet, stepsFor, type LitPicture, type LitSheet } from '../lit';
 import { lightOnce, pictureOnce, setOnce, sheetOnce } from '../lit/once';
 import { armorKeys, armorSet } from '../lit/armor';
 import { HEIGHTS } from '../lit/heights';
@@ -189,6 +189,7 @@ export class LightPilot {
    */
   swap(textures: Phaser.Textures.TextureManager): void {
     const worked = lightQuality() !== 'off';
+    this.unmade(textures);
     for (const [key, frames] of this.set) {
       const outside = outsideKey(textures, key);
       if (outside !== key) this.put(textures, outside, frames, this.once.get(key)!, false, false);
@@ -213,9 +214,23 @@ export class LightPilot {
   }
 
   /**
+   * A texture, at its size and holding nothing yet, for each lit picture no old picture stands behind
+   * (the scrambler's, SPEC §7.15), where none has been made: the boot asks before it copies the boot's
+   * textures for the screens outside the battle (`keepOutside`), so these are copied too, and `swap`
+   * asks first, so it finds every one to fill.
+   */
+  unmade(textures: Phaser.Textures.TextureManager): void {
+    for (const [key, frames] of this.set) {
+      const lone = frames.get(BASE_FRAME);
+      if (lone && !textures.exists(key)) textures.createCanvas(key, lone.w, lone.h);
+    }
+  }
+
+  /**
    * The battle hull's plates in the look of its armor (`kind`; undefined: composite), from a battle's
    * first frame and each frame after (`BattleLight.update`), so the dev console's *Armor* row shows
-   * within the frame: its plate and wear textures take the kind's pictures (lit, or lit once at off),
+   * within the frame: its plate, side-piece (pods, legs, skirts, flank rows), and wear textures take
+   * the kind's pictures (lit, or lit once at off),
    * and their heights stand there. Every other hull's plates go back to composite's, so no battle
    * shows the kind of one before. The copies for the screens outside the battle stay composite's.
    * Nothing is done when nothing has changed.

@@ -275,6 +275,19 @@ describe('the new params', () => {
     expect(options('radar')).toEqual(['battery', 'launcher', 'none']);
   });
 
+  it('scrambler: this many scramblers ahead at the start, 1 to 4, the key alone one; a practice param in the Enemy section', () => {
+    const read = (s: string) => paramValue('scrambler', new URLSearchParams({ scrambler: s }));
+    expect(read('1')).toBe(1);
+    expect(read('3')).toBe(3);
+    expect(read('9')).toBe(4);
+    expect(read('0')).toBe(1);
+    expect(read('')).toBe(1);
+    expect(read('two')).toBeUndefined();
+    expect(paramValue('scrambler', new URLSearchParams())).toBeUndefined();
+    expect(PRACTICE_KEYS).toContain('scrambler');
+    expect(paramDef('scrambler')).toMatchObject({ group: 'enemy', input: { kind: 'number', min: 1, max: 4, step: 1 } });
+  });
+
   it('laser: a heavy laser tower in view ahead, far ahead past the frame, or on every Breach wall; a practice param in the Enemy section', () => {
     const read = (s: string) => paramValue('laser', new URLSearchParams({ laser: s }));
     expect(read('near')).toBe('near');
@@ -444,7 +457,7 @@ describe("?dev and ?terrain: the page's own, rows with no control (cleanup step 
   it('neither makes a practice run, and the practice params are the ones they were', () => {
     expect(PRACTICE_KEYS).not.toContain('dev');
     expect(PRACTICE_KEYS).not.toContain('terrain');
-    expect(PRACTICE_KEYS).toEqual(['objective', 'map', 'depot', 'event', 'summary', 'endless', 'survivor', 'seed', 'difficulty', 'sectors', 'sector', 'directive', 'maprivers', 'salvage', 'mode', 'strength', 'threat', 'guard', 'post', 'pace', 'biome', 'citygun', 'river', 'approach', 'condition', 'sun', 'fire', 'squall', 'lamps', 'doctrine', 'enemygen', 'mix', 'farbank', 'sappers', 'jumptroops', 'radar', 'laser', 'apc', 'apcload', 'regiment', 'trench', 'dig', 'jeep', 'chaser', 'spawn', 'chassis', 'addons', 'trailer', 'deck', 'weapons', 'gens', 'trial', 'trialcount', 'shells', 'bindings', 'grades', 'armor', 'mods', 'wear', 'immobilize', 'cookoff', 'perf']);
+    expect(PRACTICE_KEYS).toEqual(['objective', 'map', 'depot', 'event', 'summary', 'endless', 'survivor', 'seed', 'difficulty', 'sectors', 'sector', 'directive', 'maprivers', 'salvage', 'mode', 'strength', 'threat', 'guard', 'post', 'pace', 'biome', 'citygun', 'river', 'approach', 'condition', 'sun', 'fire', 'squall', 'lamps', 'doctrine', 'enemygen', 'mix', 'farbank', 'sappers', 'jumptroops', 'radar', 'scrambler', 'laser', 'apc', 'apcload', 'regiment', 'trench', 'dig', 'jeep', 'chaser', 'spawn', 'chassis', 'addons', 'trailer', 'deck', 'weapons', 'gens', 'trial', 'trialcount', 'shells', 'bindings', 'grades', 'armor', 'mods', 'wear', 'immobilize', 'cookoff', 'perf']);
   });
 
   it('the builder draws no control for them, and they are the only rows it skips', () => {

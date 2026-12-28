@@ -7,6 +7,7 @@ import { jumpTrooper } from '../../src/render/lit/heights/troops';
 import { ENEMY_ART, JUMP_TROOPER } from '../../src/render/oldPictures/placeholder';
 import { DRAWN_AS_ANY, drawsOf, firstDraw, KIND_DRAWS, type KindDraws } from '../../src/render/views/kindDraws';
 import { boarderRide } from '../../src/render/views/sapperView';
+import { MAST } from '../../src/render/views/scramblerView';
 import { UnitViews } from '../../src/render/views/unitViews';
 import { IDLE_COMMAND } from '../../src/sim/behemoth';
 import { spawnEnemy } from '../../src/sim/enemies';
@@ -38,6 +39,7 @@ const HOOKS: Record<keyof typeof KIND_DRAWS, Partial<Record<keyof KindDraws, str
   sappers: { rides: 'sapperRide', squad: 'sapperDrawn' },
   bomb: { strobes: 'bombStrobes' },
   radar: { turns: 'radarDish' },
+  scrambler: { turns: 'scramblerMast' },
 };
 
 /** A picture in the scene that notes every call made on it. */
@@ -208,6 +210,27 @@ describe("each kind's drawing", () => {
     e.stunned = 1;
     expect(KIND_DRAWS.radar.turns!(asImage(turret), 0.5, e, w, at, 0.1)).toBe(0.5);
   });
+
+  it("a scrambler's mast turns its bars steadily, faster while it takes or holds a lock, and holds them while stunned", () => {
+    const w = field();
+    const e = put(w, 'scrambler');
+    const turret = image(sceneOf(), 0, 0, 'scrambler_mast');
+    const at = { ...still, x: e.x, y: e.y };
+    const turn = (from: number, dt = 0.1) => KIND_DRAWS.scrambler.turns!(asImage(turret), from, e, w, at, dt);
+    expect(turn(0)).toBeCloseTo(MAST.idle * 0.1, 12);
+    const turned = turn(0.2);
+    expect(turret.rotation).toBe(viewAngle(turned));
+    // The same each frame: steady, whatever the hull does.
+    expect(turn(1) - 1).toBeCloseTo(turn(2) - 2, 12);
+    (e.ai.scrambler ??= { lock: null, held: false }).lock = 0.4;
+    expect(turn(0)).toBeCloseTo(MAST.busy * 0.1, 12);
+    e.ai.scrambler.held = true;
+    e.ai.scrambler.lock = 2;
+    expect(turn(0)).toBeCloseTo(MAST.busy * 0.1, 12);
+    expect(MAST.busy).toBeGreaterThan(MAST.idle);
+    e.stunned = 1;
+    expect(turn(0.5)).toBe(0.5);
+  });
 });
 
 describe("the units' view asks a unit's rows through the table", () => {
@@ -241,6 +264,7 @@ describe("the units' view asks a unit's rows through the table", () => {
     put(w, 'bombTruck', 200, -60);
     put(w, 'sappers', 120, 70);
     put(w, 'trainAmbushCar', 300, -90);
+    put(w, 'scrambler', 160, 90);
     const pair = put(w, 'jumpTroops', 100, -40);
     expect(w.enemies.filter((e) => e.def.jump)).toHaveLength(2);
     const asked = listen();
@@ -250,6 +274,7 @@ describe("the units' view asks a unit's rows through the table", () => {
     expect(pair.alive).toBe(true);
     expect(Object.fromEntries(asked)).toEqual({
       'radar.turns': 6,
+      'scrambler.turns': 6,
       'bomb.strobes': 6,
       'sappers.rides': 6,
       'sappers.squad': 6,

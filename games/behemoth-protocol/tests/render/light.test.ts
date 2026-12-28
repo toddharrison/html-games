@@ -943,7 +943,7 @@ describe("the vehicles' headlights (headlights)", () => {
   };
 
   /** Every vehicle the enemy drives that has a lit picture: the two of stage 1 and the vehicles family's (render/lit/vehicles.ts). */
-  const VEHICLES = ['lightTank', 'commandJeep', 'heavyTank', 'apc', 'missileLauncher', 'mobileRadar', 'siegeTank', 'twinSiegeTank', 'barrageTank', 'mobilePost', 'hauler', 'mineLayer', 'gunTruck', 'bombTruck', 'hovercraft', 'trainEngine', 'spiderWalker', 'hedgehog', 'scorcher'] as const;
+  const VEHICLES = ['lightTank', 'commandJeep', 'heavyTank', 'apc', 'missileLauncher', 'mobileRadar', 'scrambler', 'siegeTank', 'twinSiegeTank', 'barrageTank', 'mobilePost', 'hauler', 'mineLayer', 'gunTruck', 'bombTruck', 'hovercraft', 'trainEngine', 'spiderWalker', 'hedgehog', 'scorcher'] as const;
   /** The ones given no lamps: the walker walks on its legs, a carapace with no front to carry a pair. */
   const DARK = ['spiderWalker'];
   /** The Hedgehog and the Scorcher as their pictures need them, made up (the units are the sim's to add): how each moves, and where the Hedgehog's mounts stand (pinned against the sim's word in tests/render/hedgehog.test.ts). */

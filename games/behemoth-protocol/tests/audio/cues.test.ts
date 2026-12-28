@@ -183,6 +183,22 @@ describe('cuesFor', () => {
     expect(VITAL.has('radio')).toBe(true);
   });
 
+  it("calls a battle's first scrambler lock on the radio, in the cab; its later locks are quiet; the switch and the return each a warble in the cab, never lost under other sounds", () => {
+    const at = { x: 5, y: 6 };
+    expect(cuesFor({ type: 'scramblerLocking', id: 1, ...at, first: true }, context())).toEqual([{ sound: 'radio', size: 1 }]);
+    expect(sounds({ type: 'scramblerLocking', id: 2, ...at })).toEqual([]);
+    expect(cuesFor({ type: 'scramblerSwitch', id: 1, ...at }, context())).toEqual([{ sound: 'scramble', size: 1 }]);
+    expect(cuesFor({ type: 'scramblerRelease' }, context())).toEqual([{ sound: 'unscramble', size: 1 }]);
+    for (const s of ['scramble', 'unscramble'] as const) {
+      expect(VITAL.has(s), s).toBe(true);
+      // A cab warning: always the same pitch and level, so it is known at once.
+      expect(PITCH_SPREAD[s]).toBe(0);
+      expect(levelFactor(s, 0.9)).toBe(1);
+      // Never held back by its own gap: the controls can't switch twice within a warning (1.5 s).
+      expect(MIN_GAP[s]).toBeLessThan(1.5);
+    }
+  });
+
   it("calls a command jeep's death on the radio, in the cab; its wreck goes up as any light vehicle's", () => {
     const at = { x: 500, y: 100 };
     expect(cuesFor({ type: 'commandLost', id: 1, ...at }, context())).toEqual([{ sound: 'radio', size: 1 }]);
@@ -404,14 +420,34 @@ describe('AlarmWatch', () => {
 });
 
 describe('engineState and reactorState', () => {
+  /** A battle with `b` as its hull. */
+  const holding = (b = make()) => {
+    const w = createWorld({ seed: 3, frameWidth: 324, fieldRows: 21 });
+    w.behemoth = b;
+    return w;
+  };
+  const throttle = (t: -1 | 0 | 1) => ({ ...IDLE_COMMAND, throttle: t });
+
   it('works harder on the throttle and stops when Immobilized', () => {
     const b = make();
-    const surge = engineState(b, { throttle: 1 });
-    const brake = engineState(b, { throttle: -1 });
+    const w = holding(b);
+    const surge = engineState(w, throttle(1));
+    const brake = engineState(w, throttle(-1));
     expect(surge.load).toBeGreaterThan(brake.load);
     expect(surge.speed).toBeCloseTo(b.vx / c.speed.top);
     b.immobilized = true;
-    expect(engineState(b, { throttle: 1 })).toMatchObject({ running: false, load: 0 });
+    expect(engineState(w, throttle(1))).toMatchObject({ running: false, load: 0 });
+  });
+
+  it("follows what the hull was told: while a scrambler holds the controls, the surge key's load is the brake's, and the brake's the surge's", () => {
+    const w = holding();
+    const [surge, brake, idle] = [engineState(w, throttle(1)), engineState(w, throttle(-1)), engineState(w, throttle(0))];
+    w.switched = true;
+    expect(engineState(w, throttle(1))).toEqual(brake);
+    expect(engineState(w, throttle(-1))).toEqual(surge);
+    expect(engineState(w, throttle(0))).toEqual(idle);
+    w.switched = false;
+    expect(engineState(w, throttle(1))).toEqual(surge);
   });
 
   it('rises toward meltdown as the fuse burns down', () => {

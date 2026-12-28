@@ -53,6 +53,7 @@ import { stepTrain, type TrainState } from './train';
 import { startTrial, type TrialState } from './trials';
 import { paySalvage } from './salvage';
 import { stepRadars } from './radar';
+import { drivenCommand, stepScramblers, withoutScrambler } from './scrambler';
 import { stepLeftLanes } from './laser';
 import { stepTrenchCall } from './trenches';
 import { enemyGens, type EnemyGens } from './spawner';
@@ -191,6 +192,10 @@ export interface World {
   lanes: LaserLane[];
   /** A mobile radar has held a track on the hull this battle (SPEC §7.8: the first gets a radio call). */
   radarTracked?: true;
+  /** A scrambler has begun taking a lock on the hull this battle (SPEC §7.15: the first gets a radio call). */
+  scramblerLocked?: true;
+  /** Whether a scrambler holds a lock, so the hull's driving inputs are switched (`stepScramblers`; read it by `controlsSwitched`). Absent in a battle where no scrambler has held one. */
+  switched?: boolean;
   /** A sapper team has laid a charge in the hull's path this battle (SPEC §7.5: only the first is called). */
   chargeCalled?: true;
   /**
@@ -366,7 +371,8 @@ export function createWorld(opts: WorldOptions): World {
     threat,
     // Only what can keep up with a running fight reinforces a train (the posts keep the doctrine's mix).
     // Nor does a boat that holds a stretch reinforce a river battle: it is the posts' (`waveMix`, sim/boat.ts).
-    mix: mode.train ? mode.train.waves : waveMix(mix),
+    // Nor does a scrambler come in a wave: its weight is a post's chance, for the posts' plan alone (`withoutScrambler`).
+    mix: mode.train ? mode.train.waves : withoutScrambler(waveMix(mix)),
     encounter: createEncounter(
       opts.seed,
       { threat, mix, postScale: (opts.postScale ?? 1) * mode.posts, waveScale: opts.waveScale ?? 1, alertPace: opts.alertPace ?? 1, ...(farBank > 0 ? { farBank } : {}), ...(opts.dig !== undefined ? { dig: opts.dig } : {}), ...(gens ? { gens } : {}) },
@@ -463,6 +469,10 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   w.tick++;
   w.time += dt;
   stepCondition(w);
+  // The scramblers' locks, from where everything stood as the last step ended; then the command as the hull
+  // takes it (switched while one holds a lock, SPEC §7.15), which everything below reads in place of the one given.
+  stepScramblers(w);
+  cmd = drivenCommand(w, cmd);
 
   if (!b.destroyed) {
     stepMovement(b, cmd, dt, w.terrain.height);

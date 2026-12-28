@@ -11,6 +11,7 @@ import { burrowSpot, cheapest, coverSpot, drawUnit, edgeSpot, entryPoint, GEN_SA
 import { spawnEnemy, toGen } from './enemies';
 import { postGuard } from './objective';
 import { placeRadar, waveRadar } from './radar';
+import { placeScrambler } from './scrambler';
 import { postTower, towerDue } from './laser';
 import { apcPrice, drawLoad, fieldApc, fitLoad, waveApc, type ApcLoad } from './apc';
 import { commandable, commandsKind, JEEP_SALT, placeJeep, waveJeep } from './command';
@@ -35,6 +36,9 @@ import type { World } from './world';
  */
 export const REGIMENT_SALT = { posts: 0x7e61, waves: 0x7e62, apc: 0x7e63 };
 
+/** The salt of each post's scrambler stream (SPEC §7.15, with the post's index; `scramblerPost`). */
+const SCRAMBLER_SALT = 0x5c4a;
+
 /** A defended position: these units are met when the frame reaches `x`. */
 export interface DefenderPost {
   x: number;
@@ -49,6 +53,8 @@ export interface DefenderPost {
   apc?: ApcLoad;
   /** A command jeep (SPEC §7.13) comes with it, behind its units, paid from `units` (`jeepPost`). */
   jeep?: true;
+  /** A scrambler (SPEC §7.15) comes with it, off the hull's line, paid from `units` (`scramblerPost`). */
+  scrambler?: true;
   /** On a river battle, this many field batteries dug in on the far bank opposite it (SPEC §W4, `placeFarBank`), paid from its share before its units are drawn. */
   farBank?: number;
   /** It digs a trench of its own on the hull's side of its line, its troops on foot started in it (SPEC §4.5 "Where they are", `digPost`; rolled by `planDefenders`). */
@@ -67,6 +73,7 @@ export interface PostGens {
   units: Gen[];
   laser?: Gen;
   jeep?: Gen;
+  scrambler?: Gen;
   /** Its gun truck guards', in the order they are posted. */
   guards?: Gen[];
   radar?: Gen;
@@ -154,8 +161,8 @@ export function homeMix(mix: Partial<Record<EnemyId, number>>, biome: BiomeId): 
  * has a gun truck on guard is rolled from a second stream of the seed's (`GUARD.battery`), a rare
  * unit (jump troops, SPEC §7.7) from a third (`drawUnit`), a mobile radar (SPEC §7.8) from a
  * fourth, a heavy laser tower (SPEC §7.11) from a fifth, an infantry regiment (SPEC §7.12) from a
- * sixth (`drawUnit`'s `own`), and an APC (SPEC §7.10) and a command jeep (SPEC §7.13) each from one of
- * each post's own, so a battle with none of them in it draws exactly the posts it did without them.
+ * sixth (`drawUnit`'s `own`), and an APC (SPEC §7.10), a command jeep (SPEC §7.13), and a scrambler
+ * (SPEC §7.15) each from one of each post's own, so a battle with none of them in it draws exactly the posts it did without them.
  * Whether a post digs a trench (SPEC §4.5, `forces.dig`) is rolled last, on a stream of the post's own,
  * for a post with troops that start in one (`startsInTrench`). Each purchase's generation (SPEC §8.2a,
  * `forces.gens`) is rolled as it is bought, after it is drawn as it always was, on a stream of the post's
@@ -224,14 +231,17 @@ export function planDefenders(seed: number, forces: Forces, startX: number, exit
     const carried = apc ? towered - apcPrice(apc) : towered;
     // The jeep's draws are the post's own too; it is bought before the guards and the radar, and keeps what they are rolled for.
     const jeep = jeepPost(new Rng(hashSeed(seed, JEEP_SALT.posts, k)), beside, units, gens, carried, floor, genOf);
-    const left = jeep ? carried - enemyAt('commandJeep', jeep).threat : carried;
+    const jeeped = jeep ? carried - enemyAt('commandJeep', jeep).threat : carried;
+    // The scrambler's too, after the jeep (which keeps what it bought) and before the guards and the radar, for the same reason.
+    const scrambler = scramblerPost(new Rng(hashSeed(seed, SCRAMBLER_SALT, k)), beside, units, gens, jeeped, floor, genOf);
+    const left = scrambler ? jeeped - enemyAt('scrambler', scrambler).threat : jeeped;
     const guards = guardPost(guardRng, units, gens, left, genOf);
     const radar = radarPost(radarRng, mix.mobileRadar ?? 0, units, gens, left, guards, genOf);
     for (const b of posted) if (units.includes(b.id)) b.left--;
     const dig = forces.dig !== undefined && units.some((id) => startsInTrench(ENEMIES[id])) && new Rng(hashSeed(seed, DIG_SALT, k)).chance(forces.dig);
-    const above = [...gens, ...guards, ...farGens, laser ?? 1, jeep ?? 1, radar ?? 1].some((g) => g > 1);
-    const postGens: PostGens = { units: gens, ...(laser ? { laser } : {}), ...(jeep ? { jeep } : {}), ...(guards.length > 0 ? { guards } : {}), ...(radar ? { radar } : {}), ...(farBank > 0 ? { farBank: farGens } : {}) };
-    if (units.length > 0 || laser || apc || farBank > 0) posts.push({ x, units, ...(guards.length > 0 ? { guards: guards.length } : {}), ...(radar ? { radar: true as const } : {}), ...(laser ? { laser: true as const } : {}), ...(apc ? { apc } : {}), ...(jeep ? { jeep: true as const } : {}), ...(farBank > 0 ? { farBank } : {}), ...(dig ? { trench: true as const } : {}), ...(above ? { gens: postGens } : {}) });
+    const above = [...gens, ...guards, ...farGens, laser ?? 1, jeep ?? 1, scrambler ?? 1, radar ?? 1].some((g) => g > 1);
+    const postGens: PostGens = { units: gens, ...(laser ? { laser } : {}), ...(jeep ? { jeep } : {}), ...(scrambler ? { scrambler } : {}), ...(guards.length > 0 ? { guards } : {}), ...(radar ? { radar } : {}), ...(farBank > 0 ? { farBank: farGens } : {}) };
+    if (units.length > 0 || laser || apc || farBank > 0) posts.push({ x, units, ...(guards.length > 0 ? { guards: guards.length } : {}), ...(radar ? { radar: true as const } : {}), ...(laser ? { laser: true as const } : {}), ...(apc ? { apc } : {}), ...(jeep ? { jeep: true as const } : {}), ...(scrambler ? { scrambler: true as const } : {}), ...(farBank > 0 ? { farBank } : {}), ...(dig ? { trench: true as const } : {}), ...(above ? { gens: postGens } : {}) });
   }
   return posts;
 }
@@ -282,6 +292,17 @@ function jeepPost(rng: Rng, mix: Partial<Record<EnemyId, number>>, units: EnemyI
   return buyBeside(rng, mix, units, gens, share, floor, (g) => enemyAt('commandJeep', g).threat, genOf, anchor);
 }
 
+/**
+ * Whether a post buys a scrambler (SPEC §7.15), all on `rng`, a stream of its own: one with units rolls
+ * the scrambler's weight in the mix, and pays as `buyBeside` says, keeping its first unit too (a
+ * scrambler is never all that is left of its post). Returns its generation.
+ */
+function scramblerPost(rng: Rng, mix: Partial<Record<EnemyId, number>>, units: EnemyId[], gens: Gen[], share: number, floor: number, genOf: GenOf): Gen | undefined {
+  const odds = mix.scrambler ?? 0;
+  if (odds <= 0 || units.length === 0 || !rng.chance(odds)) return undefined;
+  return buyBeside(rng, mix, units, gens, share, floor, (g) => enemyAt('scrambler', g).threat, genOf, 0);
+}
+
 /** Whether a unit bought beside a post's own leaves it the `i`th: every field battery (a guard is rolled for each), and with none, the first gun a mobile radar serves (a radar is rolled for only where there is one). */
 function kept(units: readonly EnemyId[], i: number): boolean {
   const serves = ENEMIES.mobileRadar.radar!.serves;
@@ -290,7 +311,7 @@ function kept(units: readonly EnemyId[], i: number): boolean {
 }
 
 /**
- * A unit bought beside a post's own (a laser tower, an APC, a command jeep) at `price` (by its generation), paid on `rng`: from the post's
+ * A unit bought beside a post's own (a laser tower, an APC, a command jeep, a scrambler) at `price` (by its generation), paid on `rng`: from the post's
  * last-drawn units until it fits in its `share`, but never what it must keep (`kept`, and the `keep`th), so the guards' and the
  * radar's rolls go as they would without it. What that leaves over it spends on more units from the
  * mix, down to less than its cheapest (`floor`), as its own draws did: never a battery or a served
@@ -499,6 +520,8 @@ function stepDefenders(w: World): void {
     // (With none fielded to command, it stands where the post's first unit would have.)
     const fielded = w.enemies.slice(start).filter(commandable);
     if (post.jeep) placeJeep(w, fielded.length > 0 ? fielded : [{ x: reach, y: w.behemoth.y }], gens?.jeep);
+    // Its scrambler, off the hull's line at the post's line, on the side of what it fielded (SPEC §7.15).
+    if (post.scrambler) placeScrambler(w, reach, w.enemies.slice(start), gens?.scrambler);
     // Its APC drives in from the post's line with its load (SPEC §7.10).
     if (post.apc) {
       let at: { x: number; y: number } | null = null;

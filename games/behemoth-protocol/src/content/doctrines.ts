@@ -20,7 +20,9 @@ import type { EnemyId } from './enemies';
  * tenth of their infantry squads' weight (the entrenched 0.6, combined arms 0.3, the long guns 0.15; never the armored fist or the
  * raiders, whose infantry is a token and whose fight is too fast for troops on foot). The command jeep (SPEC §7.13) is never drawn
  * either: its weight is the chance a post with units for it to command buys one (`EnemyDef.command`), in every doctrine, mostly
- * combined arms' and the armored fist's (0.12), the others' 0.05. Biome units (SPEC §7.4, e.g. the
+ * combined arms' and the armored fist's (0.12), the others' 0.05. The scrambler (SPEC §7.15) is never drawn either: its weight is the
+ * chance a post buys one, in the doctrines with something to steer round or a fast fight (mobile raiders 0.25, the entrenched 0.15, combined
+ * arms 0.1; never the armored fist or the long guns, who have the radar). Biome units (SPEC §7.4, e.g. the
  * hedge gun, the bomb truck, ski troops, the trapdoor team, the spider walker) are in every mix but only turn up in their own biome (`EnemyDef.biome`).
  */
 
@@ -31,7 +33,7 @@ export interface DoctrineDef {
   name: string;
   /** What the map's intel panel says about the defenders. */
   intel: string;
-  /** Relative odds of each unit per spawn (missing = never); the mobile radar's, the laser tower's, and the APC's are a post's chance of buying one. */
+  /** Relative odds of each unit per spawn (missing = never); the mobile radar's, the laser tower's, the APC's, the command jeep's, and the scrambler's are a post's chance of buying one. */
   mix: Partial<Record<EnemyId, number>>;
   /** Relative odds of a battle node fielding this doctrine (0 = objectives only). */
   weight: number;
@@ -49,7 +51,7 @@ export const DOCTRINES: Record<DoctrineId, DoctrineDef> = {
     id: 'combined',
     name: 'Combined arms',
     intel: 'A balanced mix',
-    mix: { lightTank: 4, infantry: 3, infantryRegiment: 0.3, sappers: 1, jumpTroops: 0.1, apc: 0.1, heavyTank: 1.5, missileLauncher: 1.5, weaponsTeam: 1, artillery: 0.5, mobileRadar: 0.1, laserTower: 0.05, commandJeep: 0.12, siegeTank: 0.2, twinSiegeTank: 0.1, barrageTank: 0.1, hedgeGun: 1, bombTruck: 1, skiTroops: 1, trapdoorTeam: 1, spiderWalker: 1, hedgehog: 0.1, scorcher: 0.3 },
+    mix: { lightTank: 4, infantry: 3, infantryRegiment: 0.3, sappers: 1, jumpTroops: 0.1, apc: 0.1, heavyTank: 1.5, missileLauncher: 1.5, weaponsTeam: 1, artillery: 0.5, mobileRadar: 0.1, laserTower: 0.05, commandJeep: 0.12, siegeTank: 0.2, twinSiegeTank: 0.1, barrageTank: 0.1, hedgeGun: 1, bombTruck: 1, skiTroops: 1, trapdoorTeam: 1, spiderWalker: 1, hedgehog: 0.1, scorcher: 0.3, scrambler: 0.1 },
     weight: 3,
   },
   armoredFist: {
@@ -63,7 +65,7 @@ export const DOCTRINES: Record<DoctrineId, DoctrineDef> = {
     id: 'entrenched',
     name: 'Entrenched',
     intel: 'Infantry, dug in',
-    mix: { infantry: 6, infantryRegiment: 0.6, sappers: 2, jumpTroops: 0.2, apc: 0.15, weaponsTeam: 2, heavyTank: 1, lightTank: 1, missileLauncher: 0.5, artillery: 0.75, mobileRadar: 0.1, laserTower: 0.2, commandJeep: 0.05, hedgeGun: 2.5, bombTruck: 0.5, skiTroops: 1, trapdoorTeam: 2.5, spiderWalker: 0.3, hedgehog: 0.3 },
+    mix: { infantry: 6, infantryRegiment: 0.6, sappers: 2, jumpTroops: 0.2, apc: 0.15, weaponsTeam: 2, heavyTank: 1, lightTank: 1, missileLauncher: 0.5, artillery: 0.75, mobileRadar: 0.1, laserTower: 0.2, commandJeep: 0.05, hedgeGun: 2.5, bombTruck: 0.5, skiTroops: 1, trapdoorTeam: 2.5, spiderWalker: 0.3, hedgehog: 0.3, scrambler: 0.15 },
     weight: 2,
     posts: 1.1,
     waves: 0.5,
@@ -72,7 +74,7 @@ export const DOCTRINES: Record<DoctrineId, DoctrineDef> = {
     id: 'raiders',
     name: 'Mobile raiders',
     intel: 'Fast skirmishers',
-    mix: { lightTank: 4, hovercraft: 3, infantry: 1, sappers: 0.3, jumpTroops: 0.2, missileLauncher: 1, commandJeep: 0.05, hedgeGun: 0.3, bombTruck: 1, skiTroops: 2.5, trapdoorTeam: 0.3, spiderWalker: 2, scorcher: 1.5 },
+    mix: { lightTank: 4, hovercraft: 3, infantry: 1, sappers: 0.3, jumpTroops: 0.2, missileLauncher: 1, commandJeep: 0.05, hedgeGun: 0.3, bombTruck: 1, skiTroops: 2.5, trapdoorTeam: 0.3, spiderWalker: 2, scorcher: 1.5, scrambler: 0.25 },
     weight: 2,
     posts: 0.7,
     waves: 1.3,

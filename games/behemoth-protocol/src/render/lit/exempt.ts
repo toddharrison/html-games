@@ -86,8 +86,8 @@ export const MADE_ELSEWHERE: Readonly<Record<string, { readonly makes: string; r
     why: 'outside the battle (the service record draws them)',
   },
   'render/light/pilot.ts': {
-    makes: '`light_picture` (the light itself), and `lit_rocks` and `lit_posts` (the rock family’s and the lamp posts’ own sheets)',
-    why: 'the light’s own',
+    makes: '`light_picture` (the light itself), `lit_rocks` and `lit_posts` (the rock family’s and the lamp posts’ own sheets), and the scrambler’s `scrambler_body`, `scrambler_wreck`, and `scrambler_mast` (lit pictures no old picture stands behind, made blank in `unmade` before the boot copies its textures for the screens outside the battle)',
+    why: 'the light’s own: it fills each with its lit picture, or the same lit once',
   },
   'startup/warm.ts': {
     makes: '`~warm0`…`~warm15`: blank one-pixel textures, one for each texture unit, for linking the shader programs under the start-up screen',

@@ -252,6 +252,12 @@ export type SimEvent =
   | { type: 'commandLost'; id: number; x: number; y: number }
   /** A mobile radar (SPEC §7.8) gained a track on the hull: the dish at (x, y). `first`: the battle's first track by any radar (the radio call). */
   | { type: 'radarTrack'; id: number; x: number; y: number; first?: true }
+  /** A scrambler (SPEC §7.15) at (x, y) began taking its lock on the hull: the warning starts. `first`: the battle's first by any scrambler (the radio call). */
+  | { type: 'scramblerLocking'; id: number; x: number; y: number; first?: true }
+  /** The hull's driving inputs went from the player's own to switched: the scrambler at (x, y) whose lock took hold. */
+  | { type: 'scramblerSwitch'; id: number; x: number; y: number }
+  /** The hull's driving inputs came back to the player's own: no scrambler holds a lock. */
+  | { type: 'scramblerRelease' }
   /** The battle's first trench came into view (SPEC §4.5 "Trenches"): the banner, once a battle. */
   | { type: 'trenchSighted' }
   /** The first unit of a generation above Gen 1 ever came into view (SPEC §8.2a): its banner, once ever. */

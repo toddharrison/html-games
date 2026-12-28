@@ -11,6 +11,7 @@ import { jumpTrooper } from '../lit/heights/troops';
 import { ENEMY_ART, JUMP_TROOPER, type EnemyArt } from '../oldPictures/placeholder';
 import { jumpLook } from './jumpView';
 import { dishTurn } from './radarView';
+import { mastTurn } from './scramblerView';
 import { boarderRide, sapperLook } from './sapperView';
 
 /**
@@ -26,7 +27,7 @@ import { boarderRide, sapperLook } from './sapperView';
  * drawing rules, each a `function` declaration below (as the sim's rows point at theirs; nothing
  * here imports the units' view, so there is no import ring, but the idiom is kept).
  *
- * **The rows are in the sim's rows' order** (masked, jump, sappers, bomb, radar), and a hook is the
+ * **The rows are in the sim's rows' order** (masked, jump, sappers, bomb, radar, scrambler), and a hook is the
  * first of a unit's rows that has it: no unit carries two kinds today, so the order shows only on a
  * made-up unit. A test holds the order to the sim's.
  *
@@ -157,6 +158,16 @@ function radarDish(turret: Phaser.GameObjects.Image, dish: number, e: Enemy, w: 
   return dish;
 }
 
+// --- The scrambler (sim/scrambler.ts; its line is render/views/scramblerView.ts) ---------------
+
+/** Its mast's crossed bars, the turret of its art, turned by `mastTurn`. */
+function scramblerMast(turret: Phaser.GameObjects.Image, angle: number, e: Enemy, _w: World, _at: Pose, dt: number): number {
+  // Faster while it takes or holds a lock (SPEC §7.15); still while it's stunned.
+  angle = mastTurn(angle, (e.ai.scrambler?.lock ?? null) !== null, e.stunned ? 0 : dt);
+  turret.setRotation(viewAngle(angle));
+  return angle;
+}
+
 /** Every kind that draws in a way of its own, in the sim's rows' order (see the head of this file). */
 export const KIND_DRAWS: Record<DrawnKind, KindDraws> = {
   masked: { covers: underCover },
@@ -164,6 +175,7 @@ export const KIND_DRAWS: Record<DrawnKind, KindDraws> = {
   sappers: { rides: sapperRide, squad: sapperDrawn },
   bomb: { strobes: bombStrobes },
   radar: { turns: radarDish },
+  scrambler: { turns: scramblerMast },
 };
 
 /** The rows of the kinds a unit's definition carries, in the table's order; none for most units. */

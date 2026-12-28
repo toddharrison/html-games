@@ -38,9 +38,9 @@ export function lineToHull(w: World, x: number, y: number): boolean {
 /**
  * Whether a radar holds a track now: alive, not stunned, on screen, and seeing the hull, by the rules
  * a unit opens fire by (a clear line, and in the dark or a squall within the enemy's sight). None once
- * the hull is destroyed or has extracted.
+ * the hull is destroyed or has extracted. A scrambler takes its lock by the same rule (`stepScramblers`, sim/scrambler.ts).
  */
-function holds(w: World, e: Enemy): boolean {
+export function holds(w: World, e: Enemy): boolean {
   if (!e.alive || e.stunned || w.behemoth.destroyed || w.extractedAt !== null) return false;
   if (!inFrame(w.frame, e) || e.y < 0 || e.y > w.terrain.height) return false;
   return enemyCanSee(w, e) && lineToHull(w, e.x, e.y);

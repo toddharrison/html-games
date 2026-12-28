@@ -63,6 +63,11 @@ export const PAL = {
   plasmaDim: '#5a2a8a',
   plasma: '#b45cff',
   plasmaHot: '#f2d6ff',
+  // The scrambler's (SPEC §7.15): its lamps, its line to the hull, and its two lines on the HUD. A pure
+  // magenta at the hue midway between the heavy laser tower's pink targeting line (`LASER_LIGHT`,
+  // #ff4fd8) and plasma's violet, more saturated than either: of the saturated magentas, the one
+  // farthest from the nearer of the two (0.11 from each in OKLab; they are 0.15 apart)
+  scrambler: '#e000f8',
   outline: '#12161a',
   // Enemies
   enemy: '#b04a35',

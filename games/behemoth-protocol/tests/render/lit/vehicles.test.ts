@@ -16,6 +16,8 @@ vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, Ble
 /** What the family was to redraw: every old texture these name (its first `pending` list). */
 const OWN = ['ht_*', 'apc_*', 'siege_*', 'mpost_*', 'ml_*', 'radar_*', 'haul_*', 'layer_*', 'guntruck_*', 'hover_*', 'bombtruck_*', 'walker_*', 'pd_mount', 'pd_laser_mount', 'hedgehog_*', 'scorcher_*', 'gen_bars_*'];
 const oldKeys = [...oldArt().keys()].filter((k) => OWN.some((pattern) => matches(pattern, k)));
+/** Drawn only as lit pictures, no old picture behind them: the scrambler's (SPEC §7.15; tests/render/scrambler.test.ts). */
+const LIT_ONLY = ['scrambler_body', 'scrambler_wreck', 'scrambler_mast'];
 const pic = (key: string): LitPicture => litPicture(key)!;
 
 /** Each vehicle kind of the family, by enemy id, and its heights' group. */
@@ -24,6 +26,7 @@ const KINDS = {
   apc: HEIGHTS.apc,
   missileLauncher: HEIGHTS.missileLauncher,
   mobileRadar: HEIGHTS.mobileRadar,
+  scrambler: HEIGHTS.scrambler,
   siegeTank: HEIGHTS.siegeTank,
   twinSiegeTank: HEIGHTS.siegeTank,
   barrageTank: HEIGHTS.siegeTank,
@@ -52,7 +55,8 @@ describe('the enemy’s vehicles as lit pictures', () => {
     // 40, and 7 since the Hedgehog (body, wreck, its two mounts) and the Scorcher (body, wreck, projector).
     expect(oldKeys.length).toBe(49);
     for (const key of oldKeys) expect(litPicture(key), key).toBeDefined();
-    expect(FAMILY.pictures!().map(([key]) => key).sort()).toEqual([...oldKeys].sort());
+    expect(FAMILY.pictures!().map(([key]) => key).sort()).toEqual([...oldKeys, ...LIT_ONLY].sort());
+    for (const key of LIT_ONLY) expect(oldArt().has(key), key).toBe(false);
   });
 
   it('cover every texture each kind is drawn with: body, turrets, wreck, the APC’s ramp, the walker’s steps, the point defense', () => {
@@ -125,7 +129,7 @@ describe('the enemy’s vehicles as lit pictures', () => {
   });
 
   it('stand the small vehicles half as tall again as life, the middle ones a quarter, and the siege tank and the mobile post at life; the bigger still the taller', () => {
-    const scale: Record<Kind, number> = { heavyTank: 1.25, apc: 1.25, hauler: 1.25, hedgehog: 1.25, missileLauncher: 1.5, mobileRadar: 1.5, mineLayer: 1.5, gunTruck: 1.5, hovercraft: 1.5, bombTruck: 1.5, spiderWalker: 1.5, scorcher: 1.5, siegeTank: 1, twinSiegeTank: 1, barrageTank: 1, mobilePost: 1 };
+    const scale: Record<Kind, number> = { heavyTank: 1.25, apc: 1.25, hauler: 1.25, hedgehog: 1.25, missileLauncher: 1.5, mobileRadar: 1.5, scrambler: 1.5, mineLayer: 1.5, gunTruck: 1.5, hovercraft: 1.5, bombTruck: 1.5, spiderWalker: 1.5, scorcher: 1.5, siegeTank: 1, twinSiegeTank: 1, barrageTank: 1, mobilePost: 1 };
     for (const id of kinds) expect(KINDS[id].scale, id).toBe(scale[id]);
     // Exaggerated as the light tank is: about its size or smaller, half as tall again.
     const area = (key: string) => opaque(pic(key)).length;
@@ -136,7 +140,7 @@ describe('the enemy’s vehicles as lit pictures', () => {
     expect(top(pic('ht_turret'))).toBeGreaterThan(top(pic('lt_turret')));
     expect(top(pic('siege_body'))).toBeGreaterThan(top(pic('ht_body')));
     // Nothing over the laser tower's head, the tallest thing the enemy has.
-    for (const key of oldKeys) expect(top(pic(key)), key).toBeLessThan(HEIGHTS.laserTower.head);
+    for (const key of [...oldKeys, ...LIT_ONLY]) expect(top(pic(key)), key).toBeLessThan(HEIGHTS.laserTower.head);
   });
 
   it('stand a point-defense mount on nothing, each carrier saying how high it rides it', () => {
@@ -155,8 +159,8 @@ describe('the enemy’s vehicles as lit pictures', () => {
     for (const id of kinds) {
       const art = ENEMY_ART[id];
       for (const key of [art.body, art.turret?.key, ...(art.extra ?? []).map((t) => t.key)]) {
-        // The radar's dish and the gun truck's ring mount are steel, as they were.
-        if (!key || key === 'radar_dish' || key === 'guntruck_turret') continue;
+        // The radar's dish and the gun truck's ring mount are steel, as they were; the scrambler's mast is steel too.
+        if (!key || key === 'radar_dish' || key === 'guntruck_turret' || key === 'scrambler_mast') continue;
         const [first] = [...hexOf(pic(key)).colors].filter(([c]) => !besides.has(c)).sort((a, b) => b[1] - a[1]);
         // The hauler's cargo box is concrete: there the red is the cab's, its next colour.
         if (key === 'haul_body') expect(withTone(pic(key), ENEMY_TONES.enemy), key).toBeGreaterThan(40);

@@ -305,7 +305,7 @@ export interface KindHooks extends OwnHooks, RoundHooks {}
 /**
  * Every kind's row, **in the order a unit's kinds are asked** (see the head of this file: the rows
  * are not in the alphabet's order, and must not be put in it). A kind shared code asks nothing of
- * would have a row with no hook (every kind has one now).
+ * has a row with no hook (the scrambler).
  */
 export const UNIT_KINDS: Record<UnitKind, KindHooks> = {
   trapdoor: { mayFire: stepLid, seals: lidDown, hides: unfound, cedes: underSand },
@@ -320,6 +320,8 @@ export const UNIT_KINDS: Record<UnitKind, KindHooks> = {
   command: { leaves: commandEnds, paces: pacing },
   shield: { stops: shieldStop },
   boat: { topSpeed: boatSpeed, crowds: wreckAhead, aims: boatTarget, mayFire: bearsOn, sinks: goesDown, passes: underDeck },
+  // Shared code asks it nothing: its lock and the switch are stepped by the battle's step itself (`stepScramblers`, sim/scrambler.ts).
+  scrambler: {},
 };
 
 /** What `kindsOf` has answered, by definition (read only inside `kindsOf`; built from no other file's export). */

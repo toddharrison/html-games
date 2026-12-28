@@ -3351,6 +3351,9 @@ export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
   // Its mast's lamp blinks (`blink`).
   commandJeep: { body: 'jeep_body', turret: null, wreck: 'jeep_wreck', blink: { lit: 'jeep_lit', period: 0.8, on: 0.3 } },
   mobileRadar: { body: 'radar_body', turret: { key: 'radar_dish', pivotX: RADAR.pivotX, w: RADAR.dish.w }, wreck: 'radar_wreck' },
+  // Lit pictures only, no old picture behind them (SPEC §7.15; render/lit/vehicles.ts `scramblerBody`, `scramblerMast`):
+  // the mast's crossed bars are its turret, 9 px square and turned about their middle by render/views/scramblerView.ts `mastTurn`.
+  scrambler: { body: 'scrambler_body', turret: { key: 'scrambler_mast', pivotX: 4.5, w: 9 }, wreck: 'scrambler_wreck' },
   mineLayer: { body: 'layer_body', turret: null, wreck: 'layer_wreck', pd: { x: 1 } },
   gunTruck: { body: 'guntruck_body', turret: { key: 'guntruck_turret', pivotX: GUN_TRUCK.pivotX, w: GUN_TRUCK.turret.w }, wreck: 'guntruck_wreck', pd: { x: 4.5 } },
   hovercraft: { body: 'hover_body', turret: { key: 'hover_turret', pivotX: HOVER.pivotX, w: HOVER.turret.w }, wreck: 'hover_wreck' },

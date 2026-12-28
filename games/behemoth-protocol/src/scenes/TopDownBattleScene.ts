@@ -34,6 +34,7 @@ import { OilViews, PoolViews } from '../render/views/poolView';
 import { SalvageMotes } from '../render/views/salvageView';
 import { LockViews } from '../render/views/lockView';
 import { RadarTraces } from '../render/views/radarView';
+import { ScramblerLines } from '../render/views/scramblerView';
 import { CommandView } from '../render/views/commandView';
 import { LaserLanes } from '../render/views/laserLanes';
 import type { BattleLight } from '../render/light/pilot';
@@ -74,13 +75,13 @@ import { demoCommand } from '../input/demoBot';
 import { BotPace, botDriving, botLine, botLog, commandFor } from '../input/botSwitch';
 import type { ConditionId } from '../content/conditions';
 import type { CommendationId } from '../content/commendations';
-import { devApc, devChaserSetup, devFire, devJeep, devPlasma, devRegiment, devTrench, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devSpawn, devSquall, devWreck, setInvulnerable } from '../sim/dev';
+import { devApc, devChaserSetup, devFire, devJeep, devPlasma, devRegiment, devTrench, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devScrambler, devSpawn, devSquall, devWreck, setInvulnerable } from '../sim/dev';
 import { fitCamera } from './screen';
 import { page } from './page';
 import { BattleRecord, battleSetting, countsAsReal, realFor, runAuthorized, runEarned } from './recordHooks';
 import { endEndless, type EndlessSummary } from './endless';
 import { shownMode } from './record';
-import { bannerState, carriedCalls, caughtCall, commendationCall, eventCall, messageOnTop, monolithCall, nextCall, objectiveCall, openingCall, startOutro, statusMessage, type BannerState, type Shown } from './battleBanner';
+import { bannerState, carriedCalls, caughtCall, commendationCall, eventCall, messageOnTop, monolithCall, nextCall, objectiveCall, openingCall, scramblerWarning, startOutro, statusMessage, type BannerState, type Shown } from './battleBanner';
 
 /** The dev console's levers on the battle scene (`src/dev/console.ts`): the sim world itself, plus the scene's own state. */
 export interface BattleDev {
@@ -146,6 +147,7 @@ export class TopDownBattleScene extends Phaser.Scene {
   /** Heavy weapons teams' lock-ons: the designator, the team's ring, the brackets on the hull. */
   private locks!: LockViews;
   private traces!: RadarTraces;
+  private scramblerLines!: ScramblerLines;
   private command!: CommandView;
   private lanes!: LaserLanes;
   private barrages!: BarrageViews;
@@ -339,6 +341,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.salvage = new SalvageMotes(this, this.world.terrain.height);
     this.locks = new LockViews(this);
     this.traces = new RadarTraces(this);
+    this.scramblerLines = new ScramblerLines(this);
     this.command = new CommandView(this);
     this.lanes = new LaserLanes(this);
     this.barrages = new BarrageViews(this);
@@ -599,6 +602,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     // The last stand's messages, and the alert banner, sit at the top of the field, out of the fight's way.
     const top = messageOnTop(this.world, this.paused, this.objectiveShown, this.banner);
     hud.message(this.statusMessage(), top);
+    hud.scrambler(scramblerWarning(this.world));
     hud.setDebug(this.showDebug ? this.debugLines() : null);
     this.showBotTag();
   }
@@ -689,6 +693,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (v.sappers) devSappers(w, v.sappers.state, v.sappers.component);
     if (v.jumptroops) devJumpTroops(w, v.jumptroops);
     if (v.radar) devRadar(w, v.radar);
+    for (let i = 0; i < (v.scrambler ?? 0); i++) devScrambler(w);
     if (v.laser === 'near' || v.laser === 'far') devLaser(w, v.laser);
     if (apc) devApc(w, apc.how, apc.load);
     if (v.regiment) devRegiment(w, v.regiment);
@@ -878,6 +883,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.mineRings.update(w.terrain, w.frame.left, this.layout.height, w.time);
     this.charges.update(w, bp, w.time);
     this.traces.update(w, this.interp, w.time);
+    this.scramblerLines.update(w, this.interp, w.time);
     this.command.update(w, this.interp, w.time);
     this.lanes.update(w.lanes, w.time, (x, y) => this.units.addDecal('char', x, y, Math.random() * Math.PI * 2, 1.5, 0.9 + Math.random() * 0.4));
     this.locks.update(w.enemies, b, this.interp, w.time);

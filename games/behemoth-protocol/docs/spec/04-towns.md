@@ -17,3 +17,25 @@ Part of the design spec; the index is [SPEC.md](../SPEC.md).
 - **Farmyards:** most crop fields have a yard in a corner, inside the hedges: a barn, a farmhouse, sometimes a silo.
 - **Roads:** a country road winds along the field for stretches (a dirt track, or an asphalt road two tiles wide in industrial and wasteland), comes in from a side and leaves by one, and roads cross the field now and then. They're open ground in play (no speed bonus); rock covers them like open ground, rivers cut them (a footbridge carries a road over), towns take them over. Roads and walls are drawn joined to their neighbors, so compound walls run the right way.
 - **Trees:** species per biome (broadleaf, conifer, birch; palm and scrub in the desert; dead snags in the wasteland and among the industrial scrub), a wood mostly one species with others mixed in. Thin species let the ground show between them. Factory halls get three roofs (sawtooth, barrel vaults, flat with skylights).
+
+## Bridges that fall in a city (a draft of Dec 27, 2026; not built)
+
+*The user (Dec 27, 2026): "orchestrate bridge collapses in cities working just like over rivers, with the collapsed panels visible." Asked which bridges, the one a city has over its river or new ones with no river under them, he answered: "Both". So a bridge in a city comes down as a bridge over a river does, its fallen panels seen, and a city has bridges over dry ground as well as over its river. How a city comes by a bridge over dry ground is mine, provisional (§15 "Bridges that fall in a city (Dec 27)", §16 Q108).*
+
+**What "just like over rivers" is** (§4.5 "Bridges"): the whole span comes down when one of its tiles is shot out (a girder bridge 120 HP a tile, a light road bridge 50); a span holds so much (a girder bridge 400 t, a light bridge 300 t) and a hull over that brings it down under itself, with a jolt to the treads, and is then in what the bridge crossed; a unit on a span that falls is lost with it; and the fallen deck lies where it fell, its panels tipped and broken, for the rest of the battle.
+
+**1. The boulevard's bridge over the city's river.** It is a girder road bridge as wide as the boulevard (above). Whatever it does today that a river battle's bridge does not, in how it falls or in what is seen after, is made the same: every row of the span down together, and the panels of the whole width lying in the water bank to bank.
+
+**2. A rail cutting, and the bridges over it** (mine). A city's bridge over dry ground needs something to cross. Some of a city's lines **across the field** run in a **cutting** in place of crossing the boulevard on the level: a trench the width of the line, its walls of stone or concrete, the track on its floor, from one side of the field to the other. It is a river with no water, and everything a river's crossing is holds for it:
+- **The boulevard crosses it on a girder road bridge** as wide as the boulevard, as it crosses a river, and the lane holds its row either side of it as it does at a river.
+- **Other streets that meet it cross on light road bridges,** and one crossing on the level (a ramp down and up, the cutting's ford) is always kept, so nothing is cut off for good.
+- **A span falls** as over a river: shot out, or under a hull too heavy for it. **The fallen panels lie on the track below, seen:** tipped slabs of deck, a bent girder, rubble, in the cutting from wall to wall.
+- **A hull in a cutting** (it brought the bridge down, or drove in beside it) takes the jolt, is held to its cruise speed along the floor, and climbs out the far wall. There is no water: no wading wear, no drowning, no splash, no boats. A fallen span under the treads is rubble.
+- **The enemy's wheels and tracks cross only by a bridge or the level crossing,** as they cross a river only by a bridge or a ford; troops on foot scramble across slowly; a hovercraft does not cross. A span shot out behind the hull strands what was following.
+- **A cutting has no standing cars under a bridge,** and a city's railway gun or gun cars stand on a line on the level, as now.
+- **How often:** half of the lines across the field (a figure in the tuning table). A city with a river keeps its river and its bridge; a district may have a cutting besides.
+
+**3. An overpass across the boulevard** (mine; held for his word, not built with the first two). A cross street carried over the boulevard on a bridge is a different thing: the hull does not cross it, it meets it, a large obstacle across its lane that it can shoot out ahead or bring down with its prow at a large obstacle's cost, the panels falling onto the boulevard. It is drawn up here so it is not lost; the first two are what "just like over rivers" asks.
+
+**Reachable from the dev console:** a practice address puts a cutting in a city battle or keeps one out, the terrain preview shows it, and the console's lever that drops a bridge drops these.
+

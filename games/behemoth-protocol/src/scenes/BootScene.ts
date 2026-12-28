@@ -55,6 +55,8 @@ export class BootScene extends Phaser.Scene {
     // screens outside the battle are given copies first, which hold them lit once at every quality.
     const pilot = lightPilot();
     if (pilot) {
+      // The lit pictures no old picture stands behind (the scrambler's) are given textures first, so they are copied too.
+      pilot.unmade(this.textures);
       keepOutside(this.textures, pilot.bootKeys());
       await step('lit', 0.5);
       pilot.swap(this.textures);

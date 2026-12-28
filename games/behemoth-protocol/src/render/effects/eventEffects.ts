@@ -147,6 +147,9 @@ export const DRAWS_NOTHING = {
   lockBroken: 'nothing; the lock view stops drawing a lock whose windup is gone',
   lockOn: "the sound; the lock view draws the lock from the unit's windup",
   radarTrack: 'the sound; the radar traces are drawn from the tracks held',
+  scramblerLocking: "the sound; the scrambler's line and the HUD are drawn from the locks being taken (`scramblerLocks`)",
+  scramblerSwitch: 'the sound; the line and the HUD are drawn from the locks held and the switch (`scramblerLocks`, `controlsSwitched`)',
+  scramblerRelease: 'the sound; the HUD reads the switch from the world (`controlsSwitched`)',
   reviveStarted: "nothing; the banner and the HUD read the world's revive, and the drone views draw the drones at the treads",
   sapperClimb: "the sound; the unit views draw the climb from the team's state",
   // Read by the banner (`scenes/battleBanner.ts` `eventCall`), and nothing drawn.

@@ -27,6 +27,8 @@ import {
   OUTRO_TIME,
   partName,
   passedCall,
+  scramblerWarning,
+  SWITCHED_BLINK,
   startOutro,
   statusMessage,
   trialCall,
@@ -41,6 +43,7 @@ import { objectiveBonus, type ObjectiveState } from '../../src/sim/objective';
 import { practiceBehemoth } from '../../src/sim/practice';
 import { newRun, type BattleReport, type RunState } from '../../src/sim/run';
 import { objectiveNode } from '../../src/sim/sectorMap';
+import { devScrambler } from '../../src/sim/dev';
 import { createWorld, type World, type WorldOptions } from '../../src/sim/world';
 
 /** What the battle's banner and status line say, and when (`scenes/battleBanner.ts`): the words pinned as the battle scene said them at 0.34.0. */
@@ -821,5 +824,71 @@ describe('the opening calls', () => {
     expect(r.call).toBe('Breach\nDestroy the fortress guns, then exit');
     expect(r.queue).toEqual([`On trial: ${WEAPONS[weapon].name}\n${TRIALS[weapon]!.ask}`]);
     expect(r.queue).toEqual([trialCall(weapon)]);
+  });
+});
+
+describe("the scrambler's warning (SPEC §7.15), on a line of its own", () => {
+  /** A battle with one scrambler put down where it has the hull, taking its lock. */
+  const locking = (): World => {
+    const w = world();
+    w.encounter.off = true;
+    w.enemies = [];
+    devScrambler(w);
+    return w;
+  };
+  /** Its lock taken hold of: the controls switched. */
+  const held = (w: World): World => {
+    for (const e of w.enemies) if (e.ai.scrambler) e.ai.scrambler = { lock: e.def.scrambler!.warning, held: true };
+    w.switched = true;
+    return w;
+  };
+
+  it('none with no scrambler, nor with one taking no lock', () => {
+    expect(scramblerWarning(world())).toBeNull();
+    const w = locking();
+    w.enemies[0]!.ai.scrambler!.lock = null;
+    expect(scramblerWarning(w)).toBeNull();
+  });
+
+  it('SCRAMBLER LOCKING while one takes its lock and the controls are the player\'s own', () => {
+    const w = locking();
+    expect(w.switched ?? false).toBe(false);
+    for (const t of [0, 0.2, 0.4, 0.45]) {
+      w.time = t;
+      expect(scramblerWarning(w)).toBe('SCRAMBLER LOCKING');
+    }
+  });
+
+  it('CONTROLS SWITCHED, blinking, for as long as the controls are switched, and alone while another takes its lock', () => {
+    const w = held(locking());
+    const other = w.enemies[0]!;
+    w.enemies.push({ ...other, id: 99, ai: { ...other.ai, scrambler: { lock: 0.3, held: false } } });
+    const seen = new Set<string | null>();
+    for (let t = 0; t < 2; t += 0.05) {
+      w.time = t;
+      const said = scramblerWarning(w);
+      seen.add(said);
+      expect(said).toBe(t % SWITCHED_BLINK.period < SWITCHED_BLINK.on ? 'CONTROLS SWITCHED' : null);
+    }
+    expect([...seen].sort()).toEqual(['CONTROLS SWITCHED', null].sort());
+    w.switched = false;
+    for (const e of w.enemies) e.ai.scrambler = { lock: null, held: false };
+    expect(scramblerWarning(w)).toBeNull();
+  });
+
+  it("never takes the banner's slot: the status message and the siege tank's warning stand as they were beside it", () => {
+    const w = held(locking());
+    expect(statusMessage(w, facts())).toBeNull();
+    w.chaser.warning = { kind: 'siegeTank', left: 3 };
+    expect(statusMessage(w, facts())).toBe(chaserBanner(w));
+    w.time = 0;
+    expect(scramblerWarning(w)).toBe('CONTROLS SWITCHED');
+  });
+
+  it("first sight is the ordinary discovery: its two lines, queued as any sighting's", () => {
+    const { now, queue } = say(world(), { type: 'sighted', enemy: 'scrambler', x: 0, y: 0 });
+    expect(now).toBeNull();
+    expect(queue).toEqual(['Scrambler\nSwitches your controls: kill it first']);
+    expect(ENEMIES.scrambler.callout?.text.split('\n').every((l) => l.length <= 38)).toBe(true);
   });
 });

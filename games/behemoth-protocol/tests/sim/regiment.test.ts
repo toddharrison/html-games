@@ -251,7 +251,7 @@ describe('one bought is sixteen', () => {
 
 describe('a battle that buys none is as it was', () => {
   it('posts: a plan with no regiment in it is the plan with its weight at zero, with nothing bought beside a post to give one up for (300 seeds, three doctrines)', () => {
-    // A regiment a post draws and then gives up for a tower, an APC, a guard, or a radar beside it
+    // A regiment a post draws and then gives up for a tower, an APC, a guard, a radar, or a scrambler beside it
     // (as it gives up any last-drawn unit) leaves the post's main stream where its own draw did: those off here.
     const chance = GUARD.battery.chance;
     GUARD.battery.chance = 0;
@@ -259,7 +259,7 @@ describe('a battle that buys none is as it was', () => {
       let some = 0;
       for (const doctrine of ['entrenched', 'combined', 'longGuns'] as const) {
         const forces = battleForces(12, doctrine, 'temperate', null);
-        const mix = { ...forces.mix, laserTower: 0, apc: 0, mobileRadar: 0 };
+        const mix = { ...forces.mix, laserTower: 0, apc: 0, mobileRadar: 0, scrambler: 0 };
         for (let seed = 1; seed <= 100; seed++) {
           const zero = planDefenders(seed, { ...forces, mix: { ...mix, infantryRegiment: 0 } }, 0, 5000);
           const plan = planDefenders(seed, { ...forces, mix }, 0, 5000);

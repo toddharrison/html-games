@@ -353,8 +353,9 @@ describe('the ramp', () => {
       const doctrine = endlessDoctrine(9, n);
       expect(ev.doctrine).toBe(doctrine);
       expect(w.endless!.doctrine).toBe(doctrine);
-      // The waves follow it: its mix (sappers and all, past the opening), and its split.
-      expect(w.mix).toEqual(encounterMix(doctrine, biome, null));
+      // The waves follow it: its mix (sappers and all, past the opening; never the scrambler, which only a post buys), and its split.
+      const { scrambler: _, ...waves } = encounterMix(doctrine, biome, null);
+      expect(w.mix).toEqual(waves);
       expect(w.encounter.waveScale).toBe(DOCTRINES[doctrine].waves ?? 1);
       expect(w.threat).toBe(endlessThreat(n));
     }
@@ -591,7 +592,8 @@ describe('a start at a later line', () => {
     expect(endlessDistance(w)).toBe(4 * 2500);
     expect(w.threat).toBe(endlessThreat(4));
     expect(w.endless).toEqual({ line: 4, nextX: endlessLineX(5), startLine: 4, doctrine: endlessDoctrine(8, 4) });
-    expect(w.mix).toEqual(encounterMix(endlessDoctrine(8, 4), w.terrain.recipe.biome, null));
+    const { scrambler: _, ...waves } = encounterMix(endlessDoctrine(8, 4), w.terrain.recipe.biome, null);
+    expect(w.mix).toEqual(waves);
     // The same ground: the tiles a run from the start has there.
     const from0 = endless(8);
     from0.terrain.ensure(endlessLineX(4), endlessLineX(4) + 200);

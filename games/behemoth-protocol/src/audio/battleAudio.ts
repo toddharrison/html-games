@@ -234,7 +234,7 @@ export class BattleAudio {
     this.readGap();
     if (this.dead) return;
     const cruiseFrac = b.chassis.speed.cruise / b.chassis.speed.top;
-    this.synth.update(engineState(b, cmd), wet(b.x, b.y), cruiseFrac, reactorState(b, this.fuseStart));
+    this.synth.update(engineState(w, cmd), wet(b.x, b.y), cruiseFrac, reactorState(b, this.fuseStart));
   }
 
   /** Salvage reaching the hull (render-side: the motes land after the sim banks it). */

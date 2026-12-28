@@ -11,6 +11,7 @@ import { baySites, canSelfDestruct, hitched, type BehemothState } from '../sim/b
 import type { SimEvent } from '../sim/events';
 import { isCommandPost, objectiveBonus, objectiveComplete, objectivePercent } from '../sim/objective';
 import { announceLines, trialLines } from '../sim/record';
+import { controlsSwitched, scramblerLocks } from '../sim/scrambler';
 import { battlePar, directiveAsk, isFinalBattle, requiredTargets, type RunNext, type RunState } from '../sim/run';
 import { START_X, type World } from '../sim/world';
 import { endlessRunLine, grouped, supplyLineCall } from './endless';
@@ -197,6 +198,19 @@ export function objectiveBanner(w: World, shown: Shown | null): string | null {
 export function chaserBanner(w: World): string | null {
   const c = w.chaser.warning;
   return c ? `${ENEMIES[c.kind].name} closing\nToo long on the brake` : null;
+}
+
+/** How `CONTROLS SWITCHED` blinks: shown the first `on` s of every `period` s. */
+export const SWITCHED_BLINK = { period: 0.5, on: 0.35 };
+
+/**
+ * The scrambler's warning on the HUD (SPEC §7.15), on its own line under the banner, never in its
+ * slot: `CONTROLS SWITCHED`, blinking, while any scrambler holds a lock (null in the blink's dark
+ * part), whatever another is doing; else `SCRAMBLER LOCKING` while one takes its lock; else none.
+ */
+export function scramblerWarning(w: World): string | null {
+  if (controlsSwitched(w)) return w.time % SWITCHED_BLINK.period < SWITCHED_BLINK.on ? 'CONTROLS SWITCHED' : null;
+  return scramblerLocks(w).length > 0 ? 'SCRAMBLER LOCKING' : null;
 }
 
 /** For a few seconds after the alert clock sends a wave (SPEC §4.2): it's on its way. */

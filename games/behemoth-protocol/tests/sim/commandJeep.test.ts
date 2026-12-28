@@ -330,9 +330,9 @@ describe('buying', () => {
   });
 
   it('one to a post at most, only with a unit for it to command, paid from the post; a post that buys none is as it was (200 seeds)', () => {
-    // The mix as it was when this was written, without the Hedgehog and the Scorcher: with a Hedgehog (threat 3) in it, a
-    // plain post's radar can give up a unit dearer than itself to fit, leaving more unspent than the bound below allows for.
-    const { hedgehog: _h, scorcher: _s, ...mix } = COMBINED.mix;
+    // The mix as it was when this was written, without the Hedgehog, the Scorcher, and the scrambler: with a Hedgehog (threat 3) in it, a
+    // plain post's radar can give up a unit dearer than itself to fit, leaving more unspent than the bound below allows for; a scrambler is another purchase beside the post.
+    const { hedgehog: _h, scorcher: _s, scrambler: _c, ...mix } = COMBINED.mix;
     const plainMix = { ...mix, commandJeep: 0 };
     let bought = 0;
     let posts = 0;

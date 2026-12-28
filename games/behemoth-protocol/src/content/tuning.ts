@@ -763,6 +763,14 @@ export const CHASER = {
   } satisfies StalkerDef,
 };
 
+/**
+ * The scrambler (SPEC §7.15; its own numbers, the warning among them, are its row's, `ENEMIES.scrambler`).
+ * Read by the autopilot only, never by the sim: `botReaction` is the seconds a bot drives on by the
+ * controls it had before it answers a switch, and again before it answers their return (a player's
+ * reaction time: a bot is caught out by each for as long as a player would be).
+ */
+export const SCRAMBLER = { botReaction: 0.5 };
+
 /** How enemy units fire and move, across every unit type (per-unit numbers are in `ENEMIES`). */
 export const ENEMY = {
   /** A point-defense gun (`EnemyDef.pointDefense`) takes on a round whose path passes within its unit's radius plus this. */
@@ -1636,6 +1644,8 @@ export const LIGHT = {
       apc: { forward: 9.5, side: 3, z: 4.9 },
       missileLauncher: { forward: 8.5, side: 2.5, z: 7.1 },
       mobileRadar: { forward: 8.5, side: 2.5, z: 7.1 },
+      // The radar's truck: its cab, its lamps; the mast's bars turn well behind them.
+      scrambler: { forward: 8.5, side: 2.5, z: 7.1 },
       siegeTank: { forward: 14.5, side: 4, z: 9.3 },
       twinSiegeTank: { forward: 14.5, side: 4, z: 9.5 },
       barrageTank: { forward: 14.5, side: 4, z: 5.2 },

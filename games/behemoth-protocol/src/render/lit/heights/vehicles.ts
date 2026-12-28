@@ -41,6 +41,9 @@ export const missileLauncher = stood(SMALL, { wheel: 2.2, bed: 2.4, cab: 4.4, wi
 /** The mobile radar: the truck as the launcher's, the mast's ring on the bed, the jammer's radome and whip aerial at the tail; the dish on its mast (the hub and feed arm, the dish's rise above it at its middle, the feed horn). */
 export const mobileRadar = stood(SMALL, { wheel: 2.2, bed: 2.4, ring: 2.8, cab: 4.4, windscreen: 3.8, radome: 3.4, aerial: 5, hub: 5, dish: 1.6, horn: 5.2 });
 
+/** The scrambler: the truck as the radar's, the emitter's cabinet on the bed behind the mast and the mast's foot amidships; on its short mast the two crossed bars (their lamps at the tips) and the hub they cross at. */
+export const scrambler = stood(SMALL, { wheel: 2.2, bed: 2.4, foot: 2.8, cab: 4.4, windscreen: 3.8, cabinet: 3.4, bars: 5, hub: 5.3 });
+
 /**
  * The siege tank, its twin, and the barrage tank (one hull): doubled tracks, a superheavy hull (the
  * glacis down to `glacis` at the nose, the engine deck and its grilles); the main turret (foot,

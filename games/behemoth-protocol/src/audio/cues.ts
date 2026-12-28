@@ -7,6 +7,7 @@ import { STEREO, TRAIN } from '../content/tuning';
 import type { WeaponId } from '../content/weapons';
 import { component, fraction, speedLimits, type BehemothState, type PlayerCommand } from '../sim/behemoth';
 import type { SimEvent } from '../sim/events';
+import { drivenCommand } from '../sim/scrambler';
 import type { World } from '../sim/world';
 import { damageLevel, type DamageLevel } from '../sim/damageLevel';
 import { viewX } from '../viewTransform';
@@ -75,6 +76,8 @@ export type SoundId =
   | 'heavyInbound'
   | 'laserLock'
   | 'laserBeam'
+  | 'scramble'
+  | 'unscramble'
   | 'detonation';
 
 /** Sustained sounds that keep going while their events keep coming, and fade once they stop. */
@@ -123,7 +126,7 @@ export const HOLDS: ReadonlySet<string> = new Set<HoldId>(['beam', 'scrape', 'bu
  * fight) and the moments a battle turns on. With every voice taken, one of these is never refused and
  * never cut short for another sound (`Synth.play`).
  */
-export const VITAL: ReadonlySet<SoundId> = new Set<SoundId>(['alarm', 'missileWarning', 'lockOn', 'incoming', 'heavyInbound', 'laserLock', 'radio', 'horn', 'componentBlown', 'immobilized', 'detonation']);
+export const VITAL: ReadonlySet<SoundId> = new Set<SoundId>(['alarm', 'missileWarning', 'lockOn', 'incoming', 'heavyInbound', 'laserLock', 'radio', 'horn', 'componentBlown', 'immobilized', 'detonation', 'scramble', 'unscramble']);
 
 /** Every weapon's report. A Record, so a new weapon doesn't compile until it has one. */
 export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: number }> = {
@@ -427,6 +430,15 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
     // radar taking one later is seen by its trace, not heard.
     case 'radarTrack':
       return ev.first ? [{ sound: 'radio', size: 1 }] : [];
+    // A scrambler (SPEC §7.15): the battle's first lock being taken is called on the radio, in the
+    // cab, as the radar's first track is; a later one is seen by its line. The controls switched: a
+    // quick falling warble in the cab; given back: the same, rising.
+    case 'scramblerLocking':
+      return ev.first ? [{ sound: 'radio', size: 1 }] : [];
+    case 'scramblerSwitch':
+      return [{ sound: 'scramble', size: 1 }];
+    case 'scramblerRelease':
+      return [{ sound: 'unscramble', size: 1 }];
     // A mobile command post pulling out (SPEC §7.9): the battle's own is called on the radio, in the
     // cab, and its heavy treads clank into motion where it stood.
     case 'postRunning':
@@ -620,6 +632,9 @@ export const MIN_GAP: Record<SoundId, number> = {
   // One a lane: two towers laying at once are two warnings.
   laserLock: 0.3,
   laserBeam: 0.3,
+  // The controls can't switch again sooner than a scrambler's warning (1.5 s).
+  scramble: 1,
+  unscramble: 1,
   detonation: 1,
 };
 
@@ -689,6 +704,8 @@ export const PITCH_SPREAD: Record<SoundId, number> = {
   heavyInbound: 0.3,
   laserLock: 0,
   laserBeam: 0.8,
+  scramble: 0,
+  unscramble: 0,
   detonation: 0.6,
 };
 
@@ -756,7 +773,10 @@ export interface EngineState {
   running: boolean;
 }
 
-export function engineState(b: BehemothState, cmd: Pick<PlayerCommand, 'throttle'>): EngineState {
+/** `cmd`: the command given; the engine follows what the hull was told (`drivenCommand`), so while a scrambler holds the controls it pulls with the hull, not the key. */
+export function engineState(w: World, given: PlayerCommand): EngineState {
+  const b = w.behemoth;
+  const cmd = drivenCommand(w, given);
   const top = b.chassis.speed.top;
   const limits = speedLimits(b);
   const running = !b.destroyed && !b.immobilized;

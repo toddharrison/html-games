@@ -82,6 +82,8 @@ const LEVEL: Record<SoundId, number> = {
   monolithFall: 0.9,
   heavyRocket: 0.6,
   heavyInbound: 0.3,
+  scramble: 0.22,
+  unscramble: 0.22,
   detonation: 1,
 };
 
@@ -425,6 +427,13 @@ function hullGong(v: Voice, size: number): void {
 function beeps(v: Voice, freqs: readonly number[], on: number, every: number, type: OscillatorType = 'square'): void {
   freqs.forEach((f, i) => {
     v.tone({ type, f, peak: 0.5, attack: 0.004, decay: on * 1.6, delay: i * every, filter: { type: 'bandpass', f: 1800, q: 0.6 } });
+  });
+}
+
+/** A quick warble in the cab: each of `notes` in turn (Hz), trilled with the tone a whole step under it. */
+function warble(v: Voice, notes: readonly number[]): void {
+  notes.forEach((f, n) => {
+    for (let i = 0; i < 4; i++) v.tone({ type: 'triangle', f: i % 2 ? f * 0.89 : f, peak: 0.5, attack: 0.003, decay: 0.05, delay: n * 0.14 + i * 0.03, filter: { type: 'bandpass', f: 1800, q: 0.6 } });
   });
 }
 
@@ -852,6 +861,10 @@ const RECIPES: Record<SoundId, Recipe> = {
   // A designator on the hull (heavy weapons team): the cab's lock warning, a rising three-note
   // trill, lower and slower than the missile-launch beeps.
   lockOn: (v) => beeps(v, [880, 1040, 1240, 880, 1040, 1240], 0.06, 0.1, 'triangle'),
+  // A scrambler (SPEC §7.15) taking the hull's controls: a quick two-note warble falling a fifth;
+  // giving them back, the same rising. Nothing else in the cab warbles.
+  scramble: (v) => warble(v, [1480, 990]),
+  unscramble: (v) => warble(v, [990, 1480]),
   // Salvage landing on the hull: a small bright tink.
   pickup: (v, s) => {
     v.tone({ type: 'triangle', f: vary(2300, 0.04), f1: 1900, glide: 0.06, peak: 0.4 + 0.3 * s, attack: 0.002, decay: 0.09 });

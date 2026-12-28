@@ -43,7 +43,7 @@ import { pursuitLead } from '../../sim/monolith';
 import { LEAD_COLOR, leadReadout, postReadout } from '../views/monolithView';
 import { TRAIN_STRIP_SHOWN, TrainStrip } from './trainStrip';
 import { exitMetres, ProgressBar } from './progressBar';
-import { firstFit, LINE_H } from '../text/textLayout';
+import { firstFit, GLYPH_H, LINE_H } from '../text/textLayout';
 import { updateRow, updateText, uiRow, uiText, type TextRow, type TextStyle } from '../text/uiText';
 
 /**
@@ -76,6 +76,21 @@ const FOOT_GAP = 7;
 const STATUS_GAP = 4;
 
 const FLASH_TIME = 0.15;
+
+/** The middle of the message at the top of the field (`message`). */
+const TOP_MESSAGE_Y = 28;
+/** The most lines a message at the top of the field holds: the last stand with the drones at work (its call, the work's bar, the final protocol's line, the hold's bar). */
+export const TOP_MESSAGE_LINES = 4;
+/** How tall a message's backing is for `lines` lines of text (`message`: the text, and 4 px over and under it). */
+export const messageHeight = (lines: number): number => (lines - 1) * LINE_H + GLYPH_H + 8;
+/** Where the message at the top of the field reaches, for `lines` lines: its backing's top and bottom. */
+export const topMessageSpan = (lines: number): { top: number; bottom: number } => ({ top: TOP_MESSAGE_Y - messageHeight(lines) / 2, bottom: TOP_MESSAGE_Y + messageHeight(lines) / 2 });
+/**
+ * The scrambler's warning (SPEC §7.15; `scrambler`): one line in a backing of its own (`top`, `h`),
+ * centred across the field, 3 px under the message at the top at its tallest, so the banner (top or
+ * middle), the warning, the dev readout at the foot, and the panels all read at once.
+ */
+export const SCRAMBLER_LINE = { top: topMessageSpan(TOP_MESSAGE_LINES).bottom + 3, h: GLYPH_H + 6 };
 
 /** The room a Pursuit's lead row and its bar take in the left panel, above the alert clock. */
 const LEAD_ROW = 9;
@@ -180,8 +195,11 @@ export class Hud {
   private readonly center: Phaser.GameObjects.BitmapText;
   private readonly centerBg: Phaser.GameObjects.Rectangle;
   private readonly debug: Phaser.GameObjects.BitmapText;
+  /** The scrambler's warning and its backing (`SCRAMBLER_LINE`). */
+  private readonly warning: Phaser.GameObjects.BitmapText;
+  private readonly warningBg: Phaser.GameObjects.Rectangle;
   private readonly midMessageY: number;
-  private readonly topMessageY = 28;
+  private readonly topMessageY = TOP_MESSAGE_Y;
   /** Left panel content box. */
   private readonly lx: number;
   private readonly lw: number;
@@ -324,6 +342,8 @@ export class Hud {
     this.centerBg = fixed(scene.add.rectangle(cx, height / 2, 10, 13, hex(PAL.hudBg), 0.85)).setVisible(false);
     // A line too long for the field wraps inside it.
     this.center = text(cx, height / 2, '', PAL.hudText, { align: 'center', valign: 'middle', width: fieldW - 24, wrap: true });
+    this.warningBg = fixed(scene.add.rectangle(cx, SCRAMBLER_LINE.top, 10, SCRAMBLER_LINE.h, hex(PAL.hudBg), 0.85)).setOrigin(0.5, 0).setVisible(false);
+    this.warning = text(cx, SCRAMBLER_LINE.top + 3, '', PAL.scrambler, { align: 'center', width: fieldW - 24, lines: 1 }).setVisible(false);
     this.progress = new ProgressBar(scene, layout);
   }
 
@@ -620,6 +640,15 @@ export class Hud {
     updateText(this.center, text).setVisible(true);
     const bounds = this.center.getTextBounds().local;
     this.centerBg.setSize(bounds.width + 10, bounds.height + 8).setOrigin(0.5, 0.5).setVisible(true);
+  }
+
+  /** The scrambler's warning over the field (`scramblerWarning`, scenes/battleBanner.ts), in its magenta; null for none. */
+  scrambler(text: string | null): void {
+    this.warning.setVisible(text !== null);
+    this.warningBg.setVisible(text !== null);
+    if (text === null) return;
+    updateText(this.warning, text);
+    this.warningBg.setSize(this.warning.width + 8, SCRAMBLER_LINE.h).setOrigin(0.5, 0);
   }
 
   /** The dev readout, over the foot of the battlefield; a line longer than the field is clipped. */

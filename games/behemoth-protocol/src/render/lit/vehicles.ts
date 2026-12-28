@@ -1,4 +1,4 @@
-import { APC_ART, BOMB_TRUCK, GEN_BARS, GUN_TRUCK, HAUL, HEDGEHOG, hedgehogDeck, hedgehogEdge, hedgehogRim, HOVER, HT, LASER_LIGHT, LAYER, ML, MOBILE_POST, PD_MOUNT, RADAR, SCORCHER, SIEGE, WALKER } from '../oldPictures/placeholder';
+import { APC_ART, BOMB_TRUCK, ENEMY_ART, GEN_BARS, GUN_TRUCK, HAUL, HEDGEHOG, hedgehogDeck, hedgehogEdge, hedgehogRim, HOVER, HT, LASER_LIGHT, LAYER, ML, MOBILE_POST, PD_MOUNT, RADAR, SCORCHER, SIEGE, WALKER } from '../oldPictures/placeholder';
 import { PAL } from '../palette';
 import { HEIGHTS } from './heights';
 import { dome, inset, paint, type LitPainter, type LitPicture, type Z } from './picture';
@@ -6,11 +6,12 @@ import type { Entry, LitFamily } from './family';
 
 /**
  * The enemy's vehicles as lit pictures (SPEC §11.5): the heavy tank, the APC (ramp up and down), the
- * missile launcher, the mobile radar and its dish, the siege tank's hull, turret, and rear gun, the
- * twin's turret and the barrage tank's pod, the mobile command post, the hauler, the mine layer, the
+ * missile launcher, the mobile radar and its dish, the scrambler and its mast's crossed bars, the
+ * siege tank's hull, turret, and rear gun, the twin's turret and the barrage tank's pod, the mobile command post, the hauler, the mine layer, the
  * gun truck, the hovercraft, the bomb truck, the spider walker (body, both steps, turret), the
  * Hedgehog and its two mounts, the Scorcher and its projector, the two point-defense mounts, the
- * bars any unit above Gen 1 carries beside it (SPEC §8.2a), and every wreck. Each keeps the old art's shape, size, and pivot
+ * bars any unit above Gen 1 carries beside it (SPEC §8.2a), and every wreck. Each but the scrambler's
+ * (which has no old picture) keeps the old art's shape, size, and pivot
  * (render/oldPictures/placeholder.ts), drawn in the same order, so every pixel the old picture paints is painted
  * and no other; each material is one colour (the old lit edges, shaded rows, and lit glacis plates
  * are the hull's own red, and their shape is in the heights); the outline, panel seams, grilles,
@@ -228,6 +229,47 @@ function radarDish(): LitPicture {
     }
     p.rect(3, mid, w - 4, 1, PAL.steelMid, T.hub);
     p.px(w - 1, mid, PAL.lamp, T.horn);
+  });
+}
+
+// ── The scrambler ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The scrambler's truck (SPEC §7.15), drawn only here (no old picture stands behind it: the light pilot
+ * makes its textures, render/light/pilot.ts `unmade`): the radar's chassis at the radar's size, but no
+ * dish and no gun; the emitter's cabinet, dark steel with its louvres, across the bed behind the mast,
+ * and the mast's foot amidships, where its crossed bars stand (`scramblerMast`, its turret).
+ */
+function scramblerBody(dead: boolean): LitPicture {
+  const { w, h } = RADAR.body;
+  const T = HEIGHTS.scrambler;
+  const mid = h / 2;
+  return paint(w, h, (p) => {
+    const b = slumped(p, ruin(dead));
+    truck(b, w, h, [2, 12], dead ? DEAD : LIVE, T);
+    b.rect(1, 2, 4, h - 4, OUT, T.cabinet - 0.3);
+    b.rect(2, 3, 2, h - 6, dead ? PAL.ash : PAL.steelDark, T.cabinet);
+    b.disc(w / 2, mid, 1.6, OUT, T.foot);
+    if (dead) {
+      embers(p, [[3, 4], [11, 5]]);
+      return;
+    }
+    p.px(w / 2 - 1, mid - 1, PAL.steelMid, T.foot);
+    for (let y = 3; y < h - 3; y += 2) p.mark(2, y, PAL.steelMid);
+  });
+}
+
+/** The mast's head from above (`ENEMY_ART.scrambler.turret`, square, turned about its middle): two bars crossed at a hub, a magenta lamp at each of the four tips (lit marks: the light falls on them as on the bar). */
+function scramblerMast(): LitPicture {
+  const { w } = ENEMY_ART.scrambler.turret!;
+  const c = (w - 1) / 2;
+  const T = HEIGHTS.scrambler;
+  return paint(w, w, (p) => {
+    p.rect(0, c, w, 1, PAL.steelMid, T.bars);
+    p.rect(c, 0, 1, w, PAL.steelMid, T.bars);
+    p.rect(c - 1, c - 1, 3, 3, OUT, T.hub - 0.3);
+    p.px(c, c, PAL.steelHi, T.hub);
+    for (const [x, y] of [[0, c], [w - 1, c], [c, 0], [c, w - 1]] as const) p.mark(x, y, PAL.scrambler);
   });
 }
 
@@ -721,6 +763,9 @@ export function vehiclePictures(): Entry[] {
     ['radar_body', radarBody(false)],
     ['radar_wreck', radarBody(true)],
     ['radar_dish', radarDish()],
+    ['scrambler_body', scramblerBody(false)],
+    ['scrambler_wreck', scramblerBody(true)],
+    ['scrambler_mast', scramblerMast()],
     ['siege_body', siegeBody(false)],
     ['siege_wreck', siegeBody(true)],
     ['siege_turret', siegeTurret()],

@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { boundsOf, hullArt, SCHEMATIC_MID, schematicBoxes, schematicScale } from '../../src/render/hulls';
-import { endlessTally } from '../../src/render/hud/hud';
+import { endlessTally, messageHeight, SCRAMBLER_LINE, TOP_MESSAGE_LINES, topMessageSpan } from '../../src/render/hud/hud';
+import { battleLayout } from '../../src/config';
+import { chaserBanner } from '../../src/scenes/battleBanner';
 import { SCALE } from '../../src/content/tuning';
 import { endlessWorldOptions, stepSupplyLine } from '../../src/sim/endless';
 import { createWorld, START_X } from '../../src/sim/world';
-import { charsIn } from '../../src/render/text/textLayout';
+import { charsIn, GLYPH_H, LINE_H, textWidth } from '../../src/render/text/textLayout';
 
 /** The battle HUD's right panel (render/hud/hud.ts): how big the machine is drawn. */
 
@@ -63,5 +65,38 @@ describe("an endless run's tally (render/hud/hud.ts)", () => {
     expect(endlessTally(w, 0)[0]).toBe('Salvage 12,345,678');
     // The right panel at 480: 96 px less its margins.
     for (const line of endlessTally(w, 0)) expect(line.length, line).toBeLessThanOrEqual(charsIn(96 - 12));
+  });
+});
+
+describe("the scrambler's warning (render/hud/hud.ts `SCRAMBLER_LINE`)", () => {
+  /** The two sizes the game plays at, as config.ts lays the battle out (a 16 px tile). */
+  const SIZES = [
+    { width: 480, height: 270 },
+    { width: 576, height: 324 },
+  ];
+
+  it("sits under the message at the top of the field at its tallest, the siege tank's warning among them, with room between their backings", () => {
+    const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21 });
+    w.chaser.warning = { kind: 'siegeTank', left: 3 };
+    const brake = chaserBanner(w)!.split('\n').length;
+    expect(brake).toBeLessThanOrEqual(TOP_MESSAGE_LINES);
+    expect(SCRAMBLER_LINE.top).toBeGreaterThan(topMessageSpan(brake).bottom);
+    expect(SCRAMBLER_LINE.top).toBeGreaterThan(topMessageSpan(TOP_MESSAGE_LINES).bottom);
+    // Clear of the progress bar's strip and the bot tag at the field's top (y 0 to 19).
+    expect(SCRAMBLER_LINE.top).toBeGreaterThan(19);
+    // Its backing holds its line of letters with room over and under.
+    expect(SCRAMBLER_LINE.h).toBeGreaterThan(GLYPH_H + 4);
+  });
+
+  it('fits inside the field at 480x270 and 576x324, clear of the panels, the middle message at its tallest, and the dev readout at the foot', () => {
+    for (const res of SIZES) {
+      const { fieldW, height } = battleLayout(res, 16);
+      for (const words of ['SCRAMBLER LOCKING', 'CONTROLS SWITCHED']) expect(textWidth(words) + 8, `${words} at ${res.width}`).toBeLessThanOrEqual(fieldW - 24);
+      const bottom = SCRAMBLER_LINE.top + SCRAMBLER_LINE.h;
+      // The death message is the middle's tallest: six lines.
+      expect(bottom, `${res.width}`).toBeLessThan(height / 2 - messageHeight(6) / 2);
+      // The dev readout, bottom-aligned 4 px over the foot, at twenty lines (it has fewer).
+      expect(bottom, `${res.width}`).toBeLessThan(height - 4 - (19 * LINE_H + GLYPH_H));
+    }
   });
 });

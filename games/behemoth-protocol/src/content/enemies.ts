@@ -29,6 +29,7 @@ export type EnemyId =
   | 'mineLayer'
   | 'gunTruck'
   | 'mobileRadar'
+  | 'scrambler'
   | 'commandJeep'
   | 'hovercraft'
   | 'patrolBoat'
@@ -305,6 +306,8 @@ export interface EnemyDef {
   jump?: JumpDef;
   /** A mobile radar (SPEC §7.8, `sim/radar.ts`): while it holds a track on the hull, the guns it serves shoot straighter. */
   radar?: RadarDef;
+  /** A scrambler (SPEC §7.15, `sim/scrambler.ts`): while it holds a lock on the hull, the hull's driving inputs are switched. */
+  scrambler?: ScramblerDef;
   /** A heavy laser tower (SPEC §7.11, `sim/laser.ts`): it marks a fixed lane with a harmless targeting laser, then burns its beam down it. */
   laser?: LaserDef;
   /** An APC (SPEC §7.10, `sim/apc.ts`): troops inside and riders on its deck, run up to the hull's line and let out there. */
@@ -365,6 +368,20 @@ export interface RadarDef {
   serves: Partial<Record<EnemyId, Served>>;
   /** A wave's served gun buys one at this share of a post's chance. */
   wave: number;
+}
+
+/**
+ * What a scrambler does to the hull (SPEC §7.15, `sim/scrambler.ts`). It takes a lock on the hull by
+ * the mobile radar's rules for a track (alive, not stunned, it and the hull in the frame, a line to the
+ * hull, in sight), and the lock takes hold once it has been taken for `warning` s without a break (a
+ * break starts it again). While any scrambler holds a lock, the hull's driving command has surge and
+ * brake switched and left and right switched; the moment none does, it is the player's own again. It
+ * is never drawn from a mix: a post buys one at its weight in the battle's mix (a chance, as the mobile
+ * radar's), one to a post, paid from what the post would otherwise bring; no wave buys one.
+ */
+export interface ScramblerDef {
+  /** Seconds of lock-taking, unbroken, before the lock takes hold and the controls switch. */
+  warning: number;
 }
 
 /**
@@ -1281,6 +1298,44 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
         rocketBunker: { spread: 0.5 },
       },
       wave: 0.5,
+    },
+  },
+  scrambler: {
+    // An unarmed truck with a turning emitter (SPEC §7.15; the user, Dec 27, 2026: "a new enemy unit,
+    // the scrambler, that switches the forward/back and left/right inputs of the behemoth. like a radar
+    // truck, has to target the behemoth"). While it holds a lock on the hull, taken by the mobile radar's
+    // rules for a track after a warning (`scrambler`), the hull drives the wrong way round. The radar's
+    // truck in every number, with no jammer. It moves as a radar with no gun to park by (`spotter`). It
+    // is bought by a post, never drawn from a mix (`spawn: 'objective'`; its weight in a doctrine's mix
+    // is a post's chance of buying one).
+    id: 'scrambler',
+    name: 'Scrambler',
+    // The mobile radar's numbers, all of them.
+    hp: 40,
+    targetClass: 'light',
+    facing: VEHICLE_FACING,
+    reverseSpeed: 20,
+    radius: 8,
+    obstacle: 'light',
+    mobility: 'tracked',
+    canHide: false,
+    maxSpeed: 50,
+    accel: 50,
+    turretDegPerSec: 0,
+    weapon: null,
+    fireRange: 0,
+    aimTime: 0,
+    // As the radar alone: 130 off the hull's line and 60 ahead of its middle; it runs once the hull is
+    // within 110 (it has no gun to park by, so `park` and `leftBehind` are the radar's and unused).
+    behavior: spotter({ park: 30, leftBehind: 40, off: 130, ahead: 60, run: 110, safe: 170, lean: 0.5, recheck: 1 }),
+    spawn: 'objective',
+    threat: 1.5,
+    salvage: 8,
+    callout: { text: 'Scrambler\nSwitches your controls: kill it first', per: 'first' },
+    notFirst: true,
+    scrambler: {
+      // The telegraph (SPEC §7.15 "The warning"): the line fills toward the hull over it.
+      warning: 1.5,
     },
   },
   commandJeep: {

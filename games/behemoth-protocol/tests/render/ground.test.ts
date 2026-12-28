@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { MaterialId } from '../../src/content/terrain';
 import { BIOME_IDS } from '../../src/content/biomes';
 import type { Tile } from '../../src/sim/terrain';
-import { paintGround, type GroundSource } from '../../src/render/views/ground';
+import { GroundPainter, type GroundSource } from '../../src/render/views/ground';
 import { LOOKS, lookFor, lookPalette, type Look } from '../../src/render/looks';
 
 const T = 16;
@@ -23,7 +23,13 @@ function field(seed: number, mats: Record<string, MaterialId> = {}): GroundSourc
 
 const summer = LOOKS.temperate.find((l) => l.id === 'summer')!;
 const pal = lookPalette('temperate', summer);
-const paint = (src: GroundSource, look: Look = summer, ci = 0) => paintGround(src, look, look === summer ? pal : lookPalette('temperate', look), ci, C, T);
+/** A chunk's ground as painted, every column. */
+function chunkGround(src: GroundSource, look: Look, p: ReturnType<typeof lookPalette>, ci: number): Uint8ClampedArray {
+  const painter = new GroundPainter(src, look, p, ci, C, T);
+  for (let lc = 0; lc < C; lc++) painter.paintColumn(lc);
+  return painter.pixels;
+}
+const paint = (src: GroundSource, look: Look = summer, ci = 0) => chunkGround(src, look, look === summer ? pal : lookPalette('temperate', look), ci);
 
 /** The pixel's color at tile-local (xi, yi) of sim tile (col, row) in chunk 0, screen-oriented. */
 function px(out: Uint8ClampedArray, col: number, row: number, xi: number, yi: number): string {
@@ -105,7 +111,7 @@ describe('ground painter', () => {
       let n = 0;
       let all = 0;
       for (let ci = 0; ci < 12; ci++) {
-        const out = paintGround(field(5), look, lookPalette('temperate', look), ci, C, T);
+        const out = chunkGround(field(5), look, lookPalette('temperate', look), ci);
         for (let k = 0; k < out.length; k += 4 * 5) {
           const hex = `#${[out[k]!, out[k + 1]!, out[k + 2]!].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
           if (bare.has(hex)) n++;
@@ -147,19 +153,18 @@ describe('looks', () => {
   });
 });
 
-import { GroundPainter } from '../../src/render/views/ground';
 import { hashSeed } from '../../src/sim/rng';
 /** The ground's own heights (render/lit/heights/ground.ts, part of `HEIGHTS`). */
 import * as HEIGHTS from '../../src/render/lit/heights/ground';
 import type { BiomeId } from '../../src/content/biomes';
 
-describe("the ground under the light (the painter's `lit`)", () => {
+describe('the ground under the light (its heights)', () => {
   const W = ROWS * T;
   const H = C * T;
   const L = HEIGHTS.groundLevel;
   const OPEN = L.open;
-  const painter = (src: GroundSource, look: Look, biome: BiomeId, ci: number, lit: boolean) => {
-    const p = lit ? new GroundPainter(src, look, lookPalette(biome, look), ci, C, T, { lit: true }) : new GroundPainter(src, look, lookPalette(biome, look), ci, C, T);
+  const painter = (src: GroundSource, look: Look, biome: BiomeId, ci: number) => {
+    const p = new GroundPainter(src, look, lookPalette(biome, look), ci, C, T);
     for (let lc = 0; lc < C; lc++) p.paintColumn(lc);
     return p;
   };
@@ -170,7 +175,7 @@ describe("the ground under the light (the painter's `lit`)", () => {
     tile: (_col, row) => (row < 0 || row >= ROWS ? undefined : { mat: row >= r0 && row <= r1 ? mat : 'ground', state: 'intact', hp: 1, variant: 0 }),
   });
   /**
-   * A made-up terrain (as tests/render/oldArt.test.ts's): blocks of three tiles by three, each one
+   * A made-up terrain: blocks of three tiles by three, each one
    * material by a hash of where it is, so water, banks, woods, rock, roads, rails, dunes, drifts,
    * ice, wadis, and glass lie beside open ground and each other; the seed has old ruts in every look.
    */
@@ -183,68 +188,21 @@ describe("the ground under the light (the painter's `lit`)", () => {
   };
   const LOOKED = BIOME_IDS.flatMap((biome) => LOOKS[biome].map((look) => ({ biome, look })));
   const hexAt = (px: Uint8ClampedArray, i: number) => `#${[px[i * 4]!, px[i * 4 + 1]!, px[i * 4 + 2]!].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
-  /** The sim tile under pixel `i` of chunk `ci`. */
-  const tileOf = (ci: number, i: number) => matAt(ci * C + C - 1 - Math.floor(Math.floor(i / W) / T), Math.floor((i % W) / T));
-  /** A colour darkened as an old rut darkens it (`RUTS.shade`, through the same clamped bytes). */
-  const shaded = (hex: string) => {
-    const n = parseInt(hex.slice(1), 16);
-    const out = new Uint8ClampedArray([((n >> 16) & 255) * 0.78, ((n >> 8) & 255) * 0.78, (n & 255) * 0.78]);
-    return `#${[...out].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-  };
 
-  it('without `lit` no heights are made; with it, one a pixel, the same bytes twice', () => {
-    const plain = painter(TERRAIN, summer, 'temperate', 1, false);
-    expect(plain.heights).toBeNull();
-    expect(plain.pixels).toEqual(paintGround(TERRAIN, summer, pal, 1, C, T));
-    const [a, b] = [painter(TERRAIN, summer, 'temperate', 1, true), painter(TERRAIN, summer, 'temperate', 1, true)];
+  it('makes one height a pixel, the same bytes twice', () => {
+    const [a, b] = [painter(TERRAIN, summer, 'temperate', 1), painter(TERRAIN, summer, 'temperate', 1)];
     expect(a.heights).toBeInstanceOf(Float32Array);
     expect(a.heights!.length).toBe(W * H);
     expect(a.pixels).toEqual(b.pixels);
     expect(a.heights).toEqual(b.heights);
   });
 
-  it('paints the same ground tone for tone in every look, with the light painted into it taken out', () => {
+  it("leaves no pixel of a stone's lit colour or the canopy's shade, in any look", () => {
     for (const { biome, look } of LOOKED) {
       const p = lookPalette(biome, look);
-      const rutless = { ...look, ruts: 0 };
-      const stoneLit = new Set([p.stoneHi, p.stoneDark]);
-      const leafLit = new Set([p.canopyLight, p.canopyShadow]);
-      const shade = new Set([p.canopy, p.dirt, p.grassDark]);
+      const lightOnly = new Set([p.stoneHi, p.canopyShadow]);
       for (let ci = 0; ci < 3; ci++) {
-        const old = painter(TERRAIN, rutless, biome, ci, false).pixels;
-        const lit = painter(TERRAIN, rutless, biome, ci, true).pixels;
-        for (let i = 0; i < W * H; i++) {
-          const [o, l] = [hexAt(old, i), hexAt(lit, i)];
-          if (o === l) continue;
-          const mat = tileOf(ci, i);
-          // A dune's or a drift's crest and slip face; a stone's lit and shaded pixels, now its own colour; a shrub's lit top and shadow, now its leaves; the canopy's shade in a wood's litter and floor.
-          const ok = mat === 'dune' || mat === 'snowdrift' || (stoneLit.has(o) && l === p.stone) || (leafLit.has(o) && l === p.canopy) || (o === p.canopyShadow && shade.has(l));
-          expect(ok, `${biome} ${look.id} chunk ${ci} pixel ${i % W},${Math.floor(i / W)} (${mat}): ${o} became ${l}`).toBe(true);
-        }
-      }
-    }
-  }, 60_000);
-
-  it('leaves no pixel of a colour the old painter used only for light, in any look', () => {
-    for (const { biome, look } of LOOKED) {
-      const p = lookPalette(biome, look);
-      const own = new Set<string>();
-      const darkened = new Set<string>();
-      let rutted = 0;
-      for (let ci = 0; ci < 3; ci++) {
-        const old = painter(TERRAIN, { ...look, ruts: 0 }, biome, ci, false).pixels;
-        const withRuts = painter(TERRAIN, look, biome, ci, false).pixels;
-        for (let i = 0; i < W * H; i++) {
-          own.add(hexAt(old, i));
-          if (hexAt(withRuts, i) !== hexAt(old, i)) rutted++;
-        }
-      }
-      for (const c of own) darkened.add(shaded(c));
-      // Only for light: a rut's darkening of every colour, a stone's lit pixel, the canopy's shade; but never a colour the ground has of itself.
-      const lightOnly = new Set([...darkened, p.stoneHi, p.canopyShadow].filter((c) => c === p.stoneHi || c === p.canopyShadow || !own.has(c)));
-      expect(rutted, `${biome} ${look.id} has old ruts`).toBeGreaterThan(100);
-      for (let ci = 0; ci < 3; ci++) {
-        const lit = painter(TERRAIN, look, biome, ci, true).pixels;
+        const lit = painter(TERRAIN, look, biome, ci).pixels;
         for (let i = 0; i < W * H; i++) expect(lightOnly.has(hexAt(lit, i)), `${biome} ${look.id} chunk ${ci} pixel ${i % W},${Math.floor(i / W)}: ${hexAt(lit, i)}`).toBe(false);
       }
     }
@@ -253,7 +211,7 @@ describe("the ground under the light (the painter's `lit`)", () => {
   it("a dune's or a drift's colours are its ground's own flecks, no crest or slip face painted", () => {
     for (const [mat, biome] of [['dune', 'desert'], ['snowdrift', 'arctic']] as const) {
       for (const look of LOOKS[biome]) {
-        const lit = painter(band(11, mat, 6, 14), look, biome, 0, true).pixels;
+        const lit = painter(band(11, mat, 6, 14), look, biome, 0).pixels;
         const count = new Map<string, number>();
         let n = 0;
         for (let y = 0; y < H; y++) {
@@ -273,7 +231,7 @@ describe("the ground under the light (the painter's `lit`)", () => {
     const seen = new Set<MaterialId>();
     for (const { biome, look } of LOOKED) {
       for (let ci = 0; ci < 3; ci++) {
-        const lit = painter(TERRAIN, look, biome, ci, true);
+        const lit = painter(TERRAIN, look, biome, ci);
         const h = lit.heights!;
         const p = lookPalette(biome, look);
         const water = new Set([p.water, p.waterDeep, p.shallow, p.silt]);
@@ -307,7 +265,7 @@ describe("the ground under the light (the painter's `lit`)", () => {
 
   it('is gentle everywhere and runs on across every chunk boundary', () => {
     for (const { biome, look } of LOOKED) {
-      const chunks = [0, 1, 2].map((ci) => painter(TERRAIN, look, biome, ci, true).heights!);
+      const chunks = [0, 1, 2].map((ci) => painter(TERRAIN, look, biome, ci).heights!);
       let within = 0;
       for (const h of chunks) {
         for (let y = 0; y < H; y++) {
@@ -334,30 +292,33 @@ describe("the ground under the light (the painter's `lit`)", () => {
     }
   }, 60_000);
 
-  it('an old rut is a trough under the pixels the old painter darkened, lower than the ground beside it', () => {
-    let darkened = 0;
+  it('an old rut is a trough, its floor sunk deeper than the ground beside it', () => {
+    let inRut = 0;
+    let floor = 0;
     let dips = 0;
     for (const seed of [5, 9, 12]) {
       for (let ci = 0; ci < 4; ci++) {
         const rutted = { ...summer, ruts: 1 };
         const bare = { ...summer, ruts: 0 };
-        const [old, oldBare] = [painter(field(seed), rutted, 'temperate', ci, false).pixels, painter(field(seed), bare, 'temperate', ci, false).pixels];
-        const [h, hBare] = [painter(field(seed), rutted, 'temperate', ci, true).heights!, painter(field(seed), bare, 'temperate', ci, true).heights!];
+        const [h, hBare] = [painter(field(seed), rutted, 'temperate', ci).heights!, painter(field(seed), bare, 'temperate', ci).heights!];
         for (let i = 0; i < W * H; i++) {
           // A rut only ever lowers the ground.
           expect(h[i]!).toBeLessThanOrEqual(hBare[i]!);
-          if (hexAt(old, i) === hexAt(oldBare, i)) continue;
-          darkened++;
-          expect(h[i]!, `seed ${seed} chunk ${ci} pixel ${i % W},${Math.floor(i / W)}`).toBeLessThan(hBare[i]!);
+          if (h[i] === hBare[i]) continue;
+          inRut++;
           dips += hBare[i]! - h[i]!;
-          // Lower than the ground three pixels to either side of it.
+          // Its floor (at least three quarters of the way down) is sunk deeper than the ground three pixels to one side of it or the other.
+          const dip = (k: number) => hBare[k]! - h[k]!;
+          if (dip(i) < HEIGHTS.ruts.depth * 0.75) continue;
+          floor++;
           const x = i % W;
-          if (x >= 3 && x < W - 3) expect(h[i]!).toBeLessThan(Math.max(h[i - 3]!, h[i + 3]!));
+          if (x >= 3 && x < W - 3) expect(dip(i)).toBeGreaterThan(Math.min(dip(i - 3), dip(i + 3)));
         }
       }
     }
-    expect(darkened).toBeGreaterThan(300);
-    expect(dips / darkened).toBeGreaterThan(HEIGHTS.ruts.depth * 0.5);
+    expect(inRut).toBeGreaterThan(300);
+    expect(floor).toBeGreaterThan(100);
+    expect(dips / inRut).toBeGreaterThan(HEIGHTS.ruts.depth * 0.25);
   }, 30_000);
 
   for (const [name, mat, biome, lookId] of [
@@ -373,7 +334,7 @@ describe("the ground under the light (the painter's `lit`)", () => {
       const heap = { ...D[mat], ...(D.byLook as Record<string, { base: number; ridge: number }>)[lookId] };
       const lip = mat === 'snowdrift' ? HEIGHTS.fringeRise.snow : 0;
       const src = band(11, mat, 6, 14);
-      const [low, high] = [painter(src, look, biome, 0, true).heights!, painter(src, look, biome, 1, true).heights!];
+      const [low, high] = [painter(src, look, biome, 0).heights!, painter(src, look, biome, 1).heights!];
       const at = (h: Float32Array, x: number, y: number) => h[y * W + x]!;
       let top = 0;
       let climbs = 0;
@@ -414,9 +375,9 @@ describe("the ground under the light (the painter's `lit`)", () => {
 
 import { Terrain } from '../../src/sim/terrain';
 import { TERRAIN_GEN } from '../../src/content/tuning';
-import { hashOf } from '../../src/render/lit/old';
+import { hashOf } from './boot';
 
-// render/lit/old.ts (for `hashOf`) loads Phaser.
+// tests/render/boot.ts (for `hashOf`) loads Phaser.
 vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
 
 describe("a rail cutting's ground under the light (SPEC §4.6 \"Bridges that fall in a city\", part 2)", () => {
@@ -427,8 +388,8 @@ describe("a rail cutting's ground under the light (SPEC §4.6 \"Bridges that fal
   const city = new Terrain(1, ROWS, { biome: 'temperate', approach: 'urban', cutting: 'on' });
   city.ensure(0, 11 * C * TERRAIN_GEN.tileSize - 1);
   const look = lookFor('temperate', city.seed);
-  const painted = (ci: number, lit: boolean) => {
-    const p = lit ? new GroundPainter(city, look, lookPalette('temperate', look), ci, C, T, { lit: true }) : new GroundPainter(city, look, lookPalette('temperate', look), ci, C, T);
+  const painted = (ci: number) => {
+    const p = new GroundPainter(city, look, lookPalette('temperate', look), ci, C, T);
     for (let lc = 0; lc < C; lc++) p.paintColumn(lc);
     return p;
   };
@@ -445,7 +406,7 @@ describe("a rail cutting's ground under the light (SPEC §4.6 \"Bridges that fal
 
   it('is 0 under the floor and under every bridge over it, and under the crossing in its middle', () => {
     for (const ci of CHUNKS) {
-      const h = painted(ci, true).heights!;
+      const h = painted(ci).heights!;
       const cols = cutCols(ci);
       for (const col of cols) {
         for (let r = 0; r < ROWS; r++) {
@@ -461,7 +422,7 @@ describe("a rail cutting's ground under the light (SPEC §4.6 \"Bridges that fal
   it("ramps the crossing's road in a shoulder's column from the street at the outer edge to the floor at the inner, with no step", () => {
     let ramps = 0;
     for (const ci of CHUNKS) {
-      const h = painted(ci, true).heights!;
+      const h = painted(ci).heights!;
       const cols = cutCols(ci);
       const [lo, hi] = [cols[0]!, cols.at(-1)!];
       for (let r = 0; r < ROWS; r++) {
@@ -492,7 +453,7 @@ describe("a rail cutting's ground under the light (SPEC §4.6 \"Bridges that fal
     ind.ensure(0, 10 * C * TERRAIN_GEN.tileSize - 1);
     const look = lookFor('industrial', ind.seed);
     const heightsOf = (ci: number) => {
-      const p = new GroundPainter(ind, look, lookPalette('industrial', look), ci, C, T, { lit: true });
+      const p = new GroundPainter(ind, look, lookPalette('industrial', look), ci, C, T);
       for (let lc = 0; lc < C; lc++) p.paintColumn(lc);
       return p.heights!;
     };
@@ -520,11 +481,11 @@ describe("a rail cutting's ground under the light (SPEC §4.6 \"Bridges that fal
     expect(ramps).toBe(6);
   });
 
-  it("keeps the old painter's pixels and the lit painter's colours, and every height but the cutting's and its bridges' ends, as they were", () => {
+  it("keeps the painter's colours, and every height but the cutting's and its bridges' ends, as they were", () => {
     const REACH = 7;
-    const pins: Record<number, [string, string, string]> = { 4: ['e382cbec', '4664536c', '3357daff'], 9: ['36409e67', '9a9e180f', '17cd24cb'] };
+    const pins: Record<number, [string, string]> = { 4: ['4664536c', '3357daff'], 9: ['9a9e180f', '17cd24cb'] };
     for (const ci of CHUNKS) {
-      const lit = painted(ci, true);
+      const lit = painted(ci);
       const h = Float32Array.from(lit.heights!);
       const cols = new Set(cutCols(ci));
       const bridges = [...cols].flatMap((c) => Array.from({ length: ROWS }, (_, r) => r).filter((r) => city.tile(c, r)!.under === 'cutting').map((r) => [c, r] as const));
@@ -536,7 +497,7 @@ describe("a rail cutting's ground under the light (SPEC §4.6 \"Bridges that fal
         }
       }
       // Pinned from the painter before the cutting was drawn (section 3's record of what must not change).
-      expect([hashOf(painted(ci, false).pixels), hashOf(lit.pixels), hashOf(h)], `chunk ${ci}`).toEqual(pins[ci]);
+      expect([hashOf(lit.pixels), hashOf(h)], `chunk ${ci}`).toEqual(pins[ci]);
     }
   });
 });

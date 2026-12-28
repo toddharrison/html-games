@@ -73,6 +73,15 @@ export interface Placed {
   readonly y: number;
 }
 
+/**
+ * Whether any of these lists of entries (the families opened so far) hands an old picture. A game that hands none
+ * gets no old figure on the desk: no canvas, no caption, no gap.
+ */
+export function handsOld(lists: Iterable<readonly DeskEntry[]>): boolean {
+  for (const list of lists) if (list.some((e) => e.old)) return true;
+  return false;
+}
+
 /** A height in game pixels as a level of the heights picture: 0 the ground, 255 `top`. */
 export function levelOf(v: number, top: number): number {
   return Math.min(255, Math.max(0, Math.round((v / top) * 255)));

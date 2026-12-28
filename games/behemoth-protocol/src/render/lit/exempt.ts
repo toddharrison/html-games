@@ -10,7 +10,7 @@ const OVER = 'drawn over the light, never lit by it';
 const ROUND = `a round in flight: ${OVER}`;
 const MARK = `a warning or a mark for the player: ${OVER}`;
 
-/** Old pictures (patterns as `matches` reads them, render/lit/family.ts), each with why it is left as it is. */
+/** Pictures with no lit one (patterns as `matches` reads them, render/lit/family.ts), each with why it is left as it is. */
 export const EXEMPT: Readonly<Record<string, string>> = {
   // Outside the battle.
   'mapicons_*': 'the sector map’s icons: outside the battle',
@@ -51,10 +51,11 @@ export const EXEMPT: Readonly<Record<string, string>> = {
 };
 
 /**
- * What makes a texture other than the boot's art (`oldArt()`) and the terrain sheets
- * (`oldSheets()`), named by hand: each file under src/ that does, what it makes, and who handles
- * it under the light or why nothing need. The proof fails when a file that makes a texture is not
- * here (or is here and makes none).
+ * What makes a texture other than the boot's painters (render/painter.ts, render/oldPictures/
+ * placeholder.ts, a hull's `textures`) and the terrain sheets (render/oldPictures/tileArt.ts
+ * `lookSheets`), named by hand: each file under src/ that does, what it makes, and who handles it
+ * under the light or why nothing need. The proof fails when a file that makes a texture is not here
+ * (or is here and makes none).
  */
 export const MADE_ELSEWHERE: Readonly<Record<string, { readonly makes: string; readonly why: string }>> = {
   'render/views/terrainView.ts': {
@@ -82,11 +83,11 @@ export const MADE_ELSEWHERE: Readonly<Record<string, { readonly makes: string; r
     why: 'letters, over the light and outside the battle',
   },
   'render/light/lightSwitch.ts': {
-    makes: '`<key>~outside`: a copy of each boot texture the lit pictures take, made before they take it, for the screens outside the battle',
+    makes: '`<key>~outside`: a copy of each boot texture the lit pictures take, its size and frames, for the screens outside the battle',
     why: 'outside the battle (the service record draws them)',
   },
   'render/light/pilot.ts': {
-    makes: '`light_picture` (the light itself), `lit_rocks` and `lit_posts` (the rock family’s and the lamp posts’ own sheets), and the scrambler’s `scrambler_body`, `scrambler_wreck`, and `scrambler_mast` (lit pictures no old picture stands behind, made blank in `unmade` before the boot copies its textures for the screens outside the battle)',
+    makes: '`light_picture` (the light itself), `lit_rocks` and `lit_posts` (the rock family’s and the lamp posts’ own sheets), a look’s own sheets, and every boot texture a lit picture is named for (made blank in `unmade`, at the boot, before it copies them for the screens outside the battle: the proof lists them with the boot’s)',
     why: 'the light’s own: it fills each with its lit picture, or the same lit once',
   },
   'startup/warm.ts': {

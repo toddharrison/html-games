@@ -3,7 +3,6 @@ import { litPicture, type LitPicture } from '../../../src/render/lit';
 import { FAMILY } from '../../../src/render/lit/troops';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { matches } from '../../../src/render/lit/family';
-import { oldArt } from '../../../src/render/lit/old';
 import { JUMP_TROOPER, SKI_TROOPS, WEAPONS_TEAM } from '../../../src/render/oldPictures/placeholder';
 import { hexOf, ENEMY_TONES, noCyan, opaque, top, withTone } from './support';
 
@@ -12,27 +11,17 @@ import { hexOf, ENEMY_TONES, noCyan, opaque, top, withTone } from './support';
 // The old art's measurements live beside its Phaser code; nothing here draws.
 vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
 
-/** What the family was to redraw: every old texture these name. */
+/** What the family drew. */
 const OWN = ['rifle_*', 'hwt_*', 'sap_*', 'sapx_*', 'jt_*', 'ski_*', 'trap_*'];
-const oldKeys = [...oldArt().keys()].filter((k) => OWN.some((pattern) => matches(pattern, k)));
+const OWN_KEYS = FAMILY.pictures!().map(([key]) => key);
 const pic = (key: string): LitPicture => litPicture(key)!;
 
 describe('the enemy’s troops as lit pictures', () => {
-  it('hold a picture for every key and frame the old art has for them, and none the old art lacks', () => {
+  it('hold a picture for each of the 36 keys they draw, all of their own', () => {
     expect(FAMILY.pending).toEqual([]);
-    expect(oldKeys.length).toBe(36);
-    for (const key of oldKeys) expect(litPicture(key), key).toBeDefined();
-    expect(FAMILY.pictures!().map(([key]) => key).sort()).toEqual([...oldKeys].sort());
-  });
-
-  it('stand where the old pictures have their soldiers: every pixel it paints is one the old art paints', () => {
-    const wrong: string[] = [];
-    for (const key of oldKeys) {
-      const [mine, old] = [pic(key), oldArt().get(key)!];
-      if (mine.w !== old.w || mine.h !== old.h) wrong.push(`${key}: size`);
-      else if (opaque(mine).join() !== opaque({ w: old.w, h: old.h, rgba: old.rgba }).join()) wrong.push(key);
-    }
-    expect(wrong).toEqual([]);
+    expect(OWN_KEYS.length).toBe(36);
+    for (const key of OWN_KEYS) expect(litPicture(key), key).toBeDefined();
+    expect(OWN_KEYS.filter((k) => !OWN.some((pattern) => matches(pattern, k)))).toEqual([]);
   });
 
   it('have one frame a soldier left: each frame holds one more soldier than the one before, the others where they were', () => {
@@ -85,7 +74,7 @@ describe('the enemy’s troops as lit pictures', () => {
 
   it('has open air under only the jump troops in the air, under all of them and the same underside, over a hull’s deck', () => {
     const air = new Set(['jt_air_a', 'jt_air_b']);
-    for (const key of oldKeys) {
+    for (const key of OWN_KEYS) {
       const p = pic(key);
       if (!air.has(key)) {
         expect(p.under, key).toBeUndefined();
@@ -100,7 +89,7 @@ describe('the enemy’s troops as lit pictures', () => {
   });
 
   it('are the enemy’s: rust red in every team, no pixel of the player’s cyan, and the fallen and the pit’s lid still red', () => {
-    for (const key of oldKeys) {
+    for (const key of OWN_KEYS) {
       expect(noCyan(pic(key)), key).toBe(true);
       // Every frame with a soldier in it shows the enemy’s red: the charge alone and the wreck are not soldiers.
       if (!/^(sap_charge|trap_(shut|wreck))/.test(key)) expect(withTone(pic(key), ENEMY_TONES.enemy) + withTone(pic(key), ENEMY_TONES.enemyDark), key).toBeGreaterThan(0);

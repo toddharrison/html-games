@@ -4,7 +4,7 @@ import type { MaterialId } from '../../src/content/terrain';
 import { Effects } from '../../src/render/effects/effects';
 import { EFFECTS, type EffectContext } from '../../src/render/effects/eventEffects';
 import { capturePose, Interp } from '../../src/render/interp';
-import { oldArt } from '../../src/render/lit/old';
+import { shownPictures } from './boot';
 import { BOAT, ENEMY_ART, HOVER, type EnemyArt } from '../../src/render/oldPictures/placeholder';
 import { DRAWN_AS_ANY } from '../../src/render/views/kindDraws';
 import { UnitViews } from '../../src/render/views/unitViews';
@@ -14,13 +14,13 @@ import type { Tile } from '../../src/sim/terrain/tile';
 import { createWorld, type World } from '../../src/sim/world';
 
 /**
- * The patrol boat, drawn (SPEC §W4): its pictures in the old art, its wake while under way, its
+ * The patrol boat, drawn (SPEC §W4): its pictures painted by hand (old pictures, kept), its wake while under way, its
  * dimming under a bridge's deck, and its death: in deep water it goes down and leaves nothing, in
  * the shallows its wreck as a light vehicle's. The unit itself is the sim's (`ENEMIES.patrolBoat`);
  * nothing here needs it: a unit is made up from the hovercraft's definition under the boat's id.
  */
 
-// The old art, the effects, and the views are Phaser code; nothing here draws.
+// The boot's painters, the effects, and the views are Phaser code; nothing here draws.
 vi.mock('phaser', () => ({
   default: {
     Textures: { CanvasTexture: class {} },
@@ -38,7 +38,7 @@ const ART = (ENEMY_ART as Record<string, EnemyArt>)[ID]!;
 /** A made-up boat: the hovercraft's definition under the boat's id, with the boat's block. */
 const BOAT_DEF = { ...ENEMIES.hovercraft, id: ID, name: 'Patrol boat', boat: { draft: 'shallow' } } as unknown as EnemyDef;
 
-const art = oldArt();
+const art = shownPictures();
 const pixels = (key: string) => art.get(key)!.rgba;
 /** How many pixels are painted, and their mean brightness. */
 function measure(key: string): { painted: number; light: number } {

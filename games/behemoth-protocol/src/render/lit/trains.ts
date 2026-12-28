@@ -10,7 +10,7 @@ import { domed, slumped, type Brush } from './vehicles';
  * turrets and mounts (the howitzer's gun is the howitzer pit's: render/lit/emplacements.ts, which
  * the howitzer car carries), the riders' nest, and the mines a flinger throws. Each keeps the old
  * art's shape, size, and pivot (render/oldPictures/placeholder.ts), drawn in the same order, so every pixel the
- * old picture paints is painted and no other; each material is one colour (the old lit edges and
+ * old picture painted is painted and no other; each material is one colour (the old lit edges and
  * shaded rows are the plate's own tone, and their shape is in the heights); the outline, rivets,
  * seams, hatches, markings, and the warning stripes stay in the colours.
  *

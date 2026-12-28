@@ -15,11 +15,11 @@ const LYING_DEPTH = 0.55;
  * the light (`LightPilot.still`: worked once, not every frame), a floor once it lies. Drawn as far
  * ahead as the terrain is, so a post standing in the margin throws its shadow into the view. Never
  * turned or flipped: each way a post faces or lies is a frame of its own. Makes no texture: the
- * light pilot makes `LIT_POSTS`, lit or lit once; without it the view draws nothing.
+ * light pilot makes `LIT_POSTS`, lit or lit once; without that sheet the view draws nothing.
  */
 export class PostView {
   private readonly shown = new Map<string, { img: Phaser.GameObjects.Image; frame: string }>();
-  private readonly light = lightPilot();
+  private readonly light = lightPilot()!;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -39,7 +39,7 @@ export class PostView {
       if (had?.frame === frame) continue;
       const img = had?.img ?? this.make(p);
       img.setFrame(frame).setDepth(p.standing ? STANDING_DEPTH : LYING_DEPTH);
-      this.light?.still(img, !p.standing);
+      this.light.still(img, !p.standing);
       this.shown.set(p.key, { img, frame });
     }
     for (const [key, s] of this.shown) {

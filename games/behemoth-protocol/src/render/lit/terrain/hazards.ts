@@ -13,9 +13,8 @@ import { scorch } from './woods';
  * bends, tunnel mouths and the cap, the swept mine and the dud, tank traps whole, chipped, and
  * down, the bunker tile in its four states, the wasteland's wrecks, craters (drawn whole and cut
  * into tiles, every size and variant), the tank and derrick pads, and on the overlay sheet the
- * storage tank and the derrick, whole and damaged. Each is the old picture (render/oldPictures/tileArt.ts
- * `drawTile`, `drawBend`, `crater`, `fuelTank`, `derrick`, `wreck`; render/oldPictures/placeholder.ts `mine_dud`)
- * at its seed, its rolls taken in the old order so every fleck, hole, and chip lies where the old
+ * storage tank and the derrick, whole and damaged. Each is the old picture (the old art:
+ * render/lit/index.ts) at its seed, its rolls taken in the old order so every fleck, hole, and chip lies where the old
  * one's did, with the painted light taken out: no drop shadow, lit edge, shaded rim, or outline
  * drawn for a dark side. What a surface is of itself stays as colour (ballast stones, scorch, a hazard
  * band, a tunnel's lintel stripes); the shapes are heights.
@@ -28,8 +27,8 @@ import { scorch } from './woods';
  * lies at the ground's own level and the rim of thrown earth stands over it; the wall between falls
  * from the crest to the floor, and the light shades it.
  *
- * Salvage stands on the ground in no picture of this family (it is the motes in flight), and none of
- * the old pictures here is exempt.
+ * Salvage stands on the ground in no picture of this family (it is the motes in flight), and nothing
+ * here is exempt.
  */
 
 const R = HEIGHTS.railLine;
@@ -112,7 +111,7 @@ function ballast(pal: Pal, rng: Rng): LitPicture {
   });
 }
 
-/** The track or the ballast through a tile where it steps sideways (`bend.track.*`, `bend.ballast.*`, as the old `drawBend`). */
+/** The track or the ballast through a tile where it steps sideways (`bend.track.*`, `bend.ballast.*`, as the old bend was). */
 function bend(kind: 'track' | 'ballast', into: number, out: number, pal: Pal, rng: Rng): LitPicture {
   return paint(BEND_W, T, (p) => {
     for (let y = 0; y < T; y++) {
@@ -410,7 +409,7 @@ export const FAMILY: LitFamily = {
   id: 'hazards',
   title: 'The rail line and hazards',
   sheets(_biome, _look, pal) {
-    // The old sheets' seeds (render/oldPictures/tileArt.ts `tilePieces`, `clumpPieces`, `drawTile`'s).
+    // The old sheets' seeds, a frame's from its place in `TILE_FRAMES`.
     const seed = (name: TileFrame) => new Rng(1000 + TILE_FRAMES.indexOf(name) * 77);
     const tiles = new Map<string, LitPicture>();
     for (const name of ['rail', 'rail_torn', 'rail_across', 'rail_across_torn'] as const) tiles.set(name, rails(name.endsWith('torn'), name.includes('across'), pal, seed(name)));

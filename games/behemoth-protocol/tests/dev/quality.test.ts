@@ -8,7 +8,6 @@ import { demoCommand } from '../../src/input/demoBot';
 import { Interp } from '../../src/render/interp';
 import { BattleLight, LightPilot } from '../../src/render/light/pilot';
 import { BASE_FRAME, litOverlays, litOwnSheets, litSheet, makeLitSet, type LitPicture, type LitSet } from '../../src/render/lit';
-import { hashOf, oldArt, oldSheets, type OldTexture } from '../../src/render/lit/old';
 import { pictureOnce, setOnce, sheetOnce } from '../../src/render/lit/once';
 import { keepOutside, lightPilot, lightQuality, outsideKey, setLightQuality, startLight } from '../../src/render/light/lightSwitch';
 import { LOOKS } from '../../src/render/looks';
@@ -18,6 +17,7 @@ import { devFire, devSmoke } from '../../src/sim/dev';
 import { spawnEnemy } from '../../src/sim/enemies';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { bootTextures, hashOf, standInImageData } from '../render/boot';
 
 /** The light's quality as the page stands at it (SPEC §11.5 "Slow machines and old browsers"; render/light/lightSwitch.ts): full, low, off, and off by itself without WebGL2. */
 
@@ -58,83 +58,11 @@ let once: LitSet | null = null;
 const onceSet = (): LitSet => (once ??= setOnce(makeLitSet(), litOverlays()));
 const bytes = (p: LitPicture): string => hashOf(p.rgba);
 
-/** Node has no ImageData: one that holds what it is made from (a size, or pixels and their size). */
-function standInImageData(): void {
-  vi.stubGlobal(
-    'ImageData',
-    class {
-      readonly data: Uint8ClampedArray;
-      readonly width: number;
-      readonly height: number;
-      constructor(a: number | Uint8ClampedArray, b: number, c?: number) {
-        [this.data, this.width, this.height] = typeof a === 'number' ? [new Uint8ClampedArray(a * b * 4), a, b] : [a, b, c!];
-      }
-    },
-  );
-}
-
-/** A canvas texture as the pilot and `keepOutside` read and write one: its pixels and frames. */
-class Tex extends (Phaser.Textures.CanvasTexture as unknown as new () => object) {
-  readonly frames = new Map<string, { name: string; cutX: number; cutY: number; cutWidth: number; cutHeight: number }>();
-  readonly data: Uint8ClampedArray;
-  constructor(
-    readonly key: string,
-    readonly width: number,
-    readonly height: number,
-  ) {
-    super();
-    this.data = new Uint8ClampedArray(width * height * 4);
-    this.add(BASE_FRAME, 0, 0, 0, width, height);
-  }
-  add(name: string | number, _source: number, x: number, y: number, w: number, h: number) {
-    const frame = { name: String(name), cutX: x, cutY: y, cutWidth: w, cutHeight: h };
-    this.frames.set(String(name), frame);
-    return frame;
-  }
-  has = (name: string | number) => this.frames.has(String(name));
-  get = (name: string | number = BASE_FRAME) => this.frames.get(String(name))!;
-  getFrameNames = () => [...this.frames.keys()].filter((n) => n !== BASE_FRAME);
-  getSourceImage = () => this;
-  getContext = () => ({
-    putImageData: (img: { width: number; height: number; data: Uint8ClampedArray }, x: number, y: number) => {
-      for (let j = 0; j < img.height; j++) this.data.set(img.data.subarray(j * img.width * 4, (j + 1) * img.width * 4), ((y + j) * this.width + x) * 4);
-    },
-    drawImage: (source: Tex) => this.data.set(source.data),
-  });
-  refresh = () => this;
-}
-
 /** The temperate spring battle's two terrain sheets, by key. */
 const SHEETS = ['tiles_temperate_spring', 'clumps_temperate_spring'] as const;
-const oldSheetOf = (key: string): OldTexture => oldSheets('temperate', LOOKS.temperate[0]!)[key.startsWith('tiles') ? 'tiles' : 'clumps'];
 
-/** A page's textures as a battle has them before the light's pictures go in: every texture the boot makes, and a temperate spring battle's two sheets, in the old art. */
-function battleTextures() {
-  standInImageData();
-  const made = new Map<string, Tex>();
-  const make = (key: string, w: number, h: number) => {
-    const tex = new Tex(key, w, h);
-    made.set(key, tex);
-    return tex;
-  };
-  const from = (key: string, old: OldTexture) => {
-    const tex = make(key, old.w, old.h);
-    tex.data.set(old.rgba);
-    for (const [name, f] of old.frames) tex.add(name, 0, f.x, f.y, f.w, f.h);
-  };
-  for (const [key, old] of oldArt()) from(key, old);
-  for (const key of SHEETS) from(key, oldSheetOf(key));
-  const manager = { exists: (key: string) => made.has(key), get: (key: string) => made.get(key)!, createCanvas: make } as unknown as Phaser.Textures.TextureManager;
-  /** A frame's pixels as the texture holds them now. */
-  const pixels = (key: string, frame: string = BASE_FRAME): string => {
-    const tex = made.get(key)!;
-    const f = tex.get(frame);
-    const out = new Uint8ClampedArray(f.cutWidth * f.cutHeight * 4);
-    for (let j = 0; j < f.cutHeight; j++) out.set(tex.data.subarray(((f.cutY + j) * tex.width + f.cutX) * 4, ((f.cutY + j) * tex.width + f.cutX + f.cutWidth) * 4), j * f.cutWidth * 4);
-    return hashOf(out);
-  };
-  return { manager, pixels };
-}
+/** A page's textures as a battle has them before the light's pictures go in: every texture the boot makes (tests/render/boot.ts), and a temperate spring battle's two sheets. */
+const battleTextures = (pilot: LightPilot) => bootTextures(pilot, [['temperate', LOOKS.temperate[0]!]]);
 
 /** What the battle's veil or haze (render/effects/weatherView.ts) draws in a frame at the page's quality, on a scene that draws nothing: how dark each fill, and how many holes are erased in it. */
 function veilDrawn(w: World): { fills: number[]; holes: number } {
@@ -197,9 +125,8 @@ describe('the page at its quality (startLight, as main.ts starts it)', () => {
     noWebgl2();
     await startLight('full', load);
     const pilot = lightPilot()!;
-    const { manager, pixels } = battleTextures();
-    // What BootScene and TopDownBattleScene ask while they set a battle up (`create`): the swap, and the battle's light.
-    keepOutside(manager, pilot.bootKeys());
+    const { manager, pixels } = battleTextures(pilot);
+    // What TopDownBattleScene asks while it sets a battle up (`create`), after the boot: the swap, and the battle's light.
     pilot.swap(manager);
     expect(pixels('lt_body')).toBe(bytes(onceSet().get('lt_body')!.get(BASE_FRAME)!));
     const w = nightBattle();
@@ -278,8 +205,7 @@ describe('the page at its quality (startLight, as main.ts starts it)', () => {
 
   it("the dev console's lever moves full, low, and off live; off and back puts the other pictures in", async () => {
     const pilot = await withLitPilot('full');
-    const { manager, pixels } = battleTextures();
-    keepOutside(manager, pilot.bootKeys());
+    const { manager, pixels } = battleTextures(pilot);
     pilot.swap(manager);
     expect(setLightQuality('low', manager)).toBe('low');
     expect(lightQuality()).toBe('low');
@@ -458,12 +384,11 @@ describe('the sim is untouched by the quality', () => {
 describe('the screens outside the battle keep their own pictures (keepOutside, outsideKey)', () => {
   /** A texture manager holding canvases by key, as Phaser's does for the boot's textures. */
   function textures() {
-    const made = new Map<string, { canvas: { width: number; height: number }; drawn: unknown[]; frames: Map<string, number[]> }>();
+    const made = new Map<string, { canvas: { width: number; height: number }; frames: Map<string, number[]> }>();
     const make = (key: string, width: number, height: number) => {
-      const tex = { canvas: { width, height }, drawn: [] as unknown[], frames: new Map<string, number[]>() };
+      const tex = { canvas: { width, height }, frames: new Map<string, number[]>() };
       made.set(key, tex);
       return {
-        getContext: () => ({ drawImage: (source: unknown) => tex.drawn.push(source) }),
         add: (name: string, _source: number, x: number, y: number, w: number, h: number) => tex.frames.set(name, [x, y, w, h]),
         refresh: () => {},
       };
@@ -479,7 +404,7 @@ describe('the screens outside the battle keep their own pictures (keepOutside, o
     return { made, make, manager: manager as unknown as Phaser.Textures.TextureManager };
   }
 
-  it('each boot texture the light takes is copied as it was, frames and all, once, and the record draws the copy; one it leaves alone is drawn as it is', () => {
+  it('each boot texture the light takes is given a copy of its size and frames, once, and the record draws the copy; one it leaves alone is drawn as it is', () => {
     const { made, make, manager } = textures();
     make('lt_body', 18, 12);
     const tread = make('bh_tread', 64, 44);
@@ -492,9 +417,8 @@ describe('the screens outside the battle keep their own pictures (keepOutside, o
     expect(outsideKey(manager, 'mine_ring')).toBe('mine_ring');
     const copy = made.get('bh_tread~outside')!;
     expect(copy.canvas).toEqual({ width: 64, height: 44 });
-    expect(copy.drawn).toEqual([made.get('bh_tread')!.canvas]);
     expect([...copy.frames]).toEqual([...made.get('bh_tread')!.frames]);
-    expect(made.get('lt_body~outside')!.drawn.length).toBe(1);
+    expect(made.get('lt_body~outside')!.canvas).toEqual({ width: 18, height: 12 });
     expect(made.has('nothing_made~outside')).toBe(false);
   });
 
@@ -502,16 +426,15 @@ describe('the screens outside the battle keep their own pictures (keepOutside, o
 
 describe('the pictures lit once: what off draws, and what the screens outside the battle show', () => {
   /** Every boot key's every frame and both terrain sheets of a biome and look, as the textures hold them, as one string. */
-  const shot = (pixels: (key: string, frame?: string) => string) =>
-    [...makeLitSet()].flatMap(([key, frames]) => [...frames.keys()].map((f) => pixels(key, f))).join('|') + SHEETS.map((key) => [...oldSheetOf(key).frames.keys()].map((f) => pixels(key, f)).join('|')).join('|');
+  const shot = ({ made, pixels }: ReturnType<typeof battleTextures>) =>
+    [...makeLitSet()].flatMap(([key, frames]) => [...frames.keys()].map((f) => pixels(key, f))).join('|') + SHEETS.map((key) => made.get(key)!.getFrameNames().map((f) => pixels(key, f)).join('|')).join('|');
 
   it("the service record's pictures are the ones lit once at full, low, and off, while the battle's textures hold the lit ones where the light is worked", async () => {
     const once = onceSet();
     const lit = makeLitSet();
     for (const quality of ['full', 'low', 'off'] as const) {
       const pilot = await withLitPilot(quality);
-      const { manager, pixels } = battleTextures();
-      keepOutside(manager, pilot.bootKeys());
+      const { manager, pixels } = battleTextures(pilot);
       pilot.swap(manager);
       for (const key of ['lt_body', 'bh_hull', 'bh_tread', 'inf_1', 'laser_turret', 'mono_body', 'bh_wear_rear']) {
         expect(outsideKey(manager, key), key).toBe(`${key}~outside`);
@@ -525,8 +448,7 @@ describe('the pictures lit once: what off draws, and what the screens outside th
 
   it("the battle's setup at off puts the pictures lit once under the battle's keys: the boot's, the terrain's sheets, and the boulders", async () => {
     const pilot = await withLitPilot('off');
-    const { manager, pixels } = battleTextures();
-    keepOutside(manager, pilot.bootKeys());
+    const { manager, pixels } = battleTextures(pilot);
     pilot.swap(manager);
     const once = onceSet();
     for (const [key, frames] of once) for (const [frame, pic] of frames) expect(pixels(key, frame), `${key}#${frame}`).toBe(bytes(pic));
@@ -540,8 +462,7 @@ describe('the pictures lit once: what off draws, and what the screens outside th
     expect(own.map((o) => o.key).sort()).toEqual(['lit_cutting_temperate_spring', 'lit_overpass_temperate_spring', 'lit_wrecks_temperate_spring']);
     for (const quality of ['full', 'low', 'off'] as const) {
       const pilot = await withLitPilot(quality);
-      const { manager, pixels } = battleTextures();
-      keepOutside(manager, pilot.bootKeys());
+      const { manager, pixels } = battleTextures(pilot);
       pilot.swap(manager);
       for (const { key, frames, edges } of own) {
         expect(manager.exists(key), `${quality} ${key}`).toBe(true);
@@ -553,19 +474,18 @@ describe('the pictures lit once: what off draws, and what the screens outside th
   it('the lever, full to off and back, gives the same pictures under the battle\'s keys as a battle started at each', async () => {
     const started = async (quality: 'full' | 'off') => {
       const pilot = await withLitPilot(quality);
-      const t = battleTextures();
-      keepOutside(t.manager, pilot.bootKeys());
+      const t = battleTextures(pilot);
       pilot.swap(t.manager);
       return { pilot, ...t };
     };
-    const atOff = shot((await started('off')).pixels);
+    const atOff = shot(await started('off'));
     const full = await started('full');
-    const atFull = shot(full.pixels);
+    const atFull = shot(full);
     expect(atFull).not.toBe(atOff);
     setLightQuality('off', full.manager);
-    expect(shot(full.pixels)).toBe(atOff);
+    expect(shot(full)).toBe(atOff);
     setLightQuality('full', full.manager);
-    expect(shot(full.pixels)).toBe(atFull);
+    expect(shot(full)).toBe(atFull);
   }, 60_000);
 
 });

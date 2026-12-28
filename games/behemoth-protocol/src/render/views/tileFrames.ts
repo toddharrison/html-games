@@ -8,13 +8,13 @@ import { cornersOf, SOFT_FRAMES, softFrame } from './softEdges';
 
 /**
  * Terrain frame names (Phaser-free, so tests can check them): which frame of a biome's tile and
- * overlay sheets (render/oldPictures/tileArt.ts) draws a tile in its current state, and every name each sheet
+ * overlay sheets (render/oldPictures/tileArt.ts lays them out, render/lit/terrain/ draws them) draws a tile in its current state, and every name each sheet
  * has. The sheets are built from the same name builders.
  */
 
 export const TILE = TERRAIN_GEN.tileSize;
 
-/** Trees run over (`forest_flattened…`, render/oldPictures/tileArt.ts `fallenTrees`): four ways they lie, so a crushed wood doesn't repeat. */
+/** Trees run over (`forest_flattened…`, render/lit/terrain/woods.ts `fallenTrees`): four ways they lie, so a crushed wood doesn't repeat. */
 function flattenedWood(t: Tile): TileFrame {
   const v = t.variant & 3;
   return v === 0 ? 'forest_flattened' : (`forest_flattened${v}` as TileFrame);
@@ -244,8 +244,7 @@ const ease = (t: number) => {
  * What pixel (x, y) of a trench piece (`frameName.trench`) is, or null where the ground shows
  * through, and how far up it stands (`up`, 0 at the ground's own level to 1 at the crest) of the
  * bank (`bank`) or of the parados. `roll` is the pixel's own roll (0 to 1) for a ragged edge and
- * the earth thrown out round it. Both the old picture (render/oldPictures/tileArt.ts) and the lit one
- * (render/lit/terrain/trenches.ts) are drawn from it, so they have the same pixels.
+ * the earth thrown out round it. The lit picture (render/lit/terrain/trenches.ts) is drawn from it.
  */
 export function trenchPart(links: number, v: number, x: number, y: number, roll: number): { part: TrenchPart; up: number; bank: boolean } | null {
   const { d, side } = trenchPixel(links, v, x, y);

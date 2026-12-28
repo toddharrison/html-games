@@ -8,12 +8,15 @@ import type { LitPicture } from './picture';
 /**
  * The lit pictures (SPEC §11.5): the second set of pictures, each a colour and a height with no
  * light drawn into it, made by families (render/lit/families.ts), each one kind of thing a battle
- * draws. Each picture is held under the texture key, and on a sheet the frame name, of the old
- * picture it replaces, at the same size and pivot, so a view asks for it by the name it already
- * uses (all but `LIT_ROCKS`, the outcrop's boulders in every biome and look, which the old sheet
- * has too few frames for, and `LIT_POSTS`, the street lamps, which no old picture stands behind).
- * The light pilot (render/light/pilot.ts, at every quality, `?quality=full|low|off`) puts them in
- * place of the old pictures and lights them (at off, the same lit once).
+ * draws. Each picture is held under a texture key, and on a sheet a frame name, at the size and
+ * pivot the view that draws it asks for (all but `LIT_ROCKS`, the outcrop's boulders in every biome
+ * and look, which the terrain sheet has too few frames for, and `LIT_POSTS`, the street lamps, which
+ * are sheets of their own). The light pilot (render/light/pilot.ts, at every quality,
+ * `?quality=full|low|off`) makes their textures and lights them (at off, the same lit once).
+ *
+ * **"The old art"** (the old picture, sheet, frame) in this folder's comments is the set of pictures
+ * painted in code that these were drawn from, shape, size, pivot, and seed; it was deleted with the
+ * switch between the two (light stage 3, section 12) and is in git at 534193b.
  * docs/features/12-lit-pictures.md "Lit pictures" says how to add one.
  *
  * Two kinds of key. A **boot key** is a texture the game makes once at boot (`bh_hull`, `lt_body`):
@@ -29,7 +32,7 @@ export { LIT_POSTS } from './terrain/posts';
 /** Every lit picture under a boot key: by texture key, then by frame name (`BASE_FRAME` for a texture that is one picture). */
 export type LitSet = ReadonlyMap<string, ReadonlyMap<string, LitPicture>>;
 
-/** The lit frames of one biome and look's two terrain sheets, by the old sheets' frame names. */
+/** The lit frames of one biome and look's two terrain sheets, by the sheets' frame names (render/views/tileFrames.ts). */
 export interface LitSheet {
   readonly tiles: ReadonlyMap<string, LitPicture>;
   readonly clumps: ReadonlyMap<string, LitPicture>;

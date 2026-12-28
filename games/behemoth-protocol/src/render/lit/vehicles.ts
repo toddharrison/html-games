@@ -11,8 +11,8 @@ import type { Entry, LitFamily } from './family';
  * gun truck, the hovercraft, the bomb truck, the spider walker (body, both steps, turret), the
  * Hedgehog and its two mounts, the Scorcher and its projector, the two point-defense mounts, the
  * bars any unit above Gen 1 carries beside it (SPEC §8.2a), and every wreck. Each but the scrambler's
- * (which has no old picture) keeps the old art's shape, size, and pivot
- * (render/oldPictures/placeholder.ts), drawn in the same order, so every pixel the old picture paints is painted
+ * (which had no old picture) keeps the old art's shape, size, and pivot (render/lit/index.ts says
+ * what that was), drawn in the same order, so every pixel the old picture painted is painted
  * and no other; each material is one colour (the old lit edges, shaded rows, and lit glacis plates
  * are the hull's own red, and their shape is in the heights); the outline, panel seams, grilles,
  * stowage, hazard stripes, windscreens, and lamps stay in the colours. A wreck is its body drawn
@@ -235,7 +235,7 @@ function radarDish(): LitPicture {
 // ── The scrambler ────────────────────────────────────────────────────────────────────────────
 
 /**
- * The scrambler's truck (SPEC §7.15), drawn only here (no old picture stands behind it: the light pilot
+ * The scrambler's truck (SPEC §7.15), drawn only here (it never had an old picture: the light pilot
  * makes its textures, render/light/pilot.ts `unmade`): the radar's chassis at the radar's size, but no
  * dish and no gun; the emitter's cabinet, dark steel with its louvres, across the bed behind the mast,
  * and the mast's foot amidships, where its crossed bars stand (`scramblerMast`, its turret).

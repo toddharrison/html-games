@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { MaterialId } from '../../src/content/terrain';
 import type { Tile } from '../../src/sim/terrain';
-import { groundKey, paintGround } from '../../src/render/views/ground';
-import { LOOKS, lookPalette } from '../../src/render/looks';
+import { GroundPainter, groundKey, type GroundSource } from '../../src/render/views/ground';
+import { LOOKS, lookPalette, type Look, type Pal } from '../../src/render/looks';
 import { cornersOf, cutCorner, distToTile, ROUND } from '../../src/render/views/softEdges';
 import { tileFrame } from '../../src/render/views/tileFrames';
 
 const T = 16;
 const ROWS = 21;
+
+/** A chunk's ground as painted, every column. */
+function chunkGround(src: GroundSource, look: Look, pal: Pal, ci: number, cols: number, tile: number): Uint8ClampedArray {
+  const p = new GroundPainter(src, look, pal, ci, cols, tile);
+  for (let c = 0; c < cols; c++) p.paintColumn(c);
+  return p.pixels;
+}
 
 /** Open ground with other materials at "col,row". */
 function at(mats: Record<string, MaterialId>) {
@@ -91,7 +98,7 @@ describe('soft edges', () => {
     const mats: Record<string, MaterialId> = {};
     for (let c = 0; c < 16; c++) for (let r = 0; r < (c >= 5 ? 5 : 4); r++) mats[`${c},${r}`] = 'water';
     const tile = at(mats);
-    const out = paintGround({ seed: 3, rows: ROWS, tile }, summer, pal, 0, 16, T);
+    const out = chunkGround({ seed: 3, rows: ROWS, tile }, summer, pal, 0, 16, T);
     const color = (col: number, row: number, xi: number, yi: number) => {
       const k = (((16 - 1 - col) * T + yi) * ROWS * T + row * T + xi) * 4;
       return `#${[out[k]!, out[k + 1]!, out[k + 2]!].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
@@ -112,7 +119,7 @@ describe('soft edges', () => {
     expect(groundKey(wood('intact')(5, 5))).not.toBe(groundKey(wood('damaged')(5, 5)));
     const litter = new Set([pal.grassDark, pal.canopyLight, pal.canopyShadow]);
     const besideIt = (state: Tile['state']) => {
-      const out = paintGround({ seed: 3, rows: ROWS, tile: wood(state) }, summer, pal, 0, 16, T);
+      const out = chunkGround({ seed: 3, rows: ROWS, tile: wood(state) }, summer, pal, 0, 16, T);
       // The pixel just right of the wood's tile, halfway down.
       const k = (((16 - 1 - 5) * T + 8) * ROWS * T + 6 * T + 0) * 4;
       return `#${[out[k]!, out[k + 1]!, out[k + 2]!].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
@@ -136,8 +143,8 @@ describe('soft edges', () => {
     }
     expect(groundKey(tree('broadleaf')(5, 5))).not.toBe(groundKey(tree('broadleaf')(0, 0)));
     // The same pixels as open ground all round, the tree's own tile too.
-    const bare = paintGround({ seed: 3, rows: ROWS, tile: at({}) }, grey, pal, 0, 16, T);
-    const snag = paintGround({ seed: 3, rows: ROWS, tile: tree('dead') }, grey, pal, 0, 16, T);
+    const bare = chunkGround({ seed: 3, rows: ROWS, tile: at({}) }, grey, pal, 0, 16, T);
+    const snag = chunkGround({ seed: 3, rows: ROWS, tile: tree('dead') }, grey, pal, 0, 16, T);
     expect(snag.every((v, i) => v === bare[i])).toBe(true);
   });
 

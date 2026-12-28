@@ -3,7 +3,7 @@ import { clamp } from '../../sim/math';
 import { revealed } from '../reveal';
 
 /**
- * Jump troops as drawn (SPEC §7.7; the textures are `makeJumpTroops` in render/oldPictures/placeholder.ts): each soldier
+ * Jump troops as drawn (SPEC §7.7; the pictures are `jt_*` in render/lit/troops.ts): each soldier
  * on its own, standing on its shadow on the ground, and in the air risen off it, a little larger, its
  * jets flaring. Height is `altitude(e)` (0 on the ground, 1 at the top of a leap), so the figure is
  * always drawn where the sim has it and only its shadow moves off: point defense's line, a hunter's

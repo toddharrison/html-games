@@ -4,11 +4,11 @@ import type { EnemyId } from '../../src/content/enemies';
 import { TERRAIN_GEN } from '../../src/content/tuning';
 import { capturePose, Interp } from '../../src/render/interp';
 import { startLight } from '../../src/render/light/lightSwitch';
-import type { LightPilot } from '../../src/render/light/pilot';
+import { LightPilot } from '../../src/render/light/pilot';
 import { litSheet, type LitPicture } from '../../src/render/lit';
 import { FAMILIES } from '../../src/render/lit/families';
 import { HEIGHTS } from '../../src/render/lit/heights';
-import { hashOf, oldPicture, oldSheets } from '../../src/render/lit/old';
+import { bootTextures, hashOf } from './boot';
 import { FAMILY } from '../../src/render/lit/terrain/trenches';
 import { LOOKS, lookPalette } from '../../src/render/looks';
 import { rgbaOf } from '../../src/render/lit/picture';
@@ -23,9 +23,9 @@ import { createWorld, type World } from '../../src/sim/world';
 
 /**
  * The trench and troops in it, drawn (SPEC §4.5 "Trenches"): each trench tile's piece worked out
- * from the trench tiles round it (render/views/tileFrames.ts `trenchLinks`, `trenchPart`), the old
- * pictures on every biome's and look's sheet (render/oldPictures/tileArt.ts `trench`), the lit ones
- * with their heights (render/lit/terrain/trenches.ts), and troops standing in one drawn lower than the
+ * from the trench tiles round it (render/views/tileFrames.ts `trenchLinks`, `trenchPart`), its frames
+ * on every biome's and look's sheet (render/oldPictures/tileArt.ts), the lit pictures with their
+ * heights (render/lit/terrain/trenches.ts), and troops standing in one drawn lower than the
  * same troops beside it (render/views/unitViews.ts).
  */
 
@@ -127,18 +127,19 @@ describe('a trench, piece by piece', () => {
 });
 
 describe('the trench’s pictures', () => {
-  it('are on every biome’s and look’s sheet, old and lit, packed after every frame there was', () => {
+  it('are on every biome’s and look’s sheet, lit, packed after every frame there was', () => {
+    const { made } = bootTextures(new LightPilot({} as HTMLCanvasElement, null), EVERY.map(({ biome, look }) => [biome, look] as const));
     for (const { biome, look } of EVERY) {
-      const old = oldSheets(biome, look).tiles;
+      const sheet = made.get(`tiles_${biome}_${look.id}`)!;
       const lit = litSheet(biome, look).tiles;
-      const others = [...old.frames].filter(([name]) => !name.startsWith('tr.'));
-      const lastOther = Math.max(...others.map(([, f]) => f.y * 10000 + f.x));
+      const others = sheet.getFrameNames().filter((name) => !name.startsWith('tr.')).map((name) => sheet.get(name));
+      const lastOther = Math.max(...others.map((f) => f.cutY * 10000 + f.cutX));
       for (let links = 0; links < 16; links++) {
         for (let v = 0; v < TRENCH_VARIANTS; v++) {
           const name = frameName.trench(links, v);
-          const f = old.frames.get(name);
-          expect(f, `${biome} ${look.id} ${name}`).toBeDefined();
-          expect(f!.y * 10000 + f!.x, name).toBeGreaterThan(lastOther);
+          expect(sheet.has(name), `${biome} ${look.id} ${name}`).toBe(true);
+          const f = sheet.get(name);
+          expect(f.cutY * 10000 + f.cutX, name).toBeGreaterThan(lastOther);
           expect(lit.get(name), `${biome} ${look.id} ${name}`).toBeDefined();
         }
       }
@@ -149,33 +150,17 @@ describe('the trench’s pictures', () => {
 
   it('take their colours from the biome’s ground and the look: the spoil is its dirt, and no two biomes’ trenches are the same picture', () => {
     const name = frameName.trench(LINK.left | LINK.right, 0);
-    const old = new Set<string>();
     const lit = new Set<string>();
     for (const biome of BIOME_IDS) {
       const look = LOOKS[biome][0]!;
       const pal = lookPalette(biome, look);
-      const o = oldPicture(oldSheets(biome, look).tiles, name)!;
       const l = litSheet(biome, look).tiles.get(name)!;
-      old.add(hashOf(o.rgba));
       lit.add(hashOf(l.rgba));
       const dirt = rgbaOf(pal.dirt);
       const has = (rgba: Uint8ClampedArray) => Array.from({ length: rgba.length / 4 }, (_, i) => i).some((i) => rgba[i * 4] === dirt[0] && rgba[i * 4 + 1] === dirt[1] && rgba[i * 4 + 2] === dirt[2]);
-      expect(has(o.rgba), `${biome} old`).toBe(true);
       expect(has(l.rgba), `${biome} lit`).toBe(true);
     }
-    expect(old.size).toBe(BIOME_IDS.length);
     expect(lit.size).toBe(BIOME_IDS.length);
-  });
-
-  it('the lit picture and the old one have the same pixels', () => {
-    const look = LOOKS.desert[0]!;
-    for (let links = 0; links < 16; links++) {
-      for (let v = 0; v < TRENCH_VARIANTS; v++) {
-        const name = frameName.trench(links, v);
-        const [o, l] = [oldPicture(oldSheets('desert', look).tiles, name)!, litSheet('desert', look).tiles.get(name)!];
-        for (let i = 0; i < TILE * TILE; i++) expect(o.rgba[i * 4 + 3]! > 0, `${name} ${i}`).toBe(l.rgba[i * 4 + 3]! > 0);
-      }
-    }
   });
 
   it('stand the bank over the ground on the side toward lower columns (down the screen), the ditch’s floor at the ground’s own level, nothing below it', () => {

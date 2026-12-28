@@ -6,7 +6,7 @@ import type { TimeOfDay } from '../../../src/config';
 import { sunOf } from '../../../src/render/light/lights';
 import type { LitPicture } from '../../../src/render/lit';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { hashOf } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import { ABUTMENT, FAMILY, ovPieces, overpassSheet, rise } from '../../../src/render/lit/terrain/overpass';
 import { roadTile, wrecksFor } from '../../../src/render/lit/terrain/roads';
 import { LOOKS, lookPalette } from '../../../src/render/looks';

@@ -72,7 +72,7 @@ export const DRAWN_AS_ANY = {
   trapdoor: "its lid and its pit are its art's (`EnemyArt.lid`), drawn for any unit whose art has one",
   apc: "its ramp is its art's (`EnemyArt.ramp`); its riders are units on a deck, as any rider is",
   regiment: "a rifleman is a squad of one (`EnemyArt.squad`), drawn as any squad",
-  laser: "its column and long shadow are its art's (`EnemyArt.tall`); its lane is render/views/laserLanes.ts",
+  laser: 'its tower is a picture from straight above (render/lit/enemies.ts), turned as any unit; its lane is render/views/laserLanes.ts',
   command: "its mast lamp is its art's (`EnemyArt.blink`); its rank is render/views/commandView.ts",
   shield: 'its arm and plate are its turret, turned as any turret',
   boat: "its bow wave, its wake, its dimming under a bridge's deck, and its going down in deep water are its art's (`EnemyArt.afloat`), drawn for any unit whose art has one",

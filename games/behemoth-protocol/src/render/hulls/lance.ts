@@ -10,14 +10,13 @@ import { down, fore, up, type Layout } from '../depotProfile/layout';
 import { Mask } from '../depotProfile/raster';
 import type { Pose } from '../interp';
 import { canvasTexture } from '../painter';
-import { PAL } from '../palette';
-import { BH, css, derive, makeHeatMask, makeStub, makeTreadSheet, makeTreadWreck, makeWear, pixelsOf, shape, TURRET_BARREL } from '../oldPictures/placeholder';
+import { BH, TURRET_BARREL } from '../oldPictures/placeholder';
 import { addonDef } from '../../sim/depot';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
 import { lightPilot } from '../light/lightSwitch';
 import { lance as LIT } from '../lit/heights/lance';
 import { behemoth as CLASS2 } from '../lit/heights/behemoth';
-import { kitImages, kitSchematic, paintKit } from './amphib';
+import { kitImages, kitSchematic } from './amphib';
 import { GunRig } from './gunRig';
 import type { Ground, HullArt, HullView, Muzzle, Schematic } from './types';
 
@@ -25,8 +24,8 @@ import type { Ground, HullArt, HullView, Muzzle, Schematic } from './types';
  * The Lance's art (SPEC §5.5, §11.2): seen from above, one triangle. A broad stern, and two long
  * straight faces from its corners to a point at the prow, split down a lit ridge; the guns ride the
  * faces and the casemate sits on the centerline; the tread pods are tucked under the stern, showing
- * only where they run out behind it. Its textures (`ln_*`), its battle view, the HUD's schematic,
- * and the depot's exploded view.
+ * only where they run out behind it. Its battle view, the HUD's schematic, and the depot's exploded
+ * view; its pictures (`ln_*`) are the lit ones (render/lit/hulls/lance.ts), but for an empty heat mask (`textures`).
  */
 
 /** The hull texture: 64 long (x = hull x + 32), the stern 41 across, the nose a point. */
@@ -53,142 +52,13 @@ export function halfW(x: number): number {
   return x < 1.5 ? Math.min(face, HULL.stern - (1.5 - x) * 2) : face;
 }
 
+/**
+ * Its own picture with no lit one: a main gun on its casemate's mount that never glows with heat (the
+ * missile's: its heat starts past its barrel's end) has an empty heat mask, made at the size of the
+ * casemate's barrel (the barrel run out from the mount's middle), because its gun rig draws one.
+ */
 function textures(scene: Phaser.Scene): void {
-  const { w, h } = HULL;
-  const cy = h / 2;
-  const inHull = (x: number, y: number) => Math.abs(y + 0.5 - cy) <= halfW(x + 0.5);
-  const inside = (x: number, y: number) => Math.abs(y + 0.5 - cy) <= halfW(x + 0.5) - 1;
-  const upper = (y: number) => y + 0.5 < cy;
-  canvasTexture(scene, 'ln_hull', w, h, (p) => {
-    // Lit from the top of the screen: the left face brighter, the right one in shade, a ridge between.
-    shape(p, w, h, inHull, PAL.outline, (_x, y) => (upper(y) ? PAL.steelMid : PAL.steel));
-    for (let x = STERN; x < w; x++) {
-      for (let y = 0; y < h; y++) if (inside(x, y) && upper(y) && x > 12) p.px(x, y, PAL.steelHi);
-      if (x > 12 && inside(x, cy - 1)) p.px(x, cy - 1, PAL.steelGlint);
-      if (x > 12 && inside(x, cy)) p.px(x, cy, PAL.steelDark);
-    }
-    // A plate seam three in from each face, lit on its inner side, the length of the hull.
-    for (let x = STERN + 1; x < w - 6; x++) {
-      const off = Math.round(halfW(x + 0.5) - 3);
-      if (off < 2) continue;
-      p.px(x, Math.floor(cy - off), PAL.steelDark);
-      p.px(x, Math.floor(cy - off) + 1, PAL.steelGlint);
-      p.px(x, Math.floor(cy + off), PAL.steelDark);
-    }
-    // Seams across each face where the front plate meets the flank plate, and the stern band's edge.
-    for (const x0 of [FRONT, STERN]) {
-      for (let y = 1; y < h - 1; y++) {
-        if (!inside(x0, y) || (x0 === FRONT && Math.abs(y + 0.5 - cy) < halfW(x0 + 0.5) - 5)) continue;
-        p.px(x0, y, PAL.steelDark);
-        if (inside(x0 + 1, y)) p.px(x0 + 1, y, PAL.steelGlint);
-      }
-    }
-    // The aft deck between the faces: a flat panel, vents either side of the spine.
-    for (let x = STERN + 2; x < 13; x++) for (let y = 0; y < h; y++) if (inside(x, y) && Math.abs(y + 0.5 - cy) < halfW(x + 0.5) - 4) p.px(x, y, upper(y) ? PAL.steelMid : PAL.steel);
-    for (let x = 6; x < 18; x += 3) for (const y of [cy - 9, cy - 8, cy + 7, cy + 8]) if (inside(x, y)) p.px(x, y, PAL.steelDark);
-    // The reactor's housing aft (its glow is a sprite).
-    p.disc(11, cy, 5.5, PAL.outline);
-    p.disc(11, cy, 4.5, PAL.steelDark);
-    // Power conduits up each face inside its seam, from the reactor to the prow.
-    for (let x = 16; x < w - 8; x++) {
-      if (x % 6 === 5) continue;
-      const off = Math.round(halfW(x + 0.5) - 5);
-      if (off < 2) continue;
-      p.px(x, Math.floor(cy - off), PAL.glowDim);
-      p.px(x, Math.floor(cy + off), PAL.glowDim);
-    }
-    // The left face's edge catches the light.
-    for (let x = 1; x < w - 1; x++) {
-      const top = Math.ceil(cy - halfW(x + 0.5));
-      if (inside(x, top + 1)) p.px(x, top + 1, PAL.steelGlint);
-    }
-    // Sensor eyes either side of the ridge, behind the prow.
-    for (const y of [cy - 3, cy + 2]) {
-      p.px(w - 16, y, PAL.glow);
-      p.px(w - 17, y, PAL.glowDim);
-    }
-  });
-
-  // The plates: each face's front plate (ahead of FRONT), each face's flank plate (the strip along
-  // the face behind it), and the stern band.
-  const strip = (x: number, y: number) => Math.abs(y + 0.5 - cy) >= halfW(x + 0.5) - 5;
-  const front = (x: number) => x > FRONT;
-  const flank = (x: number, y: number) => x >= STERN && x <= FRONT && strip(x, y);
-  derive(scene, 'ln_hull', 'ln_plate_frontLeft', (x, y, c) => (front(x) && upper(y) ? css(c) : null));
-  derive(scene, 'ln_hull', 'ln_plate_frontRight', (x, y, c) => (front(x) && !upper(y) ? css(c) : null));
-  derive(scene, 'ln_hull', 'ln_plate_left', (x, y, c) => (flank(x, y) && upper(y) ? css(c) : null));
-  derive(scene, 'ln_hull', 'ln_plate_right', (x, y, c) => (flank(x, y) && !upper(y) ? css(c) : null));
-  derive(scene, 'ln_hull', 'ln_plate_rear', (x, _y, c) => (x < STERN ? css(c) : null));
-
-  // Wear on each plate's face.
-  const hull = pixelsOf(scene, 'ln_hull');
-  const opaque = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && hull.data[(y * w + x) * 4 + 3]! > 0;
-  const face = (x: number, y: number) => opaque(x, y) && opaque(x - 1, y) && opaque(x + 1, y) && opaque(x, y - 1) && opaque(x, y + 1);
-  makeWear(scene, 'ln_wear_frontLeft', w, h, (x, y) => face(x, y) && x > FRONT + 1 && upper(y), 5, 41);
-  makeWear(scene, 'ln_wear_frontRight', w, h, (x, y) => face(x, y) && x > FRONT + 1 && !upper(y), 5, 44);
-  makeWear(scene, 'ln_wear_left', w, h, (x, y) => face(x, y) && flank(x, y) && x > STERN && upper(y), 3, 45);
-  makeWear(scene, 'ln_wear_right', w, h, (x, y) => face(x, y) && flank(x, y) && x > STERN && !upper(y), 3, 46);
-  makeWear(scene, 'ln_wear_rear', w, h, (x, y) => face(x, y) && x < STERN, 2, 42);
-
-  // Its tread pods and their wreck, and the outboard pods'.
-  makeTreadSheet(scene, 'ln_tread', TREAD.w, TREAD.h, BH.tread.frames);
-  makeTreadWreck(scene, 'ln_tread', TREAD.w, TREAD.h);
-  makeTreadSheet(scene, 'ln_tread_outer', OUTER.w, OUTER.h, BH.tread.frames);
-  makeTreadWreck(scene, 'ln_tread_outer', OUTER.w, OUTER.h);
-  paintKit(scene, [TREAD.w, OUTER.w]);
-
-  // The prow: a heavy chevron blade over the nose, its edge lit, riveted along its back.
-  canvasTexture(scene, 'ln_prow', PROW.w, PROW.h, (p) => {
-    const c = PROW.h / 2;
-    // A shade outside the faces' slope, so the blade sits over the hull's edge.
-    const reach = (x: number) => 0.8 + (PROW.w - x) * (HULL.stern / HULL.w) + 0.6;
-    const blade = (x: number, y: number) => {
-      const d = Math.abs(y + 0.5 - c);
-      return d <= reach(x + 0.5) && d >= reach(x + 0.5) - 2.6;
-    };
-    shape(p, PROW.w, PROW.h, blade, PAL.outline, (x, y) => (Math.abs(y + 0.5 - c) >= reach(x + 0.5) - 1.2 ? PAL.steelGlint : y < c ? PAL.steelMid : PAL.steelDark));
-    for (const x of [2, 6, 10]) {
-      const d = Math.round(reach(x + 0.5) - 2);
-      if (blade(x, c - d - 1)) p.px(x, c - d - 1, PAL.steelHi);
-      if (blade(x, c + d)) p.px(x, c + d, PAL.steelHi);
-    }
-  });
-  makeStub(scene, 'ln_prow', 71, Infinity, 0.25);
-
-  // The casemate: a low faceted housing, the gun's port at its front.
-  canvasTexture(scene, 'ln_casemate', CASEMATE.w, CASEMATE.h, (p) => {
-    const cw = CASEMATE.w;
-    const ch = CASEMATE.h / 2;
-    const half = (x: number) => (x < 3 ? ch - 3 + x : x > cw - 5 ? ch - (x - (cw - 5)) : ch);
-    shape(p, cw, CASEMATE.h, (x, y) => Math.abs(y + 0.5 - ch) <= half(x + 0.5), PAL.outline, (_x, y) => (y < ch - 1 ? PAL.steelHi : y < ch + 1 ? PAL.steelMid : PAL.steel));
-    for (let y = 3; y < CASEMATE.h - 3; y++) p.px(4, y, PAL.steelDark);
-    p.rect(cw - 4, ch - 2, 2, 4, PAL.outline);
-    p.px(2, ch - 3, PAL.glow);
-    p.px(2, ch + 2, PAL.glow);
-  });
-
-  // Any main gun on a mount of its own (the casemate): its turret barrel, run out from the pivot at
-  // the middle of the texture (`GunRig` turns own mounts round their middle), with its stub and heat.
-  Object.entries(TURRET_BARREL).forEach(([id, barrel], i) => {
-    const key = `wpn_${id}`;
-    if (!barrel || scene.textures.exists(key)) return;
-    const half = barrel.w + 2;
-    const src = pixelsOf(scene, barrel.key);
-    canvasTexture(scene, key, half * 2, barrel.h, (p) => {
-      for (let y = 0; y < barrel.h; y++) {
-        for (let x = 0; x < barrel.w; x++) {
-          const k = (y * barrel.w + x) * 4;
-          if (src.data[k + 3] === 0) continue;
-          p.px(half + 2 + x, y, css([src.data[k]!, src.data[k + 1]!, src.data[k + 2]!, src.data[k + 3]!]));
-        }
-      }
-      // The mantlet round the pivot.
-      p.rect(half - 2, 0, 4, barrel.h, PAL.outline);
-      p.rect(half - 1, 1, 2, barrel.h - 2, PAL.steelMid);
-    });
-    makeStub(scene, key, 72 + i, half + 2 + barrel.stub);
-    makeHeatMask(scene, key, half * 2, half + 2 + barrel.heatFrom);
-  });
+  for (const [id, barrel] of Object.entries(TURRET_BARREL)) if (barrel && barrel.heatFrom >= barrel.w) canvasTexture(scene, `wpn_${id}_heat`, (barrel.w + 2) * 2, barrel.h, () => {});
 }
 
 /**

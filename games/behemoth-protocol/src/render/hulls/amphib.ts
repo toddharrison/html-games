@@ -1,16 +1,12 @@
 import type Phaser from 'phaser';
 import type { Box } from '../depotProfile/raster';
-import { canvasTexture } from '../painter';
-import { PAL } from '../palette';
-import { shape } from '../oldPictures/placeholder';
 
 /**
  * The amphibious kit's art (SPEC §5.5, §15 "The amphibious kit (Dec 26)"), on every hull on treads:
  * a float laid along the outer edge of each side's outermost tread pods (the outboard ones when
  * they're fitted), and a screw's housing over the rear end of each side's aftmost one. Small, in the
- * hull's own steel, so the hull reads as the same hull. Its old pictures are painted here and called
- * from each tracked hull's `textures`; its lit pictures are the `addons` family's
- * (render/lit/addons.ts), from the same shapes below.
+ * hull's own steel, so the hull reads as the same hull. Its pictures are the `addons` family's
+ * lit ones (render/lit/addons.ts), from the shapes below.
  */
 
 /**
@@ -48,24 +44,6 @@ export function screwInside(x: number, y: number): boolean {
 
 /** The housing's mouth, seen from above between its two walls, and the screw's blades edge on across it. */
 export const SCREW_MOUTH = { x: 1, y: 2, w: 3, h: 3, blade: 2 } as const;
-
-/** Paints the kit's old pictures: a float for each pod length given, and the screw's housing. A length painted twice is the same picture. */
-export function paintKit(scene: Phaser.Scene, podWidths: readonly number[]): void {
-  for (const podW of podWidths) {
-    const { key, w } = floatOf(podW);
-    const h = KIT.float.proud + 1;
-    canvasTexture(scene, key, w, h, (p) => {
-      shape(p, w, h, floatInside(w), PAL.outline, (x, y) => (strapAt(w, x) ? PAL.steelDark : y === 1 ? PAL.steelHi : PAL.steel));
-    });
-  }
-  const { w, h } = KIT.screw;
-  const m = SCREW_MOUTH;
-  canvasTexture(scene, SCREW_KEY, w, h, (p) => {
-    shape(p, w, h, screwInside, PAL.outline, (_, y) => (y === 1 ? PAL.steelHi : PAL.steel));
-    p.rect(m.x, m.y, m.w, m.h, PAL.steelDark);
-    p.rect(m.blade, m.y, 1, m.h, PAL.steelHi);
-  });
-}
 
 /** A tread pod as a hull's view places it: its centre (y signed by its side) and its texture's size. */
 export interface KitPod {

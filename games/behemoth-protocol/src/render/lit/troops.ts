@@ -11,8 +11,8 @@ import type { Entry, LitFamily } from './family';
  * every material one colour, the outline kept, and the shape in the heights; no lit helmet, no
  * shaded flank. A soldier is stage 1's (render/lit/enemies.ts `squad`): shoulders round the edge,
  * lower at the corners, the helmet in the middle. Every squad has one frame a soldier left, the
- * soldiers where the old frames have them (the old art does not export its tables of where: they
- * are copied here, and tests/render/lit/troops.test.ts holds every picture to the old one's outline).
+ * soldiers where the old frames had them (the old art never exported its tables of where: they
+ * are copied here).
  */
 
 const OUT = PAL.outline;
@@ -63,7 +63,7 @@ function fallenRifleman(): LitPicture {
 
 // ── Ski troops ───────────────────────────────────────────────────────────────────────────────
 
-/** Skiers' places in a frame (the old art's `SKIERS`), in the order they fall. */
+/** Skiers' places in a frame (as the old art's), in the order they fall. */
 const SKIERS = [
   [1, 1],
   [7, 5],
@@ -92,7 +92,7 @@ function skiTroops(count: number): LitPicture {
 
 // ── The heavy weapons team ───────────────────────────────────────────────────────────────────
 
-/** The team's places (the old art's `TEAM`), the gunner last to fall. */
+/** The team's places (as the old art's), the gunner last to fall. */
 const TEAM = [
   [1, 9],
   [1, 2],
@@ -118,21 +118,21 @@ function weaponsTeam(count: number): LitPicture {
 
 // ── Sappers ──────────────────────────────────────────────────────────────────────────────────
 
-/** The team's places on the ground (the old art's `SAPPERS`), the two riflemen first to fall, the carrier last. */
+/** The team's places on the ground (as the old art's), the two riflemen first to fall, the carrier last. */
 const SAPPERS = [
   [0, 1],
   [0, 9],
   [11, 5],
   [7, 5],
 ] as const;
-/** Kneeling at a component, the case in front of them (`SAPPERS_SETTING`). */
+/** Kneeling at a component, the case in front of them (the old art's places). */
 const SETTING = [
   [1, 1],
   [1, 9],
   [5, 10],
   [4, 5],
 ] as const;
-/** The climb's figures, in a file along the hull's side (`SAPPERS_CLIMBING`). */
+/** The climb's figures, in a file along the hull's side (the old art's places). */
 const CLIMBING = [
   [2, 1],
   [2, 16],

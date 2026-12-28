@@ -24,7 +24,7 @@ const M = HEIGHTS.monolith;
 const T = HEIGHTS.monolithTread;
 const B = HEIGHTS.monolithBay;
 
-// The old art's measurements it does not export (render/oldPictures/monolithArt.ts): change one there and change it here.
+// The old art's measurements, which render/oldPictures/monolithArt.ts never exported: kept here, the drawing's own.
 /** The prow line's row: the teeth stand ahead of it. */
 const LINE = MONO.teeth;
 /** The crest, where the glacis meets the deck, and the deck's first row. */

@@ -18,7 +18,7 @@ import { hex, PAL } from '../palette';
 import { hullToSim } from '../effects/statusFx';
 
 /**
- * Sappers as drawn (SPEC §7.5; the textures are `makeSappers` in render/oldPictures/placeholder.ts): the team on the
+ * Sappers as drawn (SPEC §7.5; the pictures are render/lit/troops.ts'): the team on the
  * ground with its charge, climbing the hull's side, crossing its deck, and working at a component;
  * the charge set on the hull with its lamp blinking down the fuse; and the charge laid on the
  * ground, marked with the swept mine's ring at the size of its blast.
@@ -173,7 +173,7 @@ export class ChargeViews {
     while (this.onHull.length < set.length) {
       const img = this.scene.add.image(0, 0, 'sap_charge').setDepth(HULL_CHARGE_DEPTH);
       // Under the light it stands on the deck of the hull it is set on.
-      lightPilot()?.rides(img, BOARDING[w.behemoth.chassis.id].deck);
+      lightPilot()!.rides(img, BOARDING[w.behemoth.chassis.id].deck);
       this.onHull.push(img);
     }
     this.onHull.forEach((img, i) => {

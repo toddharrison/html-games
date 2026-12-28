@@ -5,7 +5,7 @@ import { dome, paint, type LitPainter, type LitPicture } from './picture';
 
 /**
  * Every weapon mount in `MOUNT_ART` as a lit picture (`wpn_<id>`), each the old one's shape and size
- * (render/oldPictures/placeholder.ts `makeMounts`), standing on the deck as stage 1's four do: a housing to
+ * (the old art: render/lit/index.ts), standing on the deck as stage 1's four do: a housing to
  * `mount`, a gun to `gun`, a round mount a dome from the deck to the mount's top. One gunmetal
  * (`steelMid`) for the steel; lenses, coils, warheads, a fuel tank's rust, and a dark recess keep
  * their colours. Part of the `behemoth` family (render/lit/behemoth.ts), which derives their stubs

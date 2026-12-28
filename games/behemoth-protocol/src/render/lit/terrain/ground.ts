@@ -11,8 +11,8 @@ import { derive, paint, type LitPicture } from '../picture';
 /**
  * The tiles that are the ground's own surface, as lit pictures (SPEC §11.5), in every biome and look:
  * water's and the shallows' ripples, ice, thin ice whole and cracked, a dry wadi's bed, and glass,
- * with the rounded-corner frames of ice and thin ice. Each is the old frame (render/oldPictures/tileArt.ts
- * `drawTile`) at its seed, its pixels where they were, with its painted glints left out: ice's and
+ * with the rounded-corner frames of ice and thin ice. Each is the old frame (the old art:
+ * render/lit/index.ts) at its seed, its pixels where they were, with its painted glints left out: ice's and
  * glass's long pale streaks, and the wadi's lit pebbles (the stone's own colour now). Ripples, foam,
  * bubbles, and cracks are the surface's own and stay, as colour.
  *

@@ -10,9 +10,7 @@ import { down, fore, up, type Layout } from '../depotProfile/layout';
 import { Mask } from '../depotProfile/raster';
 import { DIAG, levelOf, TONES } from '../depotProfile/style';
 import type { Pose } from '../interp';
-import { canvasTexture, type Painter } from '../painter';
-import { PAL } from '../palette';
-import { css, derive, makeWear, pixelsOf, shape } from '../oldPictures/placeholder';
+import { canvasTexture } from '../painter';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
 import { lightPilot } from '../light/lightSwitch';
 import { strider as LIT } from '../lit/heights/strider';
@@ -120,169 +118,14 @@ export const SEAMS = [12, 21, 31] as const;
 /** Rows of the body's edge the flank wear covers. */
 export const FLANK_ROWS = 5;
 
+/** Its own picture with no lit one: a footprint pressed into the ground (`st_foot`), a flat stain the light leaves as it is. */
 function textures(scene: Phaser.Scene): void {
-  const { w, h } = ST.body;
-  const cy = h / 2;
-  const hx = (x: number) => x + w / 2;
-  const hy = (y: number) => y + cy;
-  const body = (x: number, y: number) => Math.abs(y + 0.5 - cy) <= halfW(x + 0.5);
-  canvasTexture(scene, 'st_hull', w, h, (p) => {
-    shape(p, w, h, body, PAL.outline, (_x, y) => (y < cy ? PAL.steelMid : PAL.steel));
-    const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && Math.abs(y + 0.5 - cy) <= halfW(x + 0.5) - 1;
-    // Spine ridge.
-    for (let x = 16; x < w - 3; x++) {
-      if (inside(x, cy - 1)) p.px(x, cy - 1, PAL.steelHi);
-      if (inside(x, cy)) p.px(x, cy, PAL.steelMid);
-    }
-    // Chevron facet seams, lit on the leading edge.
-    for (const x0 of SEAMS) {
-      for (let y = 1; y < h - 1; y++) {
-        const x = seamAt(x0, y);
-        if (!inside(x, y) || Math.abs(y + 0.5 - cy) < 1.5) continue;
-        p.px(x, y, PAL.steelDark);
-        if (inside(x + 1, y)) p.px(x + 1, y, PAL.steelHi);
-      }
-    }
-    // The head's edge lit, and its sensor eyes.
-    for (let x = 30; x < w - 1; x++) {
-      const top = Math.ceil(cy - halfW(x + 0.5));
-      if (inside(x, top + 1)) p.px(x, top + 1, PAL.steelGlint);
-    }
-    for (const y of [cy - 3, cy + 2]) {
-      p.disc(hx(17), y + 0.5, 1.6, PAL.outline);
-      p.px(hx(17), y, PAL.glow);
-    }
-    // The hip knuckles at the body's corners, where the legs hang.
-    for (const c of CORNERS) {
-      const k = knuckle(c);
-      p.disc(hx(k.x), hy(k.y), 2.6, PAL.outline);
-      p.disc(hx(k.x), hy(k.y), 1.8, PAL.steelDark);
-      p.px(Math.floor(hx(k.x)), Math.floor(hy(k.y)), PAL.glowDim);
-    }
-    // The reactor's housing at the stern (its glow is a sprite), and the deck bay's well ahead of it.
-    p.disc(hx(ST.glowX) + 0.5, cy, 3.2, PAL.outline);
-    p.disc(hx(ST.glowX) + 0.5, cy, 2.4, PAL.steelDark);
-    // Power conduits forward from the reactor to the hips and the head.
-    for (let x = 6; x < 33; x++) {
-      if (x % 6 === 5) continue;
-      p.px(x, cy - 6, PAL.glowDim);
-      p.px(x, cy + 5, PAL.glowDim);
-    }
-  });
-
-  // The plates: the head ahead of the front seam (split at the centerline), the stern behind a
-  // curved seam round the reactor.
-  const front = (x: number, y: number) => x > seamAt(SEAMS[2], y);
-  const rear = (x: number, y: number) => x < 7 - Math.abs(y + 0.5 - cy) * 0.3;
-  const leftHalf = (y: number) => y + 0.5 < cy;
-  derive(scene, 'st_hull', 'st_plate_frontLeft', (x, y, c) => (front(x, y) && leftHalf(y) ? css(c) : null));
-  derive(scene, 'st_hull', 'st_plate_frontRight', (x, y, c) => (front(x, y) && !leftHalf(y) ? css(c) : null));
-  derive(scene, 'st_hull', 'st_plate_rear', (x, y, c) => (rear(x, y) ? css(c) : null));
-  const hull = pixelsOf(scene, 'st_hull');
-  const opaque = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && hull.data[(y * w + x) * 4 + 3]! > 0;
-  const face = (x: number, y: number) => opaque(x, y) && opaque(x - 1, y) && opaque(x + 1, y) && opaque(x, y - 1) && opaque(x, y + 1);
-  makeWear(scene, 'st_wear_frontLeft', w, h, (x, y) => face(x, y) && x > seamAt(SEAMS[2], y) + 1 && leftHalf(y), 3, 51);
-  makeWear(scene, 'st_wear_frontRight', w, h, (x, y) => face(x, y) && x > seamAt(SEAMS[2], y) + 1 && !leftHalf(y), 3, 54);
-  makeWear(scene, 'st_wear_rear', w, h, (x, y) => face(x, y) && rear(x - 1, y), 3, 52);
-  // The flanks' wear is along the body's edge between the hips (the right one is this flipped).
-  makeWear(scene, 'st_wear_flank', w, FLANK_ROWS, (x, y) => x >= 9 && x < 30 && y >= 1 && y < FLANK_ROWS - 1, 4, 53);
-
-  legTextures(scene);
-
-  // The deck bay's hatch: an open well (empty), a lid with its module's light (full), charred (wrecked).
-  const n = ST.hatch;
-  const sheet = canvasTexture(scene, 'st_hatch', n * 3, n, (p) => {
-    for (let f = 0; f < 3; f++) {
-      p.ox = f * n;
-      p.rect(0, 0, n, n, PAL.outline);
-      if (f === 0) {
-        p.rect(1, 1, n - 2, n - 2, PAL.hole);
-        p.rect(1, 1, n - 2, 1, PAL.steelDark);
-      } else if (f === 1) {
-        p.rect(1, 1, n - 2, n - 2, PAL.steelMid);
-        p.rect(1, 1, n - 2, 1, PAL.steelHi);
-        p.rect(2, 3, n - 4, 1, PAL.glow);
-      } else {
-        p.rect(1, 1, n - 2, n - 2, PAL.ash);
-        p.px(2, 2, PAL.hole);
-        p.px(4, 4, PAL.hole);
-        p.px(3, 5, PAL.ashLight);
-      }
-    }
-  });
-  for (let f = 0; f < 3; f++) sheet.add(f, 0, f * n, 0, n, n);
-
-  // A footprint: a round pad and three toes ahead, pressed into the ground.
   canvasTexture(scene, 'st_foot', 5, 5, (p) => {
     const c = 'rgba(30,26,16,0.42)';
     p.rect(0, 1, 3, 3, c);
     p.px(3, 0, c);
     p.px(4, 2, c);
     p.px(3, 4, c);
-  });
-}
-
-/**
- * A thick line between two texture points: every pixel whose center is within `r` of it, so a plate
- * and its outline drawn along the same line share a center line and the outline shows evenly on both sides.
- */
-function limb(p: Painter, x0: number, y0: number, x1: number, y1: number, r: number, color: string): void {
-  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2));
-  for (let i = 0; i <= n; i++) p.disc(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n, r, color);
-}
-
-/**
- * The fore-left leg's sheet: every place along its stride, planted (a shadow under the foot) and
- * lifted (the knee and foot raised, out from the body), sound and damaged (scorched plating, a bent
- * shin, the knee's actuator amber); and its wreck, folded up against the hip, charred.
- */
-function legTextures(scene: Phaser.Scene): void {
-  const { w, h } = LEG_SHEET;
-  // Hull space to the sheet.
-  const sheetAt = (q: { x: number; y: number }) => ({ x: q.x - LEG_SHEET.x, y: q.y - LEG_SHEET.y });
-  const frames = LEG_STATES * 2 * OFFSETS.length;
-  const sheet = canvasTexture(scene, 'st_leg', w * frames, h, (p) => {
-    for (let state = 0; state < LEG_STATES; state++) {
-      for (const lifted of [false, true]) {
-        for (const off of OFFSETS) {
-          p.ox = legFrame(state, lifted, off) * w;
-          const j = legJoints(lifted, off);
-          const [hip, knee, foot] = [sheetAt(j.hip), sheetAt(j.knee), sheetAt(j.foot)];
-          // The damaged shin is bent at its middle.
-          const mid = { x: (knee.x + foot.x) / 2 + (state ? 1 : 0), y: (knee.y + foot.y) / 2 + (state ? 1 : 0) };
-          // Seen from above, lowest first: the shin and its foot, then the thigh over them and the
-          // knee on top. A piece's outlines, then its plating over them on the same center lines.
-          if (!lifted) p.disc(foot.x, foot.y, 2.9, 'rgba(0,0,0,0.35)');
-          p.disc(foot.x, foot.y, 2.3, PAL.outline);
-          limb(p, knee.x, knee.y, mid.x, mid.y, 1.5, PAL.outline);
-          limb(p, mid.x, mid.y, foot.x, foot.y, 1.5, PAL.outline);
-          limb(p, knee.x, knee.y, mid.x, mid.y, 0.5, PAL.steel);
-          limb(p, mid.x, mid.y, foot.x, foot.y, 0.5, PAL.steel);
-          p.disc(foot.x, foot.y, 1.5, lifted ? PAL.steelHi : PAL.steel);
-          if (state) p.px(Math.floor(mid.x), Math.floor(mid.y), PAL.hole);
-          limb(p, hip.x, hip.y, knee.x, knee.y, 2.1, PAL.outline);
-          limb(p, hip.x, hip.y, knee.x, knee.y, 1.1, state ? PAL.steel : PAL.steelMid);
-          if (state) p.px(Math.floor((hip.x + knee.x) / 2), Math.floor((hip.y + knee.y) / 2), PAL.ash);
-          p.disc(knee.x, knee.y, 2.3, PAL.outline);
-          p.disc(knee.x, knee.y, 1.5, lifted ? PAL.steelHi : PAL.steelMid);
-          p.px(Math.floor(knee.x), Math.floor(knee.y), state ? PAL.amber : PAL.glow);
-        }
-      }
-    }
-  });
-  for (let i = 0; i < frames; i++) sheet.add(i, 0, i * w, 0, w, h);
-
-  // Lost: the leg folded up under the hip, the shin hanging back along the body, charred.
-  canvasTexture(scene, 'st_leg_wreck', w, h, (p) => {
-    const hip = sheetAt(HIP);
-    const knee = sheetAt({ x: HIP.x + 3, y: HIP.y - 5 });
-    const foot = sheetAt({ x: HIP.x - 1, y: HIP.y - 4 });
-    limb(p, hip.x, hip.y, knee.x, knee.y, 2.1, PAL.outline);
-    limb(p, knee.x, knee.y, foot.x, foot.y, 1.5, PAL.outline);
-    limb(p, hip.x, hip.y, knee.x, knee.y, 1.1, PAL.ashLight);
-    limb(p, knee.x, knee.y, foot.x, foot.y, 0.5, PAL.ash);
-    p.px(Math.floor(knee.x), Math.floor(knee.y), PAL.hole);
-    p.px(Math.floor(foot.x), Math.floor(foot.y), PAL.steelDark);
   });
 }
 

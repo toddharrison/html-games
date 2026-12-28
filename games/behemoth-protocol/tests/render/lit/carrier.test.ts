@@ -5,7 +5,7 @@ import { hullLampsOf, type LitPicture } from '../../../src/render/lit';
 import { BASE_FRAME, matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { FAMILY } from '../../../src/render/lit/hulls/carrier';
-import { hashOf, oldArt, oldPicture } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import { TR } from '../../../src/render/oldPictures/placeholder';
 import { ARMOR_STAGES } from '../../../src/render/effects/statusFx';
 import { ENEMY_TONES, hexOf, opaque, top } from './support';
@@ -27,29 +27,15 @@ const pic = (name: string): LitPicture => {
   if (!p) throw new Error(`no lit picture ${name}`);
   return p;
 };
-const OLD = [...oldArt()]
-  .filter(([key]) => matches('cv_*', key))
-  .flatMap(([key, tex]) => (tex.frames.size ? [...tex.frames.keys()].map((f) => ({ name: `${key}#${f}`, key, frame: f as string | undefined })) : [{ name: key, key, frame: undefined }]));
+/** Whether a key is one of the family's own. */
+const ITS = (key: string): boolean => matches('cv_*', key);
 
 describe('the Carrier as lit pictures', () => {
-  it('redraws every old picture it owns, frame by frame, and nothing the old art lacks: its pending list is empty', () => {
+  it('draws every picture of its own, frame by frame, and its pending list is empty', () => {
     expect(FAMILY.pending).toEqual([]);
-    expect(OLD.filter(({ name }) => !OWN.has(name)).map((o) => o.name)).toEqual([]);
-    const names = new Set(OLD.map((o) => o.name));
-    expect([...OWN.keys()].filter((n) => !names.has(n))).toEqual([]);
+    expect(OWN.size).toBe(19);
+    expect([...OWN.keys()].filter((n) => !ITS(n.split('#')[0]!))).toEqual([]);
     expect(BASE_FRAME).toBe('__BASE');
-  });
-
-  it('draws each picture where the old one is (wear aside), but for one stray pixel the old deck paints off its bow', () => {
-    const wrong: string[] = [];
-    // The old art lays the first bay's right landing tick at (54, 2), a pixel outside the deck's bow: not carried over.
-    const stray = 2 * 62 + 54;
-    for (const { name, key, frame } of OLD) {
-      const [mine, old] = [pic(name), oldPicture(oldArt().get(key)!, frame)!];
-      if (mine.w !== old.w || mine.h !== old.h) wrong.push(`${name}: ${mine.w}x${mine.h}, old ${old.w}x${old.h}`);
-      else if (!key.startsWith('cv_wear_') && opaque(mine).join() !== opaque(old).filter((i) => i !== stray || !['cv_hull', 'cv_plate_frontLeft'].includes(key)).join()) wrong.push(name);
-    }
-    expect(wrong).toEqual([]);
   });
 
   it('cuts every plate from the deck, at its heights, and lays its wear on it, stage by stage', () => {

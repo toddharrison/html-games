@@ -17,14 +17,14 @@ export const BASE_FRAME = '__BASE';
 /** A boot texture key and what it holds: one picture, a sheet of numbered frames (`0`, `1`, …), or named frames. */
 export type Entry = readonly [key: string, pictures: LitPicture | readonly LitPicture[] | ReadonlyMap<string, LitPicture>];
 
-/** A family's frames on the two terrain sheets of one biome and look, by the old sheets' frame names. */
+/** A family's frames on the two terrain sheets of one biome and look, by the sheets' frame names (render/views/tileFrames.ts). */
 export interface SheetFrames {
   readonly tiles?: ReadonlyMap<string, LitPicture>;
   readonly clumps?: ReadonlyMap<string, LitPicture>;
 }
 
 /**
- * A sheet of a family's own for one biome and look, which no old picture stands behind (a texture
+ * A sheet of a family's own for one biome and look, on no boot texture or terrain sheet (a texture
  * the light pilot makes, `LightPilot.swap`): its texture's key (`lit_…`), its frames, and how a
  * frame is lit once (render/lit/once.ts): with its edge repeated, a tile that joins its neighbours,
  * or with nothing past it, a thing alone.
@@ -59,7 +59,7 @@ export interface LitFamily {
   sheets?(biome: BiomeId, look: Look, pal: Pal): SheetFrames;
   /**
    * Its sheets of its own for a biome in a look (`OwnSheet`), made the first time they are asked
-   * for and kept: pictures no old picture stands behind, which the pilot puts on textures of their
+   * for and kept: pictures on no boot texture or terrain sheet, which the pilot puts on textures of their
    * own for a battle in that look, and the picture desk, the contact sheets, and the tests read here.
    */
   own?(biome: BiomeId, look: Look): readonly OwnSheet[];
@@ -71,16 +71,16 @@ export interface LitFamily {
   readonly overlays?: readonly string[];
   /** By chassis, where that hull's spotlights sit (render/light/lights.ts `lampLights`). */
   readonly hullLamps?: Readonly<Partial<Record<ChassisId, HullLamps>>>;
-  /** Patterns (`matches`) for the old pictures it is still to redraw. Empty when it is done. */
+  /** Patterns (`matches`) for pictures a battle draws that it is still to make. Empty when it is done. */
   readonly pending: readonly string[];
-  /** Patterns for the old pictures of its own that it leaves without a lit picture on purpose, each with the reason. */
+  /** Patterns for the textures of its own that it leaves without a lit picture on purpose, each with the reason. */
   readonly exempt: Readonly<Record<string, string>>;
 }
 
 const compiled = new Map<string, RegExp>();
 
 /**
- * Whether a pattern names an old picture. A pattern is a boot texture key (`ht_body`: the texture,
+ * Whether a pattern names a picture. A pattern is a boot texture key (`ht_body`: the texture,
  * and every frame of it if it is a sheet), a key and one frame (`bh_tread#2`), or a frame of a
  * terrain sheet in any biome and look (`tiles#forest_floor*`, `clumps#t.palm.*`); `*` stands for any
  * run of characters. The whole name must match: `bh_tread` does not name `bh_tread_outer`.

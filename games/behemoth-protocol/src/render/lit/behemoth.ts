@@ -12,8 +12,8 @@ import { wearSheet } from './hulls/shared';
  * The Class II and the hull parts every hull shares as lit pictures (SPEC §11.5): the hull and the
  * plates cut from it, their wear, the tread pods (built in and outboard) and their wrecks, the track
  * thrown and shed, the three turrets, every main gun's barrel, every weapon mount (render/lit/mounts.ts),
- * and each one's charred stub and heat mask, derived from the new pictures as the old art derives
- * them from its own (render/oldPictures/placeholder.ts `makeStatusArt`, render/hulls/class2.ts). One gunmetal for
+ * and each one's charred stub and heat mask, derived from the lit pictures as the old art
+ * derived them from its own (render/lit/index.ts). One gunmetal for
  * all the steel (`steelMid`), the outline kept, and every facet, ridge, and chamfer a height. Each
  * stands as on the Class II's deck; another hull's view rides them by its deck's difference
  * (render/hulls/gunRig.ts).
@@ -22,7 +22,7 @@ import { wearSheet } from './hulls/shared';
 const H = HEIGHTS.behemoth;
 const STEEL: string = PAL.steelMid;
 
-/** Burnt metal, darkest to lightest (as the old art's stubs and scorch: render/oldPictures/placeholder.ts `CHAR`). */
+/** Burnt metal, darkest to lightest (as the old art's stubs and scorch). */
 const CHAR = ['#0c0a09', '#1d1916', '#2b2521', '#3d342e'] as const;
 
 // ── The hull and its plates ──────────────────────────────────────────────────────────────────
@@ -158,7 +158,7 @@ function skirt(p: LitPainter, w: number, h: number, pod: PodHeights): void {
 }
 
 /**
- * One frame of a tread pod `w`×`h` (drawn for the top side, as the old sheet `makeTreadSheet`: the
+ * One frame of a tread pod `w`×`h` (drawn for the top side, as the old sheet was: the
  * outer rows the track's top run, the inner a skirt, which a pod too narrow for one has none of: the
  * trailer's).
  */
@@ -177,7 +177,7 @@ export function treadFrame(f: number, w: number = BH.tread.w, h: number = BH.tre
 }
 
 /**
- * A wrecked pod `w`×`h` (`<key>_wreck`, as the old `makeTreadWreck`): the track snapped and run off
+ * A wrecked pod `w`×`h` (`<key>_wreck`, as the old wreck was): the track snapped and run off
  * most of the outer edge, bare road wheels with the ground between them, links hanging at the
  * break, the skirt torn open and scorched.
  */
@@ -226,7 +226,7 @@ function treadParts(): Entry[] {
   return [
     ['bh_tread', sheet],
     ['bh_tread_wreck', treadWreck(BH.tread.w, BH.tread.h)],
-    // Wear on the skirt's rows that show outside a hull (as the old `bh_wear_side`).
+    // Wear on the skirt's rows that show outside a hull (as the old art's side wear).
     ['bh_wear_side', wearSheet(sheet[0]!, ...SIDE_WEAR)],
     // The outboard pods: the same pod, shorter and narrower, its track at the same height.
     ['bh_tread_outer', Array.from({ length: frames }, (_, f) => treadFrame(f, ow, oh))],
@@ -257,7 +257,7 @@ export function podSides(): Pick<HullPlates, 'sides' | 'sideWear'> {
 
 /**
  * A length of track lying loose on the ground along each of `runs` (polylines; the gaps between them
- * are where it broke), as the old `paintChain`: an outlined band of links with a link's bar across
+ * are where it broke), as the old chain was: an outlined band of links with a link's bar across
  * it every few pixels standing proud, and single links scattered (`loose`).
  */
 function chain(w: number, h: number, runs: [number, number][][], loose: [number, number][]): LitPicture {
@@ -304,7 +304,7 @@ function chain(w: number, h: number, runs: [number, number][][], loose: [number,
   });
 }
 
-/** The track thrown off a stopped hull's wrecked pod (`bh_track_trail_*`, `bh_track_curl_*`), and a section of it shed behind one driving on (`bh_track_laid`), lying on the ground, as the old `makeThrownTrack`. */
+/** The track thrown off a stopped hull's wrecked pod (`bh_track_trail_*`, `bh_track_curl_*`), and a section of it shed behind one driving on (`bh_track_laid`), lying on the ground, as the old track was. */
 function thrownParts(): Entry[] {
   const { trail, curl } = THROWN;
   const T = H.thrown;
@@ -338,7 +338,7 @@ function thrownParts(): Entry[] {
 
 // ── The turret and the guns ──────────────────────────────────────────────────────────────────
 
-/** A turret `w`×`h` (the main one; the dorsal ring's and the twin turret are the same shape at their own sizes, as the old `drawTurret`). */
+/** A turret `w`×`h` (the main one; the dorsal ring's and the twin turret are the same shape at their own sizes, as the old art's). */
 function turret(w: number, h: number): LitPicture {
   const cy = h / 2;
   const nose = w - 9;
@@ -383,7 +383,7 @@ function charred(c: Rgba): Rgba {
   return rgbaOf(CHAR[lum < 30 ? 0 : lum < 75 ? 1 : lum < 130 ? 2 : 3]);
 }
 
-/** A burnt-out part (as the old `makeStub`): charred by what it is made of, broken off past `keep`, embers at the break, a share blown away; slumped a little. */
+/** A burnt-out part (as the old stub was): charred by what it is made of, broken off past `keep`, embers at the break, a share blown away; slumped a little. */
 export function stub(src: LitPicture, seed: number, keep = Infinity, holes = 0): LitPicture {
   const rng = new Rng(seed);
   return derive(src, (x, _y, c, z) => {
@@ -395,7 +395,7 @@ export function stub(src: LitPicture, seed: number, keep = Infinity, holes = 0):
   });
 }
 
-/** A barrel's heat glow (as the old `makeHeatMask`): its shape in white from `fromX` on, brightest at the muzzle, at the barrel's heights. */
+/** A barrel's heat glow (as the old mask was): its shape in white from `fromX` on, brightest at the muzzle, at the barrel's heights. */
 export function heat(src: LitPicture, fromX: number): LitPicture {
   return derive(src, (x, _y, _c, z) => (x < fromX ? null : [[255, 255, 255, Math.round(255 * (0.35 + (0.65 * (x - fromX)) / Math.max(1, src.w - 1 - fromX)))], z]));
 }
@@ -413,8 +413,8 @@ function ring(h: number): (x: number, y: number) => number {
 }
 
 /**
- * The other main guns' barrels (`TURRET_BARREL`), each the old one's shape (render/oldPictures/placeholder.ts
- * `makeBehemoth`) and each standing out from its turret with open air under it, as the heavy
+ * The other main guns' barrels (`TURRET_BARREL`), each the old one's shape
+ * and each standing out from its turret with open air under it, as the heavy
  * cannon's: every pixel's underside at `barrelUnder`, a pixel of it or more under its top.
  */
 const BARRELS: Record<string, (w: number, h: number) => LitPicture> = {

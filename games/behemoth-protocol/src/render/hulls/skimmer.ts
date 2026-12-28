@@ -5,15 +5,11 @@ import { addonOf, component, fraction, mobile, treadIntegrity, type BehemothStat
 import { ownDrive } from '../../sim/depot';
 import { ecmSwitchedOn } from '../../sim/ecm';
 import type { Arc } from '../../sim/events';
-import { Rng } from '../../sim/rng';
 import { HitFlash, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, whiteOut } from './compositor';
 import { down, up, type Layout } from '../depotProfile/layout';
 import { Mask } from '../depotProfile/raster';
 import { DIAG, levelOf, TONES } from '../depotProfile/style';
 import type { Pose } from '../interp';
-import { canvasTexture } from '../painter';
-import { PAL } from '../palette';
-import { css, derive, makeWear, pixelsOf, shape } from '../oldPictures/placeholder';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
 import { lightPilot } from '../light/lightSwitch';
 import { skimmer as LIT } from '../lit/heights/skimmer';
@@ -52,189 +48,11 @@ export const SKIRT_STATES = 3;
 const TORN = 0.6;
 const SHREDDED = 0.3;
 
-function textures(scene: Phaser.Scene): void {
-  const { w, h } = SK.deck;
-  const cy = h / 2;
-  // The deck: a rounded slab, rounder at the bow, steel lit on its upper half.
-  const deck = (x: number, y: number) => {
-    const px = x + 0.5;
-    const py = y + 0.5;
-    const r = px > w / 2 ? 9 : 6;
-    const dx = Math.max(0, Math.abs(px - w / 2) - (w / 2 - r));
-    const dy = Math.max(0, Math.abs(py - cy) - (cy - r));
-    return dx * dx + dy * dy <= r * r;
-  };
-  const fan = (side: number) => ({ x: SK.fan.x + w / 2, y: cy + side * SK.fan.y });
-  canvasTexture(scene, 'sk_hull', w, h, (p) => {
-    shape(p, w, h, deck, PAL.outline, (_x, y) => (y < cy ? PAL.steelMid : PAL.steel));
-    const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && deck(x, y) && deck(x - 1, y) && deck(x + 1, y) && deck(x, y - 1) && deck(x, y + 1);
-    // Spine ridge.
-    for (let x = 14; x < w - 4; x++) {
-      if (inside(x, cy - 1)) p.px(x, cy - 1, PAL.steelHi);
-      if (inside(x, cy)) p.px(x, cy, PAL.steelMid);
-    }
-    // Chevron facet seams pointing forward, lit on the leading edge.
-    for (const x0 of SEAMS) {
-      for (let y = 1; y < h - 1; y++) {
-        const x = seamAt(x0, y);
-        if (!inside(x, y) || Math.abs(y + 0.5 - cy) < 1.5) continue;
-        p.px(x, y, PAL.steelDark);
-        if (inside(x + 1, y)) p.px(x + 1, y, PAL.steelHi);
-      }
-    }
-    // A spray rail round the bow.
-    for (let y = 2; y < h - 2; y++) {
-      for (let x = w - 12; x < w - 1; x++) {
-        if (inside(x, y) && !inside(x + 2, y)) {
-          p.px(x, y, PAL.steelGlint);
-          break;
-        }
-      }
-    }
-    // The lift fans' ducts at the stern, the reactor's housing between them.
-    for (const side of [-1, 1]) {
-      const f = fan(side);
-      p.disc(f.x, f.y, 5.5, PAL.outline);
-      p.disc(f.x, f.y, 4.5, PAL.steelDark);
-    }
-    p.disc(SK.glowX + w / 2, cy, 3.3, PAL.outline);
-    p.disc(SK.glowX + w / 2, cy, 2.4, PAL.steelDark);
-    // Power conduits forward from the reactor, and to each fan.
-    for (let x = 13; x < 44; x++) {
-      if (x % 6 === 5) continue;
-      p.px(x, cy - 5, PAL.glowDim);
-      p.px(x, cy + 4, PAL.glowDim);
-    }
-    // Sensor pods on the bow's shoulders.
-    for (const y of [cy - 5.5, cy + 4.5]) {
-      p.disc(47, y + 0.5, 2, PAL.outline);
-      p.disc(47, y + 0.5, 1.3, PAL.steelDark);
-      p.px(48, Math.floor(y), PAL.glow);
-    }
-  });
-
-  // The front and rear plates, cut from the deck as the Class II's are: the bow ahead of the front
-  // seam (split at the centerline) and the stern behind the rear one, fans and all.
-  const front = (x: number, y: number) => x > seamAt(SEAMS[2], y);
-  const rear = (x: number, y: number) => x < seamAt(SEAMS[0], y);
-  const leftHalf = (y: number) => y + 0.5 < cy;
-  derive(scene, 'sk_hull', 'sk_plate_frontLeft', (x, y, c) => (front(x, y) && leftHalf(y) ? css(c) : null));
-  derive(scene, 'sk_hull', 'sk_plate_frontRight', (x, y, c) => (front(x, y) && !leftHalf(y) ? css(c) : null));
-  derive(scene, 'sk_hull', 'sk_plate_rear', (x, y, c) => (rear(x, y) ? css(c) : null));
-  const hull = pixelsOf(scene, 'sk_hull');
-  const opaque = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && hull.data[(y * w + x) * 4 + 3]! > 0;
-  const face = (x: number, y: number) => opaque(x, y) && opaque(x - 1, y) && opaque(x + 1, y) && opaque(x, y - 1) && opaque(x, y + 1);
-  makeWear(scene, 'sk_wear_frontLeft', w, h, (x, y) => face(x, y) && x > seamAt(SEAMS[2], y) + 1 && leftHalf(y), 3, 41);
-  makeWear(scene, 'sk_wear_frontRight', w, h, (x, y) => face(x, y) && x > seamAt(SEAMS[2], y) + 1 && !leftHalf(y), 3, 44);
-  makeWear(scene, 'sk_wear_rear', w, h, (x, y) => face(x, y) && x < seamAt(SEAMS[0], y) - 1, 3, 42);
-  // The flanks' wear is along the deck's edge over each side's skirts (the right one is this flipped).
-  makeWear(scene, 'sk_wear_flank', w, FLANK_ROWS, (x, y) => x >= 14 && x < w - 10 && y >= 1 && y < FLANK_ROWS - 1, 4, 43);
-
-  skirtTextures(scene);
-
-  // A lift fan's blades: three, turning a sixth of a turn over the sheet (with three blades, that's the whole cycle).
-  const n = SK.fan.size;
-  const sheet = canvasTexture(scene, 'sk_fan', n * SK.fan.frames, n, (p) => {
-    for (let f = 0; f < SK.fan.frames; f++) {
-      p.ox = f * n;
-      for (let k = 0; k < 3; k++) {
-        const a = (f / SK.fan.frames) * ((2 * Math.PI) / 3) + (k * 2 * Math.PI) / 3;
-        for (let r = 1.5; r <= 4.2; r += 0.5) p.px(Math.floor(n / 2 + Math.cos(a) * r), Math.floor(n / 2 + Math.sin(a) * r), PAL.steelMid);
-      }
-      p.disc(n / 2, n / 2, 1.6, PAL.steelHi);
-    }
-  });
-  for (let f = 0; f < SK.fan.frames; f++) sheet.add(f, 0, f * n, 0, n, n);
-}
-
 /** The chevron seams across the deck (texture x at the spine); the outer two bound the plates. */
 export const SEAMS = [14, 26, 38] as const;
 export const seamAt = (x0: number, y: number) => Math.round(x0 - Math.abs(y + 0.5 - SK.deck.h / 2) * 0.6);
 /** Rows of the deck's edge the flank wear covers. */
 export const FLANK_ROWS = 6;
-
-/**
- * The skirt's quarter (fore-left: the bow to the right, the outer edge up), a sheet of flutter frames
- * healthy, torn, and shredded, and its wreck: what's left of a section once it's gone, hanging slack
- * and charred against the deck.
- */
-function skirtTextures(scene: Phaser.Scene): void {
-  const { w, h, frames } = SK.skirt;
-  const R = 11;
-  // Distance in from the ring's outer edge (negative outside it), and a position along it.
-  const depth = (x: number, y: number) => {
-    const px = x + 0.5;
-    const py = h - (y + 0.5);
-    const dx = px - (w - R);
-    const dy = py - (h - R);
-    if (dx > 0 && dy > 0) return R - Math.hypot(dx, dy);
-    return Math.min(w - px, h - py);
-  };
-  const along = (x: number, y: number) => {
-    const px = x + 0.5;
-    const py = h - (y + 0.5);
-    if (px <= w - R) return px;
-    if (py <= h - R) return w - R + (R * Math.PI) / 2 + (h - R - py);
-    return w - R + R * Math.atan2(px - (w - R), py - (h - R));
-  };
-  // Rips: where a hit tore the skirt, the same on every frame of a state.
-  const rng = new Rng(57);
-  const rips = Array.from({ length: 7 }, () => ({ at: rng.int(2, 40), len: rng.int(2, 4), deep: rng.int(1, 3) }));
-  const ripped = (s: number, d: number, state: number) =>
-    rips.slice(0, state === 0 ? 0 : state === 1 ? 3 : rips.length).some((r) => s >= r.at && s < r.at + r.len && d < r.deep + 0.5);
-  const sheet = canvasTexture(scene, 'sk_skirt', w * frames * SKIRT_STATES, h, (p) => {
-    for (let state = 0; state < SKIRT_STATES; state++) {
-      for (let f = 0; f < frames; f++) {
-        p.ox = (state * frames + f) * w;
-        for (let y = 0; y < h; y++) {
-          for (let x = 0; x < w; x++) {
-            const d = depth(x, y);
-            if (d < 0) continue;
-            const s = along(x, y);
-            if (ripped(s, d, state)) {
-              // A tear: torn through at the hem, dark where it gapes.
-              if (d >= 1) p.px(x, y, PAL.hole);
-              continue;
-            }
-            // The hem is outlined; the fingers along it flutter (their pattern shifts frame to frame);
-            // the bag rises inside them to the rail it hangs from.
-            if (d < 1) p.px(x, y, PAL.outline);
-            else if (d < 3) p.px(x, y, Math.floor((s + f * 1.4) / 2.5) % 2 === 0 ? PAL.treadLink : PAL.tread);
-            else if (d < 4) p.px(x, y, PAL.steelHi);
-            else p.px(x, y, PAL.steelDark);
-          }
-        }
-        // Frayed strands at the tears.
-        if (state > 0) {
-          for (const r of rips.slice(0, state === 1 ? 3 : rips.length)) {
-            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.abs(along(x, y) - r.at) < 0.5 && Math.abs(depth(x, y) - 1.5) < 0.5) p.px(x, y, PAL.treadLinkHi);
-          }
-        }
-      }
-    }
-  });
-  for (let i = 0; i < frames * SKIRT_STATES; i++) sheet.add(i, 0, i * w, 0, w, h);
-
-  // Gone: the bag hangs slack against the deck's edge, charred, with scraps.
-  canvasTexture(scene, 'sk_skirt_wreck', w, h, (p) => {
-    const scraps = new Rng(58);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const d = depth(x, y);
-        if (d < 2) continue;
-        if (d < 3) p.px(x, y, scraps.chance(0.4) ? PAL.ash : PAL.ashLight);
-        else if (d < 4) p.px(x, y, PAL.steelDark);
-        else p.px(x, y, PAL.outline);
-      }
-    }
-    for (let i = 0; i < 9; i++) {
-      const x = scraps.int(0, w - 1);
-      const y = scraps.int(0, h - 1);
-      const d = depth(x, y);
-      if (d >= 0.5 && d < 2) p.px(x, y, scraps.chance(0.5) ? PAL.tread : PAL.ash);
-    }
-  });
-}
 
 /** Points on each skirt section's hem (fore-left's; the others are mirrored) that spray and dust come off, in turn. */
 const HEM: readonly [number, number][] = [
@@ -686,7 +504,6 @@ const LAYOUT: Layout = {
 };
 
 export const SKIMMER_ART: HullArt = {
-  textures,
   view: (scene, b) => new SkimmerView(scene, b),
   schematic: SCHEMATIC,
   profile: { layout: LAYOUT, pieces: { treads: SKIRTS_PIECE } },

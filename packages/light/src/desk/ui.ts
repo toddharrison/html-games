@@ -5,7 +5,7 @@
 
 import { createOpenLayer, type OpenFrame, type OpenLook } from '../webgl/open-layer.ts';
 import type { OpenLight } from '../webgl/open.ts';
-import { type DeskContent, type DeskEntry, type DeskFamily, type DeskPicture, type FamilyPage, layFamily, levelOf, type Placed, sceneOf, sunOf } from './scene.ts';
+import { type DeskContent, type DeskEntry, type DeskFamily, type DeskPicture, type FamilyPage, handsOld, layFamily, levelOf, type Placed, sceneOf, sunOf } from './scene.ts';
 
 /** What the desk shows, all of it settable (`PictureDesk.set`). */
 export interface DeskState {
@@ -131,12 +131,13 @@ export function openPictureDesk(parent: HTMLElement, content: DeskContent): Pict
   const heightsCv = el('canvas');
   const oldCv = el('canvas');
   const oldCap = el('figcaption');
+  const oldFig = el('figure', {}, oldCap, oldCv);
   const small = el(
     'div',
     { className: 'ld-small' },
     el('figure', {}, el('figcaption', { textContent: 'colours' }), colorsCv),
     el('figure', {}, el('figcaption', { textContent: `heights (black the ground, white ${content.top}; blue: open air under)` }), heightsCv),
-    el('figure', {}, oldCap, oldCv),
+    oldFig,
   );
   const stage = el('div', { className: 'ld-stage' }, litFig, small);
   const root = el(
@@ -167,7 +168,10 @@ export function openPictureDesk(parent: HTMLElement, content: DeskContent): Pict
   for (const f of content.families) familySel.append(el('option', { value: f.name, textContent: f.name }));
 
   const layer = createOpenLayer(lit);
-  if (!layer) note.textContent = "This browser has no WebGL2, so nothing can be lit here: the colours, the heights, and the old pictures are shown, and the lit view shows the colours unlit.";
+  if (!layer) {
+    const what = handsOld(entries.values()) ? 'the colours, the heights, and the old pictures are' : 'the colours and the heights are';
+    note.textContent = `This browser has no WebGL2, so nothing can be lit here: ${what} shown, and the lit view shows the colours unlit.`;
+  }
 
   // ---- What is shown: the stretch of ground and the pictures on it, worked out when the view changes ----
   interface Shown {
@@ -258,6 +262,7 @@ export function openPictureDesk(parent: HTMLElement, content: DeskContent): Pict
       grey.set(open ? [t * 0.55, t * 0.7, Math.min(255, t + 60), 255] : [t, t, t, p.rgba[i * 4 + 3]! > 0 || t > 0 ? 255 : 0], i * 4);
     }
     put(heightsCv, p.w, p.h, grey, s);
+    oldFig.style.display = handsOld(entries.values()) ? '' : 'none';
     if (e.old) {
       const o = e.old;
       const k = Math.max(1, Math.floor(Math.min((p.w * s) / o.w, (p.h * s) / o.h)));

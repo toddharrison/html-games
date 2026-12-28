@@ -3,7 +3,6 @@ import { BIOME_IDS } from '../../../src/content/biomes';
 import type { LitPicture } from '../../../src/render/lit';
 import { matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { oldPicture, oldSheets } from '../../../src/render/lit/old';
 import { rgbaOf } from '../../../src/render/lit/picture';
 import { FAMILY } from '../../../src/render/lit/terrain/ground';
 import { LOOKS, lookPalette } from '../../../src/render/looks';
@@ -30,26 +29,6 @@ describe('the ground’s own tiles in every biome and look', () => {
       const tiles = own(biome, look);
       for (const name of sheetFrameNames(biome).tiles) if (GROUND.some((g) => matches(g, 'tiles', name))) expect(tiles.get(name), `${biome} ${look.id} ${name}`).toBeDefined();
       for (const name of tiles.keys()) expect(GROUND.some((g) => matches(g, 'tiles', name)), name).toBe(true);
-    }
-  });
-
-  it('is the old frame pixel for pixel, cut at the same rounded corners, with only its painted glints taken out', { timeout: 20_000 }, () => {
-    for (const { biome, look } of EVERY) {
-      const [tiles, old, pal] = [own(biome, look), oldSheets(biome, look), lookPalette(biome, look)];
-      // A glint was the ice's or the glass's pale streak, or a lit pebble in a wadi's bed.
-      const glints = new Set([PAL.iceHi, PAL.glassHi, pal.stoneHi]);
-      for (const [name, pic] of tiles) {
-        const was = oldPicture(old.tiles, name)!;
-        let changed = 0;
-        for (let i = 0; i < pic.w * pic.h; i++) {
-          expect(pic.rgba[i * 4 + 3], `${biome} ${look.id} ${name} pixel ${i}`).toBe(was.rgba[i * 4 + 3]);
-          if (pic.rgba[i * 4 + 3] === 0 || hex(pic.rgba, i) === hex(was.rgba, i)) continue;
-          changed++;
-          expect(glints.has(hex(was.rgba, i)), `${biome} ${look.id} ${name} pixel ${i}: ${hex(was.rgba, i)} became ${hex(pic.rgba, i)}`).toBe(true);
-          expect(glints.has(hex(pic.rgba, i)), `${biome} ${look.id} ${name} pixel ${i}`).toBe(false);
-        }
-        if (/^(ice|glass)/.test(name) && !name.includes('.r')) expect(changed, `${biome} ${look.id} ${name}`).toBeGreaterThan(0);
-      }
     }
   });
 

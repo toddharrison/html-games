@@ -4,7 +4,7 @@ import { ROAD_STYLES } from '../../../src/content/structures';
 import type { LitPicture } from '../../../src/render/lit';
 import { matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { hashOf, oldPicture, oldSheets } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import { rgbaOf } from '../../../src/render/lit/picture';
 import { FAMILY, wreckSheet, wrecksFor } from '../../../src/render/lit/terrain/roads';
 import { LOOKS, lookPalette } from '../../../src/render/looks';
@@ -28,16 +28,16 @@ const top = (pic: LitPicture) => Math.max(...pic.height);
 const at = (pic: LitPicture, x: number, y: number) => pic.height[y * pic.w + x]!;
 const opaqueAt = (pic: LitPicture, x: number, y: number) => pic.rgba[(y * pic.w + x) * 4 + 3]! > 0;
 const pin = (p: LitPicture) => hashOf(`${p.w}x${p.h}`, p.rgba, p.height, p.under);
-/** The footbridge's and the rail bridge's wrecks, old and lit, in temperate spring, as they were before the road bridges' had frames of their own. */
-const SUNK_BEFORE: Record<string, [string, string]> = {
-  sunk_girder0: ['414b4a02', '02f42d64'],
-  sunk_girder1: ['3c8933d1', 'b7b40e10'],
-  sunk_girder2: ['ae9c50e4', '6fa3d544'],
-  sunk_girder3: ['b3c5bf74', 'b0164e43'],
-  sunk_plank0: ['7aad0b6a', 'ace5efaa'],
-  sunk_plank1: ['af7b801c', 'ac03193a'],
-  sunk_plank2: ['f31073f2', '2d0e9549'],
-  sunk_plank3: ['3a743bb9', 'ab4df404'],
+/** The footbridge's and the rail bridge's wrecks, lit, in temperate spring, as they were before the road bridges' had frames of their own. */
+const SUNK_BEFORE: Record<string, string> = {
+  sunk_girder0: '02f42d64',
+  sunk_girder1: 'b7b40e10',
+  sunk_girder2: '6fa3d544',
+  sunk_girder3: 'b0164e43',
+  sunk_plank0: 'ace5efaa',
+  sunk_plank1: 'ac03193a',
+  sunk_plank2: '2d0e9549',
+  sunk_plank3: 'ab4df404',
 };
 
 /** The road bridges' wrecks in the water, lit, in temperate spring, as they were before the wrecks on dry ground were drawn beside them (the tree at e8bdf05). */
@@ -175,30 +175,14 @@ describe('roads, walls, bridges, and cars as lit pictures', () => {
     expect(light.under![2 * TILE]).toBeCloseTo(D.light.under);
   });
 
-  it('opens a damaged deck to the water where the old one is holed', () => {
+  it('opens a damaged deck to the water, and only a damaged one', () => {
     for (const { biome, look } of [EVERY[0]!, EVERY[7]!]) {
-      const pal = lookPalette(biome, look);
-      const old = oldSheets(biome, look);
       const sheet = own(biome, look);
-      const water = rgbaOf(pal.waterDeep);
-      const holeTone = rgbaOf(pal.hole);
       const names = [...sheet.tiles.keys()].filter((n) => /^(b|rb)\./.test(n));
       for (const name of names) {
-        const [o, pic] = [oldPicture(old.tiles, name)!, sheet.tiles.get(name)!];
+        const pic = sheet.tiles.get(name)!;
         let holes = 0;
-        for (let i = 0; i < pic.w * pic.h; i++) {
-          const tone = [o.rgba[i * 4]!, o.rgba[i * 4 + 1]!, o.rgba[i * 4 + 2]!];
-          const wet = tone.every((c, k) => c === water[k]);
-          const burnt = tone.every((c, k) => c === holeTone[k]);
-          const see = pic.rgba[i * 4 + 3] === 0;
-          if (wet) expect(see, `${name} ${i}: the old shows water`).toBe(true);
-          // (The old girders, with the shadow painted beside the left one, covered six columns of the deck at its left edge and five at its right; these are three.)
-          const x = i % pic.w;
-          const girder = /\.[13](\.|$)/.test(name.slice(2)) ? x < 6 : false;
-          const right = /\.[23](\.|$)/.test(name.slice(2)) ? x > 10 : false;
-          if (see) expect(wet || burnt || girder || right, `${name} ${i}: open where the old is not holed`).toBe(true);
-          if (see) holes++;
-        }
+        for (let i = 0; i < pic.w * pic.h; i++) if (pic.rgba[i * 4 + 3] === 0) holes++;
         expect(holes > 0, name).toBe(name.endsWith('.d'));
       }
       for (const [s, d] of [['s', '.d'], ['w', '.d'], ['s', ''], ['w', '']]) {
@@ -218,20 +202,17 @@ describe('roads, walls, bridges, and cars as lit pictures', () => {
     }
   });
 
-  it("lays a road bridge's wreck across most of its tile, a girder bridge's heaviest, old and lit alike, and no other bridge's wreck changed", () => {
-    const old = oldSheets('temperate', LOOKS.temperate[0]!).tiles;
+  it("lays a road bridge's wreck across most of its tile, a girder bridge's heaviest, and no other bridge's wreck changed", () => {
     const painted = (rgba: Uint8ClampedArray) => rgba.filter((_, i) => i % 4 === 3 && rgba[i]! > 0).length;
     for (let v = 0; v < 4; v++) {
       // Mostly covered (it reads as shutting the channel), where a footbridge's planks and a rail bridge's slab and girder leave most of the tile open water.
       for (const [name, least] of [[frameName.sunkDeck(v), 0.5], [frameName.sunkSlab(v), 0.75]] as const) {
         expect(painted(tile(name).rgba), name).toBeGreaterThan(least * TILE * TILE);
-        expect(painted(oldPicture(old, name)!.rgba), name).toBeGreaterThan(least * TILE * TILE);
       }
-      for (const name of [`sunk_plank${v}`, `sunk_girder${v}`]) expect(painted(oldPicture(old, name)!.rgba), name).toBeLessThan(0.5 * TILE * TILE);
     }
     // A footbridge's and a rail bridge's wrecks, byte for byte what they were before the river's section 3 (recorded
-    // from the tree at 85b7cd6), old and lit.
-    const pins = Object.fromEntries([0, 1, 2, 3].flatMap((v) => [`sunk_girder${v}`, `sunk_plank${v}`]).map((name) => [name, [hashOf(oldPicture(old, name)!.rgba), pin(tile(name))]]));
+    // from the tree at 85b7cd6), lit.
+    const pins = Object.fromEntries([0, 1, 2, 3].flatMap((v) => [`sunk_girder${v}`, `sunk_plank${v}`]).map((name) => [name, pin(tile(name))]));
     expect(pins).toEqual(SUNK_BEFORE);
   });
 

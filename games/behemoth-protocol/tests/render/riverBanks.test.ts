@@ -29,13 +29,13 @@ const source = (seed: number, mat: (col: number, row: number) => MaterialId): Gr
   tile: (col, row) => (row < 0 || row >= ROWS ? undefined : tileOf(mat(col, row))),
 });
 
-const painter = (src: GroundSource, look: Look, biome: BiomeId, ci: number, lit: boolean) => {
-  const p = new GroundPainter(src, look, lookPalette(biome, look), ci, C, T, lit ? { lit: true } : {});
+const painter = (src: GroundSource, look: Look, biome: BiomeId, ci: number) => {
+  const p = new GroundPainter(src, look, lookPalette(biome, look), ci, C, T);
   for (let lc = 0; lc < C; lc++) p.paintColumn(lc);
   return p;
 };
 
-/** FNV-1a over the parts' bytes (render/lit/old.ts's `hashOf`, which needs Phaser). */
+/** FNV-1a over the parts' bytes (tests/render/boot.ts's `hashOf`, which loads Phaser). */
 function hashOf(...parts: readonly ArrayBufferView[]): string {
   let h = 0x811c9dc5;
   for (const part of parts) {
@@ -45,14 +45,14 @@ function hashOf(...parts: readonly ArrayBufferView[]): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
-/** Old pixels, lit pixels, and lit heights for chunks 0 to 2, hashed. */
+/** The pixels and heights for chunks 0 to 2, hashed. */
 const pin = (src: GroundSource, look: Look, biome: BiomeId) =>
   hashOf(...[0, 1, 2].flatMap((ci) => {
-    const lit = painter(src, look, biome, ci, true);
-    return [painter(src, look, biome, ci, false).pixels, lit.pixels, lit.heights!];
+    const p = painter(src, look, biome, ci);
+    return [p.pixels, p.heights];
   }));
 
-/** tests/render/oldArt.test.ts's made-up terrain, with its water and shallows made open ground (no desert battle has either). */
+/** A made-up terrain (tests/render/ground.test.ts's), with its water and shallows made open ground (no desert battle has either). */
 const MATS: MaterialId[] = ['ground', 'ground', 'ground', 'water', 'ground', 'forest', 'rock', 'ground', 'road', 'shallows', 'dune', 'ground', 'building', 'snowdrift', 'farmland', 'hedgerow', 'ice', 'thinIce', 'glass', 'rail', 'wadi', 'crater', 'mine', 'factory', 'tankTrap'];
 const madeUp = (col: number, row: number): MaterialId => MATS[hashSeed(Math.floor(col / 3), Math.floor(row / 3), 0x01d) % MATS.length]!;
 const DRY: GroundSource = source(7, (col, row) => {
@@ -76,17 +76,21 @@ const FROZEN: GroundSource = source(5, (col, row) => {
   return col % 7 === 0 && row === 3 ? 'rock' : 'ground';
 });
 
-/** Recorded on the clean tree before the desert's green was drawn. */
+/**
+ * As painted before the desert's green was drawn: pinned then on the clean tree with the old
+ * painter's pixels beside these, and recorded again without them from the tree at 534193b, when
+ * the old painter was deleted (light stage 3, section 12), its pins still holding.
+ */
 const BEFORE: Record<string, string> = {
-  desert_paleSand_dry: 'be6aa2c6',
-  desert_paleSand_wadi: 'f2a931cb',
-  desert_redSand_dry: '540536ef',
-  desert_redSand_wadi: 'dd6b60a5',
-  desert_hamada_dry: '7de11fb0',
-  desert_hamada_wadi: 'f7b46159',
-  arctic_deepSnow_frozen: '0c9f42e6',
-  arctic_windswept_frozen: '59b24bfa',
-  arctic_thaw_frozen: 'bf7ae24d',
+  desert_paleSand_dry: '9089b997',
+  desert_paleSand_wadi: '95c8e3d6',
+  desert_redSand_dry: '3365fd45',
+  desert_redSand_wadi: 'dd2db611',
+  desert_hamada_dry: '2bcf8d5d',
+  desert_hamada_wadi: 'ba704521',
+  arctic_deepSnow_frozen: 'a4fe61b6',
+  arctic_windswept_frozen: 'bb45a985',
+  arctic_thaw_frozen: '6284300f',
 };
 
 describe('the desert and the arctic without a river paint as they did', { timeout: 60_000 }, () => {
@@ -115,7 +119,7 @@ describe("the desert's river green", { timeout: 30_000 }, () => {
       const near = new Set<string>(verge.near);
       const far = new Set<string>(verge.far);
       const sand = new Set<string>([...look.tones.flat(), ...look.bare]);
-      const chunks = [0, 1].map((ci) => painter(RIVER, look, 'desert', ci, false).pixels);
+      const chunks = [0, 1].map((ci) => painter(RIVER, look, 'desert', ci).pixels);
       for (const side of [-1, 1]) {
         // By the distance from the water's tiles, in bands of 4 px: how much is green, and how far out each green lies.
         const green = new Array(12).fill(0);
@@ -174,8 +178,8 @@ describe("the desert's river green", { timeout: 30_000 }, () => {
     const tones = new Set<string>(look.tones.flatMap((t) => [t[1], t[2]]));
     let stamped = 0;
     for (let ci = 0; ci < 8; ci++) {
-      const withDecals = painter(RIVER, look, 'desert', ci, false).pixels;
-      const without = painter(RIVER, { ...look, verge: { ...look.verge!, decalDensity: 0 } }, 'desert', ci, false).pixels;
+      const withDecals = painter(RIVER, look, 'desert', ci).pixels;
+      const without = painter(RIVER, { ...look, verge: { ...look.verge!, decalDensity: 0 } }, 'desert', ci).pixels;
       for (let i = 0; i < W * H; i++) {
         const d = Math.abs(bankOf(i % W));
         if (d < T || d >= 2 * T || hex(withDecals, i) === hex(without, i)) continue;
@@ -189,16 +193,15 @@ describe("the desert's river green", { timeout: 30_000 }, () => {
     expect(stamped).toBeGreaterThan(20);
   });
 
-  it('under the light: the same colours, no height of its own but its tufts and bushes, the water lowest, nothing steep', () => {
+  it('under the light: its own colours, no height of its own but its tufts and bushes, the water lowest, nothing steep', () => {
     for (const look of LOOKS.desert) {
       const green = new Set<string>([...look.verge!.near, ...look.verge!.far]);
       for (let ci = 0; ci < 2; ci++) {
-        const old = painter(RIVER, look, 'desert', ci, false).pixels;
-        const lit = painter(RIVER, look, 'desert', ci, true);
+        const lit = painter(RIVER, look, 'desert', ci);
         const h = lit.heights!;
         // With nothing stamped, the ground with the green stands exactly as the same ground with none.
         const stampless = (l: Look) => ({ ...l, decalDensity: 0 });
-        expect(painter(RIVER, stampless({ ...look, verge: { ...look.verge!, decalDensity: 0 } }), 'desert', ci, true).heights).toEqual(painter(RIVER, stampless({ ...look, verge: undefined }), 'desert', ci, true).heights);
+        expect(painter(RIVER, stampless({ ...look, verge: { ...look.verge!, decalDensity: 0 } }), 'desert', ci).heights).toEqual(painter(RIVER, stampless({ ...look, verge: undefined }), 'desert', ci).heights);
         let lowest = Infinity;
         let steep = 0;
         let greens = 0;
@@ -207,11 +210,7 @@ describe("the desert's river green", { timeout: 30_000 }, () => {
           lowest = Math.min(lowest, h[i]!);
           if (x + 1 < W) steep = Math.max(steep, Math.abs(h[i + 1]! - h[i]!));
           if (y + 1 < H) steep = Math.max(steep, Math.abs(h[i + W]! - h[i]!));
-          // The green is painted as the old painter paints it: no light painted in.
-          if (green.has(hex(lit.pixels, i))) {
-            greens++;
-            expect(hex(lit.pixels, i)).toBe(hex(old, i));
-          }
+          if (green.has(hex(lit.pixels, i))) greens++;
         }
         expect(greens).toBeGreaterThan(W * H * 0.1);
         expect(lowest).toBe(0);

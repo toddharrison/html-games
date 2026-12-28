@@ -3,7 +3,7 @@ import { ENEMIES, type EnemyDef, type EnemyId } from '../../src/content/enemies'
 import { Effects } from '../../src/render/effects/effects';
 import { FlameLayer } from '../../src/render/effects/flameLayer';
 import { capturePose, Interp } from '../../src/render/interp';
-import { oldArt } from '../../src/render/lit/old';
+import { shownPictures } from './boot';
 import { ENEMY_ART, GUN_TRUCK, JEEP, SCORCHER, TRAIN_ART, type EnemyArt } from '../../src/render/oldPictures/placeholder';
 import { hex, PAL } from '../../src/render/palette';
 import { UnitViews } from '../../src/render/views/unitViews';
@@ -20,7 +20,7 @@ import { viewAngle } from '../../src/viewTransform';
  * muzzle is 5 ahead).
  */
 
-// The old art, the effects, and the views are Phaser code; nothing here draws.
+// The boot's painters, the effects, and the views are Phaser code; nothing here draws.
 vi.mock('phaser', () => ({
   default: {
     Textures: { CanvasTexture: class {} },
@@ -39,7 +39,7 @@ const MUZZLE = 5;
 /** A made-up Scorcher: the gun truck's definition under its id and size. */
 const SCORCHER_DEF = { ...ENEMIES.gunTruck, id: ID, name: 'Scorcher', radius: 5 } as unknown as EnemyDef;
 
-const art = oldArt();
+const art = shownPictures();
 const pixels = (key: string) => art.get(key)!.rgba;
 const size = (key: string) => [art.get(key)!.w, art.get(key)!.h];
 const same = (a: string, b: string) => size(a).join() === size(b).join() && pixels(a).every((v, i) => v === pixels(b)[i]);

@@ -1,7 +1,6 @@
 // What the game's start costs with the pictures lit once (src/render/lit/once.ts; docs/features/12-pictures-lit-once.md
-// "Pictures lit once"), timed in Node on this machine: every picture the boot makes today (the old art), the lit set,
-// the lit set and its once-lit set together; each hull's armor in a kind (its plates and side pieces and their wear),
-// lit and lit once (made when a battle first needs them), and every hull's in every kind; one terrain sheet of a biome and look, raw and lit once; one painted
+// "Pictures lit once"), timed in Node on this machine: the lit set, the lit set and its once-lit set together; each hull's armor in a kind (its plates and side pieces and their wear),
+// lit and lit once (made when a battle first needs them), and every hull's in every kind; one terrain sheet of a biome and look, lit and lit once; one painted
 // ground chunk, painted and lit once; and whether the CPU lighter makes a small night scene cheap (256 × 192, a moon and
 // a handful of lamps). Each step is timed once, cold, as a page's start meets it (every module loaded afresh), and the
 // median of a few such starts is printed. No browser.
@@ -36,7 +35,6 @@ try {
     const rows = [];
     const lit = await game.load('/src/render/lit/index.ts');
     const once = await game.load('/src/render/lit/once.ts');
-    const old = await game.load('/src/render/lit/old.ts');
     const armor = await game.load('/src/render/lit/armor.ts');
     const { LOOKS, lookPalette } = await game.load('/src/render/looks.ts');
     const { GroundPainter } = await game.load('/src/render/views/ground.ts');
@@ -51,9 +49,7 @@ try {
     const look = LOOKS[biome].find((l) => l.id === option('--look', LOOKS[biome][0].id));
     const count = (set) => [...set.values()].reduce((n, f) => n + f.size, 0);
 
-    // The boot: the old art (what the boot draws today, into the stand-in canvas), each made afresh.
-    const oldArt = time(() => old.oldArt());
-    rows.push(['the old art, every texture the boot makes (oldArt)', oldArt.ms, `${oldArt.last.size} textures`]);
+    // The boot: the lit set, and the same lit once, each made afresh.
     const set = time(() => lit.makeLitSet());
     rows.push(['the lit set (makeLitSet)', set.ms, `${count(set.last)} pictures`]);
     const both = time(() => once.setOnce(set.last, lit.litOverlays()));
@@ -72,8 +68,6 @@ try {
     rows.push([`every hull's armor in every kind (${every.last.length}), lit and lit once`, every.ms, `${every.last.reduce((n, d) => n + pictures(d), 0)} pictures, and as many lit once`]);
 
     // A battle's start in a biome and look: its two terrain sheets.
-    const oldSheet = time(() => old.oldSheets(biome, look));
-    rows.push([`the old terrain sheets, ${biome} ${look.id}`, oldSheet.ms, '']);
     const sheet = time(() => lit.makeLitSheet(biome, look));
     rows.push([`the lit terrain sheets, ${biome} ${look.id} (makeLitSheet)`, sheet.ms, `${sheet.last.tiles.size + sheet.last.clumps.size} frames`]);
     const sheetOnce = time(() => once.sheetOnce(sheet.last));
@@ -83,13 +77,13 @@ try {
     const w = createWorld({ frameWidth: 324, fieldRows: 21, seed: 11, behemoth: newRun(11, 'class2').behemoth, recipe: { biome, approach: null } });
     const CHUNK = TERRAIN_GEN.chunkCols;
     const paint = () => {
-      const p = new GroundPainter(w.terrain, look, lookPalette(biome, look), 2, CHUNK, TILE, { lit: true });
+      const p = new GroundPainter(w.terrain, look, lookPalette(biome, look), 2, CHUNK, TILE);
       for (let c = 0; c < CHUNK; c++) p.paintColumn(c);
       return p;
     };
     const painted = time(paint);
     const p = painted.last;
-    rows.push([`a painted ground chunk, ${p.width} × ${p.height} (GroundPainter, lit)`, painted.ms, '']);
+    rows.push([`a painted ground chunk, ${p.width} × ${p.height} (GroundPainter, with its heights)`, painted.ms, '']);
     const chunk = time(() => once.lightOnce(p.pixels, p.heights, p.width, p.height, 'repeat'));
     rows.push(['  and lit once (lightOnce)', chunk.ms, '']);
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { litSheet, type LitPicture } from '../../../src/render/lit';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { hashOf } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import { STRUCTURES, structuresOf, type StructureId } from '../../../src/content/structures';
 import { FAMILY } from '../../../src/render/lit/terrain/buildings';
 import { LOOKS, lookPalette } from '../../../src/render/looks';

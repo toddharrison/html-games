@@ -1,11 +1,9 @@
 // Lit pictures' contact sheets (src/render/lit/, docs/features/12-lit-pictures.md "Lit pictures"): every
-// picture of a family, enlarged with hard pixels, four ways side by side: its colours; the same lit once by
+// picture of a family, enlarged with hard pixels, three ways side by side: its colours; the same lit once by
 // the fixed light from the upper left (src/render/lit/once.ts, `LIGHT.once`: what a battle at quality off and
-// the screens outside the battle show); its heights as a grey ramp (the family's tallest pixel white,
-// transparent pixels dark blue); and the old picture it replaces, as the old generators draw it
-// (src/render/lit/old.ts); a picture on a family's own sheet (`LitFamily.own`: the dry wrecks, a cutting's
-// pieces) has none. The families are the registry's (src/render/lit/families.ts): a family added there
-// needs nothing here. The laser tower large, on its own, old and new, with the `enemies` family; a
+// the screens outside the battle show); and its heights as a grey ramp (the family's tallest pixel white,
+// transparent pixels dark blue). The families are the registry's (src/render/lit/families.ts): a family
+// added there needs nothing here. The laser tower large, on its own, with the `enemies` family; a
 // stretch of painted ground as painted and lit once, with the `ground` family. No browser.
 //
 //   npm run lit:pictures [-- <family id> ...] [--biome <id>] [--look <id>] [--out DIR]
@@ -130,7 +128,7 @@ const heights = (pic, white) => (i) => (pic.rgba[i * 4 + 3] === 0 ? null : ((g) 
 function contactSheets(file, title, items, ground, white) {
   const s = Math.max(1, Math.min(6, Math.floor(240 / Math.max(...items.map(({ pic }) => pic.w)))));
   const [gap, label, pad] = [6, 14, 12];
-  const cells = items.map((item) => ({ ...item, w: Math.max(item.pic.w * s * 4 + gap * 3, item.name.length * 8) + pad, h: label + item.pic.h * s + pad }));
+  const cells = items.map((item) => ({ ...item, w: Math.max(item.pic.w * s * 3 + gap * 2, item.name.length * 8) + pad, h: label + item.pic.h * s + pad }));
   // Rows, then pages of rows.
   const pages = [[]];
   let [x, y, rowH] = [pad, 40, 0];
@@ -146,14 +144,13 @@ function contactSheets(file, title, items, ground, white) {
   }
   return pages.map((page, n) => {
     const sheet = new Sheet(Math.max(900, ...page.map((c) => c.x + c.w)), Math.max(...page.map((c) => c.y + c.h)), PAGE);
-    sheet.text(pad, 10, 2, `${title}${pages.length > 1 ? ` (${n + 1} of ${pages.length})` : ''}: colour, lit once, height (white ${white} px), old`);
-    for (const { name, pic, once, old, x, y } of page) {
+    sheet.text(pad, 10, 2, `${title}${pages.length > 1 ? ` (${n + 1} of ${pages.length})` : ''}: colour, lit once, height (white ${white} px)`);
+    for (const { name, pic, once, x, y } of page) {
       sheet.text(x, y, 2, name, LABEL);
       const step = pic.w * s + gap;
       sheet.image(x, y + label, pic.w, pic.h, s, colours(pic, ground), ground);
       sheet.image(x + step, y + label, pic.w, pic.h, s, colours(once, ground), ground);
       sheet.image(x + step * 2, y + label, pic.w, pic.h, s, heights(pic, white), VOID);
-      if (old) sheet.image(x + step * 3, y + label, old.w, old.h, s, colours(old, ground), ground);
     }
     return sheet.write(`${file}${pages.length > 1 ? `-${n + 1}` : ''}.png`);
   });
@@ -166,7 +163,6 @@ try {
   const lit = await game.load('/src/render/lit/index.ts');
   const { setOnce, sheetOnce, lightOnce, pictureOnce } = await game.load('/src/render/lit/once.ts');
   const { FAMILIES } = await game.load('/src/render/lit/families.ts');
-  const { oldArt, oldSheets, oldPicture } = await game.load('/src/render/lit/old.ts');
   const { LOOKS, lookPalette } = await game.load('/src/render/looks.ts');
   const { LIGHT } = await game.load('/src/content/tuning.ts');
 
@@ -189,17 +185,15 @@ try {
   for (const family of families) {
     // Its pictures under boot keys, on the home look's ground.
     const boot = (family.pictures?.() ?? []).flatMap(([key, pictures]) => {
-      const tex = oldArt().get(key);
       const frames = pictures instanceof Map ? [...pictures] : Array.isArray(pictures) ? pictures.map((pic, i) => [String(i), pic]) : [[undefined, pictures]];
-      return frames.map(([frame, pic]) => ({ name: frame === undefined ? key : `${key} ${frame}`, pic, once: bootOnce.get(key).get(frame ?? lit.BASE_FRAME), old: tex && oldPicture(tex, frame) }));
+      return frames.map(([frame, pic]) => ({ name: frame === undefined ? key : `${key} ${frame}`, pic, once: bootOnce.get(key).get(frame ?? lit.BASE_FRAME) }));
     });
     // Its frames on the two terrain sheets of the biome and look asked for.
     const frames = family.sheets?.(biome, look, lookPalette(biome, look)) ?? {};
-    const old = family.sheets && oldSheets(biome, look);
     const once = sheetOnce({ tiles: frames.tiles ?? new Map(), clumps: frames.clumps ?? new Map() });
-    const terrain = ['tiles', 'clumps'].flatMap((part) => [...(frames[part] ?? [])].map(([name, pic]) => ({ name, pic, once: once[part].get(name), old: oldPicture(old[part], name) })));
-    // Its own sheets for the biome and look, which no old picture stands behind (the dry wrecks, a cutting's pieces), lit once as the pilot lights them.
-    const own = (family.own?.(biome, look) ?? []).flatMap(({ frames, edges }) => [...frames].map(([name, pic]) => ({ name, pic, once: pictureOnce(pic, edges), old: undefined })));
+    const terrain = ['tiles', 'clumps'].flatMap((part) => [...(frames[part] ?? [])].map(([name, pic]) => ({ name, pic, once: once[part].get(name) })));
+    // Its own sheets for the biome and look (the dry wrecks, a cutting's pieces), lit once as the pilot lights them.
+    const own = (family.own?.(biome, look) ?? []).flatMap(({ frames, edges }) => [...frames].map(([name, pic]) => ({ name, pic, once: pictureOnce(pic, edges) })));
     terrain.push(...own);
     const local = family.sheets || family.own;
     const where = local ? `${biome} ${look.id}` : '';
@@ -217,13 +211,11 @@ try {
     written.push(...contactSheets(file, title, items, rgbOf(terrain.length ? look.tones[0][0] : home.tones[0][0]), white));
   }
 
-  // The laser tower large, with its family: the new one composed as it stands (the head over the
-  // base's middle), colours and heights; the old one as its view draws it facing +x (the shadow, the
-  // base, the pylon up the screen, the head on top).
+  // The laser tower large, with its family: composed as it stands (the head over the base's middle),
+  // colours and heights.
   if (families.some((f) => f.id === 'enemies')) {
     const GROUND = rgbOf(home.tones[0][0]);
     const tallest = LIGHT.top;
-    const old = (key) => oldArt().get(key);
     const s = 12;
     const L = lit.litPicture('laser_body');
     const head = lit.litPicture('laser_turret');
@@ -247,49 +239,16 @@ try {
         wide.height[y * span + x] = head.height[k];
       }
     }
-    // The old: a canvas big enough for the shadow and the lifted head.
-    const ob = old('laser_body');
-    const oc = old('laser_column');
-    const osh = old('laser_shadow');
-    const ot = old('laser_turret');
-    const lift = oc ? oc.h : 26;
-    const OW = 64;
-    const OH = 80;
-    const ocv = { w: OW, h: OH, rgba: new Uint8ClampedArray(OW * OH * 4) };
-    const cx = 16;
-    const cy = lift + 14;
-    const blit = (img, x0, y0, alpha = 1) => {
-      if (!img) return;
-      for (let j = 0; j < img.h; j++) {
-        for (let i = 0; i < img.w; i++) {
-          const k = (j * img.w + i) * 4;
-          const a = (img.rgba[k + 3] / 255) * alpha;
-          const x = x0 + i;
-          const y = y0 + j;
-          if (a === 0 || x < 0 || y < 0 || x >= OW || y >= OH) continue;
-          const d = (y * OW + x) * 4;
-          const da = ocv.rgba[d + 3] / 255;
-          const oa = a + da * (1 - a);
-          for (let c = 0; c < 3; c++) ocv.rgba[d + c] = (img.rgba[k + c] * a + ocv.rgba[d + c] * da * (1 - a)) / oa;
-          ocv.rgba[d + 3] = oa * 255;
-        }
-      }
-    };
-    blit(osh, cx - 3, cy - 3, 0.5);
-    if (ob) blit(ob, cx - ob.w / 2, cy - ob.h / 2);
-    if (oc) blit(oc, cx - oc.w / 2, cy - oc.h);
-    if (ot) blit(ot, cx - 7, cy - lift - Math.floor(ot.h / 2));
-    const W = 12 + (span * s + 24) * 2 + OW * 6 + 12;
-    const H = 50 + Math.max(n * s, OH * 6) + 12;
+    const W = 12 + (span * s + 24) * 2;
+    const H = 50 + n * s + 12;
     const sheet = new Sheet(W, H, PAGE);
-    sheet.text(12, 10, 2, 'heavy laser tower: new colour, new height, old (as its view draws it, at half the scale)');
+    sheet.text(12, 10, 2, 'heavy laser tower: colour, height');
     sheet.image(12, 40, span, n, s, colours(wide, GROUND), GROUND);
     sheet.image(12 + span * s + 24, 40, span, n, s, heights(wide, tallest), VOID);
-    if (ob) sheet.image(12 + (span * s + 24) * 2, 40, OW, OH, 6, colours(ocv, GROUND), GROUND);
     written.push(sheet.write('laser-tower.png'));
   }
 
-  // A stretch of painted ground (render/views/ground.ts, the painter's `lit`), as painted and lit once, as a battle at off draws it: the
+  // A stretch of painted ground (render/views/ground.ts), as painted and lit once, as a battle at off draws it: the
   // pilot battle's ground (seed 11) in the biome and look asked for, the chunk the battle starts on and the two after it.
   if (families.some((f) => f.id === 'ground')) {
     const { GroundPainter } = await game.load('/src/render/views/ground.ts');
@@ -300,7 +259,7 @@ try {
     const w = createWorld({ frameWidth: 324, fieldRows: 21, seed: 11, behemoth: newRun(11, 'class2').behemoth, recipe: { biome, approach: null } });
     const CHUNK = TERRAIN_GEN.chunkCols;
     const chunks = [0, 1, 2].map((ci) => {
-      const p = new GroundPainter(w.terrain, look, lookPalette(biome, look), ci, CHUNK, TILE, { lit: true });
+      const p = new GroundPainter(w.terrain, look, lookPalette(biome, look), ci, CHUNK, TILE);
       for (let c = 0; c < CHUNK; c++) p.paintColumn(c);
       return p;
     });

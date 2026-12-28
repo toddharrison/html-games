@@ -4,7 +4,7 @@ import { litOverlays, type LitPicture } from '../../../src/render/lit';
 import { FAMILY } from '../../../src/render/lit/behemoth';
 import { BASE_FRAME, matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { hashOf, oldArt, oldPicture } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import { BH, MOUNT_ART, TURRET_BARREL } from '../../../src/render/oldPictures/placeholder';
 import { ARMOR_STAGES } from '../../../src/render/effects/statusFx';
 import { ENEMY_TONES, hexOf, opaque, top } from './support';
@@ -77,14 +77,10 @@ const pic = (name: string): LitPicture => {
   return p;
 };
 
-/** Every old picture this family owns (its keys, frame by frame), by the name `held` takes, but what it exempts. A main gun drawn as a mount (`wpn_heavyCannon`, the Lance's spinal gun) is the Lance's. */
-const OLD = [...oldArt()]
-  .filter(([key]) => ['bh_*', ...Object.keys(MOUNT_ART).map((id) => `wpn_${id}*`)].some((pattern) => matches(pattern, key)))
-  .flatMap(([key, tex]) => (tex.frames.size ? [...tex.frames.keys()].map((f) => ({ name: `${key}#${f}`, key, frame: f as string | undefined })) : [{ name: key, key, frame: undefined }]))
-  .filter(({ key, frame }) => !Object.keys(FAMILY.exempt).some((pattern) => matches(pattern, key, frame)));
+/** Whether a key is one of the family's own (a main gun drawn as a mount, `wpn_heavyCannon`, the Lance's spinal gun, is the Lance's). */
+const ITS = (key: string): boolean => ['bh_*', ...Object.keys(MOUNT_ART).map((id) => `wpn_${id}*`)].some((pattern) => matches(pattern, key));
 /** The add-ons' keys that start `bh_` are the addons family's. */
 const ADDON_KEYS = ['bh_plow*', 'bh_hitch', 'bh_panel*', 'bh_radome*', 'bh_sponson'];
-const MINE = OLD.filter(({ key }) => !ADDON_KEYS.some((pattern) => matches(pattern, key)));
 
 const CHARRED = new Set(['#0c0a09', '#1d1916', '#2b2521', '#3d342e', '#d8662a']);
 
@@ -142,31 +138,16 @@ describe('the Class II as lit pictures', () => {
     expect(HEIGHTS.behemoth.deck).toBe(8);
     expect(HEIGHTS.behemoth.barrel).toBe(13);
   });
-  it('redraws every old picture it owns, frame by frame, and nothing the old art lacks: its pending list is empty', () => {
+  it('draws every picture of its own, frame by frame, the add-ons’ aside: its pending list is empty', () => {
     expect(FAMILY.pending).toEqual([]);
-    const missing = MINE.filter(({ name }) => !held(name)).map(({ name }) => name);
-    expect(missing).toEqual([]);
-    const names = new Set(MINE.map(({ name }) => name));
-    expect([...OWN.keys()].filter((n) => !names.has(n))).toEqual([]);
-    // The one it leaves: the missile's heat mask, empty in the old art too.
-    const empty = oldArt().get('bh_barrel_ballistic_heat')!;
-    expect(opaque(empty)).toEqual([]);
+    expect(OWN.size).toBe(108);
+    expect([...OWN.keys()].filter((n) => !ITS(n.split('#')[0]!) || ADDON_KEYS.some((pattern) => matches(pattern, n.split('#')[0]!)))).toEqual([]);
+    // The one it leaves: the missile's heat mask, painted empty (tests/render/keptPictures.test.ts).
     expect(held('bh_barrel_ballistic_heat')).toBeUndefined();
     expect(BASE_FRAME).toBe('__BASE');
   });
 
-  it('draws each picture where the old one is: every pixel it paints the old art paints, and every pixel the old art paints it paints', () => {
-    const wrong: string[] = [];
-    for (const { name, key, frame } of MINE) {
-      const [mine, old] = [pic(name), oldPicture(oldArt().get(key)!, frame)!];
-      if (mine.w !== old.w || mine.h !== old.h) wrong.push(`${name}: ${mine.w}x${mine.h}, old ${old.w}x${old.h}`);
-      else if (opaque(mine).join() !== opaque(old).join()) wrong.push(name);
-    }
-    // The wear sheets set a dent's pixel where the old art set a dent and its lit rim beside it: stage 1's, passed.
-    expect(wrong.filter((n) => !n.startsWith('bh_wear_'))).toEqual([]);
-  });
-
-  it('holds every mount in MOUNT_ART and every barrel in TURRET_BARREL, with a stub, and a heat mask where the old art has one', () => {
+  it('holds every mount in MOUNT_ART and every barrel in TURRET_BARREL, with a stub, and a heat mask where its gun glows', () => {
     for (const [id, art] of Object.entries(MOUNT_ART)) {
       expect(held(`wpn_${id}`), id).toBeDefined();
       expect(held(`wpn_${id}_stub`), id).toBeDefined();

@@ -1,4 +1,4 @@
-import type { DeskContent, DeskEntry, DeskFamily, DeskLamp, OldPicture } from '@html-games/light/desk';
+import type { DeskContent, DeskEntry, DeskFamily, DeskLamp } from '@html-games/light/desk';
 import type { BiomeId } from '../../content/biomes';
 import { CHASSIS, type ChassisId } from '../../content/chassis';
 import { ARMOR_KINDS, type ArmorKind } from '../../content/upgrades';
@@ -6,20 +6,19 @@ import { LIGHT } from '../../content/tuning';
 import { hashSeed } from '../../sim/rng';
 import { sunOf } from '../light/lights';
 import { lookPalette, type Look } from '../looks';
-import { BH, ENEMY_ART, LASER_TOWER, TURRET_BARREL } from '../oldPictures/placeholder';
-import { CLUMP, sheetFrameNames, TILE } from '../views/tileFrames';
+import { BH, ENEMY_ART, TURRET_BARREL } from '../oldPictures/placeholder';
+import { CLUMP, TILE } from '../views/tileFrames';
 import { armorKeys, armorSet, hullPlates } from './armor';
 import { FAMILIES } from './families';
-import { BASE_FRAME, matches, type LitFamily } from './family';
+import { BASE_FRAME, type LitFamily } from './family';
 import { litPicture, litSheet, rockChoice, rocksFor, rockSheet } from './index';
-import { oldArt, oldPicture, oldSheets } from './old';
 import { rgbaOf, type LitPicture } from './picture';
 
 /**
  * What Behemoth hands the light package's picture desk (`@html-games/light/desk`; pictures.html,
- * src/pictureDesk.ts; FEATURES §1 "The picture desk"): the registry's families in its order, each
- * picture with the old one it replaces, and the light's numbers read from `LIGHT`, so the desk
- * lights a picture as a battle does. Pure: the page opens the desk on it.
+ * src/pictureDesk.ts; FEATURES §1 "The picture desk"): the registry's families in its order, their
+ * pictures, and the light's numbers read from `LIGHT`, so the desk lights a picture as a battle
+ * does. Pure: the page opens the desk on it.
  *
  * A picture is named as the proof's patterns name it: a boot key (`bh_hull`), a key and its frame
  * (`bh_tread#2`), or a terrain sheet's frame (`tiles#s.house.0.0.0`, `clumps#t.birch.1`); one on a
@@ -31,9 +30,6 @@ export type DeskLampKind = 'spotlight' | 'headlight';
 
 /** A family with more pictures than this is split, by what its pictures are, into parts the desk lists one under another. */
 const SPLIT_OVER = 60;
-
-/** How dark the old tall tower's painted shadow lies (render/views/unitViews.ts `TALL_SHADOW_ALPHA`, which is not exported). */
-const OLD_TOWER_SHADOW = 0.5;
 
 /**
  * What a picture is, for splitting a large family: its key or frame name up to its first number,
@@ -50,46 +46,25 @@ function kindOf(name: string): string {
   return (first < 0 ? parts : parts.slice(0, Math.max(1, first))).slice(0, own ? 2 : undefined).join('.').replace(/(.)\d+$/, '$1');
 }
 
-/** A family's pictures under boot keys and on the biome and look's two sheets, each with its old picture. */
+/** A family's pictures under boot keys, on the biome and look's two sheets, and on its own sheets. */
 function entriesOf(family: LitFamily, biome: BiomeId, look: Look): DeskEntry[] {
   const entries: DeskEntry[] = [];
   for (const [key, pictures] of family.pictures?.() ?? []) {
     const frames: [string, LitPicture][] = pictures instanceof Map ? [...pictures] : Array.isArray(pictures) ? pictures.map((p, i) => [String(i), p]) : [[BASE_FRAME, pictures as LitPicture]];
-    for (const [frame, picture] of frames) {
-      const lone = frame === BASE_FRAME;
-      const o = old(key, lone ? undefined : frame);
-      entries.push({ name: lone ? key : `${key}#${frame}`, picture, ...(o ? { old: o } : {}) });
-    }
+    for (const [frame, picture] of frames) entries.push({ name: frame === BASE_FRAME ? key : `${key}#${frame}`, picture });
   }
   if (family.sheets) {
     const frames = family.sheets(biome, look, lookPalette(biome, look));
-    const old = oldSheets(biome, look);
-    for (const part of ['tiles', 'clumps'] as const) {
-      for (const [name, picture] of frames[part] ?? []) {
-        const o = oldPicture(old[part], name);
-        entries.push({ name: `${part}#${name}`, picture, ...(o ? { old: o } : {}) });
-      }
-    }
+    for (const part of ['tiles', 'clumps'] as const) for (const [name, picture] of frames[part] ?? []) entries.push({ name: `${part}#${name}`, picture });
   }
-  // Its own sheets' pictures for the biome and look, which no old picture stands behind (the dry wrecks, a cutting's pieces).
+  // Its own sheets' pictures for the biome and look (the dry wrecks, a cutting's pieces).
   for (const { key, frames } of family.own?.(biome, look) ?? []) for (const [name, picture] of frames) entries.push({ name: `${key}#${name}`, picture });
   return entries;
 }
 
-/** How many old pictures a family's `pending` names: every boot picture, and the biome's sheet frames. */
-function pendingOf(family: LitFamily, biome: BiomeId): number {
-  if (!family.pending.length) return 0;
-  const named = (key: string, frame?: string) => family.pending.some((p) => matches(p, key, frame));
-  let n = 0;
-  for (const [key, tex] of oldArt()) for (const frame of tex.frames.size ? tex.frames.keys() : [undefined]) if (named(key, frame)) n++;
-  const sheets = sheetFrameNames(biome);
-  for (const part of ['tiles', 'clumps'] as const) for (const name of sheets[part]) if (named(part, name)) n++;
-  return n;
-}
-
 /**
  * The families as the desk lists them, in the registry's order under their titles. A family with
- * nothing lit (here, for a terrain family) is listed with no pictures and says how many are pending;
+ * nothing lit (here, for a terrain family) is listed with no pictures and says so;
  * one with more than `SPLIT_OVER` pictures is listed in parts by what they are (`kindOf`), each
  * "<title>: <kind>"; the composed entries lead their family's list.
  */
@@ -98,7 +73,7 @@ export function deskFamilies(families: readonly LitFamily[], biome: BiomeId, loo
     const entries = [...(COMPOSED[family.id]?.(biome, look) ?? []), ...entriesOf(family, biome, look)];
     if (!entries.length) {
       const where = family.sheets || family.own ? ` in ${biome} ${look.id}` : '';
-      return [{ name: `${family.title}: nothing lit${where} yet (${pendingOf(family, biome)} pending)`, pictures: [] }];
+      return [{ name: `${family.title}: nothing lit${where}`, pictures: [] }];
     }
     if (entries.length <= SPLIT_OVER) return [{ name: family.title, pictures: entries }];
     const kinds = new Map<string, DeskEntry[]>();
@@ -113,29 +88,28 @@ export function deskFamilies(families: readonly LitFamily[], biome: BiomeId, loo
 // ── Composed: things whose pictures only read together ─────────────────────────────────────────
 
 /** A picture laid at (x, y), its top-left corner, in a frame shared by its fellows (any sign); turned over top to bottom if `flipY`, left to right if `flipX`. */
-interface Part<P> {
-  readonly pic: P;
+interface Part {
+  readonly pic: LitPicture;
   readonly x: number;
   readonly y: number;
   readonly flipY?: boolean;
   readonly flipX?: boolean;
-  readonly alpha?: number;
 }
 
 /** The rectangle that holds every part: its corner in the parts' frame, and its size. */
-function boundsOf(parts: readonly Part<OldPicture>[]): { x0: number; y0: number; w: number; h: number } {
+function boundsOf(parts: readonly Part[]): { x0: number; y0: number; w: number; h: number } {
   const x0 = Math.min(...parts.map((p) => Math.round(p.x)));
   const y0 = Math.min(...parts.map((p) => Math.round(p.y)));
   return { x0, y0, w: Math.max(...parts.map((p) => Math.round(p.x) + p.pic.w)) - x0, h: Math.max(...parts.map((p) => Math.round(p.y) + p.pic.h)) - y0 };
 }
 
 /** Each part's pixels that show, handed over in turn, the first part first: where in the part, and where in `bounds`. */
-function lay<P extends OldPicture>(parts: readonly Part<P>[], { x0, y0, w }: ReturnType<typeof boundsOf>, each: (pic: P, src: number, dst: number, alpha: number) => void): void {
+function lay(parts: readonly Part[], { x0, y0, w }: ReturnType<typeof boundsOf>, each: (pic: LitPicture, src: number, dst: number) => void): void {
   for (const p of parts) {
     for (let j = 0; j < p.pic.h; j++) {
       for (let i = 0; i < p.pic.w; i++) {
         const src = (p.flipY ? p.pic.h - 1 - j : j) * p.pic.w + (p.flipX ? p.pic.w - 1 - i : i);
-        if (p.pic.rgba[src * 4 + 3] !== 0) each(p.pic, src, (Math.round(p.y) - y0 + j) * w + Math.round(p.x) - x0 + i, p.alpha ?? 1);
+        if (p.pic.rgba[src * 4 + 3] !== 0) each(p.pic, src, (Math.round(p.y) - y0 + j) * w + Math.round(p.x) - x0 + i);
       }
     }
   }
@@ -148,7 +122,7 @@ function lay<P extends OldPicture>(parts: readonly Part<P>[], { x0, y0, w }: Ret
  * The desk's picture carries no height for what stands under open air, so it is taken as the
  * ground: a little more light passes under the head over the pad than in a battle.
  */
-function composeLit(parts: readonly Part<LitPicture>[]): LitPicture {
+function composeLit(parts: readonly Part[]): LitPicture {
   const b = boundsOf(parts);
   const n = b.w * b.h;
   const [rgba, height, under] = [new Uint8ClampedArray(n * 4), new Float32Array(n), new Float32Array(n)];
@@ -163,28 +137,8 @@ function composeLit(parts: readonly Part<LitPicture>[]): LitPicture {
   return { w: b.w, h: b.h, rgba, height, ...(under.some((u) => u > 0) ? { under } : {}) };
 }
 
-/** Old parts laid as Phaser draws them, each over the last by its alpha. */
-function composeOld(parts: readonly Part<OldPicture>[]): OldPicture {
-  const b = boundsOf(parts);
-  const out = new Uint8ClampedArray(b.w * b.h * 4);
-  lay(parts, b, (pic, src, dst, alpha) => {
-    const a = (pic.rgba[src * 4 + 3]! / 255) * alpha;
-    const da = out[dst * 4 + 3]! / 255;
-    const oa = a + da * (1 - a);
-    for (let c = 0; c < 3; c++) out[dst * 4 + c] = (pic.rgba[src * 4 + c]! * a + out[dst * 4 + c]! * da * (1 - a)) / oa;
-    out[dst * 4 + 3] = oa * 255;
-  });
-  return { w: b.w, h: b.h, rgba: out };
-}
-
-/** The old picture of a key (and frame); undefined where the old art has none. */
-const old = (key: string, frame?: string) => {
-  const tex = oldArt().get(key);
-  return tex && oldPicture(tex, frame);
-};
-
 /** A picture laid with its pivot (`ox`, `oy`: shares of its width and height, as Phaser's origin) at (x, y); nothing if there is no such picture. */
-function at<P extends OldPicture>(pic: P | undefined, x: number, y: number, ox = 0.5, oy = 0.5, more: Partial<Part<P>> = {}): Part<P>[] {
+function at(pic: LitPicture | undefined, x: number, y: number, ox = 0.5, oy = 0.5, more: Partial<Part> = {}): Part[] {
   return pic ? [{ pic, x: x - ox * pic.w, y: y - oy * pic.h, ...more }] : [];
 }
 
@@ -196,16 +150,16 @@ function at<P extends OldPicture>(pic: P | undefined, x: number, y: number, ox =
  */
 function stockHull(): DeskEntry[] {
   const composed = stockParts(litPicture);
-  return composed ? [{ name: 'the stock Class II (composed)', picture: composeLit(composed), old: composeOld(stockParts(old)!) }] : [];
+  return composed ? [{ name: 'the stock Class II (composed)', picture: composeLit(composed) }] : [];
 }
 
 /** The stock Class II's parts, each as `get` gives it (null where one is missing); `plates`, laid on the hull, are a kind of armor's. */
-function stockParts<P extends OldPicture>(get: (key: string, frame?: string) => P | undefined, plates: readonly P[] = []): Part<P>[] | null {
+function stockParts(get: (key: string, frame?: string) => LitPicture | undefined, plates: readonly LitPicture[] = []): Part[] | null {
   const c = CHASSIS.class2;
   const ring = c.turrets[0]!;
   const slot = c.hardpoints.find((h) => h.id === ring.slot)!;
   const barrel = TURRET_BARREL[c.loadout[slot.id as keyof typeof c.loadout] ?? '']?.key ?? 'bh_barrel';
-  const parts: Part<P>[] = [
+  const parts: Part[] = [
     ...at(get('bh_tread', '0'), 0, -BH.treadOffset),
     ...at(get('bh_tread', '0'), 0, BH.treadOffset, 0.5, 0.5, { flipY: true }),
     ...at(get('bh_hull'), 0, 0),
@@ -216,26 +170,13 @@ function stockParts<P extends OldPicture>(get: (key: string, frame?: string) => 
   return parts.length < 5 + plates.length ? null : parts;
 }
 
-/**
- * The heavy laser tower: lit, its head on its pad as the light pilot draws it (no lift); old, as its
- * view stands it up the screen (render/views/unitViews.ts): the painted shadow, the pad, the column, and
- * the head lifted up it. The head faces ahead.
- */
+/** The heavy laser tower, its head on its pad as its view lays it (render/views/unitViews.ts), facing ahead. */
 function laserTower(): DeskEntry[] {
   const art = ENEMY_ART.laserTower;
-  const tall = art.tall!;
   const head = art.turret!;
   const [body, top] = [litPicture(art.body), litPicture(head.key)];
   if (!body || !top) return [];
-  const picture = composeLit([...at(body, 0, 0), ...at(top, 0, 0, head.pivotX / head.w)]);
-  const shadow = old(tall.shadow);
-  const oldParts = [
-    ...(shadow ? at(shadow, 0, 0, tall.foot / shadow.w, tall.foot / shadow.h, { alpha: OLD_TOWER_SHADOW }) : []),
-    ...at(old(art.body), 0, 0),
-    ...at(old(tall.column), 0, 0, 0.5, 1),
-    ...at(old(head.key), 0, -LASER_TOWER.lift, head.pivotX / head.w),
-  ];
-  return [{ name: 'the laser tower (composed)', picture, old: composeOld(oldParts) }];
+  return [{ name: 'the laser tower (composed)', picture: composeLit([...at(body, 0, 0), ...at(top, 0, 0, head.pivotX / head.w)]) }];
 }
 
 /**
@@ -245,7 +186,7 @@ function laserTower(): DeskEntry[] {
  * a middling one (mostly 3.4 to 6.2), a tall one (mostly 6.2 to 11), and a low one (2.3 to 4.6);
  * a small outcrop; and a wall along the field's edge on the left, tall and broken. Laid as the terrain view lays them: the gravel
  * tile, and over it the boulder its place and height are given (`rockChoice`), jittered and turned
- * as a battle does; old, the old sheet's two boulders. Then the look's boulders at every height but
+ * as a battle does. Then the look's boulders at every height but
  * the middle one, which are made for a battle in the look and listed nowhere else (the middle ones
  * are `lit_rocks`').
  */
@@ -268,16 +209,12 @@ function rockMasses(biome: BiomeId, look: Look): DeskEntry[] {
   const sheet = `${biome}_${look.id}`;
   const lit = litSheet(biome, look);
   const others = rocksFor(biome, look);
-  const old = oldSheets(biome, look);
-  const [base, oldBase] = [lit.tiles.get('rock_base'), oldPicture(old.tiles, 'rock_base')];
-  if (!base || !oldBase) return [];
-  const litParts: Part<LitPicture>[] = [];
-  const oldParts: Part<OldPicture>[] = [];
+  const base = lit.tiles.get('rock_base');
+  if (!base) return [];
+  const parts: Part[] = [];
   MASSES.forEach((line, y) =>
     [...line].forEach((c, x) => {
-      if (c === '.') return;
-      litParts.push({ pic: base, x: x * TILE, y: y * TILE });
-      oldParts.push({ pic: oldBase, x: x * TILE, y: y * TILE });
+      if (c !== '.') parts.push({ pic: base, x: x * TILE, y: y * TILE });
     }),
   );
   MASSES.forEach((line, y) =>
@@ -288,17 +225,11 @@ function rockMasses(biome: BiomeId, look: Look): DeskEntry[] {
       const [px, py] = [Math.round((x + 0.5) * TILE) - CLUMP / 2 + (h & 3) - 2, Math.round((y + 0.5) * TILE) - CLUMP / 2 + ((h >> 2) & 3) - 2];
       const chosen = rockChoice(sheet, x, y, Number(c));
       const pic = chosen.key === rockSheet(sheet) ? others.get(chosen.frame) : litPicture(chosen.key, chosen.frame);
-      const oldBoulder = oldPicture(old.clumps, (x + y) & 1 ? 'boulder1' : 'boulder0');
-      const flipX = ((h >> 4) & 1) === 1;
-      if (pic) litParts.push({ pic, x: px, y: py, flipX, flipY: chosen.flipY });
-      if (oldBoulder) oldParts.push({ pic: oldBoulder, x: px, y: py, flipX });
+      if (pic) parts.push({ pic, x: px, y: py, flipX: ((h >> 4) & 1) === 1, flipY: chosen.flipY });
     }),
   );
-  const boulders = [...others].map(([frame, picture]): DeskEntry => {
-    const o = oldPicture(old.clumps, Number(frame.split('.')[1]) & 1 ? 'boulder1' : 'boulder0');
-    return { name: `${rockSheet(sheet)}#${frame}`, picture, ...(o ? { old: o } : {}) };
-  });
-  return [{ name: 'rock at its heights (composed)', picture: composeLit(litParts), old: composeOld(oldParts) }, ...boulders];
+  const boulders = [...others].map(([frame, picture]): DeskEntry => ({ name: `${rockSheet(sheet)}#${frame}`, picture }));
+  return [{ name: 'rock at its heights (composed)', picture: composeLit(parts) }, ...boulders];
 }
 
 /**

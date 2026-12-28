@@ -33,11 +33,11 @@ function behemoth(chassis: ChassisId, full: boolean): BehemothState {
 const inside = (b: Box, box: Box = SCHEMATIC_BOX) => b.x >= box.x && b.y >= box.y && b.x + b.w <= box.x + box.w && b.y + b.h <= box.y + box.h;
 
 describe('hull art', () => {
-  it('every chassis has art: its textures, its battle view, its schematic, and its profile', () => {
+  it('every chassis has art: its battle view, its schematic, and its profile (and textures of its own only where a lit picture leaves one to make)', () => {
     for (const id of HULLS) {
       const art = hullArt(id);
       expect(art, id).toBeDefined();
-      expect(typeof art.textures).toBe('function');
+      expect(art.textures === undefined || typeof art.textures === 'function', id).toBe(true);
       expect(typeof art.view).toBe('function');
       expect(art.schematic.body.length, id).toBeGreaterThan(0);
       expect(art.profile.layout.hull.length, id).toBeGreaterThan(2);

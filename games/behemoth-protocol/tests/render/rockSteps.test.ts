@@ -11,7 +11,7 @@ import { LightPilot } from '../../src/render/light/pilot';
 import { litSheet, MIDDLE, OUTCROP, rocksFor, stepSheet, stepsFor, type LitPicture } from '../../src/render/lit';
 import { HEIGHTS } from '../../src/render/lit/heights';
 import { pictureOnce } from '../../src/render/lit/once';
-import { hashOf } from '../../src/render/lit/old';
+import { hashOf } from './boot';
 import { rockSteps } from '../../src/render/lit/terrain/rock';
 import { LOOKS, lookFor, lookPalette, type Look } from '../../src/render/looks';
 import { levelTop, RockHeights } from '../../src/render/views/rockHeights';
@@ -32,8 +32,8 @@ vi.mock('../../src/render/views/ground', async (original) => ({
   GroundPainter: class {
     readonly width = TILE * 16;
     readonly height = TILE * 16;
-    readonly pixels = new Uint8ClampedArray(4);
-    readonly heights = null;
+    readonly pixels = new Uint8ClampedArray(this.width * this.height * 4);
+    readonly heights = new Float32Array(this.width * this.height);
     paintColumn() {}
   },
 }));

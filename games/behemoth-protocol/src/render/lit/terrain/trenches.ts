@@ -9,7 +9,7 @@ import { paint, type LitPicture } from '../picture';
 /**
  * Trenches as lit pictures (SPEC §4.5 "Trenches", §11.5), in every biome and look: every piece of
  * the run (by the trench tiles beside it) in each of its variants. Each is the old picture
- * (render/oldPictures/tileArt.ts `trench`) at its seed, its rolls taken in the old order so every
+ * at its seed, its rolls taken in the old order so every
  * pixel lies where the old one's does, with the painted light taken out: the ditch's far wall and
  * the bank's outer slope are the spoil's own colour, and a sandbag has no shaded half. The shapes are
  * heights. **A trench is a ditch by its bank**, as a crater is a bowl by its rim: a picture cannot go
@@ -53,7 +53,7 @@ export const FAMILY: LitFamily = {
   title: 'Trenches',
   sheets(_biome, _look, pal) {
     const tiles = new Map<string, LitPicture>();
-    // The old sheet's seeds (render/oldPictures/tileArt.ts `tilePieces`).
+    // The old sheet's seeds.
     for (let links = 0; links < 16; links++) for (let v = 0; v < TRENCH_VARIANTS; v++) tiles.set(frameName.trench(links, v), trench(links, v, new Rng(7700 + links * 7 + v), pal));
     return { tiles };
   },

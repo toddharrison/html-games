@@ -3,7 +3,7 @@ import { LOOKS } from '../../../src/render/looks';
 import { litPicture, litSheet, type LitPicture } from '../../../src/render/lit';
 import { FAMILY } from '../../../src/render/lit/enemies';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { hashOf } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import { ENEMY_ART, LASER_TOWER } from '../../../src/render/oldPictures/placeholder';
 
 /** The light tank, the infantry squad, the command jeep, and the heavy laser tower as lit pictures (render/lit/enemies.ts): what is particular to them. */
@@ -44,18 +44,14 @@ describe('the four enemy kinds as lit pictures', () => {
     expect(FAMILY.pending).toEqual([]);
   });
 
-  it('holds every texture the four kinds use, but no pylon and no painted shadow: those two are exempt, each with its reason', () => {
+  it('holds every texture the four kinds use, and exempts nothing (the old pylon and painted shadow are not made)', () => {
     for (const kind of KINDS) {
       const art = ENEMY_ART[kind];
       const want = [art.body, art.turret?.key, art.wreck, art.blink?.lit].filter((k): k is string => !!k);
       if (art.squad) for (let n = 1; n <= art.squad.soldiers; n++) want.push(`${art.squad.prefix}${n}`);
       for (const k of want) expect(litPicture(k), `${kind}: ${k}`).toBeDefined();
     }
-    const tall = ENEMY_ART.laserTower.tall!;
-    for (const key of [tall.column, tall.shadow]) {
-      expect(litPicture(key), key).toBeUndefined();
-      expect(FAMILY.exempt[key], key).toBeTruthy();
-    }
+    expect(FAMILY.exempt).toEqual({});
   });
 
   it('stands the laser tower’s head higher than everything else stage 1 drew', () => {

@@ -3,7 +3,7 @@ import { BIOME_IDS } from '../../../src/content/biomes';
 import type { LitPicture } from '../../../src/render/lit';
 import { matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { hashOf, oldPicture, oldSheets } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import { FAMILY } from '../../../src/render/lit/terrain/hazards';
 import { LOOKS, lookPalette } from '../../../src/render/looks';
 import { BENDS, CRATER_SIZES, CRATER_VARIANTS, frameName, sheetFrameNames, TILE } from '../../../src/render/views/tileFrames';
@@ -150,12 +150,7 @@ describe('the rail line and hazards as lit pictures', () => {
     expect(R.bent).toBeLessThan(R.rail);
   });
 
-  it('paints the swept mine only where the old one did, and no higher than a mine stands', () => {
-    for (const { biome, look } of EVERY) {
-      const old = oldPicture(oldSheets(biome, look).tiles, 'mine')!;
-      const mine = own(biome, look).tiles.get('mine')!;
-      for (let i = 0; i < TILE * TILE; i++) expect(mine.rgba[i * 4 + 3]! > 0, `${biome} ${look.id} ${i}`).toBe(old.rgba[i * 4 + 3]! > 0);
-    }
+  it('paints the swept mine no higher than a mine stands', () => {
     expect(top(tile('mine'))).toBeLessThanOrEqual(HEIGHTS.mine.button);
     expect(top(tile('mine'))).toBeLessThan(2);
     expect(top(FAMILY.pictures!()[0]![1] as LitPicture)).toBeLessThan(top(tile('tankTrap_intact')));

@@ -3,7 +3,7 @@ import { BIOME_IDS } from '../../../src/content/biomes';
 import { Rng } from '../../../src/sim/rng';
 import type { LitPicture } from '../../../src/render/lit';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { hashOf } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import { cutPieces, cuttingSheet, FAMILY } from '../../../src/render/lit/terrain/cutting';
 import { deck, wrecksFor } from '../../../src/render/lit/terrain/roads';
 import { LOOKS, lookPalette } from '../../../src/render/looks';

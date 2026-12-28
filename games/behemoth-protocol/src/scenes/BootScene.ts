@@ -23,7 +23,9 @@ import { drawn, step } from '../startup/screen';
 import { warmShaders } from '../startup/warm';
 
 /**
- * Generates all placeholder textures in code, then opens the title screen (or, for a URL-parameter
+ * Makes every texture: the few still painted in code (the map's icons, the boats, the effects:
+ * render/oldPictures/placeholder.ts, and a hull's own), and the rest, which the light pilot fills
+ * with the lit pictures; then opens the title screen (or, for a URL-parameter
  * playtest, goes straight into a throwaway run's opening battle, or its depot with `?depot`), as the
  * page's setup says (`page()`, read once here). Its
  * parts are steps of the start-up screen (startup/), each reported as it is done and a frame let
@@ -44,23 +46,20 @@ export class BootScene extends Phaser.Scene {
     // Every shader program the game can draw with, linked now rather than in play (startup/warm.ts).
     await warmShaders(this, (part) => step('warm', part));
     generatePlaceholderArt(this);
-    // Each hull's own textures.
+    // Each hull's own textures, where it paints any.
     const hulls = Object.values(CHASSIS);
     for (const [i, c] of hulls.entries()) {
       await step('art', (i + 1) / (hulls.length + 1));
-      hullArt(c.id).textures(this);
+      hullArt(c.id).textures?.(this);
     }
     await step('art');
-    // The lit pictures take the old ones' places: as they are where the light is worked (full, low), lit once at off; the
-    // screens outside the battle are given copies first, which hold them lit once at every quality.
-    const pilot = lightPilot();
-    if (pilot) {
-      // The lit pictures no old picture stands behind (the scrambler's) are given textures first, so they are copied too.
-      pilot.unmade(this.textures);
-      keepOutside(this.textures, pilot.bootKeys());
-      await step('lit', 0.5);
-      pilot.swap(this.textures);
-    }
+    // The lit pictures' textures, then the lit pictures in them: as they are where the light is worked (full, low), lit
+    // once at off; the screens outside the battle are given copies first, which hold them lit once at every quality.
+    const pilot = lightPilot()!;
+    pilot.unmade(this.textures);
+    keepOutside(this.textures, pilot.bootKeys());
+    await step('lit', 0.5);
+    pilot.swap(this.textures);
     generatePixelFont(this);
     await step('lit');
     applySavedMute(this.sound);

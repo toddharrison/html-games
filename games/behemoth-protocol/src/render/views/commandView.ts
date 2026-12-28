@@ -8,8 +8,8 @@ import { revealed } from '../reveal';
 import { viewX, viewY } from '../../viewTransform';
 
 /**
- * The command jeep's work as drawn (SPEC §7.13; the jeep itself is `makeCommandJeep` in
- * render/oldPictures/placeholder.ts, its mast's lamp blinking): while a jeep commands, a faint dotted ring on the ground
+ * The command jeep's work as drawn (SPEC §7.13; the jeep itself is in
+ * render/lit/enemies.ts, its mast's lamp blinking): while a jeep commands, a faint dotted ring on the ground
  * at its radius, its dots creeping round, so the player sees its reach and can follow it back to the
  * jeep; and over each unit it commands, a small chevron, so what it does is plain. Both go out the
  * moment it stops commanding (killed, stunned, gone). Over the jeep itself, for as long as it lives,

@@ -24,7 +24,7 @@ const F = HEIGHTS.woodFloor;
 
 /**
  * How thick snow lies on the arctic's crowns and limbs, by look: how wide a cap it makes on a
- * crown's top (render/oldPictures/tileArt.ts flecks every arctic look's trees alike; here deep snow loads them,
+ * crown's top (the old art flecked every arctic look's trees alike; here deep snow loads them,
  * the wind strips them, and a thaw leaves a little).
  */
 const SNOW: Readonly<Record<string, number>> = { deepSnow: 0.8, windswept: 0.45, thaw: 0.2 };
@@ -136,7 +136,7 @@ function palm(p: LitPainter, pal: Pal, cx: number, cy: number, r: number, top: n
 const SCRUB: Form = { edge: T.scrubEdge, gap: HEIGHTS.hedges.gap };
 
 /**
- * A species' overlay (`t.<species>.<v>`), two ways each, as the old `drawTree` lays them out. In the
+ * A species' overlay (`t.<species>.<v>`), two ways each, as the old art laid them out. In the
  * arctic (`cover` over 0) snow lies on every kind but palms and scrub, as it did on the old.
  */
 function tree(species: TreeId, v: number, pal: Pal, seed: number, cover: number): LitPicture {
@@ -232,7 +232,7 @@ function clump(damaged: boolean, pal: Pal, seed: number, cover: number): LitPict
   });
 }
 
-/** A hedge's bushes, packed edge to edge in a low bank (the old `drawClump`'s). */
+/** A hedge's bushes, packed edge to edge in a low bank (as the old hedge's were). */
 const HEDGE: readonly (readonly [number, number, number])[] = [
   [C - 5, C - 3, 3.5],
   [C, C - 4, 3.5],

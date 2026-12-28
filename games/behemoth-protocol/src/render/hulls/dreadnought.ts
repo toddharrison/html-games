@@ -14,11 +14,9 @@ import type { Pose } from '../interp';
 import { lightPilot } from '../light/lightSwitch';
 import { behemoth as LIT } from '../lit/heights/behemoth';
 import { dreadnought as LIT_DN } from '../lit/heights/dreadnought';
-import { canvasTexture } from '../painter';
-import { PAL } from '../palette';
-import { BH, css, derive, makeStub, makeTreadSheet, makeTreadWreck, makeWear, pixelsOf, shape } from '../oldPictures/placeholder';
+import { BH } from '../oldPictures/placeholder';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
-import { kitImages, kitSchematic, paintKit } from './amphib';
+import { kitImages, kitSchematic } from './amphib';
 import { GunRig } from './gunRig';
 import type { Ground, HullArt, HullView, Muzzle, PieceArt, Schematic } from './types';
 
@@ -26,8 +24,8 @@ import type { Ground, HullArt, HullView, Muzzle, PieceArt, Schematic } from './t
  * The Dreadnought's art (SPEC §5.5, §11.2): a long, broad hull 1.4× the Class II's, drawn at the
  * same scale, on four tread pods (fore and aft down each side, each pod a tread set of its own),
  * with a barbette fore and aft for its two turrets, a casemate for each broadside mount, and the
- * reactor at the stern. Its textures (`dn_*`), battle view, the HUD's schematic, and the depot's
- * exploded view. Built as the Class II's is (render/hulls/class2.ts).
+ * reactor at the stern. Its battle view, the HUD's schematic, and the depot's exploded view; its
+ * pictures (`dn_*`) are the lit ones (render/lit/hulls/dreadnought.ts). Built as the Class II's is (render/hulls/class2.ts).
  */
 
 /** Sizes: the hull (texture), a tread pod, the outboard pod, the turrets, and the plow. */
@@ -44,134 +42,6 @@ export const DN = {
   /** The reactor's housing, texture x (hull x −34). */
   reactor: 8,
 };
-
-function textures(scene: Phaser.Scene): void {
-  const { w, h } = DN.hull;
-  const cy = h / 2;
-  // Hull: a long slab with a wedge prow and a chamfered stern, a barbette under each turret, a
-  // casemate over each broadside mount, the reactor housing aft, and cyan conduits down both sides.
-  canvasTexture(scene, 'dn_hull', w, h, (p) => {
-    const halfW = (x: number) => (x < 3 ? cy - (3 - x) * 1.5 : x > 70 ? cy - (x - 70) * 0.85 : cy);
-    shape(p, w, h, (x, y) => Math.abs(y + 0.5 - cy) <= halfW(x + 0.5), PAL.outline, (_x, y) => (y < cy ? PAL.steelMid : PAL.steel));
-    const inside = (x: number, y: number) => Math.abs(y + 0.5 - cy) <= halfW(x + 0.5) - 1;
-
-    // Spine ridge between the barbettes.
-    for (let x = 14; x < w - 6; x++) {
-      if (inside(x, cy - 1)) p.px(x, cy - 1, PAL.steelHi);
-      if (inside(x, cy)) p.px(x, cy, PAL.steelMid);
-    }
-    // Chevron facet seams pointing forward, lit on their leading edge.
-    for (const x0 of DN.seams) {
-      for (let y = 1; y < h - 1; y++) {
-        const x = Math.round(x0 - Math.abs(y + 0.5 - cy) * 0.7);
-        if (!inside(x, y) || Math.abs(y + 0.5 - cy) < 1.5) continue;
-        p.px(x, y, PAL.steelDark);
-        if (inside(x + 1, y)) p.px(x + 1, y, PAL.steelHi);
-      }
-    }
-    // Prow edges lit.
-    for (let x = 71; x < w - 1; x++) {
-      const top = Math.ceil(cy - halfW(x + 0.5));
-      if (inside(x, top + 1)) p.px(x, top + 1, PAL.steelGlint);
-    }
-    // Power conduits down both sides, broken at the casemates.
-    for (let x = 14; x < 74; x++) {
-      if (x % 7 === 6) continue;
-      p.px(x, 9, PAL.glowDim);
-      p.px(x, h - 10, PAL.glowDim);
-    }
-    // Casemates: an armored box at each broadside mount (hull x 16, 2, −12, −28), on the hull's edge.
-    for (const mx of [16, 2, -12, -28]) {
-      const x = mx + w / 2 - 4;
-      for (const y of [1, h - 7]) {
-        p.rect(x, y, 9, 6, PAL.outline);
-        p.rect(x + 1, y + 1, 7, 4, PAL.steelDark);
-        p.rect(x + 1, y + 1, 7, 1, PAL.steelMid);
-      }
-    }
-    // Barbettes: the rings the two turrets turn on (hull x 24 and −20).
-    for (const mx of [24, -20]) {
-      const x = mx + w / 2;
-      p.disc(x, cy, 9.5, PAL.outline);
-      p.disc(x, cy, 8.5, PAL.steelDark);
-      p.disc(x, cy, 7, PAL.steelMid);
-    }
-    // Reactor housing with heat-sink fins, at the stern.
-    p.disc(DN.reactor, cy, 5.5, PAL.outline);
-    p.disc(DN.reactor, cy, 4.5, PAL.steelDark);
-    for (let x = 3; x < 15; x += 2) {
-      p.rect(x, 8, 1, 4, PAL.steelDark);
-      p.rect(x, h - 12, 1, 4, PAL.steelDark);
-    }
-    // Sensor pods on the prow shoulders.
-    for (const y of [cy - 7, cy + 6]) {
-      p.disc(78, y + 0.5, 2, PAL.outline);
-      p.disc(78, y + 0.5, 1.3, PAL.steelDark);
-      p.px(79, y, PAL.glow);
-    }
-  });
-
-  // The front and rear plates, cut out of the hull ahead of its front seam and behind its rear one;
-  // the front split at the centerline (rows above the middle are the left half).
-  const seam = (x0: number, y: number) => Math.round(x0 - Math.abs(y + 0.5 - cy) * 0.7);
-  const front = (x: number, y: number) => x > seam(DN.seams[2], y);
-  const rear = (x: number, y: number) => x < seam(DN.seams[0], y);
-  const leftHalf = (y: number) => y + 0.5 < cy;
-  derive(scene, 'dn_hull', 'dn_plate_frontLeft', (x, y, c) => (front(x, y) && leftHalf(y) ? css(c) : null));
-  derive(scene, 'dn_hull', 'dn_plate_frontRight', (x, y, c) => (front(x, y) && !leftHalf(y) ? css(c) : null));
-  derive(scene, 'dn_hull', 'dn_plate_rear', (x, y, c) => (rear(x, y) ? css(c) : null));
-  const hull = pixelsOf(scene, 'dn_hull');
-  const opaque = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && hull.data[(y * w + x) * 4 + 3]! > 0;
-  const face = (x: number, y: number) => opaque(x, y) && opaque(x - 1, y) && opaque(x + 1, y) && opaque(x, y - 1) && opaque(x, y + 1);
-  const frontFace = (x: number, y: number) => face(x, y) && x > seam(DN.seams[2], y) + 1;
-  makeWear(scene, 'dn_wear_frontLeft', w, h, (x, y) => frontFace(x, y) && leftHalf(y), 3, 71);
-  makeWear(scene, 'dn_wear_frontRight', w, h, (x, y) => frontFace(x, y) && !leftHalf(y), 3, 74);
-  makeWear(scene, 'dn_wear_rear', w, h, (x, y) => face(x, y) && x < seam(DN.seams[0], y) - 1, 3, 72);
-
-  // The tread pods, their wrecks, and the wear on each side's two skirts (the rows outside the hull).
-  const { pod, outer } = DN;
-  makeTreadSheet(scene, 'dn_tread', pod.w, pod.h, BH.tread.frames);
-  makeTreadWreck(scene, 'dn_tread', pod.w, pod.h);
-  makeTreadSheet(scene, 'dn_tread_outer', outer.w, outer.h, BH.tread.frames);
-  makeTreadWreck(scene, 'dn_tread_outer', outer.w, outer.h);
-  paintKit(scene, [pod.w, outer.w]);
-  const span = 2 * (pod.x + pod.w / 2);
-  const aftEnd = pod.w - 5;
-  const foreStart = span - pod.w + 5;
-  makeWear(scene, 'dn_wear_side', span, pod.h, (x, y) => ((x >= 5 && x < aftEnd) || (x >= foreStart && x < span - 5)) && y >= 4 && y <= 6, 5, 73);
-
-  // The two turrets: the Class II's shape grown, with a rangefinder's ears at the back and a double slit.
-  canvasTexture(scene, 'dn_turret', DN.turret.w, DN.turret.h, (p) => {
-    const { w: tw, h: th } = DN.turret;
-    const c = th / 2;
-    const nose = tw - 10;
-    const halfW = (x: number) => (x < 5 ? c - 5 + x : x > nose ? c - (x - nose) * 0.8 : c);
-    shape(p, tw, th, (x, y) => Math.abs(y + 0.5 - c) <= halfW(x + 0.5), PAL.outline, (_x, y) => (y < c - 1 ? PAL.steelHi : y < c + 1 ? PAL.steelMid : PAL.steel));
-    for (let y = 4; y < th - 4; y++) p.px(7, y, PAL.steelDark);
-    p.rect(9, 4, 4, 2, PAL.steelDark);
-    p.rect(9, th - 6, 4, 2, PAL.steelDark);
-    // Rangefinder ears off the back corners.
-    for (const y of [2, th - 3]) p.rect(3, y, 3, 1, PAL.steelDark);
-    for (const y of [c - 4, c - 2, c + 1, c + 3]) p.rect(tw - 6, y, 1, 1, PAL.glow);
-  });
-  makeStub(scene, 'dn_turret', 81);
-
-  // The plow: the Class II's chevron blade, as wide as this hull.
-  canvasTexture(scene, 'dn_plow', DN.plow.w, DN.plow.h, (p) => {
-    const { w: pw, h: ph } = DN.plow;
-    const c = ph / 2;
-    const fx = (y: number) => pw - 0.5 - Math.abs(y + 0.5 - c) * 0.38;
-    const inside = (x: number, y: number) => x + 0.5 <= fx(y) && x + 0.5 >= fx(y) - 7;
-    shape(p, pw, ph, inside, PAL.outline, (_x, y) => (y < c ? PAL.steelMid : PAL.steel));
-    for (let y = 1; y < ph - 1; y++) {
-      const ex = Math.floor(fx(y)) - 1;
-      if (inside(ex, y)) p.px(ex, y, y < c ? PAL.steelGlint : PAL.steelHi);
-      const sx = Math.floor(fx(y) - 4);
-      if (inside(sx, y)) p.px(sx, y, y % 6 === 2 ? PAL.steelHi : PAL.steelDark);
-    }
-  });
-  makeStub(scene, 'dn_plow', 82, Infinity, 0.2);
-}
 
 /** Which way each flank's parts sit across the hull. */
 const SIDES = [-1, 1] as const;
@@ -667,7 +537,6 @@ const TREADS_PIECE: PieceArt = {
 };
 
 export const DREADNOUGHT_ART: HullArt = {
-  textures,
   view: (scene, b) => new DreadnoughtView(scene, b),
   schematic: SCHEMATIC,
   profile: { layout: LAYOUT, pieces: { treads: TREADS_PIECE } },

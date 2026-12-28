@@ -8,12 +8,11 @@ import { ovPieces } from '../../../src/render/lit/terrain/overpass';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { deskFamilies, pictureDesk } from '../../../src/render/lit/desk';
 import { FAMILIES } from '../../../src/render/lit/families';
-import { oldArt, oldPicture, oldSheets } from '../../../src/render/lit/old';
 import { LOOKS, lookPalette } from '../../../src/render/looks';
 
 /** What the game hands the picture desk (render/lit/desk.ts; FEATURES §1 "The picture desk"). */
 
-// The old art (old.ts) is Phaser code; nothing here draws. `Textures.CanvasTexture` is for its `instanceof`.
+// The lit families' modules load Phaser's types; nothing here draws.
 vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
 
 const SPRING = LOOKS.temperate[0]!;
@@ -31,28 +30,27 @@ describe('the picture desk’s content', { timeout: 30_000 }, () => {
     expect(new Set(desk.families.map((d) => d.name)).size).toBe(desk.families.length);
   });
 
-  it('hands each picture over with the old picture old.ts has under its key and frame', () => {
+  it('hands each picture over under its key and frame, and no entry with an old picture', () => {
     let checked = 0;
     for (const family of FAMILIES) {
       for (const [key, pictures] of family.pictures?.() ?? []) {
         const frames: [string, LitPicture][] = pictures instanceof Map ? [...pictures] : Array.isArray(pictures) ? pictures.map((p, i) => [String(i), p]) : [[BASE_FRAME, pictures as LitPicture]];
         for (const [frame, pic] of frames) {
           const e = named.get(frame === BASE_FRAME ? key : `${key}#${frame}`);
-          const tex = oldArt().get(key);
           expect(e?.picture.w).toBe(pic.w);
-          expect(e?.old).toEqual(tex && oldPicture(tex, frame === BASE_FRAME ? undefined : frame));
           checked++;
         }
       }
       const sheets = family.sheets?.('temperate', SPRING, lookPalette('temperate', SPRING)) ?? {};
       for (const part of ['tiles', 'clumps'] as const) {
         for (const name of sheets[part]?.keys() ?? []) {
-          expect(named.get(`${part}#${name}`)?.old).toEqual(oldPicture(oldSheets('temperate', SPRING)[part], name));
+          expect(named.has(`${part}#${name}`), `${part}#${name}`).toBe(true);
           checked++;
         }
       }
     }
     expect(checked).toBeGreaterThan(0);
+    expect(all.filter((e) => e.old !== undefined).map((e) => e.name)).toEqual([]);
   });
 
   it('takes the light’s numbers from LIGHT, its four times by their names', () => {
@@ -67,8 +65,8 @@ describe('the picture desk’s content', { timeout: 30_000 }, () => {
   it('composes the laser tower and the stock hull, with open air under the tower’s head only where nothing stands beneath it', () => {
     const tower = all.find((e) => e.name.startsWith('the laser tower'));
     const hull = all.find((e) => e.name.startsWith('the stock Class II'));
-    expect(tower?.old).toBeDefined();
-    expect(hull?.old).toBeDefined();
+    expect(tower).toBeDefined();
+    expect(hull).toBeDefined();
     const p = tower!.picture;
     const under = p.under!;
     let open = 0;
@@ -83,18 +81,16 @@ describe('the picture desk’s content', { timeout: 30_000 }, () => {
     expect(solid).toBeGreaterThan(0);
   });
 
-  it('leads the rock with its masses composed at their heights, then the look’s boulders at every height but the middle one, each with an old boulder', () => {
+  it('leads the rock with its masses composed at their heights, then the look’s boulders at every height but the middle one', () => {
     const rock = desk.families.filter((d) => d.name.startsWith(FAMILIES.find((f) => f.id === 'rock')!.title));
     const first = entriesOf(rock[0]!);
     expect(first[0]?.name).toBe('rock at its heights (composed)');
     const masses = first[0]!;
-    expect(masses.old).toBeDefined();
     // Laid as a battle lays them: rock as tall as the tallest height stands, and some as low as the lowest.
     const tops = Array.from(masses.picture.height).filter((z) => z > 1);
     expect(Math.max(...tops)).toBeGreaterThan(HEIGHTS.rock.levels.at(-1)!.foot + 4);
     const others = rock.flatMap(entriesOf).filter((e) => e.name.startsWith(`${rockSheet('temperate_spring')}#`));
     expect(others.length).toBe((HEIGHTS.rock.levels.length - 1) * OUTCROP);
-    for (const e of others) expect(e.old, e.name).toBeDefined();
   });
 
   it('gives a terrain family its frames for a biome and look that has them, and an empty list for one that has none', () => {
@@ -112,7 +108,7 @@ describe('the picture desk’s content', { timeout: 30_000 }, () => {
     const [there] = deskFamilies([only], 'desert', LOOKS.desert[0]!);
     expect(entriesOf(here!).length).toBeGreaterThan(0);
     expect(entriesOf(there!)).toEqual([]);
-    expect(there!.name).toMatch(/^Only temperate: nothing lit .*\d+ pending/);
+    expect(there!.name).toBe('Only temperate: nothing lit in desert paleSand');
   });
 
   it("lists a family's own sheets for the biome and look by their keys and frames, a cutting's pieces in parts by what they are", () => {

@@ -4,12 +4,12 @@ import { TREE_IDS, TREES, type TreeId } from '../../../src/content/structures';
 import { litSheet, type LitPicture } from '../../../src/render/lit';
 import { matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { hashOf, oldPicture, oldSheets } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import { FAMILY } from '../../../src/render/lit/terrain/woods';
 import { rgbaOf } from '../../../src/render/lit/picture';
 import { LOOKS, lookPalette } from '../../../src/render/looks';
-import { SOFT_FRAMES, softFrame } from '../../../src/render/views/softEdges';
-import { frameName, sheetFrameNames } from '../../../src/render/views/tileFrames';
+import { cutCorner, SOFT_FRAMES, softFrame } from '../../../src/render/views/softEdges';
+import { frameName, sheetFrameNames, TILE } from '../../../src/render/views/tileFrames';
 
 /** Woods as lit pictures (render/lit/terrain/woods.ts): what is particular to them. */
 
@@ -133,17 +133,17 @@ describe('woods, hedges, crops, and lawns in every biome and look', () => {
     }
   });
 
-  it('cuts each rounded floor from its whole frame, at the corners the old one has cut', () => {
+  it('cuts each rounded floor from its whole frame, at its rounded corners', () => {
     for (const biome of BIOME_IDS) {
       const look = LOOKS[biome][0]!;
-      const [sheet, old] = [own(biome, look), oldSheets(biome, look)];
+      const sheet = own(biome, look);
       for (const name of SOFT_FRAMES.filter((n) => n.startsWith('forest') || n.startsWith('hedge'))) {
         const whole = sheet.tiles.get(name)!;
         for (let mask = 1; mask < 16; mask++) {
-          const [cut, was] = [sheet.tiles.get(softFrame(name, mask))!, oldPicture(old.tiles, softFrame(name, mask))!];
+          const cut = sheet.tiles.get(softFrame(name, mask))!;
           for (let i = 0; i < cut.w * cut.h; i++) {
             const at = `${biome} ${softFrame(name, mask)} pixel ${i}`;
-            expect(cut.rgba[i * 4 + 3] === 0, at).toBe(was.rgba[i * 4 + 3] === 0);
+            expect(cut.rgba[i * 4 + 3] === 0, at).toBe(cutCorner(mask, i % cut.w, Math.floor(i / cut.w), TILE) >= 0 || whole.rgba[i * 4 + 3] === 0);
             if (cut.rgba[i * 4 + 3] === 0) continue;
             expect([...cut.rgba.slice(i * 4, i * 4 + 4), cut.height[i]], at).toEqual([...whole.rgba.slice(i * 4, i * 4 + 4), whole.height[i]]);
           }

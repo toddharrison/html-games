@@ -7,7 +7,6 @@ import type { LightPilot } from '../../src/render/light/pilot';
 import { litOverlays, litPicture, makeLitSet } from '../../src/render/lit';
 import { BASE_FRAME } from '../../src/render/lit/family';
 import { HEIGHTS } from '../../src/render/lit/heights';
-import { oldArt } from '../../src/render/lit/old';
 import { setOnce } from '../../src/render/lit/once';
 import { GEN_BARS } from '../../src/render/oldPictures/placeholder';
 import { PAL } from '../../src/render/palette';
@@ -17,8 +16,8 @@ import type { Enemy } from '../../src/sim/entities';
 import { createWorld, type World } from '../../src/sim/world';
 
 /**
- * A unit's generation bars (SPEC §8.2a): one bar for Gen 2, two for Gen 3, none at Gen 1; the old
- * picture and the lit one with its heights (render/oldPictures/placeholder.ts, render/lit/vehicles.ts),
+ * A unit's generation bars (SPEC §8.2a): one bar for Gen 2, two for Gen 3, none at Gen 1; the lit
+ * picture with its heights (render/lit/vehicles.ts, its measures in render/oldPictures/placeholder.ts `GEN_BARS`),
  * and the units' view (render/views/unitViews.ts) making them only for a unit above Gen 1, keeping them
  * to the generation it has, going with it, hidden on a masked unit, and gone when it is.
  */
@@ -57,10 +56,10 @@ describe('the picture of a unit’s generation', () => {
   });
 });
 
-describe('the bars, in both sets', { timeout: 30_000 }, () => {
-  it('are old pictures: one pale bar in a dark edge, and two', () => {
+describe('the bars, lit and lit once', { timeout: 30_000 }, () => {
+  it('are one pale bar in a dark edge, and two', () => {
     for (const [key, bars] of [['gen_bars_2', 1], ['gen_bars_3', 2]] as const) {
-      const p = oldArt().get(key)!;
+      const p = litPicture(key)!;
       expect([p.w, p.h], key).toEqual([GEN_BARS.w, GEN_BARS.h[key === 'gen_bars_2' ? 2 : 3]]);
       expect(barRows(p.rgba, p.w, p.h), key).toHaveLength(bars);
       // A dark edge all round: the corners and the outer rows and columns are the outline.
@@ -68,14 +67,11 @@ describe('the bars, in both sets', { timeout: 30_000 }, () => {
     }
   });
 
-  it('are lit pictures the old ones’ size and footprint, the bars standing over the edge, a low plate', () => {
+  it('stand the bars over the edge, a low plate painted all over', () => {
     for (const key of KEYS) {
-      const old = oldArt().get(key)!;
       const lit = litPicture(key)!;
-      expect([lit.w, lit.h], key).toEqual([old.w, old.h]);
-      expect(barRows(lit.rgba, lit.w, lit.h), key).toEqual(barRows(old.rgba, old.w, old.h));
       for (let i = 0; i < lit.w * lit.h; i++) {
-        expect(lit.rgba[i * 4 + 3]! > 0, `${key} ${i} painted`).toBe(old.rgba[i * 4 + 3]! > 0);
+        expect(lit.rgba[i * 4 + 3]! > 0, `${key} ${i} painted`).toBe(true);
         expect(lit.height[i], `${key} ${i}`).toBeCloseTo(hex(lit.rgba, i) === PAL.amberHot ? HEIGHTS.genBars.bar : HEIGHTS.genBars.edge);
       }
       expect(lit.under, key).toBeUndefined();

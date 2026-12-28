@@ -193,11 +193,11 @@ export function handOverTime(): number | null {
 const OUTSIDE = '~outside';
 
 /**
- * The screens outside the battle keep pictures of their own: before the light's pictures take
- * the boot textures `keys` (BootScene, the pilot's `bootKeys`), each is copied as it is, frames
- * and all, under its key and `OUTSIDE`, once, and the pilot's `swap` puts the pictures lit once in
- * the copy. A lit picture with no light on it reads flat, and the title's attract battle holds the
- * lit ones under the same keys while the service record is open.
+ * The screens outside the battle keep pictures of their own: each of the boot textures `keys`
+ * (BootScene, the pilot's `bootKeys`) is given a copy of its size and frames, empty, under its key
+ * and `OUTSIDE`, once, and the pilot's `swap` puts the pictures lit once in the copy. A lit picture
+ * with no light on it reads flat, and the title's attract battle holds the lit ones under the same
+ * keys while the service record is open.
  */
 export function keepOutside(textures: Phaser.Textures.TextureManager, keys: readonly string[]): void {
   for (const key of keys) {
@@ -205,7 +205,6 @@ export function keepOutside(textures: Phaser.Textures.TextureManager, keys: read
     const tex = textures.get(key);
     const source = tex.getSourceImage() as HTMLCanvasElement;
     const copy = textures.createCanvas(key + OUTSIDE, source.width, source.height)!;
-    copy.getContext().drawImage(source, 0, 0);
     for (const name of tex.getFrameNames()) {
       const f = tex.get(name);
       copy.add(name, 0, f.cutX, f.cutY, f.cutWidth, f.cutHeight);

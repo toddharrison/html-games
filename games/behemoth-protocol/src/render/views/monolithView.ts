@@ -156,11 +156,11 @@ export class MonolithView {
     }));
     this.bays = MONO_BAY.at.map(() => scene.add.image(0, 0, 'mono_bay').setOrigin(0, 0).setDepth(PROW_DEPTH + 0.01).setVisible(false));
     this.lamps = scene.add.graphics().setDepth(LAMP_DEPTH).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
-    // Under the light it covers what it is over (the ground it razes, units under it, a caught hull's rear) and stands on its own foot, whatever the ground under it does.
-    const light = lightPilot();
+    // To the light it covers what it is over (the ground it razes, units under it, a caught hull's rear) and stands on its own foot, whatever the ground under it does.
+    const light = lightPilot()!;
     for (const o of [this.body, ...this.treads.flatMap((t) => [t.housing, t.links]), ...this.bays]) {
-      light?.covers(o);
-      light?.rides(o, LIT_MONO.foot);
+      light.covers(o);
+      light.rides(o, LIT_MONO.foot);
     }
   }
 

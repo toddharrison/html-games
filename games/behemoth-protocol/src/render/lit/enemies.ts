@@ -60,7 +60,7 @@ function tankTurret(): LitPicture {
 
 // ── The infantry squad ───────────────────────────────────────────────────────────────────────
 
-/** Soldier positions in the squad's picture (as the old art's `SQUAD`, which it doesn't export), in the order they fall. */
+/** Soldier positions in the squad's picture (as the old art's), in the order they fall. */
 const SQUAD = [
   [1, 9],
   [8, 1],
@@ -216,8 +216,5 @@ export const FAMILY: LitFamily = {
   title: 'The light tank, infantry, command jeep, and laser tower',
   pictures: enemyPictures,
   pending: [],
-  exempt: {
-    laser_column: 'the old tower’s pylon, drawn side on: under the light the tower is drawn from above, its mast in `laser_body`, and this is not made',
-    laser_shadow: 'a painted shadow: the light throws the tower’s own',
-  },
+  exempt: {},
 };

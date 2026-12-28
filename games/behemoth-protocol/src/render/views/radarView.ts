@@ -8,7 +8,7 @@ import { hex, PAL } from '../palette';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
 
 /**
- * The mobile radar as drawn (SPEC §7.8; its truck and dish are `makeMobileRadar` in render/oldPictures/placeholder.ts):
+ * The mobile radar as drawn (SPEC §7.8; its truck and dish are in render/lit/vehicles.ts):
  * its dish sweeps round until it holds a track, then turns to the hull and follows it; while it holds
  * one, a faint dotted trace runs from the dish to the hull's edge, pulses running along it toward the
  * hull, so the player can see that it has them and follow the trace back to the truck.

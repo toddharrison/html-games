@@ -68,7 +68,7 @@ src/
                       #   bolt.ts and pinnedLines.ts (lightning and point-defense lines), railWake.ts; and eventEffects.ts, what each sim event draws:
                       #   a table by event type, and the list of the types that draw nothing
     lit/              # the lit pictures (colour and height): one module a family (family.ts, families.ts, index.ts), heights/, hulls/, terrain/,
-                      #   once.ts (lit once, for quality off and the screens outside the battle), old.ts (the old pictures as data), desk.ts (the picture desk's content)
+                      #   once.ts (lit once, for quality off and the screens outside the battle), desk.ts (the picture desk's content)
     light/            # the battle's light on `@html-games/light/webgl`'s open layer: pilot.ts (the layer and a battle's frame), lights.ts, fires.ts,
                       #   lamps.ts, streets.ts, windows.ts, searchlights.ts, pools.ts, heights.ts, fade.ts, order.ts, drawn.ts,
                       #   rate.ts (the rate's counts and line, on `@html-games/light/machine`'s clock and choice);
@@ -76,14 +76,15 @@ src/
                       #   the renderer's name, the software test, the timed probe, the choice; the game's limit and words), litBuildings.ts, streetLamps.ts,
                       #   searchLamps.ts (the follower that moves the searchlights' beams), searchlightView.ts
     depotProfile/     # the depot's exploded view
-    oldPictures/      # the old pictures' generators, still in the build: placeholder.ts, tileArt.ts, structureArt.ts, monolithArt.ts, mapArt.ts.
-                      #   Stage 3's section 12 cuts this folder to what the new pictures read and does not delete it whole: placeholder.ts, monolithArt.ts,
-                      #   structureArt.ts, and tileArt.ts feed tables to the new pictures, and mapArt.ts draws the sector map's icons (the one old picture still on a screen).
+    oldPictures/      # what is left of the old pictures since stage 3's section 12: placeholder.ts, tileArt.ts, structureArt.ts, monolithArt.ts, mapArt.ts.
+                      #   placeholder.ts, monolithArt.ts, and structureArt.ts are tables the lit pictures and the views read (sizes, pivots, places; structureArt.ts's
+                      #   shadeOf); tileArt.ts lays out the terrain sheets' frames (lookSheets) with nothing drawn in them; the two old pictures still painted are
+                      #   mapArt.ts's sector map icons and placeholder.ts's patrol boat and gunboat, with the effects' motes and marks and the two empty heat masks.
                       #   Cleanup step 7b listed painter.ts and views/tileFrames.ts among the old pictures; both are read by what stays, so they were kept out (painter.ts at the top; tileFrames.ts in views/, by the terrain view)
     palette.ts  interp.ts  reveal.ts  looks.ts  painter.ts   # at the top, as each is read across the folders: every layer's colours; the frame's interpolation
-                      #   (every view); how much of a unit the dark shows (the views, the effects, and the lights); a battle's look (the old and the lit pictures,
-                      #   the views, the dev console, the picture desk; named in the layers table); the pixel-plotting helper (the old pictures, the hulls'
-                      #   old painters, the pixel font, the rail wake's canvas)
+                      #   (every view); how much of a unit the dark shows (the views, the effects, and the lights); a battle's look (the lit pictures, the map's icons,
+                      #   the views, the dev console, the picture desk; named in the layers table); the pixel-plotting helper (the map's icons, the boats, the effects'
+                      #   motes, what a hull's `textures` paints, the pixel font, the rail wake's canvas)
   scenes/           # Phaser scenes: Boot, Title, Map, TopDownBattle (and DemoBattle, the title's preview), Depot, Event, Summary, Record, TerrainPreview;
                     #   page.ts (the page's setup, where the scenes find it and hand it on), flow.ts (scene to scene, and the saves at node boundaries), demo.ts, record.ts, recordHooks.ts, battleBanner.ts (what the battle's banner and status line say, and when; pure),
                     #   endless.ts, phrase.ts, screen.ts

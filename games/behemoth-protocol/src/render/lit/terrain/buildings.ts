@@ -91,14 +91,14 @@ export function tank(p: LitPainter, pal: Pal, cx: number, cy: number, r: number,
   p.disc(cx, cy, r / 2, pal.steelDark, roof + F.tank + 0.4);
 }
 
-/** `n` pixels in a rect from a seeded stream (as the old `speckle`), each handed to `put`. */
+/** `n` pixels in a rect from a seeded stream (as the old art's speckle), each handed to `put`. */
 export function scatter(rng: Rng, x: number, y: number, w: number, h: number, n: number, put: (x: number, y: number) => void): void {
   for (let i = 0; i < n; i++) put(x + rng.int(0, w - 1), y + rng.int(0, h - 1));
 }
 
 /**
  * Blown-in roof, scorch, and debris over a damaged building's tile at (`ox`, `oy`), from the same
- * stream as the old `damageTile` (the same dice in the same order, so a hole lies where the old one
+ * stream as the old art's damage (the same dice in the same order, so a hole lies where the old one
  * did): the roof fallen in to `floor`, holes through it, soot, and debris lying on what is left (or
  * on the ground beside it). It stays off the tile's edge columns and rows, so the tiles still join
  * along their cuts. The city's buildings (terrain/city.ts) are damaged by it too.
@@ -124,7 +124,7 @@ export const snowOn = (p: LitPainter, rng: Rng, pal: Pal, snow: boolean, x: numb
   if (snow) p.speckle(rng, x, y, w, h, n, pal.snowHi);
 };
 
-/** A house (four styles) or a farmhouse (two), as the old `drawStructure` lays them out. */
+/** A house (four styles) or a farmhouse (two), as the old art laid them out. */
 function house(id: 'house' | 'farmhouse', style: number, pal: Pal, rng: Rng): (p: LitPainter) => void {
   return (p) => {
     if (id === 'house') {

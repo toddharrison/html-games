@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type DeskPicture, layFamily, levelOf, sceneOf, sunOf } from '../src/desk/scene.ts';
+import { type DeskEntry, type DeskPicture, handsOld, layFamily, levelOf, sceneOf, sunOf } from '../src/desk/scene.ts';
 import type { Sun } from '../src/webgl/open.ts';
 
 const DEG = Math.PI / 180;
@@ -120,5 +120,21 @@ describe('the sun set by hand', () => {
     expect(sunOf(moon, -30, 10).bearing).toBeCloseTo(330 * DEG, 12);
     expect(sunOf(moon, 0, 120).elevation).toBeCloseTo(90 * DEG, 12);
     expect(sunOf(moon, 0, -5).elevation).toBe(0);
+  });
+});
+
+describe('the old figure', () => {
+  const picture: DeskPicture = { w: 1, h: 1, rgba: [1, 2, 3, 255], height: [4] };
+  const plain: DeskEntry = { name: 'plain', picture };
+  const withOld: DeskEntry = { name: 'with old', picture, old: { w: 1, h: 1, rgba: [5, 6, 7, 255] } };
+
+  it('a game that hands no old picture on any entry gets none: nothing opened, or every family without', () => {
+    expect(handsOld([])).toBe(false);
+    expect(handsOld([[plain], [], [plain, plain]])).toBe(false);
+  });
+
+  it('one entry with an old picture, in any family opened, and the figure is there', () => {
+    expect(handsOld([[plain], [plain, withOld]])).toBe(true);
+    expect(handsOld(new Map([['a', [withOld]]]).values())).toBe(true);
   });
 });

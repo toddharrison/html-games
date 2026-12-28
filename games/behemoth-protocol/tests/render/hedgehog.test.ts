@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ENEMIES, type EnemyDef, type EnemyId, type EnemyTurretDef } from '../../src/content/enemies';
 import { WEAPONS } from '../../src/content/weapons';
 import { capturePose, Interp } from '../../src/render/interp';
-import { oldArt } from '../../src/render/lit/old';
+import { shownPictures } from './boot';
 import { ENEMY_ART, HEDGEHOG, HT, SIEGE, type EnemyArt } from '../../src/render/oldPictures/placeholder';
 import { PAL } from '../../src/render/palette';
 import { UnitViews } from '../../src/render/views/unitViews';
@@ -19,7 +19,7 @@ import { viewAngle, viewX, viewY } from '../../src/viewTransform';
  * two: its id, its size, the mounts' order, pivots, and weapons).
  */
 
-// The old art and the views are Phaser code; nothing here draws.
+// The boot's painters and the views are Phaser code; nothing here draws.
 vi.mock('phaser', () => ({
   default: {
     Textures: { CanvasTexture: class {} },
@@ -56,7 +56,7 @@ const HEDGEHOG_DEF = {
   turrets: SEAM.map((m): EnemyTurretDef => ({ ...ENEMIES.siegeTank.turrets![0]!, weapon: m.weapon, pivot: { x: m.x, y: m.y } })),
 } as unknown as EnemyDef;
 
-const art = oldArt();
+const art = shownPictures();
 const pixels = (key: string) => art.get(key)!.rgba;
 const size = (key: string) => [art.get(key)!.w, art.get(key)!.h];
 const same = (a: string, b: string) => size(a).join() === size(b).join() && pixels(a).every((v, i) => v === pixels(b)[i]);

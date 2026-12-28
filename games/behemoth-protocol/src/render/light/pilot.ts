@@ -59,8 +59,10 @@ import { STORM } from '../effects/weatherView';
 const PAD = 8;
 /** The Phaser texture the light picture is copied into each frame. */
 const TEXTURE = 'light_picture';
-/** The lit families' own sheets, which the pilot makes (no old art does): the boulders, the lamp posts. */
+/** The lit families' own sheets, which the pilot makes in a grid of its own (`own`): the boulders, the lamp posts. */
 const OWN_SHEETS: readonly string[] = [LIT_ROCKS, LIT_POSTS];
+/** The boot's textures whose numbered frames lie side by side (`unmade`); every other's lie one under another. */
+const ACROSS: ReadonlySet<string> = new Set(['drone', 'drone_hunter', 'drone_sentinel', 'sk_fan', 'sk_skirt', 'st_hatch', 'st_leg']);
 
 /** A lit picture standing in the world: its heights (and undersides, where it has open air beneath) as levels of `top`, made when first drawn. */
 interface Standing extends HeightPicture {
@@ -180,8 +182,8 @@ export class LightPilot {
   }
 
   /**
-   * Puts the lit pictures in place of the old ones, under the old keys and frames, for every
-   * texture that has been made: the boot's, and the two terrain sheets of each biome and look,
+   * Puts the lit pictures in their textures, under their keys and frames, for every texture that
+   * has been made: the boot's (`unmade`), and the two terrain sheets of each biome and look,
    * which are made with the first battle that needs them (and whose lit frames are made then, all
    * at once: `litSheet`, with the look's boulders at their other heights on a sheet of their own,
    * `rockSheet`, and its steps' bands on another, `stepSheet`). With the light worked (full, low) they are the lit pictures; at off, the
@@ -189,7 +191,8 @@ export class LightPilot {
    * again when the quality changes (the dev console's lever), it puts the other set in where a
    * texture holds the wrong one; else it does nothing to a texture already done. The copies of the
    * boot's textures kept for the screens outside the battle (`keepOutside`, made first at boot) hold
-   * the pictures lit once at every quality. A picture no family has redrawn stays as it is.
+   * the pictures lit once at every quality. A texture no lit picture is named for (the map's icons,
+   * the boats, the effects: render/lit/exempt.ts) stays as it was painted.
    */
   swap(textures: Phaser.Textures.TextureManager): void {
     const worked = lightQuality() !== 'off';
@@ -220,15 +223,25 @@ export class LightPilot {
   }
 
   /**
-   * A texture, at its size and holding nothing yet, for each lit picture no old picture stands behind
-   * (the scrambler's, SPEC §7.15), where none has been made: the boot asks before it copies the boot's
-   * textures for the screens outside the battle (`keepOutside`), so these are copied too, and `swap`
-   * asks first, so it finds every one to fill.
+   * The boot's textures (`bootKeys`), where none has been made, at their sizes and holding nothing
+   * yet: one picture's at its size; numbered frames ('0', '1', …, all of a size) one under another,
+   * or side by side (`ACROSS`), the texture just big enough to hold them. The boot asks before it
+   * copies them for the screens outside the battle (`keepOutside`), and `swap` asks first, so it
+   * finds every one to fill.
    */
   unmade(textures: Phaser.Textures.TextureManager): void {
-    for (const [key, frames] of this.set) {
+    for (const key of this.bootKeys()) {
+      if (textures.exists(key)) continue;
+      const frames = this.set.get(key)!;
       const lone = frames.get(BASE_FRAME);
-      if (lone && !textures.exists(key)) textures.createCanvas(key, lone.w, lone.h);
+      if (lone) {
+        textures.createCanvas(key, lone.w, lone.h);
+        continue;
+      }
+      const { w, h } = frames.get('0')!;
+      const across = ACROSS.has(key);
+      const tex = textures.createCanvas(key, across ? frames.size * w : w, across ? h : frames.size * h)!;
+      for (let f = 0; f < frames.size; f++) tex.add(String(f), 0, across ? f * w : 0, across ? 0 : f * h, w, h);
     }
   }
 
@@ -274,7 +287,7 @@ export class LightPilot {
     return sheet;
   }
 
-  /** A chunk of painted ground's colours lit once (`GroundPainter`'s `lit` pixels and heights, a row `width` long at a time), as a battle at off draws it: it joins the chunks beside it. */
+  /** A chunk of painted ground's colours lit once (`GroundPainter`'s pixels and heights, a row `width` long at a time), as a battle at off draws it: it joins the chunks beside it. */
   groundOnce(pixels: Uint8ClampedArray, heights: Float32Array, width: number): Uint8ClampedArray {
     return lightOnce(pixels, heights, width, heights.length / width, 'repeat');
   }
@@ -285,8 +298,8 @@ export class LightPilot {
   }
 
   /**
-   * Lit pictures (`lit`) over the frames of one texture that has been made, each where the old frame
-   * of its name and size is, in the colours of `shown` (the same pictures, or the same lit once:
+   * Lit pictures (`lit`) into the frames of one texture that has been made, each where the frame of
+   * its name and size is, in the colours of `shown` (the same pictures, or the same lit once:
    * `worked` says which, and if the texture holds those already nothing is done). What stands there
    * is the lit picture's heights either way. A hull's plate or wear holds the pictures of a kind of
    * armor (`kind`), and is put again when that changes.
@@ -309,7 +322,7 @@ export class LightPilot {
   }
 
   /**
-   * A sheet of the lit pictures' own, which no old art makes (`OWN_SHEETS`: the outcrop's boulders,
+   * A sheet of the lit pictures' own, laid out here (`OWN_SHEETS`: the outcrop's boulders,
    * every biome's and look's; the lamp posts; and a look's boulders at their other heights), made
    * once (one frame a picture, in rows), holding the lit ones (`worked`) or the same lit once (`shown`).
    */
@@ -325,12 +338,12 @@ export class LightPilot {
   }
 
   /**
-   * A rock tile's picture, as the terrain made it (one of the old sheet's two frames, where that
-   * frame is a lit one), given one of its look's boulders by where it stands, at the height it is
-   * drawn at (`level`, render/views/rockHeights.ts), and turned over or not (`rockChoice`). The
+   * A rock tile's picture, as the terrain made it (one of the overlay sheet's two boulder frames),
+   * given one of its look's boulders by where it stands, at the height it is drawn at (`level`,
+   * render/views/rockHeights.ts), and turned over or not (`rockChoice`). The
    * terrain view says it as it makes the tile's overlay, at every quality; a frame's build says it
    * of everything it orders, and finds nothing to do for a boulder already given its picture (it is
-   * then no longer the old frame). Where the terrain's sheet holds the old pictures (no swap yet),
+   * then no longer on that frame). Where the terrain's sheet holds no pictures yet (no swap yet),
    * nothing is done.
    */
   vary(o: Thing, level = MIDDLE): void {
@@ -345,7 +358,7 @@ export class LightPilot {
     o.setFlipY(chosen.flipY);
   }
 
-  /** The heights standing in a frame of a texture, as levels of `LIGHT.top` (made again if that has been changed); undefined for an old picture. */
+  /** The heights standing in a frame of a texture, as levels of `LIGHT.top` (made again if that has been changed); undefined for a picture the light leaves alone (render/lit/exempt.ts). */
   heightsOf(frame: Phaser.Textures.Frame): Standing | undefined {
     const s = this.standing.get(frame);
     if (s && s.top !== LIGHT.top) Object.assign(s, standing(s.pic, s.overlay));
@@ -699,7 +712,7 @@ export class FieldBuild {
     for (const o of list) if (typeof o.depth === 'number') this.ordered(o);
   }
 
-  /** One thing drawn at its depth with the light on (render/light/order.ts), and a boulder still on the old frame given its own picture (`vary`; the terrain view has given every rock tile's as it made it): its depth. */
+  /** One thing drawn at its depth with the light on (render/light/order.ts), and a boulder still on the overlay sheet's frame given its own picture (`vary`; the terrain view has given every rock tile's as it made it): its depth. */
   private ordered(o: Thing): number {
     const depth = litDepth({ type: o.type, depth: o.depth!, glows: o.blendMode === Phaser.BlendModes.ADD });
     if (depth !== o.depth) o.setDepth?.(depth);

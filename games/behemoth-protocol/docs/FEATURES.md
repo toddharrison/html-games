@@ -154,7 +154,7 @@ Placeholder art and font · Text that can't leave its box · Biome tile sheets �
 Off-screen threat indicators · Schematic HUD · The right panel: the machine over the tally · The damage display: a heads-up schematic · Train strip · The progress bar across the top of the battlefield
 
 ## [12. Rendering, HUD, and effects: lit pictures](features/12-lit-pictures.md)
-Lit pictures (colour and height, no painted light)
+Lit pictures (colour and height, no painted light) · One set of pictures (the old pictures and the switch deleted)
 
 ## [12. Rendering, HUD, and effects: the light pilot, a thing that rides](features/12-light-pilot.md)
 The light pilot (a battle under the shared light, on by default) · A thing that rides

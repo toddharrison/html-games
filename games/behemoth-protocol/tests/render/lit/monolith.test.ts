@@ -6,7 +6,7 @@ import { litPicture, type LitPicture } from '../../../src/render/lit';
 import { matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { FAMILY } from '../../../src/render/lit/monolith';
-import { hashOf, oldArt } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import { MONO, MONO_BAY, MONO_LAMPS, TREAD_RUN } from '../../../src/render/oldPictures/monolithArt';
 import { PAL } from '../../../src/render/palette';
 import { hexOf, noCyan, opaque, top } from './support';
@@ -25,16 +25,10 @@ const CREST = 38;
 const DECK = CREST + 5;
 
 describe('the Monolith as lit pictures', () => {
-  it('holds a picture for each of its four old textures, at the old size and footprint: its pending list is empty', () => {
+  it('holds a picture for each of its four textures, at their sizes: its pending list is empty', () => {
     expect(FAMILY.pending).toEqual([]);
-    const old = [...oldArt().keys()].filter((k) => matches('mono_*', k));
-    expect(old.sort()).toEqual([...KEYS].sort());
     expect(FAMILY.pictures!().map(([k]) => k).sort()).toEqual([...KEYS].sort());
-    for (const key of KEYS) {
-      const [mine, was] = [pic(key), oldArt().get(key)!];
-      expect([mine.w, mine.h], key).toEqual([was.w, was.h]);
-      expect(opaque(mine).join() === opaque(was).join(), key).toBe(true);
-    }
+    expect(KEYS.every((k) => matches('mono_*', k))).toBe(true);
     expect([pic('mono_body').w, pic('mono_body').h, pic('mono_tread').w, pic('mono_track').w, pic('mono_track').h, pic('mono_bay').w, pic('mono_bay').h]).toEqual([448, 400, 72, TREAD_RUN, 8, 26, 31]);
   });
 

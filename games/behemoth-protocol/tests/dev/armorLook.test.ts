@@ -1,13 +1,13 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { describe, expect, it, vi } from 'vitest';
 import { battleLayout, RESOLUTION } from '../../src/config';
 import type { ChassisId } from '../../src/content/chassis';
 import type { ArmorKind } from '../../src/content/upgrades';
 import { LightPilot } from '../../src/render/light/pilot';
-import { keepOutside, outsideKey, setLightQuality, startLight } from '../../src/render/light/lightSwitch';
+import { outsideKey, setLightQuality, startLight } from '../../src/render/light/lightSwitch';
 import { BASE_FRAME, litOverlays, makeLitSet, type LitPicture, type LitSet } from '../../src/render/lit';
 import { armorKeys, armorSet } from '../../src/render/lit/armor';
-import { hashOf, oldArt } from '../../src/render/lit/old';
+import { bootTextures as boot0, hashOf } from '../render/boot';
 import { setOnce } from '../../src/render/lit/once';
 import { TILE } from '../../src/render/views/tileFrames';
 import { devArmorKind } from '../../src/sim/dev';
@@ -19,72 +19,10 @@ import { createWorld, type World } from '../../src/sim/world';
 // The pilot is Phaser code; nothing here draws.
 vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
 
-/** Node has no ImageData: one that holds what it is made from. */
-vi.stubGlobal(
-  'ImageData',
-  class {
-    readonly data: Uint8ClampedArray;
-    readonly width: number;
-    readonly height: number;
-    constructor(a: number | Uint8ClampedArray, b: number, c?: number) {
-      [this.data, this.width, this.height] = typeof a === 'number' ? [new Uint8ClampedArray(a * b * 4), a, b] : [a, b, c!];
-    }
-  },
-);
-
-/** A canvas texture as the pilot and `keepOutside` read and write one (as tests/dev/quality.test.ts's). */
-class Tex extends (Phaser.Textures.CanvasTexture as unknown as new () => object) {
-  readonly frames = new Map<string, { name: string; cutX: number; cutY: number; cutWidth: number; cutHeight: number }>();
-  readonly data: Uint8ClampedArray;
-  constructor(
-    readonly key: string,
-    readonly width: number,
-    readonly height: number,
-  ) {
-    super();
-    this.data = new Uint8ClampedArray(width * height * 4);
-    this.add(BASE_FRAME, 0, 0, 0, width, height);
-  }
-  add(name: string | number, _source: number, x: number, y: number, w: number, h: number) {
-    const frame = { name: String(name), cutX: x, cutY: y, cutWidth: w, cutHeight: h };
-    this.frames.set(String(name), frame);
-    return frame;
-  }
-  has = (name: string | number) => this.frames.has(String(name));
-  get = (name: string | number = BASE_FRAME) => this.frames.get(String(name))!;
-  getFrameNames = () => [...this.frames.keys()].filter((n) => n !== BASE_FRAME);
-  getSourceImage = () => this;
-  getContext = () => ({
-    putImageData: (img: { width: number; height: number; data: Uint8ClampedArray }, x: number, y: number) => {
-      for (let j = 0; j < img.height; j++) this.data.set(img.data.subarray(j * img.width * 4, (j + 1) * img.width * 4), ((y + j) * this.width + x) * 4);
-    },
-    drawImage: (source: Tex) => this.data.set(source.data),
-  });
-  refresh = () => this;
-}
-
-/** Every texture the boot makes, in the old art, as a battle has them before the light's pictures go in. */
-function bootTextures() {
-  const made = new Map<string, Tex>();
-  const make = (key: string, w: number, h: number) => {
-    const tex = new Tex(key, w, h);
-    made.set(key, tex);
-    return tex;
-  };
-  for (const [key, old] of oldArt()) {
-    const tex = make(key, old.w, old.h);
-    tex.data.set(old.rgba);
-    for (const [name, f] of old.frames) tex.add(name, 0, f.x, f.y, f.w, f.h);
-  }
-  const manager = { exists: (key: string) => made.has(key), get: (key: string) => made.get(key)!, createCanvas: make } as unknown as Phaser.Textures.TextureManager;
-  const pixels = (key: string, frame: string = BASE_FRAME): string => {
-    const tex = made.get(key)!;
-    const f = tex.get(frame);
-    const out = new Uint8ClampedArray(f.cutWidth * f.cutHeight * 4);
-    for (let j = 0; j < f.cutHeight; j++) out.set(tex.data.subarray(((f.cutY + j) * tex.width + f.cutX) * 4, ((f.cutY + j) * tex.width + f.cutX + f.cutWidth) * 4), j * f.cutWidth * 4);
-    return hashOf(out);
-  };
-  return { manager, pixels, frame: (key: string, name: string) => made.get(key)!.get(name) as unknown as Phaser.Textures.Frame };
+/** Every texture the boot makes (tests/render/boot.ts), as a battle has them before the light's pictures go in, and a frame of one as Phaser's. */
+function bootTextures(pilot: LightPilot) {
+  const t = boot0(pilot);
+  return { ...t, frame: (key: string, name: string) => t.made.get(key)!.get(name) as unknown as Phaser.Textures.Frame };
 }
 
 const pilots: Partial<Record<'lit' | 'dark', LightPilot>> = {};
@@ -100,8 +38,7 @@ async function page(quality: 'full' | 'low' | 'off') {
   const which = quality === 'off' ? 'dark' : 'lit';
   const pilot = (pilots[which] ??= new LightPilot({} as HTMLCanvasElement, quality === 'off' ? null : ({ render: () => {} } as never)));
   await startLight(quality, async () => ({ makeLight: () => pilot }));
-  const textures = bootTextures();
-  keepOutside(textures.manager, pilot.bootKeys());
+  const textures = bootTextures(pilot);
   pilot.swap(textures.manager);
   return { pilot, ...textures };
 }

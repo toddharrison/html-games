@@ -3,7 +3,7 @@ import { LIGHT } from '../../../src/content/tuning';
 import { FAMILY } from '../../../src/render/lit/hulls/lance';
 import { BASE_FRAME, matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { hashOf, oldArt, oldPicture } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import type { LitPicture } from '../../../src/render/lit';
 import { CASEMATE, HULL, PROW } from '../../../src/render/hulls/lance';
 import { TURRET_BARREL } from '../../../src/render/oldPictures/placeholder';
@@ -27,31 +27,15 @@ const pic = (name: string): LitPicture => {
 };
 
 /** Every old picture this family owns, by the name `OWN` holds it under, but what it exempts. */
-const OLD = [...oldArt()]
-  .filter(([key]) => ['ln_*', 'wpn_heavyCannon*', 'wpn_titanCannon*', 'wpn_siegeHowitzer*', 'wpn_heavyLaser*', 'wpn_railgun*', 'wpn_arcProjector*', 'wpn_ballisticMissile*'].some((pattern) => matches(pattern, key)))
-  .flatMap(([key, tex]) => (tex.frames.size ? [...tex.frames.keys()].map((f) => ({ name: `${key}#${f}`, key, frame: f as string | undefined })) : [{ name: key, key, frame: undefined }]))
-  .filter(({ key, frame }) => !Object.keys(FAMILY.exempt).some((pattern) => matches(pattern, key, frame)));
+/** Whether a key is one of the family's own. */
+const ITS = (key: string): boolean => ['ln_*', 'wpn_heavyCannon*', 'wpn_titanCannon*', 'wpn_siegeHowitzer*', 'wpn_heavyLaser*', 'wpn_railgun*', 'wpn_arcProjector*', 'wpn_ballisticMissile*'].some((pattern) => matches(pattern, key));
 
 describe('the Lance as lit pictures', () => {
-  it('redraws every old picture it owns, frame by frame, and nothing the old art lacks: its pending list is empty', () => {
+  it('draws every picture of its own, frame by frame, and its pending list is empty', () => {
     expect(FAMILY.pending).toEqual([]);
-    expect(OLD.filter(({ name }) => !OWN.has(name)).map(({ name }) => name)).toEqual([]);
-    const names = new Set(OLD.map(({ name }) => name));
-    expect([...OWN.keys()].filter((n) => !names.has(n))).toEqual([]);
-    expect(opaque(oldArt().get('wpn_ballisticMissile_heat')!)).toEqual([]);
+    expect(OWN.size).toBe(59);
+    expect([...OWN.keys()].filter((n) => !ITS(n.split('#')[0]!))).toEqual([]);
     expect(BASE_FRAME).toBe('__BASE');
-  });
-
-  it('draws each picture where the old one is (the wear sheets aside)', () => {
-    const wrong: string[] = [];
-    for (const { name, key, frame } of OLD) {
-      if (key.startsWith('ln_wear_')) continue;
-      const [mine, old] = [pic(name), oldPicture(oldArt().get(key)!, frame)!];
-      if (mine.w !== old.w || mine.h !== old.h) wrong.push(`${name}: size`);
-      // The pod's wreck and the torn skirt are shaped by the same marks; a scorched pixel is still painted.
-      else if (opaque(mine).join() !== opaque(old).join() && !key.endsWith('_wreck') && !key.includes('_stub')) wrong.push(name);
-    }
-    expect(wrong).toEqual([]);
   });
 
   it('cuts every plate from the hull, and lays each plate’s wear on it, lower where it dents', () => {

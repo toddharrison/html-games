@@ -3,7 +3,6 @@ import { ENEMIES } from '../../../src/content/enemies';
 import { litPicture, type LitPicture } from '../../../src/render/lit';
 import { matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { oldArt } from '../../../src/render/lit/old';
 import { FAMILY } from '../../../src/render/lit/vehicles';
 import { ENEMY_ART, HEDGEHOG, WALKER } from '../../../src/render/oldPictures/placeholder';
 import { ENEMY_TONES, hexOf, noCyan, opaque, top, withTone } from './support';
@@ -13,10 +12,10 @@ import { ENEMY_TONES, hexOf, noCyan, opaque, top, withTone } from './support';
 // The old art's measurements live beside its Phaser code; nothing here draws.
 vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
 
-/** What the family was to redraw: every old texture these name (its first `pending` list). */
+/** What the family drew (its first `pending` list). */
 const OWN = ['ht_*', 'apc_*', 'siege_*', 'mpost_*', 'ml_*', 'radar_*', 'haul_*', 'layer_*', 'guntruck_*', 'hover_*', 'bombtruck_*', 'walker_*', 'pd_mount', 'pd_laser_mount', 'hedgehog_*', 'scorcher_*', 'gen_bars_*'];
-const oldKeys = [...oldArt().keys()].filter((k) => OWN.some((pattern) => matches(pattern, k)));
-/** Drawn only as lit pictures, no old picture behind them: the scrambler's (SPEC §7.15; tests/render/scrambler.test.ts). */
+const OWN_KEYS = FAMILY.pictures!().map(([key]) => key).filter((k) => OWN.some((pattern) => matches(pattern, k)));
+/** Drawn only as lit pictures, never as old ones: the scrambler's (SPEC §7.15; tests/render/scrambler.test.ts). */
 const LIT_ONLY = ['scrambler_body', 'scrambler_wreck', 'scrambler_mast'];
 const pic = (key: string): LitPicture => litPicture(key)!;
 
@@ -50,13 +49,12 @@ const carapace = (i: number) => Math.hypot((i % WALKER.body) + 0.5 - WALKER.body
 const WALKING = ['walker_body', 'walker_step_a', 'walker_step_b'];
 
 describe('the enemy’s vehicles as lit pictures', () => {
-  it('hold a picture for every key the old art has for them, and none the old art lacks', () => {
+  it('hold a picture for each of the 49 keys they had old pictures for, and the scrambler’s, and nothing else', () => {
     expect(FAMILY.pending).toEqual([]);
     // 40, and 7 since the Hedgehog (body, wreck, its two mounts) and the Scorcher (body, wreck, projector).
-    expect(oldKeys.length).toBe(49);
-    for (const key of oldKeys) expect(litPicture(key), key).toBeDefined();
-    expect(FAMILY.pictures!().map(([key]) => key).sort()).toEqual([...oldKeys, ...LIT_ONLY].sort());
-    for (const key of LIT_ONLY) expect(oldArt().has(key), key).toBe(false);
+    expect(OWN_KEYS.length).toBe(49);
+    for (const key of OWN_KEYS) expect(litPicture(key), key).toBeDefined();
+    expect(FAMILY.pictures!().map(([key]) => key).sort()).toEqual([...OWN_KEYS, ...LIT_ONLY].sort());
   });
 
   it('cover every texture each kind is drawn with: body, turrets, wreck, the APC’s ramp, the walker’s steps, the point defense', () => {
@@ -65,16 +63,6 @@ describe('the enemy’s vehicles as lit pictures', () => {
       const want = [art.body, art.turret?.key, art.wreck, art.ramp, art.pd?.key ?? (art.pd ? 'pd_mount' : undefined), ...(art.extra ?? []).map((t) => t.key), ...(art.gait?.frames ?? [])];
       for (const key of want.filter((k): k is string => !!k)) expect(litPicture(key), `${id}: ${key}`).toBeDefined();
     }
-  });
-
-  it('keep the old pictures’ footprints: every pixel painted is one the old art paints, and every one it paints', () => {
-    const wrong: string[] = [];
-    for (const key of oldKeys) {
-      const [mine, old] = [pic(key), oldArt().get(key)!];
-      if (mine.w !== old.w || mine.h !== old.h) wrong.push(`${key}: size`);
-      else if (opaque(mine).join() !== opaque({ w: old.w, h: old.h, rgba: old.rgba }).join()) wrong.push(key);
-    }
-    expect(wrong).toEqual([]);
   });
 
   it('stand each turret, facing ahead on its pivot, over the hull under it, and each wreck lower than the body it was', () => {
@@ -116,7 +104,7 @@ describe('the enemy’s vehicles as lit pictures', () => {
   });
 
   it('leave open air under the walker’s carapace alone: not its legs, not its wreck, nothing else, no gun barrel', () => {
-    for (const key of oldKeys) {
+    for (const key of OWN_KEYS) {
       const p = pic(key);
       if (!WALKING.includes(key)) {
         expect(p.under, key).toBeUndefined();
@@ -140,7 +128,7 @@ describe('the enemy’s vehicles as lit pictures', () => {
     expect(top(pic('ht_turret'))).toBeGreaterThan(top(pic('lt_turret')));
     expect(top(pic('siege_body'))).toBeGreaterThan(top(pic('ht_body')));
     // Nothing over the laser tower's head, the tallest thing the enemy has.
-    for (const key of [...oldKeys, ...LIT_ONLY]) expect(top(pic(key)), key).toBeLessThan(HEIGHTS.laserTower.head);
+    for (const key of [...OWN_KEYS, ...LIT_ONLY]) expect(top(pic(key)), key).toBeLessThan(HEIGHTS.laserTower.head);
   });
 
   it('stand a point-defense mount on nothing, each carrier saying how high it rides it', () => {
@@ -152,7 +140,7 @@ describe('the enemy’s vehicles as lit pictures', () => {
 
   it('put each in the enemy’s colours and none in the player’s: rust red the commonest colour of every living hull and turret but its outline and tracks, no red left on a wreck', () => {
     // The Scorcher's pilot light is the enemy's flame blue, as the engines' flamer's is (tests/render/lit/trains.test.ts).
-    for (const key of oldKeys.filter((k) => k !== 'scorcher_gun')) expect(noCyan(pic(key)), key).toBe(true);
+    for (const key of OWN_KEYS.filter((k) => k !== 'scorcher_gun')) expect(noCyan(pic(key)), key).toBe(true);
     const red = new Set<string>([ENEMY_TONES.enemy, ENEMY_TONES.enemyDark]);
     /** The outline, and the tread and its links. */
     const besides = new Set(['#12161a', '#2a1d1a', '#3a4047']);

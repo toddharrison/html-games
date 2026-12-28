@@ -14,9 +14,8 @@ import { scorch } from './woods';
  * road frame (seven styles, by their links, two ways each) and the plain road, a one-tile road's
  * bends, fortification walls by their links and the plain wall frames in every state, bridge decks
  * (girder and light, by span edge, whole and damaged), rail bridge decks, a bridge fallen into the
- * river, footbridges, and parked cars. Each is the old frame (render/oldPictures/structureArt.ts `drawRoad`,
- * `drawWall`, `drawFootbridge`, `drawCar`; render/oldPictures/tileArt.ts `drawBend`, `deck`, `sunkBridge`, and
- * `drawTile`'s road and wall frames) at its seed, its damage where the old one's is, with no drop
+ * river, footbridges, and parked cars. Each is the old frame (the old art:
+ * render/lit/index.ts) at its seed, its damage where the old one's was, with no drop
  * shadow, lit top, or shaded rim: a wall stands, a car stands, a kerb steps up.
  *
  * **Open air:** a bridge's deck, a rail bridge's, and a footbridge's stand over the water with air
@@ -57,7 +56,7 @@ function open(w: number, h: number, draw: (p: LitPainter, air: (x: number, y: nu
 // ── Roads ────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * A road tile for one set of links (as the old `drawRoad`). Country roads (`track`, `paved`) are a
+ * A road tile for one set of links (as the old road was). Country roads (`track`, `paved`) are a
  * band down the middle that turns toward each neighbour it joins, the ground showing either side;
  * town surfaces fill the tile and put a pavement and kerb along each side that doesn't join. All
  * level at the road's surface but the pavement and kerb, which stand a kerbstone higher.
@@ -186,7 +185,7 @@ function plainRoad(name: 'road0' | 'road1', pal: Pal, rng: Rng): LitPicture {
   });
 }
 
-/** A one-tile street where it steps sideways (`bend.road.*`, as the old `drawBend`): carriageway, pavement and kerb down each side, a dashed line. */
+/** A one-tile street where it steps sideways (`bend.road.*`, as the old bend was): carriageway, pavement and kerb down each side, a dashed line. */
 function bend(into: number, out: number, pal: Pal, rng: Rng): LitPicture {
   return paint(BEND_W, TILE, (p) => {
     for (let y = 0; y < TILE; y++) {
@@ -215,7 +214,7 @@ function hurt(p: LitPainter, x: number, y: number, w: number, h: number, color: 
   }
 }
 
-/** A fortification wall for one set of links (as the old `drawWall`): a thick concrete run toward each wall it joins, flat-topped, its joints cut in. */
+/** A fortification wall for one set of links (as the old wall was): a thick concrete run toward each wall it joins, flat-topped, its joints cut in. */
 function wall(links: number, damaged: boolean, pal: Pal, rng: Rng): LitPicture {
   const a = 4;
   const bw = 8;
@@ -340,7 +339,7 @@ export function deck(light: boolean, damaged: boolean, edges: number, rails: boo
   });
 }
 
-/** A footbridge over water or shallows (as the old `drawFootbridge`): planks across the river on their own air, a handrail on posts either side. The water round it is the painted river's. */
+/** A footbridge over water or shallows (as the old footbridge was): planks across the river on their own air, a handrail on posts either side. The water round it is the painted river's. */
 function foot(overShallows: boolean, damaged: boolean, pal: Pal, rng: Rng): LitPicture {
   const T = TILE;
   // The old tile's water under it: its rolls taken, so the damage falls where the old one's does.
@@ -491,7 +490,7 @@ function sunk(kind: WreckKind, v: number, pal: Pal, rng: Rng, dry = false): LitP
 // ── Cars ─────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Parked cars on a tile (as the old `drawCar`, 22 px): one or two, nose up (`vertical`) or across.
+ * Parked cars on a tile (as the old cars were, 22 px): one or two, nose up (`vertical`) or across.
  * `state` 0 whole, 1 dented and smoking, 2 burnt out (lower, sagged, dark), 3 crushed flat. A car
  * stands its bonnet and boot, rounded at its edge, with its windows sloping up to the roof; its
  * paint is one colour (the old lit roof and lit front edge are its heights now).
@@ -585,7 +584,7 @@ export const FAMILY: LitFamily = {
   id: 'roads',
   title: 'Roads, walls, bridges, and cars',
   sheets(_biome, _look, pal) {
-    // The old sheets' seeds (render/oldPictures/tileArt.ts `tilePieces`, `clumpPieces`, `drawTile`'s).
+    // The old sheets' seeds, a frame's from its place in `TILE_FRAMES`.
     const seed = (name: TileFrame) => new Rng(1000 + TILE_FRAMES.indexOf(name) * 77);
     const tiles = new Map<string, LitPicture>();
     for (const style of ROAD_STYLES) for (let links = 0; links < 16; links++) for (let v = 0; v < 2; v++) tiles.set(frameName.road(style, links, v), roadTile(style, links, v, pal));

@@ -5,7 +5,7 @@ import type { Drone } from '../../sim/entities';
 import type { Effects } from '../effects/effects';
 import { pose, type Interp } from '../interp';
 import { AIR_DEPTH } from './jumpView';
-import { lightPilot, lightQuality } from '../light/lightSwitch';
+import { lightQuality } from '../light/lightSwitch';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
 
 /** Shadow offset (game px, screen space): the drone flies above whatever it's over. */
@@ -13,11 +13,11 @@ const SHADOW = { x: 2, y: 3 };
 /** Sparks per second at the pod while a drone is patching it. */
 const SPARK_RATE = 8;
 /**
- * Where a drone is drawn under the light: over troops in the air (`AIR_DEPTH`), so a hunter is seen
- * over a jump trooper, and under the light (5.75), so it is lit and throws its own shadow.
+ * Where a drone is drawn: over troops in the air (`AIR_DEPTH`), so a hunter is seen over a jump
+ * trooper, and under the light (5.75), so it is lit and throws its own shadow.
  */
-const LIT_DEPTH = AIR_DEPTH + 0.02;
-/** Each kind's sheet (`makeTrailer`): one machine, its light and trim telling them apart. */
+const DEPTH = AIR_DEPTH + 0.02;
+/** Each kind's sheet (render/lit/addons.ts): one machine, its light and trim telling them apart. */
 const SHEET = { drones: 'drone', sentinels: 'drone_sentinel', hunters: 'drone_hunter' } as const;
 
 /**
@@ -39,11 +39,10 @@ export class DroneViews {
       live.add(d.id);
       let v = this.views.get(d.id);
       if (!v) {
-        const lit = lightPilot() !== null;
         v = {
           // Its painted shadow is shown only where the light is not worked (at off): the light throws its own.
           shadow: this.scene.add.image(0, 0, 'drone_shadow').setDepth(5.2).setAlpha(0.45),
-          body: this.scene.add.sprite(0, 0, SHEET[droneKind(b, d) as keyof typeof SHEET] ?? 'drone', 0).setDepth(lit ? LIT_DEPTH : 7),
+          body: this.scene.add.sprite(0, 0, SHEET[droneKind(b, d) as keyof typeof SHEET] ?? 'drone', 0).setDepth(DEPTH),
         };
         this.views.set(d.id, v);
       }

@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 import { ARMOR_ARCS, type ArmorArc } from '../../content/chassis';
-import { CARRIER } from '../../content/hulls/carrier';
 import { isDroneBay } from '../../content/trailer';
 import { WEAPONS, type WeaponId } from '../../content/weapons';
 import { addonOf, deckId, fraction, hitched, treadIntegrity, type BehemothState } from '../../sim/behemoth';
@@ -18,9 +17,7 @@ import type { Pose } from '../interp';
 import { lightPilot } from '../light/lightSwitch';
 import { behemoth as LIT } from '../lit/heights/behemoth';
 import { carrier as LIT_CV } from '../lit/heights/carrier';
-import { canvasTexture } from '../painter';
-import { PAL } from '../palette';
-import { BH, css, derive, makeStub, makeWear, pixelsOf, shape, TR } from '../oldPictures/placeholder';
+import { BH, TR } from '../oldPictures/placeholder';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
 import { kitImages, kitSchematic } from './amphib';
 import { GunRig } from './gunRig';
@@ -29,8 +26,8 @@ import type { Ground, HullArt, HullView, Muzzle, PieceArt, Schematic } from './t
 /**
  * The Carrier's art (SPEC §5.5, §11.2): a flat deck on the Class II's two tread pods, three bay wells
  * down its left side under hinged hatches, the island turret on a barbette at its right edge, and the
- * reactor at the stern. Its textures (`cv_*`), battle view, the HUD's schematic, and the depot's
- * exploded view. Built as the Class II's is (render/hulls/class2.ts).
+ * reactor at the stern. Its battle view, the HUD's schematic, and the depot's exploded view; its
+ * pictures (`cv_*`) are the lit ones (render/lit/hulls/carrier.ts). Built as the Class II's is (render/hulls/class2.ts).
  */
 
 /** Sizes: the deck (texture), the island's turret, a hatch door (half a bay well, hinged on its outer edge). */
@@ -43,120 +40,6 @@ const CV = {
   /** The reactor's housing, texture x (hull x −26). */
   reactor: 5,
 };
-
-/** Hull space → the deck texture's pixels. */
-const tx = (x: number) => x + CV.hull.w / 2;
-const ty = (y: number) => y + CV.hull.h / 2;
-
-/** Where the bay wells and the island's barbette sit on the deck, in hull space. */
-const BAYS = CARRIER.deckBays!.map((d) => d.at);
-const ISLAND = CARRIER.turrets[0]!.pivot;
-
-function textures(scene: Phaser.Scene): void {
-  const { w, h } = CV.hull;
-  const cy = h / 2;
-  // The deck: a flat slab, chamfered at the bow and a little at the stern corners.
-  canvasTexture(scene, 'cv_hull', w, h, (p) => {
-    const halfW = (x: number) => (x < 2 ? cy - (2 - x) * 1.5 : x > 52 ? cy - (x - 52) * 1.1 : cy);
-    shape(p, w, h, (x, y) => Math.abs(y + 0.5 - cy) <= halfW(x + 0.5), PAL.outline, (_x, y) => (y < cy ? PAL.steelMid : PAL.steel));
-    const inside = (x: number, y: number) => Math.abs(y + 0.5 - cy) <= halfW(x + 0.5) - 1;
-
-    // Chevron seams across the deck, lit on their leading edge.
-    for (const x0 of CV.seams) {
-      for (let y = 1; y < h - 1; y++) {
-        const x = Math.round(x0 - Math.abs(y + 0.5 - cy) * 0.7);
-        if (!inside(x, y) || Math.abs(y + 0.5 - cy) < 1.5) continue;
-        p.px(x, y, PAL.steelDark);
-        if (inside(x + 1, y)) p.px(x + 1, y, PAL.steelHi);
-      }
-    }
-    // The deck's run: a dashed line down the right of the bays, from the stern to the bow.
-    for (let x = 9; x < w - 6; x++) if (x % 4 < 2 && inside(x, ty(2))) p.px(x, ty(2), PAL.steelHi);
-    // Bow edges lit.
-    for (let x = 53; x < w - 1; x++) {
-      const top = Math.ceil(cy - halfW(x + 0.5));
-      if (inside(x, top + 1)) p.px(x, top + 1, PAL.steelGlint);
-    }
-    // Conduits down both edges, broken at the seams.
-    for (let x = 12; x < 52; x++) {
-      if (x % 6 === 5) continue;
-      p.px(x, 1, PAL.glowDim);
-      p.px(x, h - 2, PAL.glowDim);
-    }
-    // The bay wells, a lip round each, with amber landing ticks at the deck's left edge.
-    const { w: mw, h: mh } = TR.module;
-    for (const b of BAYS) {
-      const x0 = Math.round(tx(b.x) - mw / 2) - 1;
-      const y0 = Math.round(ty(b.y) - mh / 2) - 1;
-      p.rect(x0, y0, mw + 2, mh + 2, PAL.outline);
-      p.rect(x0 + 1, y0 + 1, mw, mh, PAL.steelDark);
-      p.rect(x0, y0 + mh + 2, mw + 2, 1, PAL.steelHi);
-      for (const x of [x0 + 1, x0 + mw]) p.px(x, 2, PAL.amber);
-    }
-    // The island's barbette at the right edge.
-    p.disc(tx(ISLAND.x), ty(ISLAND.y), 7.5, PAL.outline);
-    p.disc(tx(ISLAND.x), ty(ISLAND.y), 6.5, PAL.steelDark);
-    // Reactor housing with heat-sink fins, at the stern.
-    p.disc(CV.reactor, cy, 5.5, PAL.outline);
-    p.disc(CV.reactor, cy, 4.5, PAL.steelDark);
-    for (let x = 2; x < 11; x += 2) {
-      p.rect(x, 3, 1, 3, PAL.steelDark);
-      p.rect(x, h - 6, 1, 3, PAL.steelDark);
-    }
-    // Sensor pods on the bow's shoulders.
-    for (const y of [ty(-7), ty(7)]) {
-      p.disc(tx(28), y + 0.5, 2, PAL.outline);
-      p.disc(tx(28), y + 0.5, 1.3, PAL.steelDark);
-      p.px(tx(28) + 1, y, PAL.glow);
-    }
-  });
-
-  // The front and rear plates, cut out of the deck ahead of its front seam and behind its rear one;
-  // the front split at the centerline (rows above the middle are the left half).
-  const seam = (x0: number, y: number) => Math.round(x0 - Math.abs(y + 0.5 - cy) * 0.7);
-  const front = (x: number, y: number) => x > seam(CV.seams[2], y);
-  const rear = (x: number, y: number) => x < seam(CV.seams[0], y);
-  const leftHalf = (y: number) => y + 0.5 < cy;
-  derive(scene, 'cv_hull', 'cv_plate_frontLeft', (x, y, c) => (front(x, y) && leftHalf(y) ? css(c) : null));
-  derive(scene, 'cv_hull', 'cv_plate_frontRight', (x, y, c) => (front(x, y) && !leftHalf(y) ? css(c) : null));
-  derive(scene, 'cv_hull', 'cv_plate_rear', (x, y, c) => (rear(x, y) ? css(c) : null));
-  const hull = pixelsOf(scene, 'cv_hull');
-  const opaque = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && hull.data[(y * w + x) * 4 + 3]! > 0;
-  const face = (x: number, y: number) => opaque(x, y) && opaque(x - 1, y) && opaque(x + 1, y) && opaque(x, y - 1) && opaque(x, y + 1);
-  const frontFace = (x: number, y: number) => face(x, y) && x > seam(CV.seams[2], y) + 1;
-  makeWear(scene, 'cv_wear_frontLeft', w, h, (x, y) => frontFace(x, y) && leftHalf(y), 3, 91);
-  makeWear(scene, 'cv_wear_frontRight', w, h, (x, y) => frontFace(x, y) && !leftHalf(y), 3, 94);
-  makeWear(scene, 'cv_wear_rear', w, h, (x, y) => face(x, y) && x < seam(CV.seams[0], y) - 1, 3, 92);
-
-  // The island: an eight-sided armored cupola with a lit bridge band across its face and a mast
-  // at its back; its gun sits on top (the gun rig draws it there).
-  canvasTexture(scene, 'cv_island', CV.island.w, CV.island.h, (p) => {
-    const { w: iw, h: ih } = CV.island;
-    const cx = iw / 2;
-    const c = ih / 2;
-    const inside = (x: number, y: number) => {
-      const dx = Math.abs(x + 0.5 - cx);
-      const dy = Math.abs(y + 0.5 - c);
-      return dx <= cx && dy <= c && dx + dy <= cx + c - 4;
-    };
-    shape(p, iw, ih, inside, PAL.outline, (_x, y) => (y < c - 1 ? PAL.steelHi : y < c + 1 ? PAL.steelMid : PAL.steel));
-    // The bridge band round its face, lit.
-    for (let y = 3; y < ih - 3; y++) if (inside(iw - 3, y)) p.px(iw - 3, y, y % 3 === 0 ? PAL.steelDark : PAL.glow);
-    // The mast at its back, with a light.
-    p.rect(2, c - 1, 3, 2, PAL.steelDark);
-    p.px(2, c - 1, PAL.glowHot);
-  });
-  makeStub(scene, 'cv_island', 93);
-
-  // A hatch door: plate with a hinge along its outer edge and hazard striping along the seam.
-  canvasTexture(scene, 'cv_hatch', CV.hatch.w, CV.hatch.h, (p) => {
-    const { w: hw, h: hh } = CV.hatch;
-    p.rect(0, 0, hw, hh, PAL.outline);
-    p.rect(1, 1, hw - 2, hh - 2, PAL.steelMid);
-    p.rect(1, 1, hw - 2, 1, PAL.steelHi);
-    for (let x = 1; x < hw - 1; x++) p.px(x, hh - 2, x % 4 < 2 ? PAL.amber : PAL.steelDark);
-  });
-}
 
 /** How fast a hatch swings, open fraction a second. */
 const HATCH_RATE = 3;
@@ -585,7 +468,6 @@ const LAYOUT: Layout = {
 };
 
 export const CARRIER_ART: HullArt = {
-  textures,
   view: (scene, b) => new CarrierView(scene, b),
   schematic: SCHEMATIC,
   profile: { layout: LAYOUT, pieces: { island: ISLAND_PIECE } },

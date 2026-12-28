@@ -10,12 +10,12 @@ import { paint, type LitPicture } from '../picture';
  * `treadWreck`), on its own pod's heights.
  */
 
-/** Burnt metal: soot, as the old art's scorch (render/oldPictures/placeholder.ts `CHAR`). */
+/** Burnt metal: soot, as the old art's scorch. */
 const CHAR = ['#0c0a09', '#1d1916', '#2b2521', '#3d342e'] as const;
 
 /**
  * A sheet of `ARMOR_STAGES` frames of wear on `surface` inside `region`, each adding to the last
- * (the old art's `makeWear`: the same marks from the same seed): a blotch of soot, or a dent, the
+ * (the old art's marks from the same seed): a blotch of soot, or a dent, the
  * surface's own pixel set `HEIGHTS.behemoth.dent` lower. A mark's height is the surface's where it
  * lies, so a dent in a plate on a slope stays on the slope.
  */

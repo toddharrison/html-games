@@ -4,7 +4,7 @@ import type { MaterialId } from '../../src/content/terrain';
 import { Effects } from '../../src/render/effects/effects';
 import { EFFECTS, type EffectContext } from '../../src/render/effects/eventEffects';
 import { capturePose, Interp } from '../../src/render/interp';
-import { oldArt } from '../../src/render/lit/old';
+import { shownPictures } from './boot';
 import { BOAT, ENEMY_ART, GUNBOAT, HT, SIEGE, type EnemyArt } from '../../src/render/oldPictures/placeholder';
 import { UnitViews } from '../../src/render/views/unitViews';
 import { spawnEnemy } from '../../src/sim/enemies';
@@ -14,7 +14,7 @@ import { createWorld, type World } from '../../src/sim/world';
 import { viewAngle } from '../../src/viewTransform';
 
 /**
- * The gunboat, drawn (SPEC §W4, the river's section 3): its pictures in the old art, larger and
+ * The gunboat, drawn (SPEC §W4, the river's section 3): its pictures painted by hand (old pictures, kept), larger and
  * heavier than the patrol boat's and the heavy tank's; its wake while under way; its turret turned
  * as any unit's; its dimming under a bridge's deck; and its death, always in deep water: it goes
  * down, bigger and slower than the patrol boat, and leaves nothing. The unit itself is the sim's
@@ -22,7 +22,7 @@ import { viewAngle } from '../../src/viewTransform';
  * under the gunboat's id, with a deep draft.
  */
 
-// The old art, the effects, and the views are Phaser code; nothing here draws.
+// The boot's painters, the effects, and the views are Phaser code; nothing here draws.
 vi.mock('phaser', () => ({
   default: {
     Textures: { CanvasTexture: class {} },
@@ -40,7 +40,7 @@ const ART = (ENEMY_ART as Record<string, EnemyArt>)[ID]!;
 /** A made-up gunboat: the patrol boat's definition under the gunboat's id, its size, and a deep draft. */
 const GUNBOAT_DEF = { ...ENEMIES.patrolBoat, id: ID, name: 'Gunboat', radius: 10, targetClass: 'heavy', obstacle: 'medium', boat: { draft: 'deep', pace: 0.5 } } as unknown as EnemyDef;
 
-const art = oldArt();
+const art = shownPictures();
 const pixels = (key: string) => art.get(key)!.rgba;
 const size = (key: string) => [art.get(key)!.w, art.get(key)!.h];
 /** How many pixels are painted, and their mean brightness. */

@@ -1,9 +1,8 @@
-import Phaser from 'phaser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LightPilot } from '../../src/render/light/pilot';
-import { keepOutside, outsideKey, startLight } from '../../src/render/light/lightSwitch';
+import { outsideKey, startLight } from '../../src/render/light/lightSwitch';
 import { BASE_FRAME, litOverlays, litPicture, makeLitSet, type LitPicture } from '../../src/render/lit';
-import { hashOf, oldArt } from '../../src/render/lit/old';
+import { bootTextures, hashOf, paintedTextures } from './boot';
 import { setOnce } from '../../src/render/lit/once';
 import { ENEMY_ART, LASER_LIGHT, RADAR } from '../../src/render/oldPictures/placeholder';
 import { PAL } from '../../src/render/palette';
@@ -11,7 +10,7 @@ import { hexOf, opaque, top } from './lit/support';
 
 /**
  * The scrambler's pictures (SPEC §7.15; render/lit/vehicles.ts `scramblerBody`, `scramblerMast`):
- * lit pictures with no old picture behind them, a light truck at the radar's size with a short mast
+ * lit pictures only (never painted by hand), a light truck at the radar's size with a short mast
  * of two crossed bars, a magenta lamp at each tip; its wreck burnt out with no mast; and textures
  * under their keys at every quality, with copies for the screens outside the battle, made by the
  * light pilot (render/light/pilot.ts `unmade`, `swap`).
@@ -26,13 +25,13 @@ const pic = (key: string): LitPicture => litPicture(key)!;
 const colourAt = (p: LitPicture, x: number, y: number) => `#${[0, 1, 2].map((c) => p.rgba[(y * p.w + x) * 4 + c]!.toString(16).padStart(2, '0')).join('')}`;
 
 describe("the scrambler's pictures", () => {
-  it('are lit pictures under the keys its art names, the truck and its wreck at the radar truck’s size, its mast square and turned about its middle; none is an old picture', () => {
+  it('are lit pictures under the keys its art names, the truck and its wreck at the radar truck’s size, its mast square and turned about its middle; none is painted by hand', () => {
     expect([ART.body, ART.wreck, ART.turret?.key]).toEqual(['scrambler_body', 'scrambler_wreck', 'scrambler_mast']);
     for (const key of [ART.body, ART.wreck!]) expect([pic(key).w, pic(key).h], key).toEqual([RADAR.body.w, RADAR.body.h]);
     const mast = pic('scrambler_mast');
     expect([mast.w, mast.h]).toEqual([ART.turret!.w, ART.turret!.w]);
     expect(ART.turret!.pivotX).toBe(mast.w / 2);
-    for (const key of ['scrambler_body', 'scrambler_wreck', 'scrambler_mast']) expect(oldArt().has(key), key).toBe(false);
+    for (const key of ['scrambler_body', 'scrambler_wreck', 'scrambler_mast']) expect(paintedTextures().has(key), key).toBe(false);
   });
 
   it("are plainly not the radar's (no dish, no jammer's radome) nor a gun truck's: the mast the same turned a quarter, no barrel to one side", () => {
@@ -76,61 +75,18 @@ describe("the scrambler's pictures", () => {
   });
 });
 
-/** Node has no ImageData: one that holds what it is made from. */
-function standInImageData(): void {
-  vi.stubGlobal(
-    'ImageData',
-    class {
-      constructor(
-        readonly data: Uint8ClampedArray,
-        readonly width: number,
-        readonly height: number,
-      ) {}
-    },
-  );
-}
-
-/** A canvas texture as the pilot and `keepOutside` read and write one: its pixels and frames. */
-class Tex extends (Phaser.Textures.CanvasTexture as unknown as new () => object) {
-  readonly frames = new Map<string, { cutX: number; cutY: number; cutWidth: number; cutHeight: number }>();
-  readonly data: Uint8ClampedArray;
-  constructor(
-    readonly width: number,
-    readonly height: number,
-  ) {
-    super();
-    this.data = new Uint8ClampedArray(width * height * 4);
-    this.frames.set(BASE_FRAME, { cutX: 0, cutY: 0, cutWidth: width, cutHeight: height });
-  }
-  add = () => undefined;
-  has = (name: string) => this.frames.has(name);
-  get = (name: string = BASE_FRAME) => this.frames.get(name)!;
-  getFrameNames = () => [];
-  getSourceImage = () => this;
-  getContext = () => ({
-    putImageData: (img: { data: Uint8ClampedArray }) => this.data.set(img.data),
-    drawImage: (source: Tex) => this.data.set(source.data),
-  });
-  refresh = () => this;
-}
-
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the scrambler's textures", () => {
   it('are made under its keys at full, low, and off, with copies for the screens outside the battle: the lit pictures in battle where the light is worked, lit once at off and outside', async () => {
-    standInImageData();
     const lit = makeLitSet();
     const once = setOnce(lit, litOverlays());
     const pilots = { worked: new LightPilot({} as HTMLCanvasElement, { render: () => {} } as never), off: new LightPilot({} as HTMLCanvasElement, null) };
     for (const quality of ['full', 'low', 'off'] as const) {
       const pilot = quality === 'off' ? pilots.off : pilots.worked;
       await startLight(quality, async () => ({ makeLight: () => pilot }));
-      // The page's textures, none of them the scrambler's (no old picture makes one).
-      const made = new Map<string, Tex>();
-      const manager = { exists: (key: string) => made.has(key), get: (key: string) => made.get(key)!, createCanvas: (key: string, w: number, h: number) => made.set(key, new Tex(w, h)).get(key)! } as unknown as Phaser.Textures.TextureManager;
-      // As the boot does it (BootScene): the textures no old picture makes, the copies, the pictures.
-      pilot.unmade(manager);
-      keepOutside(manager, pilot.bootKeys());
+      // As the boot does it (BootScene): the painted textures, the lit pictures' (the scrambler's among them), the copies, the pictures.
+      const { manager, made } = bootTextures(pilot);
       pilot.swap(manager);
       for (const key of ['scrambler_body', 'scrambler_wreck', 'scrambler_mast']) {
         expect(outsideKey(manager, key), `${quality} ${key}`).toBe(`${key}~outside`);

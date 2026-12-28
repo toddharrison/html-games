@@ -5,7 +5,6 @@ import type { LitPicture } from '../../../src/render/lit';
 import { FAMILY } from '../../../src/render/lit/addons';
 import { matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { oldArt, oldPicture } from '../../../src/render/lit/old';
 import { TR, trailerArt } from '../../../src/render/oldPictures/placeholder';
 import { ENEMY_TONES, hexOf, opaque, top } from './support';
 
@@ -25,11 +24,8 @@ const pic = (name: string): LitPicture => {
   return p;
 };
 
-/** What the family was to redraw: every old picture these name, frame by frame. */
+/** The family's own keys. */
 const PATTERNS = ['bh_plow*', 'bh_hitch', 'bh_panel*', 'bh_radome*', 'bh_sponson', 'am_*', 'tr_*', 'drone', 'drone_sentinel', 'drone_hunter'];
-const OLD = [...oldArt()]
-  .filter(([key]) => PATTERNS.some((pattern) => matches(pattern, key)))
-  .flatMap(([key, tex]) => (tex.frames.size ? [...tex.frames.keys()].map((f) => ({ name: `${key}#${f}`, key, frame: f as string | undefined })) : [{ name: key, key, frame: undefined }]));
 
 const B = HEIGHTS.behemoth;
 const T = HEIGHTS.trailer;
@@ -38,23 +34,12 @@ const TRAILERS = Object.values(ADDONS).filter((a): a is TrailerAddon => a.kind =
 const CHARRED = new Set(['#0c0a09', '#1d1916', '#2b2521', '#3d342e', '#d8662a']);
 
 describe('the add-ons, the trailer, and the drones as lit pictures', () => {
-  it('redraw every old picture they own, frame by frame, and nothing the old art lacks: the pending list is empty, and the drones’ painted shadow is left', () => {
+  it('draw every picture of their own, frame by frame: the pending list is empty, and the drones’ painted shadow is left', () => {
     expect(FAMILY.pending).toEqual([]);
-    expect(OLD.filter(({ name }) => !OWN.has(name)).map(({ name }) => name)).toEqual([]);
-    const names = new Set(OLD.map(({ name }) => name));
-    expect([...OWN.keys()].filter((n) => !names.has(n))).toEqual([]);
+    expect(OWN.size).toBe(59);
+    expect([...OWN.keys()].filter((n) => !PATTERNS.some((pattern) => matches(pattern, n.split('#')[0]!)))).toEqual([]);
     expect(Object.keys(FAMILY.exempt)).toEqual(['drone_shadow']);
     expect(OWN.has('drone_shadow')).toBe(false);
-  });
-
-  it('draw each picture where the old one is: every pixel painted where the old art paints one, and no other', () => {
-    const wrong: string[] = [];
-    for (const { name, key, frame } of OLD) {
-      const [mine, old] = [pic(name), oldPicture(oldArt().get(key)!, frame)!];
-      if (mine.w !== old.w || mine.h !== old.h) wrong.push(`${name}: ${mine.w}x${mine.h}, old ${old.w}x${old.h}`);
-      else if (opaque(mine).join() !== opaque(old).join()) wrong.push(name);
-    }
-    expect(wrong).toEqual([]);
   });
 
   it('char a wreck and set it lower than the whole part: every pixel burnt metal or an ember', () => {

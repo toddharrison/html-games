@@ -14,8 +14,11 @@ import type { Pose } from '../interp';
  * `hulls/index.ts`. One file per hull; docs/features/14-hull-art.md says how to write one.
  */
 export interface HullArt {
-  /** Paints its own textures, once at boot (the shared parts are painted by `generatePlaceholderArt`). */
-  textures(scene: Phaser.Scene): void;
+  /**
+   * Paints its own pictures that have no lit one, once at boot (the Strider's footprint, the Lance's empty heat mask);
+   * none for a hull with none. Every other picture of it is a lit one (render/lit/), put in by the light pilot.
+   */
+  textures?(scene: Phaser.Scene): void;
   /** Builds its battle view for a Behemoth (add-ons and the trailer are fixed for the battle). */
   view(scene: Phaser.Scene, b: BehemothState): HullView;
   /** The HUD's drawing of it. */

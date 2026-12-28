@@ -6,7 +6,7 @@ import { lightQuality, startLight } from '../../../src/render/light/lightSwitch'
 import { LightPilot } from '../../../src/render/light/pilot';
 import { LIT_ROCKS, litSheet, makeLitSet, makeLitSheet, MIDDLE, OUTCROP, rockChoice, rockFrame, rocksFor, rockSheet, type LitPicture } from '../../../src/render/lit';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { hashOf } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import { FAMILY, SMALLEST_FACE, TONE_STEP } from '../../../src/render/lit/terrain/rock';
 import { LOOKS, lookPalette, type Look } from '../../../src/render/looks';
 import { GroundPainter } from '../../../src/render/views/ground';
@@ -164,7 +164,7 @@ describe('rock as lit pictures', { timeout: 60_000 }, () => {
     // The ground painter heaps scree round every rock tile, whatever height it is drawn at (it reads none): open ground, and a tile of rock in it.
     const look = LOOKS.temperate[0]!;
     const src = { seed: 3, rows: 21, tile: (col: number, row: number) => (row < 0 || row >= 21 ? undefined : { mat: col === 8 && row === 10 ? ('rock' as const) : ('ground' as const), state: 'intact' as const, hp: 1, variant: 0 }) };
-    const p = new GroundPainter(src, look, lookPalette('temperate', look), 0, 16, TILE, { lit: true });
+    const p = new GroundPainter(src, look, lookPalette('temperate', look), 0, 16, TILE);
     for (let c = 0; c < 16; c++) p.paintColumn(c);
     // Screen pixels: x across the field (sim rows), y down the screen (column 15 at the top).
     const z = (x: number, y: number) => p.heights![y * p.width + x]!;

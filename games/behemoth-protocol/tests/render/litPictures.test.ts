@@ -2,57 +2,47 @@ import { describe, expect, it, vi } from 'vitest';
 import { BIOME_IDS } from '../../src/content/biomes';
 import { LIGHT } from '../../src/content/tuning';
 import { lampLights } from '../../src/render/light/lights';
+import { LightPilot } from '../../src/render/light/pilot';
 import { BASE_FRAME, hullLampsOf, LIT_POSTS, LIT_ROCKS, litKeys, litOverlays, litOwnSheets, litPicture, litSheet, makeLitSet, makeLitSheet, type LitFamily, type LitPicture } from '../../src/render/lit';
 import { FAMILIES } from '../../src/render/lit/families';
 import { matches } from '../../src/render/lit/family';
 import { HEIGHTS } from '../../src/render/lit/heights';
-import { oldArt, oldPicture, oldSheets, type OldPicture } from '../../src/render/lit/old';
 import { LOOKS, lookPalette } from '../../src/render/looks';
 import { newRun } from '../../src/sim/run';
 import { createWorld } from '../../src/sim/world';
+import { bootTextures } from './boot';
 
 /**
- * What holds for every lit picture (render/lit/), whichever family drew it: it stands in the old
- * picture's place at the old picture's size, it is a colour and a height for every pixel, and it is
+ * What holds for every lit picture (render/lit/), whichever family drew it: it fills a frame of its
+ * texture at the frame's size, it is a colour and a height for every pixel, and it is
  * the same bytes every time; and the registry that puts the families together. What is particular
  * to a family is in tests/render/lit/<its module's file name>.test.ts.
  */
 
-// The old art (for its sizes, read through render/lit/old.ts) is Phaser code; nothing here draws.
-// `Textures.CanvasTexture` is for the old art's own `instanceof`: old.ts makes its stand-in canvases of it.
+// The boot's textures (for their frames, made by tests/render/boot.ts) are Phaser code; nothing here draws.
+// `Textures.CanvasTexture` is for the pilot's own `instanceof`.
 vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
 
-/** Every lit picture a battle can be handed, each with its name and the old picture whose place it takes. */
+/** Every lit picture a battle can be handed, each with its name, and its texture's key and frame where the boot or a battle's terrain sheets lay one out for it. */
 interface Held {
   name: string;
   pic: LitPicture;
-  /** Undefined where the old art has that texture but no such frame. */
-  old: OldPicture | undefined;
-  /** Whether the old art has a texture of its key at all. */
-  known: boolean;
+  key?: string;
+  frame?: string;
 }
 
 const set = makeLitSet();
 const LOOKED = BIOME_IDS.flatMap((biome) => LOOKS[biome].map((look) => ({ biome, look })));
 
-const boot: Held[] = [...set].flatMap(([key, frames]) =>
-  [...frames].map(([frame, pic]) => {
-    const tex = oldArt().get(key);
-    // A texture that is one picture has no frames; a sheet is held by its frames alone.
-    const old = !tex ? undefined : frame === BASE_FRAME ? (tex.frames.size ? undefined : tex) : oldPicture(tex, frame);
-    return { name: frame === BASE_FRAME ? key : `${key}#${frame}`, pic, old, known: !!tex };
-  }),
-);
+const boot: Held[] = [...set].flatMap(([key, frames]) => [...frames].map(([frame, pic]) => ({ name: frame === BASE_FRAME ? key : `${key}#${frame}`, pic, key, frame })));
 
 const sheets: Held[] = LOOKED.flatMap(({ biome, look }) => {
   const lit = litSheet(biome, look);
-  if (lit.tiles.size + lit.clumps.size === 0) return [];
-  const old = oldSheets(biome, look);
-  return (['tiles', 'clumps'] as const).flatMap((part) => [...lit[part]].map(([frame, pic]) => ({ name: `${part}_${biome}_${look.id}#${frame}`, pic, old: oldPicture(old[part], frame), known: true })));
+  return (['tiles', 'clumps'] as const).flatMap((part) => [...lit[part]].map(([frame, pic]) => ({ name: `${part}_${biome}_${look.id}#${frame}`, pic, key: `${part}_${biome}_${look.id}`, frame })));
 });
 
-/** A family's own sheets (`LitFamily.own`: the wrecks on dry ground, a cutting's pieces, an overpass's), which no old picture stands behind. */
-const owned: Held[] = LOOKED.flatMap(({ biome, look }) => litOwnSheets(biome, look).flatMap(({ key, frames }) => [...frames].map(([frame, pic]) => ({ name: `${key}#${frame}`, pic, old: undefined, known: false }))));
+/** A family's own sheets (`LitFamily.own`: the wrecks on dry ground, a cutting's pieces, an overpass's), which the pilot lays out as it fills them. */
+const owned: Held[] = LOOKED.flatMap(({ biome, look }) => litOwnSheets(biome, look).flatMap(({ key, frames }) => [...frames].map(([frame, pic]) => ({ name: `${key}#${frame}`, pic }))));
 
 const all = [...boot, ...sheets, ...owned];
 
@@ -82,16 +72,20 @@ function bytes(a: ArrayBufferView, b: ArrayBufferView): boolean {
 }
 
 describe('lit pictures', { timeout: 60_000 }, () => {
-  it('each stand in an old picture’s place, at its size', () => {
+  it('each fill a frame of their texture at its size (the boot’s, a terrain sheet’s), or lie on a sheet of the lit set’s own', () => {
     expect(all.length).toBeGreaterThan(60);
+    const { made } = bootTextures(new LightPilot({} as HTMLCanvasElement, null), LOOKED.map(({ biome, look }) => [biome, look] as const));
     const wrong: string[] = [];
-    for (const { name, pic, old, known } of all) {
-      // A key the old art has no texture for is a sheet of the lit set's own, and says so by its name, or
-      // one of the scrambler's pictures, which no old picture stands behind (SPEC §7.15; the pilot makes their textures).
-      if (!known) {
-        if (!name.startsWith('lit_') && !['scrambler_body', 'scrambler_wreck', 'scrambler_mast'].includes(name)) wrong.push(`${name}: the old art has no such texture (a sheet of the lit set's own is named lit_…)`);
-      } else if (!old) wrong.push(`${name}: the old texture has no such frame`);
-      else if (old.w !== pic.w || old.h !== pic.h) wrong.push(`${name}: ${pic.w}×${pic.h}, the old one ${old.w}×${old.h}`);
+    for (const { name, pic, key, frame } of all) {
+      // A sheet of the lit set's own says so by its name: the pilot lays it out (`own`).
+      if (!key || [LIT_ROCKS, LIT_POSTS].includes(key)) {
+        if (!name.startsWith('lit_')) wrong.push(`${name}: no texture is made for it (a sheet of the lit set's own is named lit_…)`);
+        continue;
+      }
+      const tex = made.get(key);
+      const f = tex?.has(frame!) ? tex.get(frame!) : undefined;
+      if (!f) wrong.push(`${name}: its texture has no such frame`);
+      else if (f.cutWidth !== pic.w || f.cutHeight !== pic.h) wrong.push(`${name}: ${pic.w}×${pic.h}, its frame ${f.cutWidth}×${f.cutHeight}`);
     }
     expect(wrong).toEqual([]);
   });
@@ -222,7 +216,7 @@ describe('the families of lit pictures', () => {
     for (const { name, group } of groups) expect((HEIGHTS as Record<string, unknown>)[name], name).toBe(group);
   });
 
-  it('name the old pictures by patterns: a key, a key and frame, a sheet’s frame in any biome and look, with * for any run', () => {
+  it('name pictures by patterns: a key, a key and frame, a sheet’s frame in any biome and look, with * for any run', () => {
     // A boot key names its texture, and every frame of it if it is a sheet; never a longer key.
     expect(matches('ht_body', 'ht_body')).toBe(true);
     expect(matches('bh_tread', 'bh_tread', '2')).toBe(true);

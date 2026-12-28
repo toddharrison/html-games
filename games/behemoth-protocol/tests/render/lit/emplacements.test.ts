@@ -3,7 +3,6 @@ import { litPicture, type LitPicture } from '../../../src/render/lit';
 import { FAMILY } from '../../../src/render/lit/emplacements';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { matches } from '../../../src/render/lit/family';
-import { oldArt } from '../../../src/render/lit/old';
 import { ENEMY_TONES, hexOf, noCyan, opaque, top, withTone } from './support';
 
 /** The enemy’s fixed positions as lit pictures (render/lit/emplacements.ts): what is particular to them. */
@@ -11,9 +10,9 @@ import { ENEMY_TONES, hexOf, noCyan, opaque, top, withTone } from './support';
 // The old art's measurements live beside its Phaser code; nothing here draws.
 vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
 
-/** What the family was to redraw: every old texture these name. */
+/** What the family drew. */
 const OWN = ['emp_*', 'pit_*', 'train_howitzer_gun', 'tower_*', 'bunker_*', 'post_*', 'battery_*', 'hedgegun_*'];
-const oldKeys = [...oldArt().keys()].filter((k) => OWN.some((pattern) => matches(pattern, k)));
+const OWN_KEYS = FAMILY.pictures!().map(([key]) => key);
 const pic = (key: string): LitPicture => litPicture(key)!;
 
 /** Each emplacement’s body, its wreck, and its turret (none for the pit and the post: the pit’s gun is the howitzer car’s). */
@@ -28,21 +27,11 @@ const POSITIONS = [
 ] as const;
 
 describe('the enemy’s fixed positions as lit pictures', () => {
-  it('hold a picture for every key the old art has for them, and none the old art lacks', () => {
+  it('hold a picture for each of the 20 keys they draw, all of their own', () => {
     expect(FAMILY.pending).toEqual([]);
-    expect(oldKeys.length).toBe(20);
-    for (const key of oldKeys) expect(litPicture(key), key).toBeDefined();
-    expect(FAMILY.pictures!().map(([key]) => key).sort()).toEqual([...oldKeys].sort());
-  });
-
-  it('keep the old pictures’ footprints: every pixel painted is one the old art paints, and every one it paints', () => {
-    const wrong: string[] = [];
-    for (const key of oldKeys) {
-      const [mine, old] = [pic(key), oldArt().get(key)!];
-      if (mine.w !== old.w || mine.h !== old.h) wrong.push(`${key}: size`);
-      else if (opaque(mine).join() !== opaque({ w: old.w, h: old.h, rgba: old.rgba }).join()) wrong.push(key);
-    }
-    expect(wrong).toEqual([]);
+    expect(OWN_KEYS.length).toBe(20);
+    for (const key of OWN_KEYS) expect(litPicture(key), key).toBeDefined();
+    expect(OWN_KEYS.filter((k) => !OWN.some((pattern) => matches(pattern, k)))).toEqual([]);
   });
 
   it('stand each turret higher than the body it is on, and each wreck lower than the body it was', () => {
@@ -63,7 +52,7 @@ describe('the enemy’s fixed positions as lit pictures', () => {
   });
 
   it('put each in the enemy’s colours and none in the player’s: concrete or earth in the bodies, rust red in the turrets and posts’ masts', () => {
-    for (const key of oldKeys) expect(noCyan(pic(key)), key).toBe(true);
+    for (const key of OWN_KEYS) expect(noCyan(pic(key)), key).toBe(true);
     for (const { name, turret } of POSITIONS) {
       if (!turret || turret === 'train_howitzer_gun') continue;
       expect(hexOf(pic(turret)).dominant, `${name}’s turret`).toBe(ENEMY_TONES.enemy);
@@ -88,11 +77,11 @@ describe('the enemy’s fixed positions as lit pictures', () => {
     expect(floor).toBeLessThan(HEIGHTS.howitzerPit.parapet / 2);
     expect(pic('emp_body').height[11 * 22 + 11]!).toBeLessThan(HEIGHTS.gunEmplacement.wall / 2);
     // Everything stands under the laser tower’s head, the tallest thing the enemy has.
-    for (const key of oldKeys) expect(top(pic(key)), key).toBeLessThan(HEIGHTS.laserTower.head);
+    for (const key of OWN_KEYS) expect(top(pic(key)), key).toBeLessThan(HEIGHTS.laserTower.head);
   });
 
   it('leave no open air under any of them: a gun barrel is a solid with its shield, and the guns’ shadows are the light’s', () => {
-    for (const key of oldKeys) expect(pic(key).under, key).toBeUndefined();
+    for (const key of OWN_KEYS) expect(pic(key).under, key).toBeUndefined();
   });
 
   it('leave the howitzer car’s gun a gun that stands over a car’s roof as well as a pit’s parapet', () => {

@@ -40,7 +40,7 @@ export class Lamps {
 }
 
 /**
- * Whether the Monolith's body, as drawn from above (render/oldPictures/monolithArt.ts, render/views/monolithView.ts), covers
+ * Whether the Monolith's body, as drawn from above (its measurements in render/oldPictures/monolithArt.ts, drawn by render/views/monolithView.ts), covers
  * a lamp at the view's (x, y), for a field `fieldW` across: everything behind its prow line, across
  * the whole field (its hull is wider than the widest field and its treads stand at the edges), and
  * `MONO.teeth` ahead of the line where the body reaches that far whole (the bay mouths' frames,

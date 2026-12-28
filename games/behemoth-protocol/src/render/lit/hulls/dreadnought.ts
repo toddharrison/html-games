@@ -145,7 +145,7 @@ function treadParts(): Entry[] {
   const { frames } = BH.tread;
   const sheet = Array.from({ length: frames }, (_, f) => treadFrame(f, pod.w, pod.h, D));
   // The wear on a flank's two skirts (the rows outside the hull) lies over both pods: the aft one
-  // at the sheet's left, the fore one from x 46, as the old art's `dn_wear_side`.
+  // at the sheet's left, the fore one from x 46, as the old art's side wear.
   const side = paint(SIDE_SPAN, pod.h, (p) => {
     for (const x0 of [0, SIDE_SPAN - pod.w]) {
       const f = sheet[0]!;

@@ -52,7 +52,7 @@ interface Column {
 }
 
 /**
- * Under the light, whether a tile's pictures are ground that things stand on, their heights lying on
+ * Whether a tile's pictures are ground that things stand on, their heights lying on
  * the painted ground (a road, a bridge's deck, water, a crater, trees knocked flat: whatever the
  * hull drives over as if nothing were there), or stand on the ground themselves (a tree, a house, a
  * wall, a boulder).
@@ -81,8 +81,8 @@ export class TerrainView {
   private readonly painting = new Map<number, { painter: GroundPainter; next: number }>();
   /** Painted chunks whose tiles changed in a way their ground shows (a wood gone, a bridge down): repainted. */
   private readonly stale = new Set<number>();
-  /** The pilot for this page (its lit pictures at every quality, and the light where it is worked); null only without one. */
-  private readonly light = lightPilot();
+  /** The pilot for this page (its lit pictures at every quality, and the light where it is worked). */
+  private readonly light = lightPilot()!;
   /** How tall each tile of rock is drawn (a look only: render/views/rockHeights.ts). */
   private readonly rocks: RockHeights;
 
@@ -221,7 +221,7 @@ export class TerrainView {
           img.setVisible(frame !== 'clear');
           // A bridge's deck (over water, a dry bed, ice, or a cutting): a unit partly on it stands on it whole. Under an
           // overpass's deck, the boulevard's road is a road, which things stand on, as any is (the deck is heavy to the hull).
-          if (t) this.light?.still(img, DECKS.has(t.mat) ? 'deck' : t.mat === 'overpass' || isFloor(t));
+          if (t) this.light.still(img, DECKS.has(t.mat) ? 'deck' : t.mat === 'overpass' || isFloor(t));
         }
         // A cutting's floor under a deck over it, seen through the deck's holes and under its rail.
         const under = lay?.under ?? null;
@@ -229,7 +229,7 @@ export class TerrainView {
           column.underFrames[row] = under;
           column.unders[row]?.destroy();
           const made = under ? this.scene.add.image(row * TILE, -(col + 1) * TILE, this.cutting, under).setOrigin(0, 0).setDepth(UNDER_DEPTH) : null;
-          if (made) this.light?.still(made, true);
+          if (made) this.light.still(made, true);
           column.unders[row] = made;
         }
         // An overpass's deck over its tile, drawn over the units under it: standing, with open air under it, never a floor or a
@@ -239,7 +239,7 @@ export class TerrainView {
           column.deckFrames[row] = deck;
           column.decks[row]?.destroy();
           const made = deck ? this.scene.add.image(row * TILE, -(col + 1) * TILE, this.overpass, deck).setOrigin(0, 0).setDepth(DECK_DEPTH) : null;
-          if (made) this.light?.still(made, 'over');
+          if (made) this.light.still(made, 'over');
           column.decks[row] = made;
         }
         // A bridge fallen onto dry or frozen ground lies over that ground's own frame; in a cutting, kept off its wall; at an overpass's end, inside the curb.
@@ -249,10 +249,10 @@ export class TerrainView {
           column.overlays[row]?.destroy();
           const made = overlay ? this.makeOverlay(col, row, overlay) : null;
           // A boulder is given its look's own picture at the height its tile is drawn at, at every quality.
-          if (made && overlay!.startsWith('boulder')) this.light?.vary(made, this.rocks.levelAt(col, row));
+          if (made && overlay!.startsWith('boulder')) this.light.vary(made, this.rocks.levelAt(col, row));
           column.overlays[row] = made;
           // The abutment's broken end at a fallen overpass's end stands, whatever the rubble round it.
-          if (t && made) this.light?.still(made, !ov?.stands && isFloor(t));
+          if (t && made) this.light.still(made, !ov?.stands && isFloor(t));
           for (let c = col - 1; c <= col + 1; c++) stepsDue.add(c);
         }
       }
@@ -274,7 +274,7 @@ export class TerrainView {
   private steps(col: number): void {
     const column = this.columns.get(col);
     const sheet = `${this.terrain.recipe.biome}_${this.look.id}`;
-    if (!column || !this.light || !this.scene.textures.exists(stepSheet(sheet))) return;
+    if (!column || !this.scene.textures.exists(stepSheet(sheet))) return;
     for (let row = 0; row < this.terrain.rows; row++) {
       const bands = this.standing(col, row) ? rockSteps(sheet, col, row, this.rocks.levelAt(col, row), (dc, dr) => (this.standing(col + dc, row + dr) ? this.rocks.levelAt(col + dc, row + dr) : -1)) : [];
       const key = bands.map((b) => `${b.frame}${b.flipX}${b.flipY}`).join();
@@ -283,15 +283,16 @@ export class TerrainView {
       column.steps[row]!.forEach((i) => i.destroy());
       column.steps[row] = bands.map((b) => {
         const img = this.scene.add.image(row * TILE + b.x, -(col + 1) * TILE + b.y, b.key, b.frame).setOrigin(0, 0).setFlip(b.flipX, b.flipY).setDepth(STEP_DEPTH);
-        this.light!.still(img, false);
+        this.light.still(img, false);
         return img;
       });
     }
   }
 
-  /** A painter for chunk `ci`'s ground: with its heights, under the light. */
+
+  /** A painter for chunk `ci`'s ground, with its heights. */
   private painter(ci: number): GroundPainter {
-    return new GroundPainter(this.terrain, this.look, this.pal, ci, CHUNK, TILE, { lit: !!this.light });
+    return new GroundPainter(this.terrain, this.look, this.pal, ci, CHUNK, TILE);
   }
 
   /**
@@ -326,14 +327,14 @@ export class TerrainView {
     const g = { img, key, painter, once: false };
     this.colour(g, lightQuality() === 'off');
     this.grounds.set(ci, g);
-    if (painter.heights) this.light?.ground(img, painter.heights, painter.width);
+    this.light.ground(img, painter.heights, painter.width);
   }
 
   /** A chunk's painted ground into its texture: as painted, or at off (`once`) lit once by the fixed light (`LightPilot.groundOnce`). */
   private colour(g: { key: string; painter: GroundPainter; once: boolean }, once: boolean): void {
     const { painter } = g;
     const tex = this.scene.textures.get(g.key) as Phaser.Textures.CanvasTexture;
-    const pixels = once && this.light && painter.heights ? this.light.groundOnce(painter.pixels, painter.heights, painter.width) : painter.pixels;
+    const pixels = once ? this.light.groundOnce(painter.pixels, painter.heights, painter.width) : painter.pixels;
     tex.getContext().putImageData(new ImageData(pixels as Uint8ClampedArray<ArrayBuffer>, painter.width, painter.height), 0, 0);
     tex.refresh();
     g.once = once;

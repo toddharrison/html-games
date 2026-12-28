@@ -142,7 +142,7 @@ function scaled(src: LitPicture, k: number): LitPicture {
 const pod = (f: number, w: number, h: number) => scaled(treadFrame(f, w, h), L.pods);
 
 /**
- * A wrecked pod `w`×`h` (`<key>_wreck`, as the old `makeTreadWreck`): the track run off most of the
+ * A wrecked pod `w`×`h` (`<key>_wreck`, as the old wreck was): the track run off most of the
  * outer edge with bare road wheels where it was, the skirt torn open near the back and scorched.
  */
 function podWreck(w: number, h: number): LitPicture {

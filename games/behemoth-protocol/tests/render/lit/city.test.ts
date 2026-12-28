@@ -3,7 +3,7 @@ import { HALL_STYLES, STRUCTURES, structuresOf, type StructureId } from '../../.
 import { LIGHT } from '../../../src/content/tuning';
 import { type LitPicture } from '../../../src/render/lit';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { hashOf } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import { FAMILY } from '../../../src/render/lit/terrain/city';
 import { LOOKS, lookPalette } from '../../../src/render/looks';
 import { frameName, sheetFrameNames } from '../../../src/render/views/tileFrames';

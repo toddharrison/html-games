@@ -7,94 +7,18 @@ import type { Arc } from '../../sim/events';
 import { HitFlash, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from './compositor';
 import { down, fore, up, type Layout } from '../depotProfile/layout';
 import type { Pose } from '../interp';
-import { canvasTexture } from '../painter';
-import { PAL } from '../palette';
-import { BH, css, derive, makeWear, pixelsOf, shape } from '../oldPictures/placeholder';
+import { BH } from '../oldPictures/placeholder';
 import { viewAngle, viewX, viewY } from '../../viewTransform';
-import { kitImages, kitSchematic, paintKit } from './amphib';
+import { kitImages, kitSchematic } from './amphib';
 import { GunRig } from './gunRig';
 import type { Ground, HullArt, HullView, Muzzle, Schematic } from './types';
 
 /**
  * The Class II's art (SPEC §5.5, §11.2): a wedge-prowed hull of faceted chevron plating on two
- * tread pods, one turret. Its textures (`bh_hull`, the front and rear plates and their wear), its
- * battle view, the HUD's schematic, and the depot's exploded view. The nearest example for a new
- * hull's art; docs/features/14-hull-art.md says what each part is.
+ * tread pods, one turret. Its battle view, the HUD's schematic, and the depot's exploded view; its
+ * pictures (`bh_hull`, the front and rear plates and their wear) are the lit ones (render/lit/behemoth.ts).
+ * The nearest example for a new hull's art; docs/features/14-hull-art.md says what each part is.
  */
-
-function textures(scene: Phaser.Scene): void {
-  const { w, h } = BH.hull;
-  const cy = h / 2;
-  // Hull: a wedge prow and faceted chevron plating around a central spine, with a reactor core
-  // at the rear and thin glowing power conduits.
-  canvasTexture(scene, 'bh_hull', w, h, (p) => {
-    const halfW = (x: number) => (x < 3 ? cy - (3 - x) * 1.5 : x > 40 ? cy - (x - 40) * 0.55 : cy);
-    shape(p, w, h, (x, y) => Math.abs(y + 0.5 - cy) <= halfW(x + 0.5), PAL.outline, (_x, y) => (y < cy ? PAL.steelMid : PAL.steel));
-    const inside = (x: number, y: number) => Math.abs(y + 0.5 - cy) <= halfW(x + 0.5) - 1;
-
-    // Spine ridge.
-    for (let x = 14; x < w - 3; x++) {
-      if (inside(x, cy - 1)) p.px(x, cy - 1, PAL.steelHi);
-      if (inside(x, cy)) p.px(x, cy, PAL.steelMid);
-    }
-    // Chevron facet seams pointing forward; each seam is lit on its leading edge.
-    for (const x0 of BH.seams) {
-      for (let y = 1; y < h - 1; y++) {
-        const x = Math.round(x0 - Math.abs(y + 0.5 - cy) * 0.7);
-        if (!inside(x, y) || Math.abs(y + 0.5 - cy) < 1.5) continue;
-        p.px(x, y, PAL.steelDark);
-        if (inside(x + 1, y)) p.px(x + 1, y, PAL.steelHi);
-      }
-    }
-    // Prow edge highlight.
-    for (let x = 41; x < w - 1; x++) {
-      const top = Math.ceil(cy - halfW(x + 0.5));
-      if (inside(x, top + 1)) p.px(x, top + 1, PAL.steelGlint);
-    }
-    // Reactor core housing (the glow is a separate pulsing sprite) with heat-sink fins.
-    p.disc(9, cy, 5.5, PAL.outline);
-    p.disc(9, cy, 4.5, PAL.steelDark);
-    for (let x = 3; x < 16; x += 2) {
-      p.rect(x, 2, 1, 3, PAL.steelDark);
-      p.rect(x, h - 5, 1, 3, PAL.steelDark);
-    }
-    // Power conduits running forward from the reactor.
-    for (let x = 16; x < 44; x++) {
-      if (x % 6 === 5) continue;
-      p.px(x, 6, PAL.glowDim);
-      p.px(x, h - 7, PAL.glowDim);
-    }
-    // Sensor pods on the prow shoulders (future auto-weapon mounts).
-    for (const y of [5, h - 6]) {
-      p.disc(46, y + 0.5, 2, PAL.outline);
-      p.disc(46, y + 0.5, 1.3, PAL.steelDark);
-      p.px(47, y, PAL.glow);
-    }
-  });
-
-  // Front and rear armor plates: the hull ahead of its front seam and behind its rear seam, as
-  // separate sprites so a hit on that arc can shake and flash just that plate. The front is split
-  // at the centerline (texture rows above the middle are the left half).
-  const seam = (x0: number, y: number) => Math.round(x0 - Math.abs(y + 0.5 - cy) * 0.7);
-  const front = (x: number, y: number) => x > seam(BH.seams[2], y);
-  const rear = (x: number, y: number) => x < seam(BH.seams[0], y);
-  const leftHalf = (y: number) => y + 0.5 < cy;
-  derive(scene, 'bh_hull', 'bh_plate_frontLeft', (x, y, c) => (front(x, y) && leftHalf(y) ? css(c) : null));
-  derive(scene, 'bh_hull', 'bh_plate_frontRight', (x, y, c) => (front(x, y) && !leftHalf(y) ? css(c) : null));
-  derive(scene, 'bh_hull', 'bh_plate_rear', (x, y, c) => (rear(x, y) ? css(c) : null));
-
-  // Wear builds up on each plate's face (inside its outline); the flanks' is on the tread skirts
-  // (`bh_wear_side`, shared with any hull on tread pods).
-  const hull = pixelsOf(scene, 'bh_hull');
-  const opaque = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && hull.data[(y * w + x) * 4 + 3]! > 0;
-  const face = (x: number, y: number) => opaque(x, y) && opaque(x - 1, y) && opaque(x + 1, y) && opaque(x, y - 1) && opaque(x, y + 1);
-  const frontFace = (x: number, y: number) => face(x, y) && x > seam(BH.seams[2], y) + 1;
-  makeWear(scene, 'bh_wear_frontLeft', w, h, (x, y) => frontFace(x, y) && leftHalf(y), 3, 31);
-  makeWear(scene, 'bh_wear_frontRight', w, h, (x, y) => frontFace(x, y) && !leftHalf(y), 3, 34);
-  makeWear(scene, 'bh_wear_rear', w, h, (x, y) => face(x, y) && x < seam(BH.seams[0], y) - 1, 3, 32);
-  // The amphibious kit on the stock and outboard pods (the Carrier's are these too).
-  paintKit(scene, [BH.tread.w, BH.outerTread.w]);
-}
 
 /**
  * The Class II in battle, from independent component sprites (SPEC §11.2): tread pods, hull, front
@@ -477,7 +401,6 @@ const LAYOUT: Layout = {
 };
 
 export const CLASS2_ART: HullArt = {
-  textures,
   view: (scene, b) => new Class2View(scene, b),
   schematic: SCHEMATIC,
   profile: { layout: LAYOUT },

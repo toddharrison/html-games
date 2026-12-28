@@ -3,7 +3,7 @@ import type { LitPicture } from '../../../src/render/lit';
 import { BASE_FRAME, matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { FAMILY } from '../../../src/render/lit/hulls/strider';
-import { hashOf, oldArt, oldPicture } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import { ARMOR_STAGES } from '../../../src/render/effects/statusFx';
 import { ENEMY_TONES, hexOf, opaque, top } from './support';
 
@@ -22,29 +22,15 @@ const pic = (name: string): LitPicture => {
   if (!p) throw new Error(`no lit picture ${name}`);
   return p;
 };
-const OLD = [...oldArt()]
-  .filter(([key]) => matches('st_*', key))
-  .flatMap(([key, tex]) => (tex.frames.size ? [...tex.frames.keys()].map((f) => ({ name: `${key}#${f}`, key, frame: f as string | undefined })) : [{ name: key, key, frame: undefined }]))
-  .filter(({ key, frame }) => !Object.keys(FAMILY.exempt).some((pattern) => matches(pattern, key, frame)));
+/** Whether a key is one of the family's own. */
+const ITS = (key: string): boolean => matches('st_*', key);
 const mass = (q: LitPicture) => q.height.reduce((a, b) => a + b, 0);
 
 function inventory() {
   expect(FAMILY.pending).toEqual([]);
-  expect(OLD.filter(({ name }) => !OWN.has(name)).map(({ name }) => name)).toEqual([]);
-  const names = new Set(OLD.map(({ name }) => name));
-  expect([...OWN.keys()].filter((n) => !names.has(n))).toEqual([]);
+  expect(OWN.size).toBe(44);
+  expect([...OWN.keys()].filter((n) => !ITS(n.split('#')[0]!))).toEqual([]);
   expect(BASE_FRAME).toBe('__BASE');
-}
-
-function sameSizeAndFootprint(skip: (key: string) => boolean) {
-  const wrong: string[] = [];
-  for (const { name, key, frame } of OLD) {
-    if (skip(key)) continue;
-    const [mine, old] = [pic(name), oldPicture(oldArt().get(key)!, frame)!];
-    if (mine.w !== old.w || mine.h !== old.h) wrong.push(`${name}: size`);
-    else if (opaque(mine).join() !== opaque(old).join()) wrong.push(name);
-  }
-  expect(wrong).toEqual([]);
 }
 
 function platesAndWear(plates: string[], wears: Record<string, string>) {
@@ -88,11 +74,7 @@ function sameBytes() {
 }
 
 describe('the Strider as lit pictures', () => {
-  it('redraws every old picture it owns, frame by frame, and nothing the old art lacks: its pending list is empty', () => inventory());
-
-  it('draws each picture where the old one is (the legs’ sheet and the wear aside: a leg’s painted foot shadow is gone)', () => {
-    sameSizeAndFootprint((key) => key.startsWith('st_wear_') || key === 'st_leg');
-  });
+  it('draws every picture of its own, frame by frame, and its pending list is empty', () => inventory());
 
   it('cuts every plate from the hull and lays each wear sheet on its own surface', () => {
     platesAndWear(['frontLeft', 'frontRight', 'rear'], {

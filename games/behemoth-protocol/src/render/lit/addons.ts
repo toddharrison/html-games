@@ -11,7 +11,7 @@ import type { Entry, LitFamily } from './family';
 
 /**
  * What a hull can carry or tow, as lit pictures (SPEC §11.5), each the old one's shape and size
- * (render/oldPictures/placeholder.ts `makeBehemoth`, `makeTrailer`, `makeStatusArt`), with no lit edge or shaded
+ * (the old art: render/lit/index.ts), with no lit edge or shaded
  * side: the plow, hitch, blowout panels shut and blown, radome, and sponson housing, standing as on
  * the Class II's deck; the amphibious kit's floats (one a pod width) and screw beside the pods; the
  * trailer in every size (its bed with each bay sunk into it, its treads, the tow bar, every module
@@ -26,7 +26,7 @@ const D = HEIGHTS.drone;
 const S = HEIGHTS.behemoth;
 const STEEL: string = PAL.steelMid;
 
-/** Corners knocked off, as the old `roundCorners`. */
+/** Corners knocked off, as the old art's were. */
 function round(p: LitPainter): void {
   for (const [x, y] of [[0, 0], [p.w - 1, 0], [0, p.h - 1], [p.w - 1, p.h - 1]] as const) p.clear(x, y);
 }
@@ -238,7 +238,7 @@ function cradle(aboard: boolean): LitPicture {
   });
 }
 
-/** The modules a bay can hold, whole (`tr_<id>`), as the old `makeTrailer`: each with its stub's seed. */
+/** The modules a bay can hold, whole (`tr_<id>`), as the old art's were: each with its stub's seed. */
 const MODULES: [id: string, draw: () => LitPicture, seed: number, holes: number][] = [
   // A box of tubes, their mouths sunk in it, warheads facing forward.
   [

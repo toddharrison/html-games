@@ -306,8 +306,8 @@ export class TreadPods {
       const x = lx - uy * off;
       const y = ly + ux * off;
       const link = this.scene.add.image(viewX(x, y), viewY(x), 'bh_track_laid').setRotation(viewAngle(Math.atan2(uy, ux))).setDepth(1.5);
-      // It never moves again: under the light its heights are worked once and kept.
-      lightPilot()?.still(link, false);
+      // It never moves again: its heights are worked once and kept.
+      lightPilot()!.still(link, false);
       s.links.push(link);
     }
     s.last = { x: lx, y: ly };

@@ -49,10 +49,10 @@ export class TrailerView {
       return scene.add.image(at.x, at.y, bay ? `tr_${bay.def.id}` : 'tr_empty');
     });
     this.light = scene.add.image(-t.def.length / 2 + 3, 0, 'tr_light').setVisible(false);
-    // Under the light, a module stands in its bay, on the bay's floor, and the warning light on the bed.
-    const light = lightPilot();
-    for (const m of this.modules) if (m) light?.rides(m, LIT.bay);
-    light?.rides(this.light, LIT.bed);
+    // To the light, a module stands in its bay, on the bay's floor, and the warning light on the bed.
+    const light = lightPilot()!;
+    for (const m of this.modules) if (m) light.rides(m, LIT.bay);
+    light.rides(this.light, LIT.bed);
     this.root = scene.add.container(viewX(t.x, t.y), viewY(t.x), [
       ...this.treads,
       this.bar,

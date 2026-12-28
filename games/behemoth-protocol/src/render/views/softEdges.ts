@@ -10,7 +10,7 @@ import type { Tile } from '../../sim/terrain';
  * river's convex corner shows the bank, an open tile in a river's bend fills with water. A one-tile
  * step becomes an S-curve; a lone tile, a disc. Straight edges stay on the tile lines.
  *
- * Pure and shared, so the tile art (render/oldPictures/tileArt.ts cuts the corners out of the frames) and the
+ * Pure and shared, so the tile art (render/lit/terrain/ cuts the corners out of the frames) and the
  * ground painter (render/views/ground.ts paints what shows through them) agree on every pixel. Cosmetic:
  * the sim's tiles stay square.
  */

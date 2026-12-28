@@ -8,7 +8,7 @@ import { armorFamilies } from '../../../src/render/lit/desk';
 import { BASE_FRAME } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { KIND_TONES } from '../../../src/render/lit/hulls/kinds';
-import { hashOf } from '../../../src/render/lit/old';
+import { hashOf } from '../boot';
 import { rgbaOf } from '../../../src/render/lit/picture';
 import { PAL } from '../../../src/render/palette';
 import { opaque } from './support';

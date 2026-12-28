@@ -34,7 +34,7 @@ function city(seed: number, biome: TerrainRecipe['biome'] = 'temperate'): Terrai
 /** Built on or paved: what a city is made of (its parks are woods, its squares and car parks road). */
 const URBAN = new Set(['building', 'road', 'car', 'forest', 'rail', 'ballast', 'factory', 'wall', 'fuelTank', 'fuelStation']);
 /** What a river, or a battlefield, puts across a city. */
-const OTHER = new Set(['water', 'shallows', 'ice', 'thinIce', 'wadi', 'bridge', 'lightBridge', 'footbridge', 'crater', 'glass', 'wreck', 'tankTrap', 'bunker', 'mine', 'rock', 'derrick']);
+const OTHER = new Set(['water', 'shallows', 'ice', 'thinIce', 'wadi', 'bridge', 'lightBridge', 'footbridge', 'crater', 'glass', 'wreck', 'tankTrap', 'bunker', 'mine', 'rock', 'derrick', 'overpass']);
 
 describe('the city', () => {
   it('is all city: built up or paved from edge to edge, in every biome', { timeout: 60_000 }, () => {

@@ -149,7 +149,7 @@ export function botCommand(w: World, style: BotStyleId): PlayerCommand {
   let throttle: -1 | 0 | 1 = 0;
   // Something on its line ahead that it can't crush, or anything it pays for close ahead: no surging into
   // it, whatever it's after (what it meets costs it more the faster it goes).
-  const walled = plan.worst >= DRIVE.cantCrush || plan.hard > 0;
+  const walled = plan.worst >= DRIVE.cantCrush || plan.hard > 0 || plan.deck;
   // A Pursuit's lead, as the HUD shows it, in seconds of the hull's rated cruise (Infinity with no Monolith coming).
   const lead = pursuitLead(w);
   const leadFor = lead === null ? Infinity : lead / b.chassis.speed.cruise;
@@ -173,7 +173,7 @@ export function botCommand(w: World, style: BotStyleId): PlayerCommand {
   // No surging up to a fortress: it would roll past the guns before it could knock them out.
   // A hull aiming by steering doesn't surge past what it's turned its guns onto.
   // Nor while it couldn't see far enough to get out of the way at top speed.
-  else if (!plan.blind && plan.total < drive.surgeBelow && (seen.length === 0 || (drive.surgeInSight && !aiming)) && !(w.objective.mode === 'breach' && objectivesAhead.length + (w.objective.fortress ? 1 : 0) > 0)) throttle = 1;
+  else if (!plan.blind && !plan.deck && plan.total < drive.surgeBelow && (seen.length === 0 || (drive.surgeInSight && !aiming)) && !(w.objective.mode === 'breach' && objectivesAhead.length + (w.objective.fortress ? 1 : 0) > 0)) throttle = 1;
 
   const fireSecondary = target !== null && dist(b, target) < BOT.secondaryRange;
   // Nothing to shoot: knock down what's in the way.

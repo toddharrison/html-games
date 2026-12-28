@@ -359,8 +359,9 @@ const CENTER = { x: 0, y: 0 };
 /** Every gun on the unit: the main one (on its center), then any extra turrets; their reloads count down at `pace` (a command jeep's, `pacing` in sim/command.ts). */
 function aimAndFire(w: World, e: Enemy, dt: number, pace: number): void {
   const d = e.def;
-  // A train's vehicle abandoned behind a wreck: its crew has left the guns (SPEC §7.3). One in a tunnel can't see to shoot.
-  if (e.train && (e.ai.charging || e.ai.under)) {
+  // A train's vehicle abandoned behind a wreck: its crew has left the guns (SPEC §7.3). One in a tunnel can't see to shoot,
+  // nor can a unit under an overpass's deck (its round would hit the deck).
+  if ((e.train && (e.ai.charging || e.ai.under)) || e.ai.deck) {
     for (const g of [e, ...e.guns]) {
       g.windup = 0;
       g.salvoLeft = 0;

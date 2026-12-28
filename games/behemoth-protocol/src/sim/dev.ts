@@ -292,7 +292,7 @@ const SPAN_AHEAD = 1200;
 
 /**
  * Brings a road bridge down as if it had been shot out (SPEC §W4: its wreckage blocks the channel to
- * every boat while it is near the view, `wreckShut`): the nearest standing road bridge, girder or light, ahead of the hull's middle or
+ * every boat while it is near the view, `wreckShut`): the nearest standing road bridge, girder or light, or a city's overpass, ahead of the hull's middle or
  * behind it, on the ground that is laid (ahead, `SPAN_AHEAD` is laid for it; behind, what the battle
  * still keeps). It falls through the terrain's own `damage`, so the whole span goes, its wreckage
  * lies in the river, and what stands on it or floats under it is lost as in play. A span the hull is
@@ -308,20 +308,29 @@ export function devDropSpan(w: World, where: 'ahead' | 'behind'): string {
   for (let col = cols[0]!; col <= cols[1]!; col++) {
     for (let row = 0; row < t.rows; row++) {
       const tile = t.tile(col, row);
-      if (!tile || (tile.mat !== 'bridge' && tile.mat !== 'lightBridge') || (tile.state !== 'intact' && tile.state !== 'damaged')) continue;
+      if (!tile || (tile.mat !== 'bridge' && tile.mat !== 'lightBridge' && tile.mat !== 'overpass') || (tile.state !== 'intact' && tile.state !== 'damaged')) continue;
       const x = (col + 0.5) * ts;
       if (where === 'ahead' ? x > b.x && (!best || col < best.col) : x < b.x && (!best || col > best.col)) best = { col, row };
     }
   }
   if (!best) return `No standing road bridge ${where}`;
-  const kind = t.tile(best.col, best.row)!.mat === 'bridge' ? 'girder bridge' : 'light bridge';
+  const kind = { bridge: 'girder bridge', lightBridge: 'light bridge', overpass: 'overpass' }[t.tile(best.col, best.row)!.mat as 'bridge' | 'lightBridge' | 'overpass'];
   const at = w.events.length;
   t.damage(best.col, best.row, Infinity, w.events);
   const fell = w.events.slice(at).find((ev) => ev.type === 'bridgeCollapse');
   const far = Math.round(Math.abs((fell?.x ?? (best.col + 0.5) * ts) - b.x));
-  // What is true of where it fell: water (its wreck blocks boats), a rail cutting's floor, a dry bed, or ice.
+  // What is true of where it fell: water (its wreck blocks boats), a rail cutting's floor, the boulevard (an overpass), a dry bed, or ice.
   const onto = t.tile(best.col, best.row)!.mat;
-  const lies = fell?.type === 'bridgeCollapse' && !fell.dry ? 'it blocks boats until well behind the view' : onto === 'cutting' ? "it lies on the cutting's floor" : onto === 'wadi' ? 'it lies on the dry bed' : 'it lies on the ice';
+  const lies =
+    fell?.type === 'bridgeCollapse' && !fell.dry
+      ? 'it blocks boats until well behind the view'
+      : onto === 'cutting'
+        ? "it lies on the cutting's floor"
+        : onto === 'road'
+          ? 'it lies on the boulevard'
+          : onto === 'wadi'
+            ? 'it lies on the dry bed'
+            : 'it lies on the ice';
   return `Dropped the ${kind} ${far} ${where}: ${lies}`;
 }
 

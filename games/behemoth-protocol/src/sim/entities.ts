@@ -179,6 +179,12 @@ export interface AiMemory {
   charging?: boolean;
   /** A train's vehicle in a crossover's tunnel (`Terrain.underground`): out of sight and out of reach, its guns quiet. */
   under?: boolean;
+  /**
+   * Under a standing overpass's deck (`Terrain.underDeck`, set by `stepConcealment`): as a train's vehicle
+   * in a tunnel, out of sight, out of reach, and its guns quiet (a round fired there would hit the deck).
+   * Loose, since any ground unit of any kind or none passes under one.
+   */
+  deck?: boolean;
   /** Troops on a train car's roof (`TrainCarDef.riders`): the train carries them, so they don't walk (`sim/trainCars.ts`). */
   riding?: boolean;
   /** Riding: the share of what's shot at it that its car's parapet keeps off (`TrainCarDef.riders.cover`). */
@@ -559,7 +565,8 @@ export function allocId(w: { nextId: number }): number {
 export function sealed(e: Enemy): boolean {
   // A train's vehicle in a tunnel is as far out of reach, and so is a sapper team on the hull,
   // climbing or aboard (SPEC §7.5), and a unit in the air (SPEC §7.7).
-  if (e.ai.under || onHull(e) || aloft(e)) return true;
+  // So is a unit under an overpass's deck.
+  if (e.ai.under || e.ai.deck || onHull(e) || aloft(e)) return true;
   return kindsOf(e.def).some((k) => k.seals?.(e));
 }
 

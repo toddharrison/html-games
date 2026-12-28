@@ -293,3 +293,54 @@ describe('autopilot driving: deep water', () => {
     expect(w.behemoth.x - w.behemoth.chassis.length / 2).toBeGreaterThan(far);
   });
 });
+
+describe('autopilot driving: an overpass across its road', () => {
+  /** A deck 3 columns long over rows covering [y0, y1), `dx` past the nose, a 3-row ramp either side; the tiles' rows. */
+  function overpass(w: World, dx: number, y0: number, y1: number) {
+    lay(w, 'overpass', dx, dx + 2 * TS, y0, y1);
+    const deck = { r0: Math.floor(y0 / TS), r1: Math.ceil(y1 / TS) - 1 };
+    lay(w, 'overpassRamp', dx, dx + 2 * TS, (deck.r0 - 3) * TS, deck.r0 * TS);
+    lay(w, 'overpassRamp', dx, dx + 2 * TS, (deck.r1 + 1) * TS, (deck.r1 + 4) * TS);
+    const nose = w.behemoth.x + w.behemoth.chassis.length / 2;
+    const c0 = Math.floor((nose + dx) / TS);
+    for (let c = c0; c <= c0 + 2; c++)
+      for (let r = deck.r0 - 3; r <= deck.r1 + 3; r++) {
+        const t = w.terrain.tile(c, r)!;
+        t.hp = 120;
+        if (t.mat === 'overpass') t.under = 'road';
+      }
+    return { c0, ...deck };
+  }
+  const plowed = (w: World, o: { c0: number; r0: number; r1: number }) => {
+    let n = 0;
+    for (let c = o.c0; c <= o.c0 + 2; c++) for (let r = o.r0 - 3; r <= o.r1 + 3; r++) if (w.terrain.tile(c, r)!.mat === 'overpassRamp' && w.terrain.tile(c, r)!.state !== 'intact') n++;
+    return n;
+  };
+
+  it('every hull holds its line down the road and takes the deck on the prow, once: no brake, no ramp, the span down', { timeout: 30_000 }, () => {
+    for (const hull of ['class2', 'lance', 'strider', 'skimmer', 'dreadnought', 'carrier'] as ChassisId[]) {
+      const w = staged(hull);
+      const y = w.behemoth.y;
+      const o = overpass(w, 150, y - 36, y + 36);
+      const r = drive(w, 10);
+      expect(r.braked, hull).toBe(false);
+      expect(r.moves, hull).toBe(0);
+      expect(r.rams.filter((k) => k === 'heavy'), hull).toHaveLength(1);
+      expect(plowed(w, o), hull).toBe(0);
+      expect(w.terrain.tile(o.c0, o.r0)!.sunk, hull).toBe('overpass');
+      expect(w.behemoth.x - w.behemoth.chassis.length / 2, hull).toBeGreaterThan((o.c0 + 3) * TS);
+    }
+  });
+
+  it("a hull off the deck's middle moves onto it, between the ramps, rather than plow a ramp", () => {
+    const w = staged('dreadnought');
+    const y = w.behemoth.y;
+    // A four-row deck centered a row and a half off the hull's line, its ramp across the line it holds.
+    const o = overpass(w, 220, y - 8, y + 56);
+    const r = drive(w, 14);
+    expect(r.moves).toBeGreaterThan(0);
+    expect(r.braked).toBe(false);
+    expect(plowed(w, o)).toBe(0);
+    expect(w.terrain.tile(o.c0, o.r0)!.sunk).toBe('overpass');
+  });
+});

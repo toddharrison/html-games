@@ -51,7 +51,10 @@ export type MaterialId =
   | 'wreck'
   | 'glass'
   // The floor of a city's rail cutting (SPEC §4.6 "Bridges that fall in a city")
-  | 'cutting';
+  | 'cutting'
+  // A city's overpass across the boulevard, its deck and its ramps (SPEC §4.6 "Bridges that fall in a city", part 3)
+  | 'overpass'
+  | 'overpassRamp';
 
 /** How a unit moves over terrain: tracked vehicles, or troops on foot. */
 export type MobilityId = 'tracked' | 'foot';
@@ -105,10 +108,12 @@ export function draftSpeed(mobility: BoatMobility, mat: MaterialId, under?: Mate
 /**
  * A walker's pace on a tile (SPEC §7.4 spider walker): it strides over rock, wrecks, craters,
  * rubble, trap belts, dunes, and drifts as if they were open ground, clambers over standing
- * structures and through a rail cutting at `climb`, wades shallows like a tank, and can't cross deep water.
+ * structures and through a rail cutting at `climb`, wades shallows like a tank, and can't cross deep
+ * water or a standing overpass's ramp (nothing goes up one; it walks under the deck as on the road).
  */
 export function walkerSpeed(mat: MaterialId, state: TileState, climb: number): number {
   if (mat === 'water') return 0;
+  if (mat === 'overpassRamp') return state === 'intact' || state === 'damaged' ? 0 : 1;
   // A rail cutting's walls it clambers down and up, as it clambers over a building.
   if (mat === 'cutting') return climb;
   if (mat === 'shallows') return MATERIALS[mat].speed.tracked[state];
@@ -218,6 +223,11 @@ export interface MaterialDef {
    * second has `spread` odds of catching each burnable neighbor (side by side, not corners).
    */
   burns?: { dps: number; spread: number };
+  /**
+   * A span that comes down on what is under it (an overpass onto the boulevard, `breaksTo` 'under'):
+   * every ground unit on one of its tiles as it falls is lost with it (sim/hazards.ts).
+   */
+  crushesUnder?: true;
 }
 
 const ALL_CLEAR = { intact: 1, damaged: 1, destroyed: 1, flattened: 1 };
@@ -256,13 +266,18 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     scars: SCARS,
   },
   road: {
-    // Town streets and squares: cosmetic for now.
+    // Town streets and squares: cosmetic for now. Only an overpass fallen onto the boulevard leaves a
+    // road `destroyed` (its deck's broken panels lying on it, `Tile.sunk`): rubble to the hull, which
+    // crushes it flat once, and to the enemy's ground units what a ruined building is.
     id: 'road',
     maxHp: 0,
     damagedAt: 0,
-    obstacle: NO_OBSTACLE,
+    obstacle: { intact: 'none', damaged: 'none', destroyed: 'rubble', flattened: 'none' },
     blocksShots: NO_COVER,
-    speed: { tracked: ALL_CLEAR, foot: ALL_CLEAR },
+    speed: {
+      tracked: { intact: 1, damaged: 1, destroyed: 0.6, flattened: 1 },
+      foot: { intact: 1, damaged: 1, destroyed: 0.8, flattened: 1 },
+    },
     cover: NO_COVER,
     conceals: NO_COVER,
     protection: NO_PROTECTION,
@@ -855,5 +870,49 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     conceals: NO_COVER,
     protection: NO_PROTECTION,
     wading: { cap: 'cruise', wear: 0, label: 'CUT' },
+  },
+
+  overpass: {
+    // The deck of a city's overpass (sim/terrain/overpasses.ts): a main cross road carried over the
+    // boulevard a storey up, curb to curb, the boulevard's road under it (`Tile.under`). Under it the
+    // road is open to every ground unit; every hull is taller than it, so to the hull it is the
+    // largest thing it plows (`heavy`), and the prow brings the whole span down at first touch
+    // (`Terrain.crush`); its weight never does (it never stands on it). A girder bridge's strength: one
+    // tile shot out and the span falls whole onto the road, which it leaves `destroyed` (rubble, its
+    // panels lying there all battle), taking whatever was under it (`crushesUnder`). Standing, it
+    // stops direct fire as a tall building does, the Strider's too (not `low`); lobbed rounds go over.
+    id: 'overpass',
+    maxHp: 120,
+    damagedAt: 0.5,
+    obstacle: { intact: 'heavy', damaged: 'heavy', destroyed: 'rubble', flattened: 'none' },
+    blocksShots: standing(true, false),
+    speed: { tracked: ALL_CLEAR, foot: ALL_CLEAR },
+    cover: NO_COVER,
+    conceals: NO_COVER,
+    protection: NO_PROTECTION,
+    bearing: { limit: Infinity, give: 'span' },
+    breaksTo: 'under',
+    crushesUnder: true,
+    debris: 'masonry',
+  },
+  overpassRamp: {
+    // An overpass's ramp (sim/terrain/overpasses.ts): the road rising between walls from the street to
+    // the deck, a solid bank. Nothing goes up it (it leads nowhere it can be used from) and nothing
+    // is made on it. To the hull it is a low solid building, plowed tile by tile (`medium`), and
+    // the deck stands when a ramp goes; shot down, it is rubble. Low cover: the Strider fires over it.
+    id: 'overpassRamp',
+    low: true,
+    maxHp: 120,
+    damagedAt: 0.5,
+    obstacle: { intact: 'medium', damaged: 'medium', destroyed: 'rubble', flattened: 'none' },
+    blocksShots: standing(true, false),
+    speed: {
+      tracked: { intact: 0, damaged: 0, destroyed: 0.6, flattened: 1 },
+      foot: { intact: 0, damaged: 0, destroyed: 0.8, flattened: 1 },
+    },
+    cover: { intact: false, damaged: false, destroyed: true, flattened: false },
+    conceals: NO_COVER,
+    protection: { intact: 0, damaged: 0, destroyed: 0.2, flattened: 0 },
+    debris: 'masonry',
   },
 };

@@ -50,9 +50,9 @@ export class TerrainPreviewScene extends Phaser.Scene {
     // `river`: with a river battle's river, as an Assault of the usual length has it (never beside a rail line).
     const side = page().values.river;
     const river = side && !('line' in line) ? { river: battleRiver(side) } : {};
-    // `cutting=on|off`: a city's rail cuttings, all or none, as a battle reads it.
-    const cutting = page().values.cutting;
-    this.terrain = new Terrain(hashSeed(seed, 0x7e44), layout.fieldTiles, { biome, approach, ...line, ...river, ...(cutting ? { cutting } : {}) });
+    // `cutting=on|off`: a city's rail cuttings, all or none, as a battle reads it; `overpass=on|off`, its overpasses.
+    const { cutting, overpass } = page().values;
+    this.terrain = new Terrain(hashSeed(seed, 0x7e44), layout.fieldTiles, { biome, approach, ...line, ...river, ...(cutting ? { cutting } : {}), ...(overpass ? { overpass } : {}) });
     this.view = new TerrainView(this, this.terrain, page().values.look);
     // Drawn as a battle at quality off draws it: every picture lit once, the look's own sheets (a cutting's among them) made.
     setLightQuality('off', this.textures);

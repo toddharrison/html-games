@@ -1103,6 +1103,11 @@ export const TERRAIN_GEN = {
    *   of the lines across the field run in a rail cutting (a hash of the seed and the line's column,
    *   not a draw), the boulevard over it on a girder bridge, the streets along the field on light
    *   ones, and one level crossing `crossing` rows wide (a street and a row either side) kept.
+   * - `overpass` (SPEC §4.6 "Bridges that fall in a city", part 3; sim/terrain/overpasses.ts): `share`
+   *   of a city's main cross roads past the outskirts are drawn to cross the boulevard on an overpass
+   *   (a hash of the seed and the road's column, not a draw), laid where nothing refuses it (a river,
+   *   a cutting, the lane held at either, a line, a fortress, the field's edge); each side, a ramp
+   *   `ramp` rows long climbs from the street to the deck.
    */
   city: {
     boulevard: [4, 7] as const,
@@ -1125,6 +1130,7 @@ export const TERRAIN_GEN = {
     railwayGun: { unit: 'trainRailwayGun' as EnemyId, share: 0.25, at: 2 / 3, span: 0.1, reach: 100_000 },
     volatileClear: 1,
     cutting: { share: 0.5, crossing: 3 },
+    overpass: { share: 0.25, ramp: 3 },
   },
   /** Share of rock features that are ridges rather than round outcrops. */
   ridgeChance: 0.45,

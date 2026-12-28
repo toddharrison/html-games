@@ -53,6 +53,8 @@ const FRINGE_OF: Partial<Record<MaterialId, FringeKey>> = {
   track: 'ballast',
   ballast: 'ballast',
   railBridge: 'bank',
+  overpass: 'apron',
+  overpassRamp: 'apron',
 };
 
 /** What a tile spills onto the ground round it: woods and hedges only while they're whole (not burning or gone). */

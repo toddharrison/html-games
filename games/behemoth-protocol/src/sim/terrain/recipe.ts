@@ -2,6 +2,7 @@ import { APPROACHES, type ApproachDef, type ApproachId } from '../../content/app
 import { BIOMES, type BiomeDef, type BiomeId, type MixKey } from '../../content/biomes';
 import { TERRAIN_GEN } from '../../content/tuning';
 import type { Cutting } from './cuttings';
+import type { Overpass } from './overpasses';
 import type { River } from './rivers';
 import type { WaterwayPlan, WaterwayReach } from './waterway';
 
@@ -29,6 +30,11 @@ export interface TerrainRecipe {
    * missing, `TERRAIN_GEN.city.cutting.share` of them (sim/terrain/cuttings.ts).
    */
   cutting?: 'on' | 'off';
+  /**
+   * Practice (`?overpass`): an overpass on every city main road that can have one (`on`) or none
+   * (`off`); missing, `TERRAIN_GEN.city.overpass.share` of them (sim/terrain/overpasses.ts).
+   */
+  overpass?: 'on' | 'off';
 }
 
 /** What a river battle's river needs beyond the seed (its course is `TERRAIN_GEN.waterway`'s). */
@@ -78,9 +84,19 @@ export interface Resolved {
    * A city's rivers by chunk, as `riverShape` drew them, and its rail cuttings by chunk, the lines that
    * might be one (`cands`) and those that are (`cuts`, the lane holds straight across each of both):
    * remembered for the seed and field last asked for. `share`: of the lines across the field that run
-   * in a cutting (the recipe's `cutting`, or the tuning's).
+   * in a cutting (the recipe's `cutting`, or the tuning's). Its overpasses by chunk (`overpasses`, those
+   * laid), and `overShare`: of the main roads drawn to be one (the recipe's `overpass`, or the tuning's).
    */
-  shapes: { seed: number; rows: number; memo: Map<number, River | null>; cands: Map<number, Cutting | null>; cuts: Map<number, Cutting | null>; share: number } | null;
+  shapes: {
+    seed: number;
+    rows: number;
+    memo: Map<number, River | null>;
+    cands: Map<number, Cutting | null>;
+    cuts: Map<number, Cutting | null>;
+    share: number;
+    overpasses: Map<number, Overpass | null>;
+    overShare: number;
+  } | null;
   /** The river down the field, with what it covers remembered by column for the seed and field it was last asked for, and each reach's course for its seed. */
   river: { spec: WaterwaySpec; seed: number; rows: number; masks: Map<number, Uint8Array>; kinds: Map<number, Uint8Array>; plan: WaterwayPlan | null; reaches: Map<number, WaterwayReach> } | null;
 }
@@ -91,7 +107,19 @@ export function resolve(r: TerrainRecipe): Resolved {
     approach: r.approach ? APPROACHES[r.approach] : null,
     fortress: r.fortress ?? null,
     line: r.line ? { spec: r.line, seed: NaN, rows: 0, memo: new Map() } : null,
-    shapes: r.approach && APPROACHES[r.approach].district ? { seed: NaN, rows: 0, memo: new Map(), cands: new Map(), cuts: new Map(), share: r.cutting === 'on' ? 1 : r.cutting === 'off' ? 0 : TERRAIN_GEN.city.cutting.share } : null,
+    shapes:
+      r.approach && APPROACHES[r.approach].district
+        ? {
+            seed: NaN,
+            rows: 0,
+            memo: new Map(),
+            cands: new Map(),
+            cuts: new Map(),
+            share: r.cutting === 'on' ? 1 : r.cutting === 'off' ? 0 : TERRAIN_GEN.city.cutting.share,
+            overpasses: new Map(),
+            overShare: r.overpass === 'on' ? 1 : r.overpass === 'off' ? 0 : TERRAIN_GEN.city.overpass.share,
+          }
+        : null,
     river: r.river && !r.line ? { spec: r.river, seed: NaN, rows: 0, masks: new Map(), kinds: new Map(), plan: null, reaches: new Map() } : null,
   };
 }

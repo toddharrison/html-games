@@ -9,6 +9,7 @@ import { inEmbrasure, inKeep } from './fortress';
 import { inLane, laneAt } from './lane';
 import { lineColumn, lineLinks, lineRowOf, lineSpan, RAILBED_KEEPS, tunnelAt } from './railLine';
 import { CHUNK, DEFAULT_RECIPE, mixOf, resolve, type Resolved, type TerrainRecipe } from './recipe';
+import { overpassColumn } from './overpasses';
 import { inApproach, inRiver, riverPaint, type River } from './rivers';
 import { boulevardRows, townLot } from './settlements';
 import { LINK, type Tile } from './tile';
@@ -126,6 +127,8 @@ function paintColumn(seed: number, col: number, rows: number, neighbors: Neighbo
   const water = rc.river ? waterwayKinds(seed, col, rows, rc) : null;
   const xing = rc.river ? waterwayPlan(seed, rows, rc).crossovers.find((k) => Math.abs(col + 0.5 - k.col) < TERRAIN_GEN.waterway.crossover.flat + TERRAIN_GEN.waterway.crossover.road) : undefined;
   const deck = xing !== undefined && Math.abs(col + 0.5 - xing.col) < TERRAIN_GEN.waterway.crossover.flat;
+  // A city's overpass in this column: its deck and ramps, painted over the district's own lots (sim/terrain/overpasses.ts).
+  const over = rc.shapes && col >= TERRAIN_GEN.clearStartCols ? overpassColumn(seed, col, rows, rc) : null;
   for (let row = 0; row < rows; row++) {
     let mat: MaterialId = 'ground';
     let under: MaterialId | undefined;
@@ -152,13 +155,19 @@ function paintColumn(seed: number, col: number, rows: number, neighbors: Neighbo
       }
       const ramp = lot === 'ramp' && closed(mat);
       if (ramp) mat = 'road';
+      // So does an overpass (no river, cutting, or line comes near one): its deck over the boulevard, the road under it, and its ramps.
+      const ov = over?.[row];
+      if (ov) {
+        mat = ov.mat;
+        under = ov.under;
+      }
       const featured = mat;
-      art = cut ? cut.art : ramp ? { kind: 'road', style: 'street' } : owner ? featureArt(seed, owner.ci, owner.f, col, row, mat, rc) : undefined;
+      art = ov ? ov.art : cut ? cut.art : ramp ? { kind: 'road', style: 'street' } : owner ? featureArt(seed, owner.ci, owner.f, col, row, mat, rc) : undefined;
       // Rock goes over a country road as if it were open ground (a road through an outcrop would
       // leave a notch a hull could wedge in).
       const track = owner?.f.kind === 'road';
       // Rails run under everything but a command post's pad (Decapitation), and a cutting, which cuts a line along the field as a river does.
-      if (!cut && rails.includes(row) && !(reach.get('fort') ?? []).some(({ f }) => f.kind === 'fort' && inKeep(f, col, row))) mat = 'rail';
+      if (!cut && !ov && rails.includes(row) && !(reach.get('fort') ?? []).some(({ f }) => f.kind === 'fort' && inKeep(f, col, row))) mat = 'rail';
       if (avenue && mat === 'building' && row >= avenue[0] && row <= avenue[1]) mat = 'road';
       // Rivers paint over everything; rock only claims open ground, and never the guaranteed lane
       // or a river and its banks.
@@ -348,7 +357,7 @@ export function generateChunk(seed: number, ci: number, rows: number, recipe: Te
 function artFits(art: TileArt | undefined, mat: MaterialId): TileArt | undefined {
   if (!art) return undefined;
   const ok =
-    art.kind === 'structure' ? mat === 'building' || mat === STRUCTURES[art.id].mat : art.kind === 'hall' ? mat === 'factory' : art.kind === 'tree' ? mat === 'forest' : art.kind === 'rail' ? mat === 'rail' || mat === 'cutting' : art.kind === 'lawn' ? mat === 'ground' : mat === 'road' || mat === 'car';
+    art.kind === 'structure' ? mat === 'building' || mat === STRUCTURES[art.id].mat : art.kind === 'hall' ? mat === 'factory' : art.kind === 'tree' ? mat === 'forest' : art.kind === 'rail' ? mat === 'rail' || mat === 'cutting' : art.kind === 'lawn' ? mat === 'ground' : mat === 'road' || mat === 'car' || mat === 'overpass';
   return ok ? art : undefined;
 }
 
@@ -383,16 +392,17 @@ function fallbackArt(seed: number, art: Extract<TileArt, { kind: 'structure' }>,
   return { kind: 'structure', id, style: h % STRUCTURES[id].styles, cols: 1, rows: 1, dc: 0, dr: 0, uid: h };
 }
 
-/** What roads and cars join up with: each other and bridges. */
-const ROAD_LINKS: ReadonlySet<MaterialId> = new Set(['road', 'car', 'bridge', 'lightBridge']);
+/** What roads and cars join up with: each other and bridges (an overpass's deck carries the boulevard's own road under it). */
+const ROAD_LINKS: ReadonlySet<MaterialId> = new Set(['road', 'car', 'bridge', 'lightBridge', 'overpass']);
 
 /**
  * `LINK` bits for a road or wall tile (null for anything else). Roads and walls run on off the
  * sides of the field, and a road joins the road it meets across a rail line (a level crossing:
- * no curb is drawn along the track).
+ * no curb is drawn along the track). An overpass's deck has the boulevard's links under it: its
+ * curbs where the ramps begin.
  */
 function linksOf(mat: MaterialId, col: number, row: number, rows: number, matAt: (c: number, r: number) => MaterialId | undefined): number | null {
-  const road = mat === 'road' || mat === 'car';
+  const road = mat === 'road' || mat === 'car' || mat === 'overpass';
   if (!road && mat !== 'wall') return null;
   const joins = (dc: number, dr: number) => {
     if (row + dr < 0 || row + dr >= rows) return true;

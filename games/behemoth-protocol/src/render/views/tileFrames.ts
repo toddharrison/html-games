@@ -429,7 +429,26 @@ export function tileFrame(t: Tile, shimmer: number, around?: Around): string {
       // A rail cutting's floor has no frame on the tile sheet: the terrain view lays its piece from the
       // look's cutting sheet in its place (render/views/cuttingPieces.ts `cutLay`), whatever its state.
       return 'clear';
+    case 'overpass':
+      // A stand-in until the overpass is drawn: its deck is the cross road it carries; holed, worn paving.
+      return damaged ? 'road1' : acrossFrame(t, around);
+    case 'overpassRamp':
+      // The same stand-in: its ramps are the road they carry, rubble once knocked down.
+      return standing ? acrossFrame(t, around) : (`building_${t.state}` as TileFrame);
   }
+}
+
+/**
+ * The overpass's stand-in picture (until it is drawn): a tile of its deck or a ramp as the main road
+ * they carry, across the field (a city's `cross` road), joined to the overpass's columns beside it,
+ * so the road reads as one, the width of its three columns, running unbroken over the boulevard.
+ */
+function acrossFrame(t: Tile, a: Around | undefined): string {
+  const part = (dc: number) => {
+    const m = a?.tile(a.col + dc, a.row)?.mat;
+    return m === 'overpass' || m === 'overpassRamp';
+  };
+  return frameName.road('cross', LINK.left | LINK.right | (part(1) ? LINK.fwd : 0) | (part(-1) ? LINK.back : 0), t.variant & 1);
 }
 
 /**
@@ -491,14 +510,14 @@ export function tileOverlay(t: Tile, around?: Around): string | null {
 
 /**
  * What a fallen bridge's wreck is drawn as, by the bridge (`Tile.sunk`): a light road bridge's lengths
- * of deck, a girder road bridge's slabs, a rail bridge's slab and girders, a footbridge's planks.
+ * of deck, a girder road bridge's slabs (an overpass's too, for now), a rail bridge's slab and girders, a footbridge's planks.
  */
 export type WreckKind = 'deck' | 'slab' | 'girder' | 'plank';
 export const WRECK_KINDS: readonly WreckKind[] = ['deck', 'slab', 'girder', 'plank'];
 
 function wreckKind(sunk: MaterialId): WreckKind {
   if (sunk === 'lightBridge') return 'deck';
-  if (sunk === 'bridge') return 'slab';
+  if (sunk === 'bridge' || sunk === 'overpass') return 'slab';
   return MATERIALS[sunk].debris === 'metal' ? 'girder' : 'plank';
 }
 

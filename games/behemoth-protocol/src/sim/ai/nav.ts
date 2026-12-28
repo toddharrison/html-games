@@ -85,12 +85,14 @@ export function navigate(e: Enemy, w: World, goal: Goal, dt: number): Velocity {
  * or rock) moves to the middle of the nearest tile it can, within `NAV.snap` tiles, favoring the
  * unit's own side (`NAV.snapBias`) so the goal doesn't jump across an outcrop as it slides, and
  * away from the hull (`NAV.snapAway`). Done
- * every tick, so a goal that moves with the hull keeps moving.
+ * every tick, so a goal that moves with the hull keeps moving. A goal under an overpass's deck moves
+ * off it the same way: a unit passes under one and never holds there.
  */
 function onOpenGround(e: Enemy, w: World, g: Goal): Goal {
   const t = w.terrain;
   const mob = e.def.mobility;
-  if (t.speedAt(g.x, g.y, mob) > 0) return g;
+  const open = (x: number, y: number) => t.speedAt(x, y, mob) > 0 && !t.underDeck(x, y);
+  if (open(g.x, g.y)) return g;
   const ts = t.tileSize;
   const gc = Math.floor(g.x / ts);
   const gr = Math.floor(g.y / ts);
@@ -106,7 +108,7 @@ function onOpenGround(e: Enemy, w: World, g: Goal): Goal {
         if (row < 0 || row >= t.rows) continue;
         const x = (gc + dc + 0.5) * ts;
         const y = (row + 0.5) * ts;
-        if (t.speedAt(x, y, mob) <= 0) continue;
+        if (!open(x, y)) continue;
         // Nearer the hull than the goal was is worse: a goal pushed toward the treads is never wanted.
         const closer = Math.max(0, toHull - Math.hypot(x - b.x, y - b.y));
         const d = Math.hypot(x - g.x, y - g.y) + NAV.snapBias * Math.hypot(x - e.x, y - e.y) + NAV.snapAway * closer;

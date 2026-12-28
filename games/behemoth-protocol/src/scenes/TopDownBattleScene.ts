@@ -4,7 +4,7 @@ import { TRAIN_CARS } from '../content/trainCars';
 import { BattleAudio } from '../audio/battleAudio';
 import { toggleMute } from '../audio/mute';
 import { battleLayout, RESOLUTION, type BattleLayout } from '../config';
-import { loadDiscoveries, loadGensSeen, loadTrenchSeen, saveDiscoveries, saveGenSeen, saveTrenchSeen } from '../save/discoveries';
+import { loadDiscoveries, loadGensSeen, loadOverpassSeen, loadTrenchSeen, saveDiscoveries, saveGenSeen, saveOverpassSeen, saveTrenchSeen } from '../save/discoveries';
 import { Controls } from '../input/controls';
 import { GroundMarks } from '../render/hulls/compositor';
 import { hullArt } from '../render/hulls';
@@ -103,11 +103,11 @@ export interface BattleDev {
   readonly light: Pick<BattleLight, 'time' | 'look' | 'tests' | 'lamps'> | null;
 }
 
-/** The unit kinds already met, whether a trench has been seen, and the enemy's generations seen, for the world (`?discoveries=` overrides the save). */
-function discoveredFor(asked: 'fresh' | 'all' | undefined): { discovered?: EnemyId[]; trenchSeen?: boolean; gensSeen?: Gen[] } {
+/** The unit kinds already met, whether a trench and an overpass have been seen, and the enemy's generations seen, for the world (`?discoveries=` overrides the save). */
+function discoveredFor(asked: 'fresh' | 'all' | undefined): { discovered?: EnemyId[]; trenchSeen?: boolean; overpassSeen?: boolean; gensSeen?: Gen[] } {
   if (asked === 'all') return {};
   if (asked === 'fresh') return { discovered: [] };
-  return { discovered: loadDiscoveries(), trenchSeen: loadTrenchSeen(), gensSeen: loadGensSeen() };
+  return { discovered: loadDiscoveries(), trenchSeen: loadTrenchSeen(), overpassSeen: loadOverpassSeen(), gensSeen: loadGensSeen() };
 }
 
 /**
@@ -291,6 +291,7 @@ export class TopDownBattleScene extends Phaser.Scene {
         post: v.post,
         cityGun: v.citygun,
         cutting: v.cutting,
+        overpass: v.overpass,
         river: v.river,
         condition: v.condition,
         dig: v.dig,
@@ -1129,6 +1130,10 @@ export class TopDownBattleScene extends Phaser.Scene {
       case 'trenchSighted':
         // The trench's banner is a first sighting too (SPEC §4.5): saved at once, so it is made once ever.
         if (!page().values.perf) saveTrenchSeen();
+        break;
+      case 'overpassSighted':
+        // So is an overpass's (SPEC §4.6 "Bridges that fall in a city").
+        if (!page().values.perf) saveOverpassSeen();
         break;
       case 'genSighted':
         // So is a generation's (SPEC §8.2a): saved at once, so each is made once ever.

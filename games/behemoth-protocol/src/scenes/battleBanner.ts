@@ -374,6 +374,9 @@ export function eventCall(ev: SimEvent, w: World, s: BannerState, queue: string[
     // The first trench ever in view (SPEC §4.5 "Trenches"): the sim sends it once ever, a first sighting.
     case 'trenchSighted':
       return "Trenches\nTroops in them can't be crushed. Shell them or burn them out.";
+    // The first overpass ever in view (SPEC §4.6 "Bridges that fall in a city"): the same, once ever.
+    case 'overpassSighted':
+      return 'Overpass\nShoot it out or ram it down';
     // A command jeep destroyed (SPEC §7.13): its ring and marks are already out; the call.
     case 'commandLost':
       return COMMAND_LOST_CALL;

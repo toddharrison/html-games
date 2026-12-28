@@ -51,7 +51,7 @@ export function fieldPair(w: World, def: EnemyDef, x: number, y: number, make: (
   const jump = def.jump!;
   const t = w.terrain;
   const r = e.def.radius;
-  const dy = [jump.gap, -jump.gap].find((d) => y + d > r && y + d < t.height - r && t.speedAt(x, y + d, e.def.mobility) > 0) ?? 0;
+  const dy = [jump.gap, -jump.gap].find((d) => y + d > r && y + d < t.height - r && t.speedAt(x, y + d, e.def.mobility) > 0 && !t.underDeck(x, y + d)) ?? 0;
   pairUp(e, make(x, y + dy));
   return e;
 }
@@ -71,7 +71,8 @@ export function standable(w: World, def: EnemyDef, x: number, y: number, lead: n
   const r = def.radius;
   if (y < r || y > t.height - r) return false;
   const tile = t.tileAt(x, y);
-  if (!tile || tile.mat === 'water' || t.speedAt(x, y, def.mobility) <= 0) return false;
+  // Nor under (or onto) an overpass's deck.
+  if (!tile || tile.mat === 'water' || t.speedAt(x, y, def.mobility) <= 0 || t.underDeck(x, y)) return false;
   const pad = r * RAM.crushRadius + def.jump!.clear;
   const b = w.behemoth;
   if (!b.destroyed) {

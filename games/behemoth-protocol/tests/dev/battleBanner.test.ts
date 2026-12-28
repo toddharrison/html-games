@@ -674,6 +674,12 @@ describe('what each event says', () => {
     expect(queue).toEqual([]);
   });
 
+  it('the first overpass in view: what it is and the answer to it (the sim sends it once ever)', () => {
+    const { now, queue } = say(world(), { type: 'overpassSighted' });
+    expect(now).toBe('Overpass\nShoot it out or ram it down');
+    expect(queue).toEqual([]);
+  });
+
   it("a part's name: a mount by its slot's, the reactor and sensors by theirs, anything else by its id", () => {
     const b = world().behemoth;
     expect(b.hardpoints.map((h) => partName(b, h.slot.id))).toEqual(b.hardpoints.map((h) => h.slot.name));

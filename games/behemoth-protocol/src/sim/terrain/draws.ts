@@ -41,7 +41,7 @@ export const SALT = {
 } as const;
 
 /** Streams for cosmetic layout (SPEC §4.6 "Settlements"), apart from the ones that place features. */
-export const ART_SALT = { town: 0x70a1, yard: 0xfa7d, road: 0x40ad, footbridge: 0xf0b1, trees: 0x7ee5, hall: 0x4a1e, fallback: 0x5f1b, cityRows: 0xc17e, boulevard: 0xb1d0, cutting: 0xc077 } as const;
+export const ART_SALT = { town: 0x70a1, yard: 0xfa7d, road: 0x40ad, footbridge: 0xf0b1, trees: 0x7ee5, hall: 0x4a1e, fallback: 0x5f1b, cityRows: 0xc17e, boulevard: 0xb1d0, cutting: 0xc077, overpass: 0x0b7a } as const;
 
 /** `n` gates spread over [a, b), each in its own stretch, so two never merge. */
 export function gates(rng: Rng, n: number, width: readonly [number, number], a: number, b: number): [number, number][] {

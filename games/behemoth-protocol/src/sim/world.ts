@@ -100,6 +100,8 @@ export interface WorldOptions {
   discovered?: readonly EnemyId[];
   /** A trench has been seen before (`save/discoveries.ts`), so its banner, a first sighting, is not made again. Read only with `discovered`. */
   trenchSeen?: boolean;
+  /** An overpass has been seen before (`save/discoveries.ts`), so its banner, a first sighting, is not made again. Read only with `discovered`. */
+  overpassSeen?: boolean;
   /** The enemy's generations above Gen 1 seen before (`save/discoveries.ts`), so each one's banner, a first sighting, is not made again (SPEC §8.2a). Read only with `discovered`. */
   gensSeen?: readonly Gen[];
   /** The run's difficulty bonus on salvage earned (×, default 1; `DIFFICULTIES`). */
@@ -116,6 +118,8 @@ export interface WorldOptions {
   cityGun?: 'on' | 'off';
   /** Practice (`?cutting`): every line across a city's field in a rail cutting, or none (`TerrainRecipe.cutting`); missing, the battle's own share of them. */
   cutting?: 'on' | 'off';
+  /** Practice (`?overpass`): an overpass on every city main road that can have one, or none (`TerrainRecipe.overpass`); missing, the battle's own share of them. */
+  overpass?: 'on' | 'off';
   /**
    * Practice (`?river`): the battle is fought beside a river down the length of the field (SPEC §W3),
    * its side the seed's (`on`) or the side of the screen it starts on (`left`: the low rows, `right`:
@@ -206,6 +210,11 @@ export interface World {
    * been seen before (`WorldOptions.trenchSeen`: once ever). Absent in a battle with no trench.
    */
   trenchCall?: number | 'called';
+  /**
+   * The first overpass ever to come into view has put up its banner (`stepOverpassCall`), this battle or
+   * before (`WorldOptions.overpassSeen`: once ever). Absent until then, and with discoveries off.
+   */
+  overpassCall?: 'called';
   /**
    * The enemy's generations above Gen 1 whose banner is not to be made (SPEC §8.2a): those seen before
    * (`WorldOptions.gensSeen`, once ever) and those called this battle (`sight`, sim/enemies.ts). Put on
@@ -319,6 +328,8 @@ export function createWorld(opts: WorldOptions): World {
   let recipe = opts.recipe ?? DEFAULT_RECIPE;
   // Practice: a city's rail cuttings, all or none (SPEC §4.6 "Bridges that fall in a city"); the terrain reads it.
   if (opts.cutting) recipe = { ...recipe, cutting: opts.cutting };
+  // And its overpasses (SPEC §4.6 "Bridges that fall in a city", part 3).
+  if (opts.overpass) recipe = { ...recipe, overpass: opts.overpass };
   // An Intercept's rail line runs the whole battle (SPEC §4.4).
   if (mode.train) recipe = { ...recipe, line: railLine(exitX) };
   // A river battle (practice, or a run's map node marked as one): an Assault's whole length runs beside a river (SPEC §W3).
@@ -397,6 +408,7 @@ export function createWorld(opts: WorldOptions): World {
     discovered: opts.discovered ? [...opts.discovered] : null,
     // A trench seen before calls nothing (`trenchDug`); otherwise the field is there only once one is dug.
     ...(opts.discovered && opts.trenchSeen ? { trenchCall: 'called' as const } : {}),
+    ...(opts.discovered && opts.overpassSeen ? { overpassCall: 'called' as const } : {}),
     // The generations seen before, only where one can be bought (a dev spawn above Gen 1 elsewhere calls its banner again, once a battle).
     ...(opts.discovered && opts.gensSeen?.length && (gens || (opts.endless && opts.endless.enemyGen !== 1)) ? { genCall: [...opts.gensSeen] } : {}),
     trial: startTrial(opts.trial),
@@ -441,6 +453,25 @@ function ensureTerrain(w: World): void {
   w.terrain.ensure(w.frame.left - 2 * ts, frameRight(w.frame) + TERRAIN_GEN.chunkCols * ts);
   // A river battle keeps its ground as far back as a boat is kept (`leash`, sim/boat.ts).
   w.terrain.prune(w.frame.left - 4 * ts - DESPAWN_BEHIND - (w.terrain.waterway() ? BOATS.leash : 0));
+}
+
+/**
+ * The first overpass ever to come into view (the frame's leading edge reaching its first column, or one
+ * in view as the battle starts) puts up its banner, once (SPEC §4.6 "Bridges that fall in a city"): a
+ * first sighting, so nothing with the first sightings off (`World.discovered` null), nor once one has
+ * been seen (`WorldOptions.overpassSeen`).
+ */
+function stepOverpassCall(w: World): void {
+  if (w.discovered === null || w.overpassCall) return;
+  const ts = TERRAIN_GEN.tileSize;
+  const right = frameRight(w.frame);
+  for (let ci = Math.floor(w.frame.left / ts / TERRAIN_GEN.chunkCols); ci * TERRAIN_GEN.chunkCols * ts <= right; ci++) {
+    const ov = w.terrain.overpass(ci);
+    if (!ov || ov.c0 * ts > right || (ov.c1 + 1) * ts <= w.frame.left) continue;
+    w.overpassCall = 'called';
+    w.events.push({ type: 'overpassSighted' });
+    return;
+  }
 }
 
 /**
@@ -506,6 +537,7 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   else centerFrame(w.frame, frameFocus(b), dt);
   ensureTerrain(w);
   stepTrenchCall(w);
+  stepOverpassCall(w);
 
   if (!w.dev.frozen) stepTrain(w, dt);
   if (!w.dev.frozen) stepShields(w, dt);

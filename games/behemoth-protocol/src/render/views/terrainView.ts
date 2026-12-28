@@ -180,7 +180,7 @@ export class TerrainView {
         const shimmer = Math.floor(time * RIPPLE_RATE + (hashSeed(col, row, 0x3a7e) & 7) / 8) & 1;
         // Craters, trenches, bridges, roads, water, woods, hedges, and a cutting are drawn by what's round them (a piece of a
         // big crater, a trench's run, a span's edges, a road's bend, rounded corners, a cutting's walls).
-        const placed = t && (SOFT_MATS.has(t.mat) || t.mat === 'crater' || t.mat === 'trench' || t.mat === 'bridge' || t.mat === 'lightBridge' || t.mat === 'railBridge' || t.mat === 'tunnel' || t.mat === 'cutting' || (t.mat === 'road' && !t.art));
+        const placed = t && (SOFT_MATS.has(t.mat) || t.mat === 'crater' || t.mat === 'trench' || t.mat === 'bridge' || t.mat === 'lightBridge' || t.mat === 'railBridge' || t.mat === 'tunnel' || t.mat === 'cutting' || t.mat === 'overpass' || t.mat === 'overpassRamp' || (t.mat === 'road' && !t.art));
         const around = placed ? { seed: this.terrain.seed, col, row, tile: this.tileAt } : undefined;
         // A rail cutting's tile lays its piece from the look's cutting sheet, where the light pilot has made it (every battle, and the terrain preview).
         const lay = t && around && this.scene.textures.exists(this.cutting) ? cutLay(t, around, this.cut) : null;

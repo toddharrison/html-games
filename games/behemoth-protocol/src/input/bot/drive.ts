@@ -212,6 +212,8 @@ export interface Plan {
   hard: number;
   /** The costliest anywhere on it. */
   worst: number;
+  /** An overpass's deck stands on it in the near stretch: it holds its speed into it, no surging (what it meets costs it more the faster it goes). */
+  deck: boolean;
   /** The plan's whole cost, for surging. */
   total: number;
   /** It can't see as far ahead as it would need to get out of the way at top speed (`DriveFacts.blind`). */
@@ -257,7 +259,7 @@ export function planLine(w: World, style: BotStyleId, fight: LineFight): Plan {
     const line = lineCost(w, f, y, cost);
     const rails = w.train ? DRIVE.onRails * Math.max(0, 1 - Math.abs(y - w.terrain.lineY(b.x + DRIVE.lookAhead / 2)) / DRIVE.trainRoom) : 0;
     const pull = (w.train ? DRIVE.roadPull : DRIVE.lanePull) * Math.abs(y - lane);
-    return { ...line, s: f.style.ground * line.total + rails + fight.cost(y, f) + flameCost(b, flamers, y) + pull + DRIVE.swerve * Math.abs(y - b.y) };
+    return { ...line, s: f.style.ground * line.total + rails + fight.cost(y, f) + flameCost(b, flamers, y) + pull + DRIVE.swerve * Math.abs(y - b.y) + line.ramps };
   };
 
   // Holding (or come to rest beside the line it moved to): the line is where the hull is.
@@ -278,7 +280,7 @@ export function planLine(w: World, style: BotStyleId, fight: LineFight): Plan {
     if (keep.s - best.s <= needed) best = { y: held, ...keep };
   }
   const moving = Math.abs(best.y - b.y) > DRIVE.deadband && (best.y !== held || (!!prev && prev.moving && !settled));
-  const plan: Plan = { y: best.y, moving, steered: prev?.steered ?? 0, at: w.time, hard: best.hard, worst: best.worst, total: best.total, blind: f.blind, clear: best.clear };
+  const plan: Plan = { y: best.y, moving, steered: prev?.steered ?? 0, at: w.time, hard: best.hard, worst: best.worst, deck: best.deck, total: best.total, blind: f.blind, clear: best.clear };
   plans.set(w, plan);
   return plan;
 }
@@ -349,8 +351,17 @@ function flameCost(b: BehemothState, flamers: readonly { x: number; y: number; r
  * ground under its ground box. `hard` is the costliest tile in the near stretch, `soon` within its turn-in
  * past that (what it must start moving off now to miss), `worst` anywhere on it; `fords`: deep water
  * lies under a tracked hull's ground box within that same stretch.
+ *
+ * An overpass is taken as a player who rams it takes it, holding the line down the road under it
+ * (`overpassPart`). Its deck, which the prow brings down whole at its first touch, costs nothing here,
+ * and a standing ramp the hull would pay for under its width costs `DRIVE.cantCrush` a tile in `ramps`
+ * alone, so the line keeps to the deck between its ramps and never turns onto one (its width, without
+ * the margin for its corners turning out, so a hull nearly as wide as the deck still finds its middle).
+ * Neither counts toward `total`, `hard`, `soon`, or `worst`, or is a thing to shoot out of the way, so
+ * the hull never brakes for either; `deck` says a deck is in the near stretch, where it holds its speed
+ * into it as into anything it pays for (no surging), and pays the hit when it meets it, once.
  */
-function lineCost(w: World, f: DriveFacts, y: number, cost: (col: number, row: number, ground: boolean) => number): { hard: number; soon: number; worst: number; total: number; fords: boolean; clear: { x: number; y: number } | null } {
+function lineCost(w: World, f: DriveFacts, y: number, cost: (col: number, row: number, ground: boolean) => number): { hard: number; soon: number; worst: number; total: number; ramps: number; deck: boolean; fords: boolean; clear: { x: number; y: number } | null } {
   const b = w.behemoth;
   const length = b.chassis.length;
   const nose = b.x + length / 2;
@@ -371,6 +382,8 @@ function lineCost(w: World, f: DriveFacts, y: number, cost: (col: number, row: n
   let total = 0;
   let fords = false;
   let clear: { x: number; y: number } | null = null;
+  let ramps = 0;
+  let deck = false;
   const blast = Math.ceil(DRIVE.blastRoom / TS);
   for (let col = Math.floor(nose / TS); (col + 0.5) * TS - nose <= f.reach; col++) {
     const dx = Math.max(0, (col + 0.5) * TS - nose);
@@ -382,10 +395,21 @@ function lineCost(w: World, f: DriveFacts, y: number, cost: (col: number, row: n
     const [e0, e1, e2] = [turned(u - length / 2), turned(u), turned(u + length / 2)];
     const [r0, r1] = [Math.floor((Math.min(e0, e1, e2) - across) / TS), Math.floor((Math.max(e0, e1, e2) + across - 0.001) / TS)];
     const [g0, g1] = [Math.floor((Math.min(at(u - reachG), at(u + reachG)) - f.groundHalf) / TS), Math.floor((Math.max(at(u - reachG), at(u + reachG)) + f.groundHalf - 0.001) / TS)];
+    // Its own width there, without the margin for its corners turning out (an overpass's ramps are priced over this).
+    const [h0, h1] = [Math.floor((Math.min(e0, e1, e2) - f.half) / TS), Math.floor((Math.max(e0, e1, e2) + f.half - 0.001) / TS)];
     let c = 0;
     for (let row = Math.min(r0, g0); row <= Math.max(r1, g1); row++) {
       const ground = row >= g0 && row <= g1;
+      const part = overpassPart(w, col, row);
+      if (part === 'deck') {
+        deck ||= dx <= near;
+        continue;
+      }
       const k = cost(col, row, ground);
+      if (part === 'ramp') {
+        if (row >= h0 && row <= h1 && k > 0) ramps += DRIVE.cantCrush;
+        continue;
+      }
       c += k;
       worst = Math.max(worst, k);
       if (dx <= near + f.turn) {
@@ -428,7 +452,20 @@ function lineCost(w: World, f: DriveFacts, y: number, cost: (col: number, row: n
     if (ahead < -p.pool.radius - b.chassis.length || ahead > f.reach) continue;
     if (Math.abs(at(p.x - b.x) - p.y) < p.pool.radius + f.groundHalf) total += DRIVE.pool;
   }
-  return { hard, soon, worst, total, fords, clear };
+  return { hard, soon, worst, total, ramps, deck, fords, clear };
+}
+
+/**
+ * A standing overpass's tile (sim/terrain/overpasses.ts): its deck, a span the prow brings down whole
+ * at its first touch (a span that is an obstacle to the hull, as `Terrain.crush` has it; a bridge the
+ * hull drives over is none), or one of its ramps. Null for anything else, and once it is down.
+ */
+function overpassPart(w: World, col: number, row: number): 'deck' | 'ramp' | null {
+  const t = w.terrain.tile(col, row);
+  if (!t || (t.state !== 'intact' && t.state !== 'damaged')) return null;
+  const m = MATERIALS[t.mat];
+  if (m.bearing?.give === 'span' && m.obstacle[t.state] !== 'none') return 'deck';
+  return t.mat === 'overpassRamp' ? 'ramp' : null;
 }
 
 /** Deep water to a tracked hull: it wears the treads and holds the hull to its minimum speed. */

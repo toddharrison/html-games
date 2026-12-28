@@ -1,7 +1,7 @@
 import { CONCEALMENT } from '../content/tuning';
 import { revealRadius } from './behemoth';
 import { beyondSight } from './conditions';
-import type { Enemy } from './entities';
+import { aloft, onHull, type Enemy } from './entities';
 import { smoky } from './fire';
 import { inTrench } from './trenches';
 import { firstHook, kindsOf } from './unitKinds';
@@ -11,10 +11,12 @@ import type { World } from './world';
  * Concealment (SPEC §4.5): units that can hide are invisible to the player while they stand in
  * concealing terrain (forest; a trench, for troops on foot) outside the sensor reveal radius, and so is any unit standing in a
  * fire's smoke (SPEC §6 "Fire"). Clearing the trees, lining up a shot (the telegraph), firing, or
- * being hit gives them away.
+ * being hit gives them away. Any ground unit under an overpass's deck is out of sight while it is there.
  */
 
 export function concealed(w: World, e: Enemy): boolean {
+  // Under an overpass's deck it is out of sight whatever the sensors' reach (`stepConcealment` notes it).
+  if (e.ai.deck) return true;
   // A kind may hide its units by a rule of its own, in place of everything below (`hides`,
   // sim/unitKinds.ts): a trapdoor team, by its lid until the hole is found (SPEC §7.4).
   const hides = firstHook(kindsOf(e.def), 'hides');
@@ -39,6 +41,9 @@ export function stepConcealment(w: World, dt: number): void {
   if (!b.destroyed) w.terrain.reveal(b.x, b.y, revealRadius(b) * CONCEALMENT.mineSweep);
   for (const e of w.enemies) {
     if (!e.alive) continue;
+    // A ground unit under a standing overpass's deck: out of sight, out of reach, its guns quiet, until it comes out.
+    if (!aloft(e) && !onHull(e) && w.terrain.underDeck(e.x, e.y)) e.ai.deck = true;
+    else if (e.ai.deck) delete e.ai.deck;
     e.exposed = Math.max(0, e.exposed - dt);
     e.hidden = hiddenNow(w, e);
   }

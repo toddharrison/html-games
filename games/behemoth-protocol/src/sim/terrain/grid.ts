@@ -10,6 +10,7 @@ import { cellNoise, SALT } from './draws';
 import { neighborOf } from './features';
 import type { FortressPlan } from './fortress';
 import { laneAt } from './lane';
+import { overpassOf, type Overpass } from './overpasses';
 import { lineColumn, lineLean, lineRowOf, lineSide, lineSideAt, tunnelAt } from './railLine';
 import { CHUNK, DEFAULT_RECIPE, resolve, type Resolved, type TerrainRecipe } from './recipe';
 import { riverCenter, type River } from './rivers';
@@ -325,6 +326,17 @@ export class Terrain {
     return band ? [band[0] * TS, (band[1] + 1) * TS] : null;
   }
 
+  /** A city's overpass across the boulevard at the head of chunk `ci`'s district, if it has one (sim/terrain/overpasses.ts). */
+  overpass(ci: number): Overpass | null {
+    return overpassOf(this.seed, ci, this.rows, this.rc);
+  }
+
+  /** Whether a point is under an overpass's deck while it stands (where nothing is made, lands, or holds). */
+  underDeck(x: number, y: number): boolean {
+    const t = this.tileAt(x, y);
+    return t?.mat === 'overpass' && (t.state === 'intact' || t.state === 'damaged');
+  }
+
   /**
    * A river battle's river (SPEC §W3): the side of the field it starts down, each crossover's bridge
    * and fords, and each reach's shoal, as generated; null on any other battle.
@@ -549,14 +561,16 @@ export class Terrain {
 
   /**
    * The Behemoth drove over this tile. Returns the obstacle class it hit (before flattening).
-   * Immovable tiles can't be crushed (collision deflects off them instead): they report 'none'.
+   * Immovable tiles can't be crushed (collision deflects off them instead): they report 'none'. A
+   * span the hull meets (an overpass's deck: the only span that is an obstacle) comes down whole.
    */
   crush(col: number, row: number, events: SimEvent[]): ObstacleClass {
     const t = this.tile(col, row);
     if (!t) return 'none';
     const cls = MATERIALS[t.mat].obstacle[t.state];
     if (cls === 'none' || cls === 'immovable') return 'none';
-    this.knockDown(col, row, t, 'flattened', events, true);
+    if (MATERIALS[t.mat].bearing?.give === 'span') this.collapse(col, row, events);
+    else this.knockDown(col, row, t, 'flattened', events, true);
     return cls;
   }
 
@@ -671,8 +685,8 @@ export class Terrain {
       this.turnInto(col, row, t, next, state, events);
       // A bridge falls into its river (or onto its dry bed, or its ice): its wreckage lies there.
       if (def.breaksTo === 'under') t.sunk = was;
-      // Into a rail cutting it lands as rubble, which the treads crush flat (`MATERIALS.cutting.obstacle`), its wreck drawn there still.
-      if (def.breaksTo === 'under' && next === 'cutting') t.state = 'destroyed';
+      // Into a rail cutting, or onto the road (an overpass), it lands as rubble, which the treads crush flat (`MATERIALS.cutting.obstacle`, `road`), its wreck drawn there still.
+      if (def.breaksTo === 'under' && (next === 'cutting' || next === 'road')) t.state = 'destroyed';
       return;
     }
     t.state = state;

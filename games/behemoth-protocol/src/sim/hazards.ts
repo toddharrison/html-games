@@ -45,11 +45,14 @@ export function stepHazards(w: World, dt: number): void {
 
   // Ground that gave way (a bridge into the river, thin ice into icy water) takes whatever stood on it
   // and can't stay there: tracked vehicles drown, troops wade out, a boat under a road bridge's deck goes down with it.
+  // A span that comes down on what is under it (an overpass onto the boulevard) takes every ground unit there.
   const ts = t.tileSize;
   for (const [c, r] of t.takeBroken()) {
+    const sunk = t.tile(c, r)?.sunk;
+    const crushed = !!sunk && !!MATERIALS[sunk].crushesUnder;
     for (const e of w.enemies) {
       if (!e.alive || onHull(e) || aloft(e) || Math.floor(e.x / ts) !== c || Math.floor(e.y / ts) !== r) continue;
-      if (t.speedAt(e.x, e.y, e.def.mobility) === 0 || underSpan(t, e)) destroyEnemy(w, e, 'hazard');
+      if (crushed || t.speedAt(e.x, e.y, e.def.mobility) === 0 || underSpan(t, e)) destroyEnemy(w, e, 'hazard');
     }
   }
 }

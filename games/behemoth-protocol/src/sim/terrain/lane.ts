@@ -67,7 +67,7 @@ function heldAtRivers(seed: number, col: number, rows: number, rc: Resolved, bas
   return lane;
 }
 
-/** A city's memory of its rivers and cuttings, for this seed and field (cleared when either changes). */
+/** A city's memory of its rivers, cuttings, and overpasses, for this seed and field (cleared when either changes). */
 export function cityShapes(seed: number, rows: number, rc: Resolved): NonNullable<Resolved['shapes']> {
   const m = rc.shapes!;
   if (m.seed !== seed || m.rows !== rows) {
@@ -76,6 +76,7 @@ export function cityShapes(seed: number, rows: number, rc: Resolved): NonNullabl
     m.memo.clear();
     m.cands.clear();
     m.cuts.clear();
+    m.overpasses.clear();
   }
   return m;
 }

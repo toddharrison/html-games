@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
 import { TRAIN_CARS } from '../../src/content/trainCars';
-import { DISCOVERIES_KEY, loadDiscoveries, loadGensSeen, loadTrenchSeen, parseDiscoveries, saveDiscoveries, saveGenSeen, saveTrenchSeen } from '../../src/save/discoveries';
+import { DISCOVERIES_KEY, loadDiscoveries, loadGensSeen, loadOverpassSeen, loadTrenchSeen, parseDiscoveries, saveDiscoveries, saveGenSeen, saveOverpassSeen, saveTrenchSeen } from '../../src/save/discoveries';
 import type { StorageLike } from '../../src/save/runSave';
 import { IDLE_COMMAND } from '../../src/sim/behemoth';
 import { spawnEnemy } from '../../src/sim/enemies';
@@ -154,5 +154,31 @@ describe('the enemy’s generations, first seen (SPEC §8.2a)', () => {
     const fresh = memory();
     saveDiscoveries(['lightTank'], fresh);
     expect(JSON.parse(fresh.data.get(DISCOVERIES_KEY)!)).toEqual({ version: 1, units: ['lightTank'] });
+  });
+
+  it('keeps whether an overpass has been seen beside the kinds, the trench, and the generations, a file without it as none seen', () => {
+    const s = memory();
+    // A file from before the overpass.
+    s.data.set(DISCOVERIES_KEY, JSON.stringify({ version: 1, units: ['lightTank'], trench: true, gens: [2] }));
+    expect(loadOverpassSeen(s)).toBe(false);
+    saveOverpassSeen(s);
+    expect(loadOverpassSeen(s)).toBe(true);
+    expect(loadDiscoveries(s)).toEqual(['lightTank']);
+    expect(loadTrenchSeen(s)).toBe(true);
+    expect(loadGensSeen(s)).toEqual([2]);
+    // Saving a kind, the trench, or a generation keeps it.
+    saveDiscoveries(['heavyTank'], s);
+    saveTrenchSeen(s);
+    saveGenSeen(3, s);
+    expect(loadOverpassSeen(s)).toBe(true);
+    expect(JSON.parse(s.data.get(DISCOVERIES_KEY)!)).toEqual({ version: 1, units: ['lightTank', 'heavyTank'], trench: true, overpass: true, gens: [2, 3] });
+    // Anything but true, or another version, is none seen; a file that has seen none is written without the field.
+    s.data.set(DISCOVERIES_KEY, JSON.stringify({ version: 1, units: [], overpass: 'yes' }));
+    expect(loadOverpassSeen(s)).toBe(false);
+    s.data.set(DISCOVERIES_KEY, JSON.stringify({ version: 2, units: [], overpass: true }));
+    expect(loadOverpassSeen(s)).toBe(false);
+    const fresh = memory();
+    saveTrenchSeen(fresh);
+    expect(JSON.parse(fresh.data.get(DISCOVERIES_KEY)!)).toEqual({ version: 1, units: [], trench: true });
   });
 });

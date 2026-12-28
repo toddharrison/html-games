@@ -263,6 +263,8 @@ export type SimEvent =
   | { type: 'scramblerRelease' }
   /** The battle's first trench came into view (SPEC §4.5 "Trenches"): the banner, once a battle. */
   | { type: 'trenchSighted' }
+  /** The first overpass ever to come into view (SPEC §4.6 "Bridges that fall in a city", part 3): the banner, once ever. */
+  | { type: 'overpassSighted' }
   /** The first unit of a generation above Gen 1 ever came into view (SPEC §8.2a): its banner, once ever. */
   | { type: 'genSighted'; gen: Gen }
   /** A mini-boss came into view for the first time (`EnemyDef.callout`). */

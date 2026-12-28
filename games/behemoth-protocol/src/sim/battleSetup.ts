@@ -1,4 +1,4 @@
-import type { ApproachId } from '../content/approaches';
+import { APPROACHES, type ApproachId } from '../content/approaches';
 import type { BiomeId } from '../content/biomes';
 import type { ConditionId } from '../content/conditions';
 import type { DoctrineId } from '../content/doctrines';
@@ -41,6 +41,8 @@ export interface BattleOverrides {
   discovered?: readonly EnemyId[];
   /** A trench has been seen before (`save/discoveries.ts`), so its banner is not made again. */
   trenchSeen?: boolean;
+  /** An overpass has been seen before (`save/discoveries.ts`), so its banner is not made again. */
+  overpassSeen?: boolean;
   /** The enemy's generations above Gen 1 seen before (`save/discoveries.ts`), so their banners are not made again. */
   gensSeen?: readonly Gen[];
   /** Every post that could dig a trench does, and a Breach's line has one, or nothing digs (SPEC §4.5); missing, the doctrine's chance, never in a run's opening battle. */
@@ -49,6 +51,8 @@ export interface BattleOverrides {
   cityGun?: 'on' | 'off';
   /** Every line across a city's field in a rail cutting, or none (`WorldOptions.cutting`); missing, the battle's own share. */
   cutting?: 'on' | 'off';
+  /** An overpass on every city main road that can have one, or none (`WorldOptions.overpass`); missing, the battle's own share, and none in a run's opening battle. */
+  overpass?: 'on' | 'off';
   /** The battle fought beside a river down the field (`WorldOptions.river`): an Assault only; missing, the node's (`BattleIntel.river`: on, its side the seed's) or none. */
   river?: RiverSide;
   /** The sector the enemy's generations are rolled by (SPEC §8.2a; 1 and up, `?sector`); missing, the run's node's sector. */
@@ -72,6 +76,8 @@ export function battleWorldOptions(run: RunState, frameWidth: number, fieldRows:
   if (run.battle === 0) enemy.mix = Object.fromEntries(Object.entries(enemy.mix).filter(([id]) => !ENEMIES[id as EnemyId].notFirst));
   // Trenches (SPEC §4.5): the doctrine's posts dig at its chance, and a Breach's line digs, but not in a run's opening battle.
   const dig = over.dig === 'every' ? 1 : over.dig === 'none' || run.battle === 0 ? undefined : TRENCH.dig[over.doctrine ?? currentBattle(run).doctrine];
+  // Overpasses (SPEC §4.6 "Bridges that fall in a city"): the battle's own share, but none in a run's opening battle in a city unless practice asks.
+  const overpass = over.overpass ?? (run.battle === 0 && recipe.approach && APPROACHES[recipe.approach].district ? 'off' : undefined);
   // Enemy generations (SPEC §8.2a): by the odds of the node's sector, or practice's.
   const sector = over.sector ?? (run.at?.sector ?? 0) + 1;
   return {
@@ -90,10 +96,12 @@ export function battleWorldOptions(run: RunState, frameWidth: number, fieldRows:
     sighted: run.sighted,
     ...(over.discovered ? { discovered: over.discovered } : {}),
     ...(over.trenchSeen ? { trenchSeen: true } : {}),
+    ...(over.overpassSeen ? { overpassSeen: true } : {}),
     ...(over.gensSeen?.length ? { gensSeen: over.gensSeen } : {}),
     ...(dig !== undefined ? { dig } : {}),
     ...(over.cityGun ? { cityGun: over.cityGun } : {}),
     ...(over.cutting ? { cutting: over.cutting } : {}),
+    ...(overpass ? { overpass } : {}),
     ...(river ? { river } : {}),
     ...(sector > 1 ? { sector } : {}),
     ...(over.enemyGen ? { enemyGen: over.enemyGen } : {}),

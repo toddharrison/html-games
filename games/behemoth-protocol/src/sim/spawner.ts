@@ -1,7 +1,7 @@
 import { ENEMIES, type EnemyDef, type EnemyId, type WaveSide } from '../content/enemies';
 import { enemyAt, enemyGenOdds } from '../content/enemyGens';
 import { isWet, MATERIALS } from '../content/terrain';
-import { LAST_STAND, SPAWNER } from '../content/tuning';
+import { LAST_STAND, SPAWNER, TERRAIN_GEN } from '../content/tuning';
 import type { Gen } from '../content/upgrades';
 import { Rng, hashSeed } from './rng';
 import { frameRight } from './frame';
@@ -156,6 +156,12 @@ export function openSpot(w: World, def: EnemyDef, x: number): { x: number; y: nu
     }
     return null;
   }
+  // Nothing is made in an overpass's columns: not under its deck, and not on its cross road beyond a ramp,
+  // which may be shut off from the rest of the city by the ramp (sim/terrain/overpasses.ts). It is made in
+  // the column before them instead.
+  const col = Math.floor(x / t.tileSize);
+  const ov = t.overpass(Math.floor(col / TERRAIN_GEN.chunkCols));
+  if (ov && col >= ov.c0 && col <= ov.c1) x = (ov.c0 - 0.5) * t.tileSize;
   for (let attempt = 0; attempt < 8; attempt++) {
     const y = w.rng.range(margin, t.height - margin);
     if (t.speedAt(x, y, def.mobility) > 0) return { x, y };

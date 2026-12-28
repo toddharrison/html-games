@@ -79,18 +79,22 @@ describe('the run bench', () => {
     expect(runBenchReport([benchRun(opts)])).toBe(runBenchReport([first]));
   });
 
-  it('books add up: each class of spending is the quoted prices of the actions applied, and salvage never goes below zero', { timeout: 60_000 }, () => {
+  it('books add up: each class of spending is the quoted prices of the actions applied, and salvage never goes below zero', { timeout: 180_000 }, () => {
+    // Seeds are played, both hulls a seed, until the spender has been seen to spend salvage at a depot, trade,
+    // and buy an action (which run first does all three hangs on how its battles go, and so on the ground
+    // and the machine's arithmetic); every run played is checked.
     spender.on = true;
-    const runs: RunResult[] = (['class2', 'carrier'] as const).map((hull) => benchRun({ seed: 5, hull, style: 'standard', sectors: 1, cap: 300 }));
+    const runs: RunResult[] = [];
+    const did = (rs: RunResult[]) => rs.some((r) => r.actions.some((a) => a.salvage > 0)) && rs.some((r) => r.income.traded > 0) && rs.some((r) => r.spent.actions > 0);
+    for (let seed = 1; seed <= 12 && !did(runs); seed++) for (const hull of ['class2', 'carrier'] as const) runs.push(benchRun({ seed, hull, style: 'standard', sectors: 1, cap: 300 }));
     spender.on = false;
     // The spender reached a depot and spent.
     expect(runs.some((r) => r.actions.some((a) => a.salvage > 0))).toBe(true);
     expect(runs.some((r) => r.income.traded > 0)).toBe(true);
     expect(runs.some((r) => r.spent.actions > 0)).toBe(true);
-    const report = runBenchReport(runs);
     for (const r of runs) {
       // What the table says went on each class (its salvage line, one run: the means are the run's).
-      const line = report.split('\n').filter((l) => l.startsWith(CHASSIS[r.hull].name.padEnd(13)))[1]!;
+      const line = runBenchReport([r]).split('\n').filter((l) => l.startsWith(CHASSIS[r.hull].name.padEnd(13)))[1]!;
       expect(line.split('|')[1]!.trim().split(/\s+/).map(Number)).toEqual([sum(r.spent), ...SPENDS.map((k) => r.spent[k])]);
       expect(r.lowest).toBeGreaterThanOrEqual(0);
       expect(r.left).toBeGreaterThanOrEqual(0);

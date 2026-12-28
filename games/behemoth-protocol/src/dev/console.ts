@@ -716,7 +716,7 @@ export class DevConsole {
         ),
         row(
           'Bridge',
-          button('Drop ahead', dropSpan('ahead'), "The nearest standing road bridge ahead of the hull's middle (girder or light, within 1200) falls into its river as if shot out: its wreckage blocks every boat until it is well behind the view, and a boat under it is lost"),
+          button('Drop ahead', dropSpan('ahead'), "The nearest standing road bridge ahead of the hull's middle (girder or light, within 1200), over a river or a city's rail cutting, falls as if shot out. Into water, its wreckage blocks every boat until it is well behind the view, and a boat under it is lost; onto a dry bed, ice, or a cutting's floor, it lies there, and the line says which"),
           button('Drop behind', dropSpan('behind'), "The nearest standing road bridge behind the hull's middle, the same: boats following are held at the wreckage, and go on after the hull once it is well behind the view"),
           spanLine,
         ),

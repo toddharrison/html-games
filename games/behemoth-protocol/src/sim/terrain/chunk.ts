@@ -4,13 +4,13 @@ import { TERRAIN_GEN } from '../../content/tuning';
 import { hashSeed, Rng } from '../rng';
 import { ART_SALT, cellNoise } from './draws';
 import { featureArt, featurePaint } from './featurePaint';
-import { neighborOf, reaching, type Feature, type Neighbor } from './features';
+import { neighborOf, reaching, type Feature, type Lot, type Neighbor, type Town } from './features';
 import { inEmbrasure, inKeep } from './fortress';
 import { inLane, laneAt } from './lane';
 import { lineColumn, lineLinks, lineRowOf, lineSpan, RAILBED_KEEPS, tunnelAt } from './railLine';
 import { CHUNK, DEFAULT_RECIPE, mixOf, resolve, type Resolved, type TerrainRecipe } from './recipe';
 import { inApproach, inRiver, riverPaint, type River } from './rivers';
-import { boulevardRows } from './settlements';
+import { boulevardRows, townLot } from './settlements';
 import { LINK, type Tile } from './tile';
 import { WATER, waterwayKeeps, waterwayKinds, waterwayNear, waterwayPlan } from './waterway';
 
@@ -76,6 +76,20 @@ export function railRows(seed: number, ci: number, rows: number, rc: Resolved): 
   return rng.int(g.railTracks[0], g.railTracks[1]) === 2 ? [row, row + 2] : [row];
 }
 
+/**
+ * A cell of a reaching district's rail cutting (its lot there); at either end of its level crossing,
+ * 'ramp' (the ground there is opened to the road, so the crossing always leads somewhere); else null.
+ */
+function cuttingLot(reach: ReturnType<typeof reaching>, col: number, row: number): Lot | 'ramp' | null {
+  for (const { f } of reach.get('town') ?? []) {
+    const cut = f.kind === 'town' ? f.cutting : undefined;
+    if (!cut) continue;
+    if (col >= cut.c0 && col <= cut.c1) return townLot(f as Town, col, row);
+    if ((col === cut.c0 - 1 || col === cut.c1 + 1) && row >= cut.crossing[0] && row <= cut.crossing[1]) return 'ramp';
+  }
+  return null;
+}
+
 /** Order features are painted in: later passes paint over earlier ones where they claim the cell. */
 const PASSES = ['farm', 'forest', 'craters', 'hedge', 'road', 'town', 'factory', 'tanks', 'oilfield', 'drift', 'dune', 'lake', 'wrecks', 'blast', 'fort', 'traps', 'mines'] as const;
 
@@ -128,13 +142,23 @@ function paintColumn(seed: number, col: number, rows: number, neighbors: Neighbo
           }
         }
       }
+      // A city's rail cutting paints over every feature laid there (no river comes near one): its
+      // floor, its bridges with the floor under them, its level crossing (sim/terrain/cuttings.ts).
+      const lot = cuttingLot(reach, col, row);
+      const cut = lot === 'ramp' ? null : lot;
+      if (cut) {
+        mat = cut.mat;
+        under = cut.under;
+      }
+      const ramp = lot === 'ramp' && closed(mat);
+      if (ramp) mat = 'road';
       const featured = mat;
-      art = owner ? featureArt(seed, owner.ci, owner.f, col, row, mat, rc) : undefined;
+      art = cut ? cut.art : ramp ? { kind: 'road', style: 'street' } : owner ? featureArt(seed, owner.ci, owner.f, col, row, mat, rc) : undefined;
       // Rock goes over a country road as if it were open ground (a road through an outcrop would
       // leave a notch a hull could wedge in).
       const track = owner?.f.kind === 'road';
-      // Rails run under everything but a command post's pad (Decapitation).
-      if (rails.includes(row) && !(reach.get('fort') ?? []).some(({ f }) => f.kind === 'fort' && inKeep(f, col, row))) mat = 'rail';
+      // Rails run under everything but a command post's pad (Decapitation), and a cutting, which cuts a line along the field as a river does.
+      if (!cut && rails.includes(row) && !(reach.get('fort') ?? []).some(({ f }) => f.kind === 'fort' && inKeep(f, col, row))) mat = 'rail';
       if (avenue && mat === 'building' && row >= avenue[0] && row <= avenue[1]) mat = 'road';
       // Rivers paint over everything; rock only claims open ground, and never the guaranteed lane
       // or a river and its banks.
@@ -324,7 +348,7 @@ export function generateChunk(seed: number, ci: number, rows: number, recipe: Te
 function artFits(art: TileArt | undefined, mat: MaterialId): TileArt | undefined {
   if (!art) return undefined;
   const ok =
-    art.kind === 'structure' ? mat === 'building' || mat === STRUCTURES[art.id].mat : art.kind === 'hall' ? mat === 'factory' : art.kind === 'tree' ? mat === 'forest' : art.kind === 'rail' ? mat === 'rail' : art.kind === 'lawn' ? mat === 'ground' : mat === 'road' || mat === 'car';
+    art.kind === 'structure' ? mat === 'building' || mat === STRUCTURES[art.id].mat : art.kind === 'hall' ? mat === 'factory' : art.kind === 'tree' ? mat === 'forest' : art.kind === 'rail' ? mat === 'rail' || mat === 'cutting' : art.kind === 'lawn' ? mat === 'ground' : mat === 'road' || mat === 'car';
   return ok ? art : undefined;
 }
 

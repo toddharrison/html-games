@@ -319,7 +319,10 @@ export function devDropSpan(w: World, where: 'ahead' | 'behind'): string {
   t.damage(best.col, best.row, Infinity, w.events);
   const fell = w.events.slice(at).find((ev) => ev.type === 'bridgeCollapse');
   const far = Math.round(Math.abs((fell?.x ?? (best.col + 0.5) * ts) - b.x));
-  return `Dropped the ${kind} ${far} ${where}: it blocks boats until well behind the view`;
+  // What is true of where it fell: water (its wreck blocks boats), a rail cutting's floor, a dry bed, or ice.
+  const onto = t.tile(best.col, best.row)!.mat;
+  const lies = fell?.type === 'bridgeCollapse' && !fell.dry ? 'it blocks boats until well behind the view' : onto === 'cutting' ? "it lies on the cutting's floor" : onto === 'wadi' ? 'it lies on the dry bed' : 'it lies on the ice';
+  return `Dropped the ${kind} ${far} ${where}: ${lies}`;
 }
 
 /** How far from the hull's middle a dev missile salvo starts, and how far apart its missiles are. */

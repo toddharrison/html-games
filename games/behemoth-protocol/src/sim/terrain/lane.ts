@@ -3,7 +3,8 @@ import { Rng } from '../rng';
 import { cellNoise } from './draws';
 import { lineAt, lineLean } from './railLine';
 import { CHUNK, type Resolved } from './recipe';
-import { riverShape } from './rivers';
+import { heldAtCuttings } from './cuttings';
+import { riverShape, type River } from './rivers';
 import { waterwayLane, waterwayYard } from './waterway';
 
 /** The guaranteed lane (SPEC §4.2): the way forward the generation keeps clear. */
@@ -31,7 +32,7 @@ export function laneAt(seed: number, col: number, rows: number, rc: Resolved): n
   const base = laneCenter(seed, col, rows, rc.approach?.laneAmplitude);
   if (rc.river) return waterwayLane(seed, col, rows, rc, base);
   // (An armored train's battle has its own rule for the lane, city or not.)
-  if (!rc.line) return rc.shapes ? heldAtRivers(seed, col, rows, rc, base) : base;
+  if (!rc.line) return rc.shapes ? heldAtCuttings(seed, col, rows, rc, heldAtRivers(seed, col, rows, rc, base)) : base;
   const g = TERRAIN_GEN;
   const line = lineAt(seed, Math.floor(col), rows, rc);
   const half = g.laneWidth / 2;
@@ -49,19 +50,12 @@ export function laneAt(seed: number, col: number, rows: number, rc: Resolved): n
  * column. (As an armored train's line does at its bridges, `lineAt`.)
  */
 function heldAtRivers(seed: number, col: number, rows: number, rc: Resolved, base: number): number {
-  const m = rc.shapes!;
-  if (m.seed !== seed || m.rows !== rows) {
-    m.seed = seed;
-    m.rows = rows;
-    m.memo.clear();
-  }
   const c = TERRAIN_GEN.city;
   let lane = base;
   let nearest = Infinity;
   const ci = Math.floor(col / CHUNK);
   for (let k = ci - 2; k <= ci + 2; k++) {
-    let rv = m.memo.get(k);
-    if (rv === undefined) m.memo.set(k, (rv = k < 0 ? null : riverShape(seed, k, rows, rc)));
+    const rv = cityRiver(seed, k, rows, rc);
     if (!rv) continue;
     const d = Math.abs(col - rv.col);
     if (d >= nearest) continue;
@@ -71,6 +65,32 @@ function heldAtRivers(seed: number, col: number, rows: number, rc: Resolved, bas
     lane = held + Math.max(-give, Math.min(give, base - held));
   }
   return lane;
+}
+
+/** A city's memory of its rivers and cuttings, for this seed and field (cleared when either changes). */
+export function cityShapes(seed: number, rows: number, rc: Resolved): NonNullable<Resolved['shapes']> {
+  const m = rc.shapes!;
+  if (m.seed !== seed || m.rows !== rows) {
+    m.seed = seed;
+    m.rows = rows;
+    m.memo.clear();
+    m.cands.clear();
+    m.cuts.clear();
+  }
+  return m;
+}
+
+/** The river crossing a city's chunk `k`, as `riverShape` draws it (before its bridges, so it never reads the lane), or null. */
+export function cityRiver(seed: number, k: number, rows: number, rc: Resolved): River | null {
+  const m = cityShapes(seed, rows, rc);
+  let rv = m.memo.get(k);
+  if (rv === undefined) m.memo.set(k, (rv = k < 0 ? null : riverShape(seed, k, rows, rc)));
+  return rv;
+}
+
+/** A city's lane at a column as its rivers alone hold it, before its cuttings do (what a cutting holds the lane to). */
+export function riverLane(seed: number, col: number, rows: number, rc: Resolved): number {
+  return heldAtRivers(seed, col, rows, rc, laneCenter(seed, col, rows, rc.approach?.laneAmplitude));
 }
 
 /**

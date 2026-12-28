@@ -23,7 +23,13 @@ export function stepHazards(w: World, dt: number): void {
   const t = w.terrain;
   if (!b.destroyed) {
     const spans = skimming(b) ? bearSkimming(w, dt) : t.bear(groundFootprint(b), loadMass(b), dt, w.events);
-    if (spans > 0) damageTreads(b, BEARING.collapseTreads, w.events, 'none');
+    // A span coming down under it, or its drop off the edge into a rail cutting, jolts the treads: once,
+    // whichever it was (a span that falls under it is a drop it takes already). The level crossing is
+    // no drop: its tiles are road and rail.
+    const down = onCuttingFloor(w);
+    if (spans > 0 || (down && !b.inCutting)) damageTreads(b, BEARING.collapseTreads, w.events, 'none');
+    if (down) b.inCutting = true;
+    else delete b.inCutting;
     bearTrailer(w, dt);
   }
 
@@ -46,6 +52,17 @@ export function stepHazards(w: World, dt: number): void {
       if (t.speedAt(e.x, e.y, e.def.mobility) === 0 || underSpan(t, e)) destroyEnemy(w, e, 'hazard');
     }
   }
+}
+
+/** Whether any of the hull's ground box is on a rail cutting's floor (a fallen span's included). */
+function onCuttingFloor(w: World): boolean {
+  const t = w.terrain;
+  const ts = t.tileSize;
+  const fp = groundFootprint(w.behemoth);
+  for (let c = Math.floor(fp.x0 / ts); c * ts < fp.x1; c++) {
+    for (let r = Math.max(0, Math.floor(fp.y0 / ts)); r < t.rows && r * ts < fp.y1; r++) if (t.tile(c, r)?.mat === 'cutting') return true;
+  }
+  return false;
 }
 
 /**

@@ -1,6 +1,7 @@
 import { APPROACHES, type ApproachDef, type ApproachId } from '../../content/approaches';
 import { BIOMES, type BiomeDef, type BiomeId, type MixKey } from '../../content/biomes';
 import { TERRAIN_GEN } from '../../content/tuning';
+import type { Cutting } from './cuttings';
 import type { River } from './rivers';
 import type { WaterwayPlan, WaterwayReach } from './waterway';
 
@@ -23,6 +24,11 @@ export interface TerrainRecipe {
    * rivers that cross it. Never beside a rail line: a recipe with both has the line and no river.
    */
   river?: WaterwaySpec;
+  /**
+   * Practice (`?cutting`): every city line across the field in a rail cutting (`on`) or none (`off`);
+   * missing, `TERRAIN_GEN.city.cutting.share` of them (sim/terrain/cuttings.ts).
+   */
+  cutting?: 'on' | 'off';
 }
 
 /** What a river battle's river needs beyond the seed (its course is `TERRAIN_GEN.waterway`'s). */
@@ -68,8 +74,13 @@ export interface Resolved {
   fortress: FortressSpec | null;
   /** The rail line, with its course remembered by column for the seed and field it was last asked for. */
   line: { spec: RailLineSpec; seed: number; rows: number; memo: Map<number, number> } | null;
-  /** A city's rivers by chunk, as `riverShape` drew them (the lane holds straight across each one): remembered for the seed and field last asked for. */
-  shapes: { seed: number; rows: number; memo: Map<number, River | null> } | null;
+  /**
+   * A city's rivers by chunk, as `riverShape` drew them, and its rail cuttings by chunk, the lines that
+   * might be one (`cands`) and those that are (`cuts`, the lane holds straight across each of both):
+   * remembered for the seed and field last asked for. `share`: of the lines across the field that run
+   * in a cutting (the recipe's `cutting`, or the tuning's).
+   */
+  shapes: { seed: number; rows: number; memo: Map<number, River | null>; cands: Map<number, Cutting | null>; cuts: Map<number, Cutting | null>; share: number } | null;
   /** The river down the field, with what it covers remembered by column for the seed and field it was last asked for, and each reach's course for its seed. */
   river: { spec: WaterwaySpec; seed: number; rows: number; masks: Map<number, Uint8Array>; kinds: Map<number, Uint8Array>; plan: WaterwayPlan | null; reaches: Map<number, WaterwayReach> } | null;
 }
@@ -80,7 +91,7 @@ export function resolve(r: TerrainRecipe): Resolved {
     approach: r.approach ? APPROACHES[r.approach] : null,
     fortress: r.fortress ?? null,
     line: r.line ? { spec: r.line, seed: NaN, rows: 0, memo: new Map() } : null,
-    shapes: r.approach && APPROACHES[r.approach].district ? { seed: NaN, rows: 0, memo: new Map() } : null,
+    shapes: r.approach && APPROACHES[r.approach].district ? { seed: NaN, rows: 0, memo: new Map(), cands: new Map(), cuts: new Map(), share: r.cutting === 'on' ? 1 : r.cutting === 'off' ? 0 : TERRAIN_GEN.city.cutting.share } : null,
     river: r.river && !r.line ? { spec: r.river, seed: NaN, rows: 0, masks: new Map(), kinds: new Map(), plan: null, reaches: new Map() } : null,
   };
 }

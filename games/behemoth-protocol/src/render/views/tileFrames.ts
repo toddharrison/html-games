@@ -425,6 +425,11 @@ export function tileFrame(t: Tile, shimmer: number, around?: Around): string {
       return t.state === 'destroyed' ? 'wreck_destroyed' : 'wreck_flattened';
     case 'glass':
       return `glass${v1}` as TileFrame;
+    case 'cutting':
+      // A rail cutting's floor, for now in the city's own rail pictures (its own come later): the line's
+      // rails across the field where a track runs, gravel elsewhere; a span fallen onto it is laid over
+      // this (`dryWreck`). Whatever its state, the floor looks the same (a fallen span's rubble is the wreck).
+      return art?.kind === 'rail' && art.across ? 'rail_across' : 'ballast';
   }
 }
 

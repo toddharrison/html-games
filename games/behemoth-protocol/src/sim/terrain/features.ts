@@ -3,12 +3,13 @@ import { ROADS, type RoadStyle, type Setting, type TileArt } from '../../content
 import { DIRECTIVE, TERRAIN_GEN } from '../../content/tuning';
 import { hashSeed, Rng } from '../rng';
 import { expected, gates, SALT, scaled } from './draws';
+import type { Cutting } from './cuttings';
 import { fortressFeature } from './fortress';
 import { besideLane, laneAt } from './lane';
 import { CHUNK, mixOf, scaleOf, type Resolved } from './recipe';
 import { riverOf, type River } from './rivers';
 import { ROAD_KNOT, roadKnots } from './roads';
-import { boulevardRows, layoutTown, layoutYard } from './settlements';
+import { boulevardRows, districtOf, layoutTown, layoutYard } from './settlements';
 import { siteTown, waterwayLand } from './waterway';
 
 /**
@@ -40,6 +41,12 @@ export interface Town {
    * field it is (both placed and both kept), so the two are one of each kind (`parkedCars`).
    */
   sidings?: { col: number; row: number; across: boolean; pair?: 0 | 1 }[];
+  /**
+   * A district's line across the field run in a rail cutting (sim/terrain/cuttings.ts): its lots there
+   * paint over everything, and the ground at either end of its level crossing (`crossing`, first and
+   * last rows) is opened to the road, as the approach to a ford is.
+   */
+  cutting?: Cutting & { crossing: [number, number] };
   /** Every cell's lot, column by column (`dc * rows + dr`); null leaves the cell as it was. */
   lots: (Lot | null)[];
 }
@@ -47,6 +54,8 @@ export interface Town {
 export interface Lot {
   mat: MaterialId;
   art?: TileArt;
+  /** What a bridge is built over (a rail cutting's floor, `Tile.under`). */
+  under?: MaterialId;
 }
 /**
  * A country road (cosmetic going): winding along the field through a chunk between knots (rows at
@@ -166,7 +175,7 @@ function chunkFeatures(seed: number, ci: number, rows: number, rc: Resolved): Fe
   // A city is one district to a chunk, edge to edge, in place of the biome's scattered towns: a
   // town's low houses on the outskirts, the city proper after.
   if (rc.approach?.district && ci > 0) {
-    const district: Town = { kind: 'town', id: 100, col0: baseCol, row0: 0, cols: CHUNK, rows, setting: ci <= g.city.outskirts ? 'town' : 'city', district: true, lots: [] };
+    const district = districtOf(ci, rows);
     district.lots = layoutTown(seed, ci, district, rows, rc);
     out.push(district);
   }
@@ -411,7 +420,9 @@ export function neighborOf(seed: number, ci: number, rows: number, rc: Resolved)
   // Everything of a river battle's river that shapes a chunk is in the key (its side, its crossovers, its end),
   // so a river battle and the same seed without it never share one.
   const river = rc.river ? `r${rc.river.spec.side ?? ''}/${rc.river.spec.crossovers.join('/')}/${rc.river.spec.end}` : '';
-  const key = `${seed}|${rows}|${rc.biome.id}|${rc.approach?.id ?? ''}|${fort ? `${fort.col}/${fort.guns}/${fort.gates}/${fort.keep ? 'k' : ''}` : ''}|${rc.line ? `l${rc.line.spec.rivers.join('/')}` : ''}${river}|${ci}`;
+  // And a city's share of lines in a cutting, which the practice address can change.
+  const cut = rc.shapes ? `c${rc.shapes.share}` : '';
+  const key = `${seed}|${rows}|${rc.biome.id}|${rc.approach?.id ?? ''}|${fort ? `${fort.col}/${fort.guns}/${fort.gates}/${fort.keep ? 'k' : ''}` : ''}|${rc.line ? `l${rc.line.spec.rivers.join('/')}` : ''}${river}${cut}|${ci}`;
   let n = chunkCache.get(key);
   if (!n) {
     n = { ci, features: chunkFeatures(seed, ci, rows, rc), river: riverOf(seed, ci, rows, rc) };

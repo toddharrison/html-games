@@ -196,6 +196,11 @@ export interface BehemothState {
    * 100 units driven, the traction, and the HUD's tag.
    */
   wading: Underfoot;
+  /**
+   * Its ground box was on a rail cutting's floor at the last step (sim/hazards.ts): set only while it
+   * is, so a hull that drives in takes the drop's jolt once, and a battle with no cutting never has it.
+   */
+  inCutting?: true;
   /** Dev console god mode: hits land (sparks, sounds) but take nothing off. Never saved. */
   invulnerable?: boolean;
 }

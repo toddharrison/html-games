@@ -47,6 +47,8 @@ export interface BattleOverrides {
   dig?: Dig;
   /** A city battle's railway gun for certain (where it can stand) or none (`WorldOptions.cityGun`); missing, the battle's own draw. */
   cityGun?: 'on' | 'off';
+  /** Every line across a city's field in a rail cutting, or none (`WorldOptions.cutting`); missing, the battle's own share. */
+  cutting?: 'on' | 'off';
   /** The battle fought beside a river down the field (`WorldOptions.river`): an Assault only; missing, the node's (`BattleIntel.river`: on, its side the seed's) or none. */
   river?: RiverSide;
   /** The sector the enemy's generations are rolled by (SPEC §8.2a; 1 and up, `?sector`); missing, the run's node's sector. */
@@ -91,6 +93,7 @@ export function battleWorldOptions(run: RunState, frameWidth: number, fieldRows:
     ...(over.gensSeen?.length ? { gensSeen: over.gensSeen } : {}),
     ...(dig !== undefined ? { dig } : {}),
     ...(over.cityGun ? { cityGun: over.cityGun } : {}),
+    ...(over.cutting ? { cutting: over.cutting } : {}),
     ...(river ? { river } : {}),
     ...(sector > 1 ? { sector } : {}),
     ...(over.enemyGen ? { enemyGen: over.enemyGen } : {}),

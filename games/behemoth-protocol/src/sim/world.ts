@@ -114,6 +114,8 @@ export interface WorldOptions {
   trial?: { weapon: WeaponId; have: number } | null;
   /** Practice (`?citygun`): a city battle's railway gun for certain (still only where it can stand), or none; missing, the battle's own draw (`planCityGun`). */
   cityGun?: 'on' | 'off';
+  /** Practice (`?cutting`): every line across a city's field in a rail cutting, or none (`TerrainRecipe.cutting`); missing, the battle's own share of them. */
+  cutting?: 'on' | 'off';
   /**
    * Practice (`?river`): the battle is fought beside a river down the length of the field (SPEC §W3),
    * its side the seed's (`on`) or the side of the screen it starts on (`left`: the low rows, `right`:
@@ -315,6 +317,8 @@ export function createWorld(opts: WorldOptions): World {
   const exitX = endless ? Infinity : START_X + (opts.battleLength ?? RUN.battleLength) * (mode.length ?? 1);
   const terrainSeed = hashSeed(opts.seed, 0x7e44);
   let recipe = opts.recipe ?? DEFAULT_RECIPE;
+  // Practice: a city's rail cuttings, all or none (SPEC §4.6 "Bridges that fall in a city"); the terrain reads it.
+  if (opts.cutting) recipe = { ...recipe, cutting: opts.cutting };
   // An Intercept's rail line runs the whole battle (SPEC §4.4).
   if (mode.train) recipe = { ...recipe, line: railLine(exitX) };
   // A river battle (practice, or a run's map node marked as one): an Assault's whole length runs beside a river (SPEC §W3).

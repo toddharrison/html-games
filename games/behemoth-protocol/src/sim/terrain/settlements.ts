@@ -3,6 +3,7 @@ import { TERRAIN_GEN } from '../../content/tuning';
 import { hashSeed, Rng } from '../rng';
 import { railRows } from './chunk';
 import { ART_SALT, cellNoise } from './draws';
+import { cuttingOf, type Cutting } from './cuttings';
 import { neighborOf, reaching, type Block, type Lot, type Town } from './features';
 import { laneAt } from './lane';
 import { CHUNK, DEFAULT_RECIPE, resolve, type Resolved, type TerrainRecipe } from './recipe';
@@ -46,34 +47,29 @@ export function treeOf(rc: Resolved, u: number): TreeId {
  * and the rest is packed with the biome's structures and open lots, each where its footprint fits.
  */
 export function layoutTown(seed: number, ci: number, f: Town, fieldRows: number, rc: Resolved): (Lot | null)[] {
-  const rng = new Rng(hashSeed(seed, ci, f.id, ART_SALT.town));
+  const head = f.district ? districtHead(seed, ci, f) : null;
+  const rng = head?.rng ?? new Rng(hashSeed(seed, ci, f.id, ART_SALT.town));
   const g = TERRAIN_GEN.settlement;
   const kind = g[f.setting];
   const plan = SETTLEMENTS[rc.biome.id][f.setting];
   const city = TERRAIN_GEN.city;
-  // A district's streets: a cross street at its head (so every district is cut off from the last
-  // by a side road) and more inside it, and the city's own rows for the streets along the field.
-  const cross = f.district ? new Set([0, ...[...streetLines(rng, f.cols - 1, city.blockCols)].map((dc) => dc + 1)]) : streetLines(rng, f.cols, kind.blockCols);
+  const cross = head?.cross ?? streetLines(rng, f.cols, kind.blockCols);
   const along = f.district ? cityStreets(seed, f.rows) : streetLines(rng, f.rows, kind.blockRows);
-  // Its first cross street is sometimes a main road: two tiles of road with a planted median between.
-  const main = f.district && !cross.has(1) && !cross.has(2) && !cross.has(3) && rng.chance(city.mainCross);
-  if (main) cross.add(1).add(2);
+  const main = head?.main ?? false;
   const rails = f.district ? railRows(seed, ci, fieldRows, rc) : [];
   // A line along the field with two tracks has gravel between them.
   const between = rails.length === 2 ? rails[0]! + 1 : -1;
-  // A line across the field takes the place of a cross street: one track, or two with gravel between.
-  const railCols = new Map<number, 'rail' | 'ballast'>();
-  if (f.district && f.setting === 'city' && rng.chance(city.crossRail)) {
-    const spots = [...cross].filter((dc) => dc >= 4 && dc + 2 < f.cols);
-    if (spots.length > 0) {
-      const c = rng.pick(spots);
-      railCols.set(c, 'rail');
-      if (rng.chance(city.twinRail)) {
-        railCols.set(c + 1, 'ballast').set(c + 2, 'rail');
-        cross.add(c + 1).add(c + 2);
-      }
-    }
+  const railCols = head?.railCols ?? new Map<number, 'rail' | 'ballast'>();
+  // The line across the field may run in a cutting (sim/terrain/cuttings.ts): its columns, the line's
+  // and a shoulder of floor either side, are the cutting's, and blocks stop at them.
+  const cut = f.district && f.setting === 'city' ? cuttingOf(seed, ci, fieldRows, rc) : null;
+  const cutCols = new Set<number>();
+  if (cut) {
+    for (let c = cut.c0; c <= cut.c1; c++) cutCols.add(c - f.col0);
+    for (const dc of cutCols) cross.add(dc);
   }
+  const xing = cut ? levelCrossing(seed, cut, along, rails, fieldRows, rc) : null;
+  if (cut && xing) f.cutting = { ...cut, crossing: xing };
   const lots: (Lot | null | undefined)[] = new Array(f.cols * f.rows).fill(undefined);
   const at = (dc: number, dr: number) => dc * f.rows + dr;
   const LAWN: Lot = { mat: 'ground', art: { kind: 'lawn' } };
@@ -102,8 +98,19 @@ export function layoutTown(seed: number, ci: number, f: Town, fieldRows: number,
     for (let dr = 0; dr < f.rows; dr++) {
       const row = f.row0 + dr;
       const k = band ? row - band[0] : -1;
+      // A cutting: the level crossing's road and track, the boulevard's girder bridge as wide as it
+      // is, a light bridge where a street along the field meets it, and its floor everywhere else (a
+      // line along the field is cut by it, as by a river).
+      if (cutCols.has(dc)) {
+        const track = line === 'rail';
+        const onBoulevard = band && k >= 0 && k < width;
+        if (xing && row >= xing[0] && row <= xing[1]) lots[at(dc, dr)] = track ? { mat: 'rail', art: { kind: 'rail', across: true } } : street('street', false);
+        else if (onBoulevard) lots[at(dc, dr)] = { mat: 'bridge', under: 'cutting' };
+        else if (along.has(dr) && !rails.includes(row) && k !== -1 && k !== width) lots[at(dc, dr)] = { mat: 'lightBridge', under: 'cutting' };
+        else lots[at(dc, dr)] = track ? { mat: 'cutting', art: { kind: 'rail', across: true } } : { mat: 'cutting' };
+      }
       // A rail line along the field keeps its bed: nothing is built on it (`paintColumn` lays it).
-      if (rails.includes(row)) lots[at(dc, dr)] = null;
+      else if (rails.includes(row)) lots[at(dc, dr)] = null;
       else if (line === 'rail') lots[at(dc, dr)] = { mat: 'rail', art: { kind: 'rail', across: true } };
       else if (row === between && !cross.has(dc)) lots[at(dc, dr)] = { mat: 'ballast' };
       else if (band && k >= 0 && k < width) {
@@ -148,7 +155,7 @@ export function layoutTown(seed: number, ci: number, f: Town, fieldRows: number,
       const group: NonNullable<Town['sidings']> = [];
       for (let k = 0; k < n; k++) {
         const dc = dc0 + k * 3;
-        if ([dc, dc + 1, dc + 2].every((c) => clearOf(c, dr) && !railCols.has(c))) group.push({ col: f.col0 + dc + 1, row: f.row0 + dr, across: false });
+        if ([dc, dc + 1, dc + 2].every((c) => clearOf(c, dr) && !railCols.has(c) && !cutCols.has(c))) group.push({ col: f.col0 + dc + 1, row: f.row0 + dr, across: false });
       }
       // Two placed and both kept stand together: one of each kind. No draw: the layout's stream is untouched.
       if (group.length === 2) group.forEach((s, k) => (s.pair = k as 0 | 1));
@@ -159,7 +166,11 @@ export function layoutTown(seed: number, ci: number, f: Town, fieldRows: number,
       const dc = rng.pick(lines);
       const spots: number[] = [];
       for (let dr = 1; dr + 2 < f.rows; dr++) if ([dr, dr + 1, dr + 2].every((r) => clearOf(dc, r) && !rails.includes(f.row0 + r))) spots.push(dr);
-      if (spots.length > 0) sidings.push({ col: f.col0 + dc, row: f.row0 + rng.pick(spots) + 1, across: true });
+      // None on a line in a cutting (drawn all the same, so the rest of the layout keeps its draws).
+      if (spots.length > 0) {
+        const s = { col: f.col0 + dc, row: f.row0 + rng.pick(spots) + 1, across: true };
+        if (!cut) sidings.push(s);
+      }
     }
     f.sidings = sidings;
   }
@@ -239,6 +250,64 @@ export function layoutTown(seed: number, ci: number, f: Town, fieldRows: number,
     }
   }
   return lots.map((l) => l ?? null);
+}
+
+/** A city's district: a chunk long, edge to edge, its first the outskirts (a town's houses). */
+export function districtOf(ci: number, rows: number): Town {
+  return { kind: 'town', id: 100, col0: ci * CHUNK, row0: 0, cols: CHUNK, rows, setting: ci <= TERRAIN_GEN.city.outskirts ? 'town' : 'city', district: true, lots: [] };
+}
+
+/**
+ * The head of a district's stream: its cross streets (one at its head, so every district is cut off
+ * from the last by a side road, and more inside it), whether the first is a main road (two tiles of
+ * road with a planted median between), and its line across the field, if any, in place of a cross
+ * street (one track, or two with gravel between; by column from the district's head). Nothing here
+ * reads the lane, so where a line across runs is known before the lane is (`cuttingOf`, which the lane holds at).
+ */
+export function districtHead(seed: number, ci: number, f: Town): { rng: Rng; cross: Set<number>; main: boolean; railCols: Map<number, 'rail' | 'ballast'> } {
+  const rng = new Rng(hashSeed(seed, ci, f.id, ART_SALT.town));
+  const city = TERRAIN_GEN.city;
+  const cross = new Set([0, ...[...streetLines(rng, f.cols - 1, city.blockCols)].map((dc) => dc + 1)]);
+  const main = !cross.has(1) && !cross.has(2) && !cross.has(3) && rng.chance(city.mainCross);
+  if (main) cross.add(1).add(2);
+  const railCols = new Map<number, 'rail' | 'ballast'>();
+  if (f.setting === 'city' && rng.chance(city.crossRail)) {
+    const spots = [...cross].filter((dc) => dc >= 4 && dc + 2 < f.cols);
+    if (spots.length > 0) {
+      const c = rng.pick(spots);
+      railCols.set(c, 'rail');
+      if (rng.chance(city.twinRail)) {
+        railCols.set(c + 1, 'ballast').set(c + 2, 'rail');
+        cross.add(c + 1).add(c + 2);
+      }
+    }
+  }
+  return { rng, cross, main, railCols };
+}
+
+/**
+ * A cutting's level crossing, its first and last rows: `city.cutting.crossing` rows (wide enough for
+ * any hull) over a street along the field (`along`), the street farthest from the boulevard, every
+ * row clear of the boulevard and its pavement and off a line along the field. With no street like
+ * that (none has been seen), the rows like that farthest from the boulevard.
+ */
+function levelCrossing(seed: number, cut: Cutting, along: Set<number>, rails: number[], rows: number, rc: Resolved): [number, number] {
+  const n = TERRAIN_GEN.city.cutting.crossing;
+  const band = boulevardRows(seed, cut.c0, rows, rc)!;
+  const lane = laneAt(seed, cut.mid, rows, rc);
+  const clear = (r: number) => r >= 0 && r < rows && (r < band[0] - 1 || r > band[1] + 1) && !rails.includes(r);
+  const off = (r: number) => Math.abs(r + 0.5 - lane);
+  let best: { a: number; score: number } | null = null;
+  for (let a = 0; a + n <= rows; a++) {
+    const rs = Array.from({ length: n }, (_, i) => a + i);
+    if (!rs.every(clear)) continue;
+    // Over a street, the farthest street and the window most nearly centered on it; else (scored below any street) the window's own distance.
+    const street = rs.filter((r) => along.has(r)).sort((x, y) => off(y) - off(x))[0];
+    const score = street !== undefined ? 1000 + off(street) * 10 - Math.abs(a + (n - 1) / 2 - street) : off(a + (n - 1) / 2);
+    if (!best || score > best.score) best = { a, score };
+  }
+  const a = best?.a ?? (lane < rows / 2 ? rows - n : 0);
+  return [a, a + n - 1];
 }
 
 /** An unbuilt lot: a park's tree, a car park's bay (maybe with a car in it), a square's paving, a garden, or nothing. */

@@ -47,7 +47,9 @@ export class TerrainPreviewScene extends Phaser.Scene {
     // `river`: with a river battle's river, as an Assault of the usual length has it (never beside a rail line).
     const side = page().values.river;
     const river = side && !('line' in line) ? { river: battleRiver(side) } : {};
-    this.terrain = new Terrain(hashSeed(seed, 0x7e44), layout.fieldTiles, { biome, approach, ...line, ...river });
+    // `cutting=on|off`: a city's rail cuttings, all or none, as a battle reads it.
+    const cutting = page().values.cutting;
+    this.terrain = new Terrain(hashSeed(seed, 0x7e44), layout.fieldTiles, { biome, approach, ...line, ...river, ...(cutting ? { cutting } : {}) });
     this.view = new TerrainView(this, this.terrain, page().values.look);
     this.left = Number(params.get('col') ?? 0) * TILE;
     this.zoomOut = params.get('zoom') === '2' ? 2 : 1;

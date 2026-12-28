@@ -1097,8 +1097,12 @@ export const TERRAIN_GEN = {
    *   is silent once the hull is past it (sim/sidings.ts).
    * - `volatileClear`: rows past the lane's edge that explosive buildings and fuel yards keep off.
    * - `bridgeFlat`, `bridgeSlope`: the lane holds its row for this many columns either side of a
-   *   river's middle, so the boulevard runs straight onto its bridge, and eases back to its own
-   *   course no faster than this many rows a column.
+   *   river's middle (and a rail cutting's), so the boulevard runs straight onto its bridge, and
+   *   eases back to its own course no faster than this many rows a column.
+   * - `cutting` (SPEC §4.6 "Bridges that fall in a city", part 2; sim/terrain/cuttings.ts): `share`
+   *   of the lines across the field run in a rail cutting (a hash of the seed and the line's column,
+   *   not a draw), the boulevard over it on a girder bridge, the streets along the field on light
+   *   ones, and one level crossing `crossing` rows wide (a street and a row either side) kept.
    */
   city: {
     boulevard: [4, 7] as const,
@@ -1120,6 +1124,7 @@ export const TERRAIN_GEN = {
     standing: { gun: 'trainGunCar' as EnemyId, howitzer: 'trainHowitzerCar' as EnemyId, howitzers: 0.5 },
     railwayGun: { unit: 'trainRailwayGun' as EnemyId, share: 0.25, at: 2 / 3, span: 0.1, reach: 100_000 },
     volatileClear: 1,
+    cutting: { share: 0.5, crossing: 3 },
   },
   /** Share of rock features that are ridges rather than round outcrops. */
   ridgeChance: 0.45,

@@ -671,6 +671,8 @@ export class Terrain {
       this.turnInto(col, row, t, next, state, events);
       // A bridge falls into its river (or onto its dry bed, or its ice): its wreckage lies there.
       if (def.breaksTo === 'under') t.sunk = was;
+      // Into a rail cutting it lands as rubble, which the treads crush flat (`MATERIALS.cutting.obstacle`), its wreck drawn there still.
+      if (def.breaksTo === 'under' && next === 'cutting') t.state = 'destroyed';
       return;
     }
     t.state = state;

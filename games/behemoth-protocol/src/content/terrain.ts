@@ -49,7 +49,9 @@ export type MaterialId =
   | 'derrick'
   // Blasted wasteland
   | 'wreck'
-  | 'glass';
+  | 'glass'
+  // The floor of a city's rail cutting (SPEC §4.6 "Bridges that fall in a city")
+  | 'cutting';
 
 /** How a unit moves over terrain: tracked vehicles, or troops on foot. */
 export type MobilityId = 'tracked' | 'foot';
@@ -103,10 +105,12 @@ export function draftSpeed(mobility: BoatMobility, mat: MaterialId, under?: Mate
 /**
  * A walker's pace on a tile (SPEC §7.4 spider walker): it strides over rock, wrecks, craters,
  * rubble, trap belts, dunes, and drifts as if they were open ground, clambers over standing
- * structures at `climb`, wades shallows like a tank, and can't cross deep water.
+ * structures and through a rail cutting at `climb`, wades shallows like a tank, and can't cross deep water.
  */
 export function walkerSpeed(mat: MaterialId, state: TileState, climb: number): number {
   if (mat === 'water') return 0;
+  // A rail cutting's walls it clambers down and up, as it clambers over a building.
+  if (mat === 'cutting') return climb;
   if (mat === 'shallows') return MATERIALS[mat].speed.tracked[state];
   const standing = state === 'intact' || state === 'damaged';
   const structure = mat === 'building' || mat === 'factory' || mat === 'wall' || mat === 'bunker' || mat === 'fuelTank' || mat === 'fuelStation' || mat === 'derrick';
@@ -829,5 +833,27 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     protection: NO_PROTECTION,
     grip: 0.5,
     slipTag: 'GLASS',
+  },
+
+  // ── The city (SPEC §4.6 "Bridges that fall in a city") ─────────────────────────────────────
+
+  cutting: {
+    // The floor of a rail cutting (a city's line across the field run below the street, sim/terrain/
+    // cuttings.ts): a river with no water. No vehicle gets down into it or out (a hovercraft has
+    // nothing to skim), so the enemy's wheels and tracks cross only on its bridges or its level
+    // crossing; troops scramble down and up it slowly, in the open. Nothing breaks it, scars it, or
+    // burns it. The hull drops in, is held to cruise along it as on sand, and climbs out. A span
+    // that falls into it lands as rubble (`destroyed`), which the treads crush flat once; its wreck
+    // stays drawn on it (`Tile.sunk`) all battle.
+    id: 'cutting',
+    maxHp: 0,
+    damagedAt: 0,
+    obstacle: { intact: 'none', damaged: 'none', destroyed: 'rubble', flattened: 'none' },
+    blocksShots: NO_COVER,
+    speed: { tracked: every(0), foot: every(0.35) },
+    cover: NO_COVER,
+    conceals: NO_COVER,
+    protection: NO_PROTECTION,
+    wading: { cap: 'cruise', wear: 0, label: 'CUT' },
   },
 };

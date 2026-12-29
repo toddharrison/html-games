@@ -529,13 +529,17 @@ describe("weapons' generations in the run save (Dec 27, 2026)", () => {
       // The heavy cannon has Gen 1: 1 is allowed (its first), the rest are not.
       expect(parseRun(JSON.stringify(bad)) === null, `${id} ${gen}`).toBe(gen !== 1);
     }
-    const titan = JSON.parse(serializeRun(before()));
-    Object.assign(titan.run.behemoth.hardpoints.find((h: { slot: string }) => h.slot === 'turret'), { weapon: 'titanCannon', gen: 1 });
-    expect(parseRun(JSON.stringify(titan))).toBeNull();
+    // A unique type comes in Gen 1 to 3 since Dec 28, 2026 (its Gen 1 was refused before), and a saved Gen 3 one (one
+    // step then) loads as Gen 3, now two steps: the save keeps the number, not the strength.
+    for (const gen of [1, 2, 3]) {
+      const titan = JSON.parse(serializeRun(before()));
+      Object.assign(titan.run.behemoth.hardpoints.find((h: { slot: string }) => h.slot === 'turret'), { weapon: 'titanCannon', gen });
+      expect(parseRun(JSON.stringify(titan))?.behemoth.hardpoints.find((h) => h.slot === 'turret')?.gen, `${gen}`).toBe(gen);
+    }
     const empty = JSON.parse(serializeRun(before()));
     Object.assign(empty.run.behemoth.hardpoints.find((h: { slot: string }) => h.slot === 'prow'), { weapon: null, ammo: null, gen: 2 });
     expect(parseRun(JSON.stringify(empty))).toBeNull();
-    for (const item of [{ weapon: 'railgun', gen: 1, sold: false }, { weapon: 'autocannon', gen: 5, sold: false }, { weapon: 'bfr', gen: 2, sold: false }]) {
+    for (const item of [{ weapon: 'railgun', gen: 4, sold: false }, { weapon: 'autocannon', gen: 5, sold: false }, { weapon: 'bfr', gen: 2, sold: false }]) {
       const bad = JSON.parse(serializeRun(before()));
       bad.run.depot.stock = [item];
       expect(parseRun(JSON.stringify(bad)), JSON.stringify(item)).toBeNull();

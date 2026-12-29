@@ -57,22 +57,25 @@ function at(offer: Omit<DepotArmorItem, 'sold'>, fit?: ArmorFit, salvage = 3000)
 const BUY = { kind: 'installGrade', armor: true } as const;
 
 describe("the draw, on the armor's own stream", () => {
-  it('the four armors come up evenly, and on a Gen 1 hull a depot has one at the chance', () => {
-    // 20,000 depots: about 4,000 offers, about 1,000 of each armor. Each count within four standard deviations of its share.
-    const counts = new Map<string, number>();
-    let offered = 0;
+  it('the armors that may be offered come up evenly, and on a Gen 1 hull a depot has one at the chance in every sector', () => {
+    // 4,000 depots a sector: about 800 offers. Each count within four standard deviations of its share.
     const N = 4000;
-    for (let sector = 0; sector < 5; sector++)
+    const within = (n: number, of: number, p: number) => Math.abs(n - of * p) < 4 * Math.sqrt(of * p * (1 - p));
+    for (let sector = 0; sector < 5; sector++) {
+      const counts = new Map<string, number>();
+      let offered = 0;
       for (let key = 0; key < N; key++) {
         const o = openDepot({ seed: 3, battle: 1 }, hull(), key, sector).armorOffer;
         if (!o) continue;
         offered++;
         counts.set(name(o.kind), (counts.get(name(o.kind)) ?? 0) + 1);
       }
-    const depots = 5 * N;
-    expect(Math.abs(offered - depots * DEPOT.armorStock)).toBeLessThan(4 * Math.sqrt(depots * DEPOT.armorStock * (1 - DEPOT.armorStock)));
-    expect([...counts.keys()].sort()).toEqual(['ablative', 'faceHardened', 'plain', 'reactive']);
-    for (const [, n] of counts) expect(Math.abs(n - offered / 4), JSON.stringify([...counts])).toBeLessThan(4 * Math.sqrt(offered * 0.25 * 0.75));
+      expect(within(offered, N, DEPOT.armorStock), `sector ${sector + 1}: ${offered}`).toBe(true);
+      // Sector 1 offers Gen 1 only (DEPOT.topGen), and a plain armor only above the Gen 1 fitted: the three kinds there, all four after.
+      const kinds = sector === 0 ? ['ablative', 'faceHardened', 'reactive'] : ['ablative', 'faceHardened', 'plain', 'reactive'];
+      expect([...counts.keys()].sort()).toEqual(kinds);
+      for (const [, n] of counts) expect(within(n, offered, 1 / kinds.length), `sector ${sector + 1}: ${JSON.stringify([...counts])}`).toBe(true);
+    }
   });
 
   it('nothing but the armor offer differs between depots for the same seed and sector beside hulls of each kind and of composite', () => {
@@ -88,7 +91,8 @@ describe("the draw, on the armor's own stream", () => {
 
 describe('the offer rule', () => {
   it('on a Gen 1 composite hull: plain only above the grade (Gen 2 up), a kind at Gen 1 too', () => {
-    const seen = offers(hull(), 2);
+    // Sector 4, where Gen 3 may be offered (sector 3 until Dec 28, 2026, when it could).
+    const seen = offers(hull(), 3);
     expect(seen.get('plain 1')).toBeUndefined();
     expect(seen.get('plain 2')).toBeGreaterThan(0);
     expect(seen.get('plain 3')).toBeGreaterThan(0);
@@ -111,11 +115,18 @@ describe('the offer rule', () => {
     expect([...offers(hull({ gen: 3, kind: 'ablative' }), 4).keys()].sort()).toEqual(['faceHardened 3', 'reactive 3']);
   });
 
-  it('no grade at odds 0: sector 1 has no Gen 3, so a Gen 3 hull gets none there and a Gen 2 hull only kinds at Gen 2', () => {
-    expect(DEPOT.genOdds[0][2]).toBe(0);
-    for (const s of [hull(), hull({ gen: 1, kind: 'reactive' }), hull({ gen: 2 })]) for (const k of offers(s, 0).keys()) expect(k.endsWith(' 3'), k).toBe(false);
+  it("no grade over the sector's top (DEPOT.topGen): sector 1 Gen 1 only, sectors 2 and 3 up to Gen 2", () => {
+    // Before Dec 28, 2026 sector 1 offered up to Gen 2 (a Gen 2 hull got kinds at Gen 2 there) and sectors 2 and 3 up to Gen 3.
+    expect(DEPOT.topGen).toEqual([1, 2, 2, 3]);
+    expect([...offers(hull(), 0).keys()].sort()).toEqual(['ablative 1', 'faceHardened 1', 'reactive 1']);
+    expect([...offers(hull({ gen: 1, kind: 'reactive' }), 0).keys()].sort()).toEqual(['ablative 1', 'faceHardened 1']);
+    expect(offers(hull({ gen: 2 }), 0).size).toBe(0);
     expect(offers(hull({ gen: 3 }), 0).size).toBe(0);
-    expect([...offers(hull({ gen: 2 }), 0).keys()].sort()).toEqual(['ablative 2', 'faceHardened 2', 'reactive 2']);
+    for (const sector of [1, 2]) {
+      for (const s of [hull(), hull({ gen: 1, kind: 'reactive' }), hull({ gen: 2 })]) for (const k of offers(s, sector).keys()) expect(k.endsWith(' 3'), k).toBe(false);
+      expect([...offers(hull({ gen: 2 }), sector).keys()].sort()).toEqual(['ablative 2', 'faceHardened 2', 'reactive 2']);
+      expect(offers(hull({ gen: 3 }), sector).size).toBe(0);
+    }
   });
 
   it('a depot that would offer an armor no grade fits offers none, and the depot repeats', () => {

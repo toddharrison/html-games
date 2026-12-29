@@ -4,7 +4,7 @@ import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_TRACKS, DEPOT_WEAPONS 
 import { moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
 import { ARMOR_KIND, DEPOT } from '../content/tuning';
 import { ARMOR_GRADES, ARMOR_KINDS, ARMOR_PARTS, armorArcsOf, trackLimit, trackMax, TRACKS, type ArmorFit, type ArmorKind, type Gen, type PartKind, type TrackId, type UpgradeGen } from '../content/upgrades';
-import { firstGen, gensOf, weaponAt, weaponPrice } from '../content/weaponGens';
+import { weaponAt, weaponPrice } from '../content/weaponGens';
 import { shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
 import {
   allowedBindings,
@@ -45,7 +45,7 @@ import { CORE_COMPONENTS, fitAddon, fitChassis } from './upgrades';
 
 export interface DepotStockItem {
   weapon: WeaponId;
-  /** Its generation (SPEC §8.2a): written only above the weapon's first (`firstGen`); missing = its first. */
+  /** Its generation (SPEC §8.2a): written only above Gen 1; missing = Gen 1. */
   gen?: Gen;
   sold: boolean;
 }
@@ -161,10 +161,19 @@ function draw<T>(rng: Rng, pool: T[], count: number, weight: (id: T) => number):
   return out;
 }
 
+/** A sector's row of a depot's table by sector (0 = the first; the last row serves every later one). */
+function sectorRow<T>(rows: readonly T[], sector: number): T {
+  return rows[Math.max(0, Math.min(rows.length - 1, Math.floor(sector)))]!;
+}
+
 /** The multiplier a sector's depots put on the stock weight of goods of a generation (`DEPOT.genOdds`). */
 export function genOdds(sector: number, gen: Gen = 1): number {
-  const rows = DEPOT.genOdds;
-  return rows[Math.max(0, Math.min(rows.length - 1, Math.floor(sector)))]![gen - 1]!;
+  return sectorRow(DEPOT.genOdds, sector)[gen - 1]!;
+}
+
+/** The highest generation a sector's depots offer the armor's grade at, and a weapon at (`DEPOT.topGen`). */
+export function topGen(sector: number): Gen {
+  return sectorRow(DEPOT.topGen, sector);
 }
 
 /**
@@ -175,6 +184,7 @@ export function genOdds(sector: number, gen: Gen = 1): number {
  *   carry when there is one. Listed biggest first.
  * - **Generations:** what's on offer gets better as the run goes on: every item's stock weight is
  *   multiplied by the sector's odds for its generation (`genOdds`), core components' grades included.
+ *   The armor's grade is held to the sector's `topGen`; a weapon's generation is the count's below.
  * - Add-ons the Behemoth already has, or can't take, aren't offered, nor is a trailer no bigger than
  *   the one in tow. Modules are offered only when there's a bay to put them in: a trailer in tow or
  *   for sale here, or a deck bay. Add-ons, modules, and grades are each drawn on a stream of their
@@ -182,17 +192,22 @@ export function genOdds(sector: number, gen: Gen = 1): number {
  * - **The armor** (SPEC §8.2a, §5.7): with `DEPOT.armorStock`'s chance, one armor, drawn evenly from
  *   plain and the three kinds, then its grade among those it may be offered at (`armorRefusal`: plain
  *   above the grade fitted, a kind above it or at it when it isn't the kind fitted), weighted by the
- *   sector's odds; none if no grade may be. Its own stream too, so every other item is as it was.
+ *   sector's odds, up to its `topGen`. Only the armors with a grade that may be offered are drawn from,
+ *   so a depot has one at the chance wherever any may be; none if none may. Its own stream too, so
+ *   every other item is as it was.
  * - **Trials** (SPEC §9.2): only weapons the run has open are sold, and with any still closed that fits
  *   the hull, one is offered on trial (`trialPool`) unless one on loan is still being tried. Its own stream too.
- * - **A weapon's generation** (SPEC §8.2a): once the weapons are drawn as above, each one's generation is
- *   rolled among those it comes in (`gensOf`), weighted by the sector's odds, on a stream of its own, so
- *   every item is the one it was. The trial's weapon is its first generation.
+ * - **A weapon's generation** (SPEC §8.2a): once the weapons are drawn as above, on a stream of its own so
+ *   every item is the one it was, the sector's counts (`DEPOT.weaponGens`) are rolled, Gen 3 first: that
+ *   many of the weapons, drawn evenly, are offered at Gen 3, then that many of those left at Gen 2 (fewer
+ *   where too few are left); the rest at Gen 1. A weapon the hull carries at
+ *   that generation takes the step only when no other can. The trial's weapon is Gen 1.
  */
 export function openDepot(run: Pick<RunState, 'seed' | 'battle' | 'arsenal' | 'loan'>, s?: BehemothSnapshot, key: number = run.battle, sector = 0): DepotState {
   const odds = (gen?: Gen) => genOdds(sector, gen);
+  const top = topGen(sector);
   const rng = new Rng(hashSeed(run.seed, 0xde90, key));
-  const weaponWeight = (id: WeaponId) => DEPOT_WEAPONS[id]!.weight * odds(DEPOT_WEAPONS[id]!.gen);
+  const weaponWeight = (id: WeaponId) => DEPOT_WEAPONS[id]!.weight * odds(DEPOT_WEAPONS[id]!.stockGen);
   const sold = (Object.keys(DEPOT_WEAPONS) as WeaponId[]).filter((id) => weaponWeight(id) > 0 && isOpen(run.arsenal, id));
   const count = rng.int(DEPOT.stock[0], DEPOT.stock[1]);
   const weapons: WeaponId[] = [];
@@ -205,11 +220,23 @@ export function openDepot(run: Pick<RunState, 'seed' | 'battle' | 'arsenal' | 'l
   weapons.push(...draw(rng, sold.filter((id) => !weapons.includes(id)), count - weapons.length, weaponWeight));
   const sizeOrder = (id: WeaponId) => HARDPOINT_SIZES.indexOf(WEAPONS[id].size!);
   weapons.sort((a, b) => sizeOrder(a) - sizeOrder(b));
-  // Each weapon's generation, on a stream of its own.
+  // Each weapon's generation, on a stream of its own: the sector's counts, Gen 3 first.
   const genRng = new Rng(hashSeed(run.seed, 0x6e17, key));
+  const counts = sectorRow(DEPOT.weaponGens, sector);
+  const stepped = new Map<WeaponId, Gen>();
+  const step = (gen: Gen, [lo, hi]: readonly [number, number]) => {
+    const n = genRng.int(lo, hi);
+    const carried = (id: WeaponId) => !!s?.hardpoints.some((h) => h.weapon === id && (h.gen ?? 1) === gen);
+    const open = weapons.filter((id) => !stepped.has(id));
+    const picked = draw(genRng, open.filter((id) => !carried(id)), n, () => 1);
+    picked.push(...draw(genRng, open.filter(carried), n - picked.length, () => 1));
+    for (const id of picked) stepped.set(id, gen);
+  };
+  step(3, counts.gen3);
+  step(2, counts.gen2);
   const stock = weapons.map((weapon): DepotStockItem => {
-    const gen = genRng.weighted(gensOf(weapon), odds) ?? firstGen(weapon);
-    return { weapon, ...(gen > firstGen(weapon) ? { gen } : {}), sold: false };
+    const gen = stepped.get(weapon);
+    return { weapon, ...(gen ? { gen } : {}), sold: false };
   });
 
   const arng = new Rng(hashSeed(run.seed, 0xadd0, key));
@@ -241,13 +268,15 @@ export function openDepot(run: Pick<RunState, 'seed' | 'battle' | 'arsenal' | 'l
   const trial = closed.length > 0 ? new Rng(hashSeed(run.seed, 0x7e1a, key)).pick(closed) : null;
   const grades = draw(grng, pool, grng.int(DEPOT.gradeStock[0], DEPOT.gradeStock[1]), (g) => DEPOT_GRADES[g.component][g.gen].weight * odds(g.gen));
   // The armor: at most one, on a stream of its own, so nothing else moves. Whether there is one, then
-  // which of the four, then its grade among those it may be offered at.
+  // which of the four that may be offered here, then its grade among those it may be offered at.
   const armorRng = new Rng(hashSeed(run.seed, 0xa4e0, key));
+  const armorGens = (kind?: ArmorKind) => ARMOR_GENS.filter((g) => g <= top && armorRefusal(s?.armorFit, g, kind) === null);
+  const armors = ARMORS.filter((kind) => armorGens(kind).length > 0);
   let armorOffer: DepotArmorItem | null = null;
-  if (armorRng.chance(DEPOT.armorStock)) {
-    const kind = armorRng.pick(ARMORS);
+  if (armorRng.chance(DEPOT.armorStock) && armors.length > 0) {
+    const kind = armorRng.pick(armors);
     // A grade at odds 0 weighs nothing, so it is never drawn.
-    const gen = armorRng.weighted(ARMOR_GENS.filter((g) => armorRefusal(s?.armorFit, g, kind) === null), (g) => ARMOR_GRADES[g].weight * odds(g));
+    const gen = armorRng.weighted(armorGens(kind), (g) => ARMOR_GRADES[g].weight * odds(g));
     if (gen) armorOffer = { gen, ...(kind ? { kind } : {}), sold: false };
   }
   return {
@@ -533,7 +562,7 @@ export function onBoard(s: BehemothSnapshot, weapon: WeaponId): boolean {
 
 /** Whether a hardpoint already has this weapon at this generation or a better one: nothing an install there would buy (the depot shows such an offer dimmed). */
 export function hasAsGood(h: HardpointSnapshot | undefined, weapon: WeaponId, gen?: Gen): boolean {
-  return h?.weapon === weapon && (gen ?? firstGen(weapon)) <= (h.gen ?? firstGen(weapon));
+  return h?.weapon === weapon && (gen ?? 1) <= (h.gen ?? 1);
 }
 
 /** The shell a main gun is loaded with: its choice, or its default. Null for an empty slot or a gun with no choice. */
@@ -1061,7 +1090,7 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
   return { ...run, salvage: run.salvage - q.salvage, behemoth: s, depot, ...(loan === run.loan ? {} : { loan }) };
 }
 
-/** Fits a weapon (at a generation; missing = its first) on a slot of `s`, in place, over whatever is there. */
+/** Fits a weapon (at a generation; missing = Gen 1) on a slot of `s`, in place, over whatever is there. */
 function fitWeapon(s: BehemothSnapshot, slot: string, weapon: WeaponId, gen?: Gen): void {
   const h = hardpoint(s, slot)!;
   const def = slotDef(s, slot)!;
@@ -1070,7 +1099,7 @@ function fitWeapon(s: BehemothSnapshot, slot: string, weapon: WeaponId, gen?: Ge
   // A new weapon arrives in working order with a full load (its generation's), on its default trigger.
   const w = weaponAt(weapon, gen);
   h.weapon = weapon;
-  if (gen !== undefined && gen > firstGen(weapon)) h.gen = gen;
+  if (gen !== undefined && gen > 1) h.gen = gen;
   else delete h.gen;
   h.hp = def.hp;
   h.ammo = w.ammo ?? null;
@@ -1082,7 +1111,7 @@ function fitWeapon(s: BehemothSnapshot, slot: string, weapon: WeaponId, gen?: Ge
   }
 }
 
-/** Lends a weapon, at its first generation, on a slot of `s`, in place: what was there is held, its generation with it. */
+/** Lends a weapon, at Gen 1, on a slot of `s`, in place: what was there is held, its generation with it. */
 export function lendWeapon(s: BehemothSnapshot, slot: string, weapon: WeaponId): Loan {
   const held = { ...hardpoint(s, slot)! };
   fitWeapon(s, slot, weapon);

@@ -4,7 +4,7 @@ import { DEPOT_WEAPONS } from '../../src/content/depot';
 import { ENEMIES } from '../../src/content/enemies';
 import { DEPOT, WEAPON_GENS } from '../../src/content/tuning';
 import type { Gen } from '../../src/content/upgrades';
-import { firstGen, gensOf, scaleDamage, weaponAt, weaponName, weaponPrice, weaponShort } from '../../src/content/weaponGens';
+import { firstGen, genNamed, gensOf, scaleDamage, weaponAt, weaponName, weaponPrice, weaponShort } from '../../src/content/weaponGens';
 import { WEAPONS, type BulletSpec, type FlameSpec, type ShellSpec, type WeaponDef, type WeaponId } from '../../src/content/weapons';
 import { paramValue } from '../../src/params';
 import { warningWords } from '../../src/render/text/loanWarning';
@@ -176,18 +176,26 @@ describe('the three without damage', () => {
   });
 });
 
-describe('a weapon first made as Gen 2', () => {
-  it('comes in Gen 2 and Gen 3 only, and its Gen 3 is one step', () => {
+describe('the five unique types', () => {
+  // Until Dec 28, 2026 their rows were Gen 2 with one step to Gen 3; the user: "should have gen 1, 2 and 3 available",
+  // and "yes, today's gen 3 railgun becomes gen 2".
+  it('come in Gen 1 to 3 as any weapon: Gen 1 the row, Gen 2 one step (what was their Gen 3), Gen 3 two', () => {
     for (const id of ['titanCannon', 'heavyLaser', 'railgun', 'arcProjector', 'ballisticMissile'] as const) {
-      expect(gensOf(id)).toEqual([2, 3]);
-      expect(firstGen(id)).toBe(2);
-      const w = weaponAt(id, 3);
+      expect(gensOf(id)).toEqual([1, 2, 3]);
+      expect(firstGen(id)).toBe(1);
+      expect(weaponAt(id, 1)).toBe(WEAPONS[id]);
       const k = STEP[WEAPONS[id].category];
-      expect((w.projectile as { damage: number }).damage, id).toBe(tenth((WEAPONS[id].projectile as { damage: number }).damage * k.damage));
-      expect(w.mass, id).toBe(Math.round(WEAPONS[id].mass! * k.mass));
-      expect(weaponPrice(id, 3), id).toBe(Math.round(DEPOT_WEAPONS[id]!.price * 1.5));
-      expect(weaponName(id, 2)).toBe(WEAPONS[id].name);
+      const damage = (WEAPONS[id].projectile as { damage: number }).damage;
+      expect((weaponAt(id, 2).projectile as { damage: number }).damage, id).toBe(tenth(damage * k.damage));
+      expect((weaponAt(id, 3).projectile as { damage: number }).damage, id).toBe(tenth(damage * k.damage ** 2));
+      expect(weaponAt(id, 2).mass, id).toBe(Math.round(WEAPONS[id].mass! * k.mass));
+      expect(weaponAt(id, 3).mass, id).toBe(Math.round(WEAPONS[id].mass! * k.mass ** 2));
+      expect([1, 2, 3].map((g) => weaponPrice(id, g as Gen)), id).toEqual([1, 1.5, 2.25].map((f) => Math.round(DEPOT_WEAPONS[id]!.price * f)));
+      expect([1, 2, 3].map((g) => weaponName(id, g as Gen))).toEqual([WEAPONS[id].name, ...[2, 3].map((g) => genNamed(g as Gen, WEAPONS[id].name))]);
     }
+    // The railgun: what was the Gen 3 railgun (112.5 damage, 138 t, 33.6 a shot, 315 salvage) is its Gen 2.
+    const rail = weaponAt('railgun', 2);
+    expect([(rail.projectile as { damage: number }).damage, rail.mass, rail.power, weaponPrice('railgun', 2)]).toEqual([112.5, 138, 33.6, 315]);
   });
 });
 
@@ -200,7 +208,8 @@ describe('names', () => {
     expect(weaponName('ballisticMissile', 3)).toBe('Gen 3 ballistic missile launcher');
     expect(weaponName('empEmitter', 2)).toBe('Gen 2 EMP emitter');
     expect(weaponShort('pdGuns', 3)).toBe('Gen 3 PD guns');
-    expect(weaponShort('heavyLaser', 2)).toBe('Hvy laser');
+    expect(weaponShort('heavyLaser', 1)).toBe('Hvy laser');
+    expect(weaponShort('heavyLaser', 2)).toBe('Gen 2 hvy laser');
   });
 
   it("the loan's warning names a stepped held gun with its generation, a first one as it did", () => {
@@ -272,7 +281,8 @@ describe('in battle', () => {
       steps(w, 1, { fireMain: true });
       return before - w.behemoth.power.stored;
     };
-    expect(drop(3) - drop(2)).toBeCloseTo(weaponAt('heavyLaser', 3).power! - WEAPONS.heavyLaser.power!, 5);
+    expect(drop(3) - drop(2)).toBeCloseTo(weaponAt('heavyLaser', 3).power! - weaponAt('heavyLaser', 2).power!, 5);
+    expect(drop(2) - drop(1)).toBeCloseTo(weaponAt('heavyLaser', 2).power! - WEAPONS.heavyLaser.power!, 5);
   });
 
   it('a shell change keeps the step, and the default shell is the stepped gun again', () => {
@@ -319,7 +329,7 @@ describe('the depot', () => {
     expect(fnv(JSON.stringify(all))).toBe('e93910b0');
   });
 
-  it("rolls each weapon's generation by the sector's odds: never Gen 3 in sector 1, never under its first, and more Gen 3 by sector 5", () => {
+  it("gives each weapon a generation by the sector's counts: never Gen 3 before sector 4, never under its first, and more Gen 3 by sector 5", () => {
     const run = newRun(1);
     const share = (sector: number) => {
       let gen3 = 0;
@@ -333,21 +343,19 @@ describe('the depot', () => {
       }
       return gen3 / n;
     };
+    // Gen 3 from sector 4 (DEPOT.topGen, Dec 28, 2026; from sector 2 before).
     expect(share(0)).toBe(0);
-    expect(share(1)).toBeGreaterThan(0);
-    expect(share(4)).toBeGreaterThan(share(1));
-    // Sector 1: Gen 2 at 0.4 against Gen 1's 1, so about 2 in 7 of the weapons first made as Gen 1.
-    let gen2 = 0;
-    let gen1 = 0;
+    expect(share(1)).toBe(0);
+    expect(share(2)).toBe(0);
+    expect(share(3)).toBeGreaterThan(0);
+    expect(share(4)).toBeGreaterThan(share(3));
+    // Sector 2: 1 or 2 of a depot's weapons at Gen 2 (DEPOT.weaponGens, the user's counts of Dec 28, 2026; sector 1 at
+    // 2 in 7 of the weapons first made as Gen 1 before that day, and none now). Their tests: tests/sim/depotGens.test.ts.
     for (let key = 1; key <= 600; key++) {
-      for (const item of openDepot(run, run.behemoth, key, 0).stock) {
-        if (firstGen(item.weapon) !== 1) continue;
-        if (item.gen === 2) gen2++;
-        else gen1++;
-      }
+      const gen2 = openDepot(run, run.behemoth, key, 1).stock.filter((i) => i.gen === 2).length;
+      expect(gen2).toBeGreaterThanOrEqual(1);
+      expect(gen2).toBeLessThanOrEqual(2);
     }
-    expect(gen2 / (gen1 + gen2)).toBeGreaterThan(0.2);
-    expect(gen2 / (gen1 + gen2)).toBeLessThan(0.37);
   });
 
   /** A Class II at a depot with plenty of salvage, its stock what is given. */
@@ -446,7 +454,8 @@ describe('by hand', () => {
     expect(paramValue('gens', q('gens=turret:3,spine:2'))).toEqual({ turret: '3', spine: '2' });
     expect(slot(fit(''), 'turret')).not.toHaveProperty('gen');
     expect(slot(fit('gens=turret:3'), 'turret').gen).toBe(3);
-    expect(slot(fit('gens=turret:2'), 'turret')).not.toHaveProperty('gen');
+    // The railgun comes in Gen 1 to 3 since Dec 28, 2026 (its Gen 2 was its first before).
+    expect(slot(fit('gens=turret:2'), 'turret').gen).toBe(2);
     expect(slot(fit('gens=turret:1'), 'turret')).not.toHaveProperty('gen');
     expect(slot(fit('gens=spine:2'), 'spine')).toMatchObject({ gen: 2, ammo: weaponAt('missileRack', 2).ammo });
     for (const junk of ['gens=turret:4', 'gens=turret:x', 'gens=turret', 'gens=kazoo:3', 'gens=pd:2.5']) expect(fit(junk).hardpoints.some((h) => 'gen' in h), junk).toBe(false);

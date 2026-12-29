@@ -97,20 +97,20 @@ describe('dev console: tweaks', () => {
       tw.set('ENEMIES', 'heavyTank.hp', 200);
       tw.set('WEAPONS', 'heavyCannon.reload', 3);
       tw.set('WEAPONS', 'heavyCannon.projectile.damage', 100);
-      expect(enemyAt('heavyTank', 3).hp).toBe(320);
+      expect(enemyAt('heavyTank', 3).hp).toBe(352);
       expect(enemyAt('heavyTank', 3)).not.toBe(before.tank);
       expect(weaponAt('heavyCannon', 3).reload).toBeGreaterThan(before.gun.reload);
       expect(weaponAt('heavyCannon', 3).reload / 3).toBeCloseTo(before.gun.reload / reload, 2);
       const stepped = enemyWeaponAt(WEAPONS.heavyCannon, 3).projectile;
-      expect(stepped.kind === 'shell' && stepped.damage).toBe(130);
+      expect(stepped.kind === 'shell' && stepped.damage).toBe(143);
       expect(withShell(WEAPONS.heavyCannon, 'ap').reload).toBe(3);
       // What was already made keeps what it was made with.
-      expect(before.tank.hp).toBe(Math.round(hp * 1.6));
+      expect(before.tank.hp).toBe(Math.round(hp * 1.76));
     } finally {
       tw.reset();
     }
     expect(ENEMIES.heavyTank.hp).toBe(hp);
-    expect(enemyAt('heavyTank', 3).hp).toBe(Math.round(hp * 1.6));
+    expect(enemyAt('heavyTank', 3).hp).toBe(Math.round(hp * 1.76));
     expect(weaponAt('heavyCannon', 3).reload).toBe(before.gun.reload);
     const back = enemyWeaponAt(WEAPONS.heavyCannon, 3).projectile;
     expect(back.kind === 'shell' && back.damage).toBe(before.its.projectile.kind === 'shell' && before.its.projectile.damage);

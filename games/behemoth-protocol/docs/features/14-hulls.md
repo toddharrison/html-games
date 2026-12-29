@@ -66,7 +66,7 @@ Four notes from the user's play of the six hulls, built the same day (the hunter
 - **Limits:** the Lance's left face and left shoulder guns sit 6 units apart and their sprites overlap now that both are M. The Skimmer's spine still starts empty. The cupola has no art of its own: it is its weapon's sprite on the roof.
 
 ## The scale: two world units to a metre
-`M3` · `5e4748f` · `playtest: pending` · SPEC §5.0, §10 "Metres", §3.2, §15 "The scale: two world units to a metre (Dec 26)", §16 Q101
+`M3` · `5e4748f` · `playtest: approved` · SPEC §5.0, §10 "Metres", §3.2, §15 "The scale: two world units to a metre (Dec 26)", §16 Q101
 The user (Dec 26, 2026): "update the meters in the HUD scale to be more realistic", and "record the correct size of the behemoth". Until then the game counted ten world units to a metre, which made the Class II 6.4 m long, shorter than the tanks it crushes. Now a world unit is half a metre and a tile (16 units) is 8 m.
 
 **The hulls' sizes** (`length` × `width` in each hull's content file, halved; the spec's table in §5.0 agrees with every one):

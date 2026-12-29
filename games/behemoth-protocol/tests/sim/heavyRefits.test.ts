@@ -88,7 +88,7 @@ describe('generations by sector', () => {
         grades += d.grades.length;
         gen3 += d.grades.filter((g) => g.gen === 3).length;
         weapons += d.stock.length;
-        gen2Weapons += d.stock.filter((i) => (DEPOT_WEAPONS[i.weapon]!.gen ?? 1) > 1).length;
+        gen2Weapons += d.stock.filter((i) => (DEPOT_WEAPONS[i.weapon]!.stockGen ?? 1) > 1).length;
         superTrailers += d.addons.filter((a) => a.addon === 'superTrailer').length;
       }
       return { gen3: gen3 / grades, gen2: gen2Weapons / weapons, superTrailers };

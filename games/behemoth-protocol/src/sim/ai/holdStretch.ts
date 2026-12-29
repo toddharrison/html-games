@@ -8,11 +8,12 @@ import type { Goal } from './nav';
  * A boat made in a stretch of the river's deep water (SPEC §W4, the gunboat; `HoldStretchDef`). It
  * waits where it was put until the hull comes up, then goes down the river beside it, mid-channel,
  * and on after it over the fords and shoals (slowed there by the terrain, `BOATS.shallows`) for as
- * long as it is in the battle; every hull is faster, so it falls behind and is dropped as any unit
- * is. It never goes back up the river but toward a hull stopped for its last stand. While the hull
- * is in the river, or over it on a bridge, it holds where it is: it does not move off for a hull that
- * wades out to it. Its place is worked out from where it is and where the hull is: it keeps no
- * memory, and makes no draw.
+ * long as it is in the battle. On deep water it is a little faster than a hull at cruise, so it
+ * keeps its place beside it; over a bar, or with the hull on its surge, it falls behind, and once
+ * far enough behind the view it is dropped as any unit is. It never goes back up the river but
+ * toward a hull stopped for its last stand. While the hull is in the river, or over it on a bridge,
+ * it holds where it is: it does not move off for a hull that wades out to it. Its place is worked
+ * out from where it is and where the hull is: it keeps no memory, and makes no draw.
  */
 export function holdStretch(e: Enemy, d: HoldStretchDef, w: World, _dt: number): Goal | null {
   const t = w.terrain;

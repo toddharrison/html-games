@@ -21,7 +21,7 @@ import { createDemoWorld, demoClip, prerollDemo } from '../../src/scenes/demo';
 import { battleWorldOptions } from '../../src/sim/battleSetup';
 import { destroyEnemy } from '../../src/sim/enemies';
 import { SIM_DT } from '../../src/sim/loop';
-import { createMonolith, destroyMonolith } from '../../src/sim/monolith';
+import { createMonolith, destroyMonolith, pursuitLead } from '../../src/sim/monolith';
 import { objectiveLost, stepObjective } from '../../src/sim/objective';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
@@ -434,11 +434,50 @@ describe('the find, the hold, and the loss', () => {
     expect(off(mid.aim, bearing(mid, b.x, b.y))).toBeLessThan((S.mono.spread / 2) * RAD);
   });
 
+  it('finds the hull at half again the first distances (Dec 28, 2026): the middle at 377 px, the left at 326, the right at 286; a wall\'s as it was', () => {
+    // A reach of 340 first (the middle at 252, the left at 218, the right at 190), twice it (680: 503, 435, 381), then a quarter off that.
+    expect(S.mono.reach).toBe(510);
+    expect(S.mono.find.map((f) => Math.round(f * S.mono.reach))).toEqual([326, 377, 286]);
+    // A wall's: 255 and 0.7 of it, 178, unchanged.
+    expect([S.wall.reach, S.wall.find]).toEqual([255, 0.7]);
+    // Held across the line at 377 straight ahead of the middle lamp, and kept to 0.1 of the reach (51 px) past it.
+    for (const [ahead, is] of [[372, true], [382, false]] as const) {
+      const { w, s, mid } = held(ahead);
+      s.step(w);
+      expect(mid.held, `${ahead} px`).toBe(is);
+    }
+    const { w, s, mid, b } = held(372);
+    s.step(w);
+    b.x = mid.x + 423;
+    s.step(w);
+    expect(mid.held).toBe(true);
+    b.x = mid.x + 433;
+    s.step(w);
+    expect(mid.held).toBe(false);
+  });
+
+  it('a Class II run out to the lead\'s ceiling is let go by the left and right beams, which search; the middle keeps it', () => {
+    const { w, s, b } = held(100);
+    s.step(w);
+    expect(s.lamps.every((l) => l.held)).toBe(true);
+    // The prow at the ceiling behind the hull's rear, the hull on the field's middle line.
+    const m = w.monolith!;
+    const behind = b.x - (m.x + pursuitLead(w)!);
+    m.x = b.x - behind - m.ceiling;
+    s.step(w);
+    expect(s.lamps.map((l) => [l.key, l.held])).toEqual([
+      ['search:mono:0', false],
+      ['search:mono:1', true],
+      ['search:mono:2', false],
+    ]);
+  });
+
   it('as the Monolith closes the middle beam finds the hull first, then the left, then the right', () => {
     const { w, s, b } = held(S.mono.reach);
     const found: string[] = [];
+    // Closing at 45 px a second from the reach (30 from 340, 60 from 680, before), to 150 px.
     follow(w, s, 8, () => {
-      b.x -= 30 * SIM_DT;
+      b.x -= 45 * SIM_DT;
       for (const l of s.lamps) if (l.held && !found.includes(l.key)) found.push(l.key);
     });
     expect(found).toEqual(['search:mono:1', 'search:mono:0', 'search:mono:2']);

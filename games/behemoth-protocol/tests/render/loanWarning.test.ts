@@ -157,7 +157,8 @@ describe('it fits the screen', () => {
           }
           // A button holds its label and its price whole (the depot's button: 3 px inside each side).
           for (const b of l.buttons) expect(charsIn(b.w - 6)).toBeGreaterThanOrEqual(b.label.length + (b.right ? 1 + b.right.length : 0));
-          expect(l.buttons.map((b) => b.label)).toEqual(['Keep it', 'Hand it back', 'Stay']);
+          // The three answers in their order (the user, Dec 28, 2026: "instead of "stay", "stay in depot"").
+          expect(l.buttons.map((b) => [b.choice, b.label])).toEqual([['keep', 'Keep it'], ['handBack', 'Hand it back'], ['stay', 'Stay in depot']]);
           expect(l.buttons[0]!.enabled).toBe(words.canKeep);
         }
       }
@@ -201,7 +202,7 @@ describe('the depot screen', () => {
     vi.mocked(enterNode).mockClear();
   });
 
-  it('a roll-out opens the warning on Stay and the hull does not leave; a second roll-out does nothing, nor does Undo', () => {
+  it('a roll-out opens the warning on Stay in depot and the hull does not leave; a second roll-out does nothing, nor does Undo', () => {
     const d = depot(spent(PASSED));
     const before = d.ctx.run;
     d.history = [PASSED];
@@ -225,7 +226,7 @@ describe('the depot screen', () => {
     expect(enterNode).not.toHaveBeenCalled();
   });
 
-  it('Stay closes it with the run and the depot untouched, the lent weapon’s mount selected', () => {
+  it('Stay in depot closes it with the run and the depot untouched, the lent weapon’s mount selected', () => {
     const run = spent(PASSED);
     const copy = structuredClone(run);
     const d = depot(run);

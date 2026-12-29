@@ -76,6 +76,20 @@ function bought(p: DefenderPost): [EnemyId, Gen][] {
 const forces = (doctrine: DoctrineId, threat = 12): Forces => battleForces(threat, doctrine, 'temperate', null);
 
 describe('a unit at a generation (enemyAt, enemyWeaponAt)', () => {
+  it('the figures: hit points and damage a tenth over those before Dec 28, 2026; threat and salvage follow the hit points', () => {
+    // Before: hit points, threat, and salvage [1, 1.3, 1.6], damage [1, 1.15, 1.3].
+    expect(ENEMY_GENS.hp).toEqual([1, 1.43, 1.76]);
+    expect(ENEMY_GENS.damage).toEqual([1, 1.265, 1.43]);
+    expect(ENEMY_GENS.threat).toEqual(ENEMY_GENS.hp);
+    expect(ENEMY_GENS.salvage).toEqual(ENEMY_GENS.hp);
+    // A light tank, a missile launcher, and a spider walker (39 / 48, 23 / 29, 72 / 88 before); salvage 5 / 7 / 8 and threat 1.5 / 2 / 2.5 before.
+    expect([1, 2, 3].map((g) => enemyAt('lightTank', g as Gen).hp)).toEqual([30, 43, 53]);
+    expect([1, 2, 3].map((g) => enemyAt('missileLauncher', g as Gen).hp)).toEqual([18, 26, 32]);
+    expect([1, 2, 3].map((g) => enemyAt('spiderWalker', g as Gen).hp)).toEqual([55, 79, 97]);
+    expect([1, 2, 3].map((g) => enemyAt('lightTank', g as Gen).salvage)).toEqual([5, 7, 9]);
+    expect([1, 2, 3].map((g) => enemyAt('missileLauncher', g as Gen).threat)).toEqual([1.5, 2.25, 2.75]);
+  });
+
   it('is the table’s own object at Gen 1; above it hit points, threat, and salvage stepped and nothing else, the same object each time', () => {
     for (const id of Object.keys(ENEMIES) as EnemyId[]) {
       const base = ENEMIES[id];
@@ -101,13 +115,15 @@ describe('a unit at a generation (enemyAt, enemyWeaponAt)', () => {
   });
 
   it('rounds threat up to the roster’s quarter, so a higher generation always costs more than the one below', () => {
-    expect([1, 2, 3].map((g) => enemyAt('lightTank', g as Gen).threat)).toEqual([1, 1.5, 1.75]);
-    expect([1, 2, 3].map((g) => enemyAt('heavyTank', g as Gen).threat)).toEqual([2, 2.75, 3.25]);
-    // 2.5 × 1.6 lands on 4: it stays 4.
-    expect(enemyAt('spiderWalker', 3).threat).toBe(4);
-    expect(enemyAt('skiTroops', 2).threat).toBe(1.75);
-    expect([1, 2, 3].map((g) => enemyAt('heavyTank', g as Gen).hp)).toEqual([90, 117, 144]);
-    expect([1, 2, 3].map((g) => enemyAt('heavyTank', g as Gen).salvage)).toEqual([12, 16, 19]);
+    // Since Dec 28, 2026 (1.75; 2.75 and 3.25; 1.75 before).
+    expect([1, 2, 3].map((g) => enemyAt('lightTank', g as Gen).threat)).toEqual([1, 1.5, 2]);
+    expect([1, 2, 3].map((g) => enemyAt('heavyTank', g as Gen).threat)).toEqual([2, 3, 3.75]);
+    // 1.25 × 1.43 is 1.79: up to 2 (1.25 × 1.3 went up to 1.75); 2.5 × 1.76 is 4.4: up to 4.5.
+    expect(enemyAt('skiTroops', 2).threat).toBe(2);
+    expect(enemyAt('spiderWalker', 3).threat).toBe(4.5);
+    // A tenth stronger since Dec 28, 2026 (117 and 144 before).
+    expect([1, 2, 3].map((g) => enemyAt('heavyTank', g as Gen).hp)).toEqual([90, 129, 158]);
+    expect([1, 2, 3].map((g) => enemyAt('heavyTank', g as Gen).salvage)).toEqual([12, 17, 21]);
     for (const id of Object.keys(ENEMIES) as EnemyId[]) {
       if (ENEMIES[id].threat === 0) continue;
       expect(enemyAt(id, 2).threat, id).toBeGreaterThan(enemyAt(id, 1).threat);
@@ -115,16 +131,18 @@ describe('a unit at a generation (enemyAt, enemyWeaponAt)', () => {
     }
   });
 
-  it('steps a weapon’s damage by 1.15 and 1.3 through scaleDamage, cached; at Gen 1 the weapon itself', () => {
+  it('steps a weapon’s damage by 1.265 and 1.43 through scaleDamage, cached; at Gen 1 the weapon itself', () => {
     for (const id of ['heavyTankGun', 'siegeCannon', 'scorcherFlamer', 'towerLaser', 'rifle'] as const) {
       const w = WEAPONS[id];
       expect(enemyWeaponAt(w, 1)).toBe(w);
-      expect(enemyWeaponAt(w, 2)).toEqual(scaleDamage(w, 1.15));
-      expect(enemyWeaponAt(w, 3)).toEqual(scaleDamage(w, 1.3));
+      expect(enemyWeaponAt(w, 2)).toEqual(scaleDamage(w, 1.265));
+      expect(enemyWeaponAt(w, 3)).toEqual(scaleDamage(w, 1.43));
       expect(enemyWeaponAt(w, 2)).toBe(enemyWeaponAt(w, 2));
     }
     const p = (gen: Gen) => enemyWeaponAt(WEAPONS.heavyTankGun, gen).projectile as { damage: number };
-    expect(p(2).damage).toBeCloseTo((WEAPONS.heavyTankGun.projectile as { damage: number }).damage * 1.15, 1);
+    expect(p(2).damage).toBeCloseTo((WEAPONS.heavyTankGun.projectile as { damage: number }).damage * 1.265, 1);
+    // The heavy tank's gun, 12: 15.2 and 17.2 (13.8 and 15.6 before Dec 28, 2026).
+    expect([p(2).damage, p(3).damage]).toEqual([15.2, 17.2]);
   });
 });
 
@@ -136,14 +154,14 @@ describe('a unit made at a generation', () => {
     const e = spawnEnemy(w, 'siegeTank', b.x + 200, b.y, 2);
     const def = enemyAt('siegeTank', 2);
     expect(e.def).toBe(def);
-    expect(e.hp).toBe(Math.round(360 * 1.3));
+    expect(e.hp).toBe(Math.round(360 * 1.43));
     expect(e.weapon).toBe(enemyWeaponAt(WEAPONS.siegeCannon, 2));
     expect(e.guns.length).toBeGreaterThan(0);
     for (const g of e.guns) expect(g.weapon).toBe(enemyWeaponAt(WEAPONS[g.def.weapon], 2));
     expect(liveThreat(w)).toBe(def.threat);
     const salvage = w.stats.salvage;
     destroyEnemy(w, e, 'shot');
-    expect(w.stats.salvage - salvage).toBe(Math.round(45 * 1.3));
+    expect(w.stats.salvage - salvage).toBe(Math.round(45 * 1.43));
   });
 
   it('one purchase, one generation: a regiment’s riflemen, a jump pair, and an APC’s riders and teams are all of the purchase’s', () => {
@@ -237,7 +255,7 @@ describe('the roll (rollGen) and the odds', () => {
   it('steps down to the highest generation the room can pay, Gen 1 at worst', () => {
     const forced = (force: Gen) => ({ sector: 1, force });
     expect(rollGen(forced(3), 'lightTank', 2)).toBe(3);
-    expect(rollGen(forced(3), 'lightTank', 1.75)).toBe(3);
+    expect(rollGen(forced(3), 'lightTank', 1.75)).toBe(2);
     expect(rollGen(forced(3), 'lightTank', 1.6)).toBe(2);
     expect(rollGen(forced(3), 'lightTank', 1.4)).toBe(1);
     expect(rollGen(forced(3), 'lightTank', 0.5)).toBe(1);
@@ -292,7 +310,7 @@ describe('the budget', () => {
     };
     const three = wave(5, 3);
     expect(three.unit.def.gen).toBe(3);
-    expect(three.left).toBe(5 - 1.75);
+    expect(three.left).toBe(5 - 2);
     const down = wave(1.6, 3);
     expect(down.unit.def.gen).toBe(2);
     expect(down.left).toBeCloseTo(0.1, 9);
@@ -442,7 +460,7 @@ describe('by hand', () => {
     w.encounter.off = true;
     const tank = devSpawn(w, 'heavyTank', 'near', 3)!;
     expect(tank.def).toBe(enemyAt('heavyTank', 3));
-    expect(tank.hp).toBe(144);
+    expect(tank.hp).toBe(158);
     expect(devSpawn(w, 'lightTank', 'near')!.def).toBe(ENEMIES.lightTank);
     const from = w.enemies.length;
     devSpawn(w, 'infantryRegiment', 'near', 2);
@@ -482,6 +500,8 @@ describe('a unit named at its generation (enemyName)', () => {
 
 describe('a unit’s point defence at its generation', () => {
   it('reloads in 1/1.15 of its weapon’s reload at Gen 2 and 1/1.3 at Gen 3, at Gen 1 in its weapon’s; its odds the same', () => {
+    // Its own figures, not the damage's: the damage went up a tenth on Dec 28, 2026 and the rate stayed.
+    expect(ENEMY_GENS.pdRate).toEqual([1, 1.15, 1.3]);
     for (const id of ['hauler', 'spiderWalker', 'apc'] as EnemyId[]) {
       const weapon = WEAPONS[ENEMIES[id].pointDefense!];
       for (const gen of GENS) {
@@ -493,7 +513,7 @@ describe('a unit’s point defence at its generation', () => {
         w.projectiles.push({ ...({} as Projectile), id: 9000, owner: 'player', weapon: WEAPONS.heavyCannon, kind: 'shell', alive: true, x: e.x - 40, y: e.y, vx: 300, vy: 0, traveled: 0, fuse: 400 });
         stepEnemyPointDefense(w, 1 / 60);
         expect(w.events.some((ev) => ev.type === 'intercept'), `${id} Gen ${gen} fired`).toBe(true);
-        expect(e.ai.pdReload, `${id} Gen ${gen}`).toBeCloseTo(weapon.reload / ENEMY_GENS.damage[gen - 1]!, 3);
+        expect(e.ai.pdReload, `${id} Gen ${gen}`).toBeCloseTo(weapon.reload / [1, 1.15, 1.3][gen - 1]!, 3);
       }
       expect(enemyWeaponAt(weapon, 1)).toBe(weapon);
       const three = enemyWeaponAt(weapon, 3);
@@ -522,7 +542,7 @@ describe('a post buying beside its own (buyBeside)', () => {
     });
     try {
       const fresh = await import('../../src/sim/encounter');
-      // A laser tower at Gen 3 costs 5, more than any share of this threat (6 × 0.45 to 0.7), and the roll gives Gen 3 anyway.
+      // A laser tower at Gen 3 costs 5.5, more than any share of this threat (6 × 0.45 to 0.7), and the roll gives Gen 3 anyway.
       const f = { ...fresh.battleForces(6, 'combined', 'temperate', null), mix: { lightTank: 1, laserTower: 1 } as Partial<Record<EnemyId, number>>, gens: { sector: 5, force: 3 as Gen } };
       const posts = fresh.planDefenders(1, f, 0, 4000);
       // The tower bought at Gen 3 all the same, every unit of its post given up for it, and the walk stopped there.

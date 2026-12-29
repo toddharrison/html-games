@@ -207,16 +207,29 @@ describe('the gunboat: the unit', () => {
     expect(RECOGNITION.find((g) => g.kinds.includes('gunboat'))).toBe(RECOGNITION.find((g) => g.kinds.includes('patrolBoat')));
   });
 
-  it('its gun reaches a hull on its lane from mid-channel with room to spare, and it is slower than every hull at cruise', () => {
+  it('its gun reaches a hull on its lane from mid-channel with room to spare', () => {
     // The lane is at most 6.5 rows off the near bank, the bank strip one row, the channel at most four.
     const gun = WEAPONS[BOAT.weapon!].projectile!;
     expect(gun.kind === 'shell' && gun.maxRange >= BOAT.fireRange).toBe(true);
     expect(BOAT.fireRange).toBeGreaterThan((6.5 + 1 + 2) * TS + 40);
+  });
+
+  it("its speed is six tenths of the hull's top under its cap: on deep water faster than every hull at cruise and slower than flat out; on shallows half that, between the hull's slowest and its cruise", () => {
+    // The user, Dec 28, 2026: "gunboat: increase base speed by 50%, adjust shallows accordingly" (0.4 before).
+    expect(BOAT.boat!.pace).toBe(0.6);
     for (const hull of HULLS) {
-      const speed = Math.min(BOAT.maxSpeed, BOAT.boat!.pace * CHASSIS[hull].speed.top);
-      expect(speed, hull).toBeLessThan(CHASSIS[hull].speed.cruise * 0.85);
-      expect(speed, hull).toBeGreaterThan(CHASSIS[hull].speed.cruise * 0.5);
-      expect(speed, hull).toBeLessThan(BOAT.maxSpeed);
+      const { min, cruise, top } = CHASSIS[hull].speed;
+      const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: ROWS, behemoth: newRun(1, hull).behemoth });
+      const deep = boatSpeed(w, spawnEnemy(w, 'gunboat', w.behemoth.x + 200, w.behemoth.y));
+      expect(deep, hull).toBeCloseTo(0.6 * top, 9);
+      expect(deep, hull).toBeLessThan(BOAT.maxSpeed);
+      // So it is no longer passed at cruise on deep water: a hull draws away from it only on its surge.
+      expect(deep, hull).toBeGreaterThan(cruise);
+      expect(deep, hull).toBeLessThan(top);
+      // Over a bar it falls behind a hull at cruise, and still keeps ahead of one braked to its slowest.
+      const shallows = deep * BOATS.shallows;
+      expect(shallows, hull).toBeGreaterThan(min);
+      expect(shallows, hull).toBeLessThan(cruise);
     }
   });
 });
@@ -354,8 +367,10 @@ describe('the gunboat is met ahead and left behind', () => {
     // It goes over the shallows at their pace, not held up short of them: most that went past the end of their stretch came near half its speed there.
     expect(past.filter((life) => life.fastOnBar > BOATS.shallows * 0.9).length).toBeGreaterThan(past.length / 2);
     expect(lives.filter((life) => life.fastOnDeep > 0.95).length).toBeGreaterThan(lives.length / 2);
-    // Beside a hull at cruise on its lane none is in the battle long enough to come off a crossover's bar into the next stretch:
-    // it is held while the hull is on the bridge and dropped astern on the ford. A whole crossing is the shallows' own test below.
+    // Beside a hull at cruise on its lane it keeps up on deep water (six tenths of the hull's top, a little over its cruise), so
+    // most come off a bar into the next stretch (the user, Dec 28, 2026: half again as fast; at four tenths none did). Each
+    // bar takes it seconds, as half its speed does. A whole crossing beside each hull is the shallows' own test below.
+    expect(lives.filter((life) => life.bars.length > 0).length).toBeGreaterThan(lives.length / 2);
     for (const life of lives) for (const bar of life.bars) expect(bar, life.name).toBeGreaterThan(0.5);
   });
 
@@ -445,13 +460,16 @@ describe('the gunboat is met ahead and left behind', () => {
 
 describe('the gunboat on the shallows: half its speed over a ford or a shoal, its full speed on deep water', () => {
   /**
-   * One river Assault with this hull, two gunboats waiting in the deep water just short of the first
-   * shoal ahead and of the first crossover's first ford. The hull comes up at cruise and brakes to
-   * its slowest as it reaches them (slower than a gunboat on deep water, faster than one on the
-   * shallows), on its lane over the bridge. From how far each moves from one step to the next, the
-   * fastest each went on its bar and on deep water, as a share of its speed beside this hull; and
-   * the furthest one moved while the hull's middle was on the bridge's deck, from where it was as the
-   * hull came onto it.
+   * One river Assault with this hull, and two gunboats in the deep water five columns short of the
+   * first shoal ahead and of the first crossover's first ford, each put there as the hull's middle comes
+   * level with it, so its place (`lead` ahead of that middle) is ahead of it and it goes after it. The
+   * hull comes up at cruise and brakes to its slowest as it reaches them, on its lane over the bridge:
+   * a gunboat on deep water or on the shallows is faster than the hull at its slowest (its speed is
+   * six tenths of the hull's top), so one waiting there for the hull would only keep its place beside
+   * it, and never show its speed. From how far each moves from one step to the next, the
+   * fastest each went on its bar and on deep water before and after, as a share of its speed beside
+   * this hull; and the furthest one moved while the hull's middle was on the bridge's deck, from where
+   * it was as the hull came onto it, beside how far the way it had on then could carry it.
    */
   function crossing(hull: ChassisId) {
     const w = river(1, 'temperate', { behemoth: newRun(1, hull).behemoth });
@@ -467,28 +485,37 @@ describe('the gunboat on the shallows: half its speed over a ford or a shoal, it
       const [first, end] = bars[kind];
       let c = first - 1;
       while (!stretchAt(t, c)) c--;
-      return { kind, first, end, e: devSpawnAt(w, c - 2), bar: 0, deep: 0, held: null as { x: number; y: number } | null, drift: 0 };
+      // Five columns of deep water short of it: room to come up to its full speed beside the fastest hull.
+      expect(stretchAt(t, c - 5), kind).toEqual(stretchAt(t, c));
+      return { kind, first, end, at: c - 5, e: null as Enemy | null, bar: 0, deep: 0, held: null as { x: number; y: number; way: number } | null, drift: 0, carry: 0 };
     });
-    const top = boatSpeed(w, boats[0]!.e);
-    for (let i = 0; i < 60 * 240 && boats.some((g) => w.enemies.includes(g.e) && g.e.x < g.end * TS); i++) {
-      const was = boats.map((g) => ({ x: g.e.x, y: g.e.y, pace: t.speedAt(g.e.x, g.e.y, 'deepDraft') }));
-      const near = boats.some((g) => w.enemies.includes(g.e) && g.e.x - b.x < 20 * TS && g.e.x < g.end * TS);
+    // Still to come, or alive and short of 4 columns past its bar.
+    const going = (g: (typeof boats)[number]) => !g.e || (w.enemies.includes(g.e) && g.e.x < (g.end + 4) * TS);
+    for (let i = 0; i < 60 * 240 && boats.some(going); i++) {
+      for (const g of boats) if (!g.e && b.x >= (g.at + 0.5) * TS) g.e = devSpawnAt(w, g.at);
+      const was = boats.map((g) => g.e && { x: g.e.x, y: g.e.y, way: Math.hypot(g.e.vx, g.e.vy), pace: t.speedAt(g.e.x, g.e.y, 'deepDraft') });
+      const near = boats.some((g) => going(g) && (g.e?.x ?? (g.at + 0.5) * TS) - b.x < 20 * TS);
       drive(w, near ? -1 : 0);
       w.events.length = 0;
       const onDeck = t.speedAt(b.x, b.y, 'shallowDraft') > 0;
       boats.forEach((g, k) => {
-        if (!w.enemies.includes(g.e)) return;
-        const from = was[k]!;
+        const from = was[k];
+        if (!g.e || !from || !w.enemies.includes(g.e)) return;
         const pace = t.speedAt(g.e.x, g.e.y, 'deepDraft');
-        const share = Math.hypot(g.e.x - from.x, g.e.y - from.y) / SIM_DT / top;
+        const share = Math.hypot(g.e.x - from.x, g.e.y - from.y) / SIM_DT / boatSpeed(w, g.e);
         const c = col(g.e.x);
         if (from.pace < 1 && pace < 1 && c >= g.first && c < g.end) g.bar = Math.max(g.bar, share);
         if (from.pace === 1 && pace === 1) g.deep = Math.max(g.deep, share);
         g.held = onDeck ? (g.held ?? from) : null;
-        if (g.held) g.drift = Math.max(g.drift, Math.hypot(g.e.x - g.held.x, g.e.y - g.held.y));
+        if (g.held) {
+          g.drift = Math.max(g.drift, Math.hypot(g.e.x - g.held.x, g.e.y - g.held.y));
+          // Slowing at its acceleration from the way it had on, a step's worth over.
+          g.carry = Math.max(g.carry, g.held.way ** 2 / (2 * g.e.def.accel) + g.held.way * SIM_DT);
+        }
       });
     }
-    return { top, slide: slide(w, boats[0]!.e), boats: boats.map((g) => ({ kind: g.kind, bar: g.bar, deep: g.deep, past: g.e.x >= g.end * TS, drift: g.drift })) };
+    const e = boats[0]!.e!;
+    return { top: boatSpeed(w, e), slide: slide(w, e), boats: boats.map((g) => ({ kind: g.kind, bar: g.bar, deep: g.deep, past: !!g.e && g.e.x >= g.end * TS, drift: g.drift, carry: g.carry })) };
   }
 
   it('beside each hull: no faster than half its speed on a ford and on a shoal, and up to its full speed on deep water before and after; it goes on past the shoal', LONG, () => {
@@ -505,7 +532,7 @@ describe('the gunboat on the shallows: half its speed over a ford or a shoal, it
         expect(g.deep, at).toBeGreaterThan(0.95);
       }
       // While the hull's middle was on the bridge's deck over the river it held where it was: it only lost the way it had on.
-      for (const g of r.boats) expect(g.drift, `${hull} by a ${g.kind}`).toBeLessThan(TS);
+      for (const g of r.boats) expect(g.drift, `${hull} by a ${g.kind}`).toBeLessThanOrEqual(Math.max(TS, g.carry));
     }
   });
 });

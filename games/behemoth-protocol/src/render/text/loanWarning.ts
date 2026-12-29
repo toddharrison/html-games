@@ -119,7 +119,7 @@ export function warningLayout(w: LoanWarning, width: number, height: number, hin
   };
   row(w.title, PAL.glow, GAP);
   w.lines.forEach((line, i) => row(line, PAL.hudText, i === w.lines.length - 1 ? GAP + 2 : 1));
-  const labels: Record<WarningChoice, [string, string]> = { keep: ['Keep it', w.price], handBack: ['Hand it back', ''], stay: ['Stay', ''] };
+  const labels: Record<WarningChoice, [string, string]> = { keep: ['Keep it', w.price], handBack: ['Hand it back', ''], stay: ['Stay in depot', ''] };
   let bx = x + PAD;
   const buttons = WARNING_CHOICES.map((choice): WarningButton => {
     const [label, right] = labels[choice];

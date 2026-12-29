@@ -39,7 +39,7 @@ export function enemyAt(id: EnemyId, gen?: Gen): EnemyDef {
     def = {
       ...base,
       hp: Math.max(1, Math.round(base.hp * ENEMY_GENS.hp[i]!)),
-      // Up to the quarter; the small allowance keeps a product that lands on a quarter (2.5 × 1.6) from rounding past it.
+      // Up to the quarter; the small allowance keeps a product that lands on a quarter (2.5 × 1.6 under the first figures) from rounding past it.
       threat: Math.ceil(base.threat * ENEMY_GENS.threat[i]! * 4 - 1e-9) / 4,
       salvage: Math.round(base.salvage * ENEMY_GENS.salvage[i]!),
       gen,
@@ -68,15 +68,17 @@ let armed = new WeakMap<WeaponDef, WeaponDef[]>();
 /**
  * The weapon a unit of `gen` fires: at Gen 1 the weapon itself; above it every figure of its harm stepped
  * (`scaleDamage`), the same object every time. Point defence has no harm of its own and fires faster in
- * its place, as the hull's does (`weaponAt`): its reload divided by the generation's damage factor, held
- * to a thousandth of a second.
+ * its place, as the hull's does (`weaponAt`): its reload divided by the generation's `pdRate`, held to a
+ * thousandth of a second.
  */
 export function enemyWeaponAt(weapon: WeaponDef, gen: Gen): WeaponDef {
   if (gen <= 1) return weapon;
   let byGen = armed.get(weapon);
   if (!byGen) armed.set(weapon, (byGen = []));
-  const f = ENEMY_GENS.damage[gen - 1]!;
-  return (byGen[gen] ??= weapon.projectile.kind === 'intercept' ? { ...weapon, reload: Math.round((weapon.reload / f) * 1000) / 1000 } : scaleDamage(weapon, f));
+  return (byGen[gen] ??=
+    weapon.projectile.kind === 'intercept'
+      ? { ...weapon, reload: Math.round((weapon.reload / ENEMY_GENS.pdRate[gen - 1]!) * 1000) / 1000 }
+      : scaleDamage(weapon, ENEMY_GENS.damage[gen - 1]!));
 }
 
 /** The weight a sector's odds put on a generation (`ENEMY_GENS.odds`; sector 1 and up, the last row for every sector past it). */

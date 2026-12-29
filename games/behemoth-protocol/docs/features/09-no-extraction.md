@@ -3,7 +3,7 @@
 Part of FEATURES; the index, the tag line, and the rules are in [FEATURES.md](../FEATURES.md).
 
 ## No extraction
-`M3` · `5db8ed2` · `playtest: pending` · SPEC §3.2, §15 "No extraction (Dec 15)", §16 Q65
+`M3` · `5db8ed2` · `playtest: approved` · SPEC §3.2, §15 "No extraction (Dec 15)", §16 Q65
 
 The user (Dec 15, 2026): an endless mode that starts easy and ramps up forever on one map, its score the distance plus the kills plus a bonus for the final blast's kills, one best kept apart from the top runs; supply lines, a fourth entry in the Directive list, locked behind a deed. Built in three parts the same day (the sim, the setup, the play).
 
@@ -81,7 +81,7 @@ A typical Class II score is 71% distance, 20% kills, 9% the blast. Nothing was t
 - **Limits:** one biome and one weather a run, an Assault's field only (no walls, convoys, trains, or Monolith); `?threat=`, `?doctrine=`, `?mix=`, `?mode=`, and `?approach=` don't apply to it. One best, not one a hull. The title's preview never shows an endless run. The bench plays the standard bot and the stock fit only.
 
 ## No extraction scores salvage
-`M3` · `a424014` · `playtest: pending` · SPEC §3.2, §15 "No extraction scores salvage (Dec 19)", §16 Q76
+`M3` · `a424014` · `playtest: approved` · SPEC §3.2, §15 "No extraction scores salvage (Dec 19)", §16 Q76
 
 The user (Dec 19, 2026): "no extraction mode should count salvage instead of kills for score, added to the distance and the bonus for the last stand". Built the same day.
 
@@ -143,7 +143,7 @@ The user (Dec 22, 2026): "using behemoths that survive their runs in the no-extr
 - **Limits:** no way to dismiss or rename one; no best of their own (a survivor's run competes for the one Endless best); never offered for a Directive run; the run summary says nothing about the machine being kept (a line under the verdict would move the rule and both columns down).
 
 ## No extraction ramps five times faster
-`M3` · `6f9e70d` · `playtest: pending` · SPEC §3.2 "The ramp", §15 "No extraction ramps five times faster (Dec 22)", §16 Q65
+`M3` · `6f9e70d` · `playtest: approved` · SPEC §3.2 "The ramp", §15 "No extraction ramps five times faster (Dec 22)", §16 Q65
 
 The user (Dec 22, 2026), after playing 0.33.0: "let's make the endless mode (no extraction) escallate 5 times faster, not the speed of refresh lines, just the difficulty"; then, a few minutes later: "the number of encounter generations can be increased per supply line for the higher difficult". Built the same day.
 

@@ -335,9 +335,10 @@ export interface EnemyDef {
  * `EnemyDef.mobility` says the same to the terrain ('shallowDraft', 'deepDraft': the two must
  * agree). Its top speed is `pace` × the hull's own rated
  * top speed (`ChassisDef.speed.top`, undamaged), and never more than its `EnemyDef.maxSpeed`: over 1
- * it keeps up with whichever hull it meets (the patrol boat), and under about a half it is slower
- * than that hull at cruise, so it is passed (the gunboat; every hull's cruise is 0.55 to 0.57 of its
- * top speed). Sunk in deep water it leaves no wreck (`goesDown`).
+ * it keeps up with whichever hull it meets, flat out too (the patrol boat); between about 0.57 and
+ * 1 it keeps up with that hull at cruise and is outrun only on its surge (the gunboat's 0.6; every
+ * hull's cruise is 0.55 to 0.57 of its top speed); under that it is passed at cruise. Sunk in deep
+ * water it leaves no wreck (`goesDown`).
  */
 export interface BoatDef {
   draft: 'shallow' | 'deep';
@@ -1725,8 +1726,9 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   gunboat: {
     // The second boat (SPEC §W4, the roster's own; the river's section 3, Dec 25, 2026): a bunker on
     // the water. It waits in a stretch of the deep channel ahead, is met there, fires into the flank
-    // that faces the river as the hull comes on and goes by, and follows it down the river, slowed
-    // over the fords and shoals (the user, Dec 26, 2026), until it is left behind (`holdStretch`).
+    // that faces the river as the hull comes on, and follows it down the river, slowed over the fords
+    // and shoals (the user, Dec 26, 2026), until it is left behind (`holdStretch`): a hull at cruise
+    // keeps it beside it on deep water and draws away over a bar or on its surge.
     // About a heavy tank's strength, with the heavy tank's armor, gun, price, and salvage, a little
     // tougher; a medium obstacle to a hull that wades out to it, as a heavy tank is. It does not dodge and does not move off. Every number provisional (the
     // bench prices it in the river's section 5).
@@ -1743,24 +1745,26 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     mobility: 'deepDraft',
     canHide: false,
     // The most it ever does: its speed is a share of the hull's own top speed (`boat.pace`), which
-    // this is above beside every hull there is (the Skimmer's 86 gives it 34.4).
-    maxSpeed: 36,
+    // this is above beside every hull there is (the Skimmer's 86 gives it 51.6).
+    maxSpeed: 54,
     accel: 20,
     turretDegPerSec: 70,
     // The heavy tank's gun: it reaches the lane from mid-channel (120 to 150 off) with room to spare.
     weapon: 'heavyTankGun',
     fireRange: 230,
     aimTime: 0.7,
-    // Its place is level with the hull's forward half, so as it drops back its fire stays on the flank.
+    // Its place is level with the hull's forward half, so beside it, and as it drops back, its fire stays on the flank.
     behavior: holdStretch({ rearInset: 0, lead: 60 }),
     spawn: 'water',
     threat: 2,
     salvage: 12,
     callout: { text: 'Gunboats\nSlow in the shallows. Outrun them or sink them.', per: 'first' },
-    // Four tenths of the hull's top speed, about 0.7 of its cruise: every hull at cruise draws away
-    // from it. It opens fire once it bears 50° off the hull's bow (the flank's arc begins at 45°): for a
-    // hull on its lane that is the hull's middle within about 100 of level with it.
-    boat: { draft: 'deep', pace: 0.4, abaft: 50 },
+    // Six tenths of the hull's top speed (the user, Dec 28, 2026: "gunboat: increase base speed by
+    // 50%", from four tenths), a little over its cruise: on deep water a hull at cruise does not draw
+    // away from it, one on its surge does; over shallows it goes at half that (`BOATS.shallows`), under
+    // the hull's cruise. It opens fire once it bears 50° off the hull's bow (the flank's arc begins at
+    // 45°): for a hull on its lane that is the hull's middle within about 100 of level with it.
+    boat: { draft: 'deep', pace: 0.6, abaft: 50 },
   },
   hedgehog: {
     // A low, wide, slow hull ringed with small guns (the user, Dec 25, 2026: "slow, tough and bristling

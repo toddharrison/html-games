@@ -7,16 +7,22 @@ import type { WeaponId } from './weapons';
 /**
  * How far into a run goods turn up (user's call, Nov 2026: "generations of things offered should
  * increase gradually as you move to later sectors"). Everything a depot sells has a generation:
- * a core component's grade is its own, and weapons, add-ons, and modules are Gen 1 unless they say
- * otherwise. A depot multiplies each item's `weight` by its sector's odds for that generation
- * (`DEPOT.genOdds`), so the better kit is rare or absent early and common late.
+ * a core component's grade is its own, and add-ons and modules are Gen 1 unless they say otherwise.
+ * A depot multiplies each item's `weight` by its sector's odds for that generation (`DEPOT.genOdds`;
+ * a weapon's `stockGen`), so the better kit is rare or absent early and common late. A weapon's own
+ * generation is the sector's counts (`DEPOT.weaponGens`), and the armor's grade goes no higher than
+ * the sector's `DEPOT.topGen` (sim/depot.ts `openDepot`).
  */
 export interface DepotWeapon {
   price: number;
   /** Relative odds of turning up in a depot's stock. */
   weight: number;
-  /** Its generation, for the sector's odds; missing = 1. */
-  gen?: Gen;
+  /**
+   * The generation whose sector odds (`DEPOT.genOdds`) its stock weight is multiplied by; missing = 1. Not
+   * its generation (every weapon is Gen 1 to 3, `content/weaponGens.ts`): the five unique types were sold as
+   * Gen 2 until Dec 28, 2026, and keep Gen 2's odds so which weapons a depot stocks did not move.
+   */
+  stockGen?: Gen;
   /** Munitions: salvage per round when rearming. */
   roundPrice?: number;
 }
@@ -24,7 +30,7 @@ export interface DepotWeapon {
 /** What depots sell. Installed weapons come with a full load of ammo. */
 export const DEPOT_WEAPONS: Partial<Record<WeaponId, DepotWeapon>> = {
   heavyCannon: { price: 160, weight: 2 },
-  titanCannon: { price: 250, weight: 2, gen: 2 },
+  titanCannon: { price: 250, weight: 2, stockGen: 2 },
   siegeHowitzer: { price: 200, weight: 2, roundPrice: 4 },
   autocannon: { price: 100, weight: 3 },
   rotaryGun: { price: 110, weight: 3 },
@@ -37,15 +43,15 @@ export const DEPOT_WEAPONS: Partial<Record<WeaponId, DepotWeapon>> = {
   pdGuns: { price: 70, weight: 3 },
   pulseLaser: { price: 90, weight: 2 },
   beamLaser: { price: 130, weight: 2 },
-  heavyLaser: { price: 190, weight: 1.5, gen: 2 },
+  heavyLaser: { price: 190, weight: 1.5, stockGen: 2 },
   plasmaThrower: { price: 150, weight: 2 },
   swarmPod: { price: 150, weight: 2, roundPrice: 4 },
   empEmitter: { price: 140, weight: 1.5 },
   // Fuel is counted per lick of flame (250 a tank): a full tank is 50 on top of the rearm's base.
   flamethrower: { price: 110, weight: 2, roundPrice: 0.2 },
-  railgun: { price: 210, weight: 1.5, gen: 2 },
-  ballisticMissile: { price: 210, weight: 1.5, gen: 2, roundPrice: 12 },
-  arcProjector: { price: 190, weight: 1.5, gen: 2 },
+  railgun: { price: 210, weight: 1.5, stockGen: 2 },
+  ballisticMissile: { price: 210, weight: 1.5, stockGen: 2, roundPrice: 12 },
+  arcProjector: { price: 190, weight: 1.5, stockGen: 2 },
   coilgun: { price: 140, weight: 2 },
   teslaCoil: { price: 90, weight: 2 },
   rocketArtillery: { price: 150, weight: 2, roundPrice: 5 },

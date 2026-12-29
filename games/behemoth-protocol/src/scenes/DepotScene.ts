@@ -330,7 +330,7 @@ export class DepotScene extends Phaser.Scene {
   /**
    * Asked to roll out (Roll out, Enter, Start): first what unused actions trade in for, then, with a
    * passed trial's weapon neither kept nor handed back, the warning that it goes back (opening on
-   * Stay); otherwise it rolls out.
+   * Stay in depot); otherwise it rolls out.
    */
   private leave(): void {
     if (this.gone || this.warning !== null) return;

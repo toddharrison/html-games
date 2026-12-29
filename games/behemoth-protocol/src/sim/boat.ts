@@ -166,8 +166,9 @@ export function underSpan(t: Terrain, e: Enemy): boolean {
  * How much further behind the view than other units a boat is kept before it is dropped from the
  * battle (from `stepWorld`): one that outruns the hull (`BoatDef.pace` over 1, the patrol boat) is
  * kept `BOATS.leash` further, so one held at a fallen span until its wreck opens can come round
- * through the crossover and catch the hull up. A boat slower than the hull (the gunboat, which is
- * left behind) and every other unit, none.
+ * through the crossover and catch the hull up. A boat slower than the hull flat out (the gunboat:
+ * a little over the hull's cruise, it gains on it at a few units a second at best, and so is left
+ * behind once it has fallen back) and every other unit, none.
  */
 export function leash(e: Enemy): number {
   return (e.def.boat?.pace ?? 0) > 1 ? BOATS.leash : 0;

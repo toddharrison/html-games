@@ -1782,10 +1782,16 @@ export const LIGHT = {
    *   56 over its foot of 1.2), at its middle and `side` px either side of it (between the treads on
    *   every field, clear of its running lamps and gun ports). Each wanders `half` degrees either side of its own heading, the middle one
    *   straight ahead and the side ones `apart` degrees out; it never aims more than `most` degrees off ahead,
-   *   so no beam falls on the deck beside or behind it. `reach` px (about twice the hull's turret
-   *   lamp), `spread` and `edge` degrees wide, `strength`. `find`, left, middle, right: the middle
-   *   finds the hull first as the Monolith closes, then the left, then the right, so one beam on
-   *   the hull, then two, then three, tell how close it is. Dead, they go out over `fall` s.
+   *   so no beam falls on the deck beside or behind it. `reach` px (about three times the hull's turret
+   *   lamp: twice its first 340 at the user's word, Dec 28, 2026, "the lights on the monolith should
+   *   reach 100% further, and lockon to the behemoth that much further as well", then a quarter off that,
+   *   510, at his "reduce the monolith searchlights just a little, so that the player can get to where
+   *   they are in searching pattern and not on the behemoth", the most the director's brief allowed; the
+   *   beam's light falls off over the whole of it, so it is brighter at every distance than at 340),
+   *   `spread` and `edge` degrees wide, `strength`. `find`, left, middle, right, as shares of the reach
+   *   (so they follow it: 326, 377, and 286 px, from 218, 252, and 190 at 340): the middle finds the hull
+   *   first as the Monolith closes, then the left, then the right, so one beam on the hull, then two, then
+   *   three, tell how close it is. Dead, they go out over `fall` s.
    * - `wall`: one on each of a Breach wall's chosen positions, `front` px out from its middle toward
    *   the approach, `z` px over the ground by what it was planned to hold (a gun emplacement, a weapon
    *   tower, a rocket bunker, a howitzer pit: just over the top of its face), wandering `half` degrees
@@ -1804,7 +1810,7 @@ export const LIGHT = {
     swing: 220,
     ease: 0.25,
     wander: { pace: [9, 18], linger: [0.25, 1.6] },
-    mono: { back: 35, z: 59, side: 72, half: 26, apart: 20, most: 70, reach: 340, find: [0.64, 0.74, 0.56], spread: 18, edge: 8, strength: 0.45, fall: 1 },
+    mono: { back: 35, z: 59, side: 72, half: 26, apart: 20, most: 70, reach: 510, find: [0.64, 0.74, 0.56], spread: 18, edge: 8, strength: 0.45, fall: 1 },
     wall: { front: 7, z: { gunEmplacement: 5, weaponTower: 11, rocketBunker: 5, howitzerPit: 4.2 }, half: 48, tilt: 12, reach: 255, find: 0.7, spread: 22, edge: 8, strength: 0.7 },
   },
   /**
@@ -2240,15 +2246,18 @@ export const DEPOT = {
   gradeStock: [0, 2] as const,
   /**
    * The chance a depot offers an armor grade (SPEC §8.2a; at most one, above the armor fitted, its
-   * generation by `ARMOR_GRADES` weight times the sector's odds). Provisional: 0.2 puts it in about
-   * as many depots as any one core part's grade on a stock hull (about 20%).
+   * generation by `ARMOR_GRADES` weight times the sector's odds, up to the sector's `topGen`; drawn
+   * among the armors that may be offered there, so the chance holds in every sector). Provisional:
+   * 0.2 puts it in about as many depots as any one core part's grade on a stock hull (about 20%).
    */
   armorStock: 0.2,
   /**
    * What a depot stocks by how far the run has got (user's call, Nov 2026: generations offered
    * rise gradually over the sectors): a row per sector (the last row serves every later one), each
    * the multiplier on the stock weight of Gen 1, Gen 2, and Gen 3 goods (`gen` in content/depot.ts;
-   * a core component's grade is its generation). 0 = never offered there.
+   * a core component's grade is its generation). 0 = never offered there. It sets which weapons,
+   * add-ons, and modules are stocked, the core parts' grades, and the armor's grade under `topGen`; not
+   * the generation a weapon for sale is offered at (`weaponGens`).
    */
   genOdds: [
     [1, 0.4, 0],
@@ -2256,6 +2265,28 @@ export const DEPOT = {
     [0.9, 1, 0.6],
     [0.7, 1, 0.9],
     [0.5, 1, 1.2],
+  ] as const,
+  /**
+   * The highest generation the armor's grade is offered at, by sector (sector 1 first, the last for
+   * every later one), and the most a weapon for sale is (`weaponGens` keeps to it): the user's (Dec 28,
+   * 2026), "in map 1, gen 1 only, in map 2 and 3, up to gen 2", and Gen 3 from sector 4 on (the
+   * director's reading of "in map 3 and 4, up to gen 3", provisional), so a run of three sectors is never
+   * offered Gen 3. The core parts' grades, add-ons, and modules do not read it.
+   */
+  topGen: [1, 2, 2, 3] as const,
+  /**
+   * How many of a depot's weapons for sale are offered at Gen 3 and at Gen 2, by sector as `genOdds`
+   * (the last row for every later one), each an inclusive range: the user's (Dec 28, 2026), "should get
+   * 1-2 gen 2 weapons in sector 2, 2-3 in sector 3, 1-2 gen 3 weapons in sector 4, and 2-3 in sector 5",
+   * and "the counts are per depot". Gen 2 kept at 2 or 3 in sectors 4 and on where the stock has room
+   * after Gen 3 is the director's reading, provisional. Gen 3 is drawn first; the rest are Gen 1.
+   */
+  weaponGens: [
+    { gen3: [0, 0], gen2: [0, 0] },
+    { gen3: [0, 0], gen2: [1, 2] },
+    { gen3: [0, 0], gen2: [2, 3] },
+    { gen3: [1, 2], gen2: [2, 3] },
+    { gen3: [2, 3], gen2: [2, 3] },
   ] as const,
   /**
    * Salvage for an action handed back unused (user's call, Nov 2026: "turn in an action for some
@@ -2343,15 +2374,21 @@ export const WEAPON_GENS = {
  * Enemy generations (SPEC §8.2a, the director's figures, provisional; `content/enemyGens.ts`): every unit a
  * battle buys from its threat is rolled a generation as it is bought, by its sector's odds. Each figure is
  * by generation, Gen 1 first, and multiplies the unit's own: `hp` its hit points, `damage` every figure of
- * harm of every weapon it fires, `threat` what it costs the battle's budget (rounded up to a quarter, so a
- * higher generation always costs more), `salvage` what its kill pays. Speed, reach, facings, and behaviour
- * are not stepped.
+ * harm of every weapon it fires, `pdRate` how much faster its point defence fires (it has no harm of its
+ * own), `threat` what it costs the battle's budget (rounded up to a quarter, so a higher generation always
+ * costs more), `salvage` what its kill pays. Speed, reach, facings, and behaviour are not stepped.
+ * `hp` and `damage` a tenth over the first figures (1.3 and 1.6, 1.15 and 1.3) at the user's word (Dec 28,
+ * 2026: "increase their strength by 10%"); the point defence's rate kept. `threat` and `salvage` follow
+ * `hp` as they did from the first (×1.3 and ×1.6 then), so the tenth is paid for in threat: his, the same
+ * day, "stronger generations cost more, so that numbers of enemies don't get huge, but get offset by
+ * stronger enemies too" (the director's reading of it, provisional).
  */
 export const ENEMY_GENS = {
-  hp: [1, 1.3, 1.6],
-  damage: [1, 1.15, 1.3],
-  threat: [1, 1.3, 1.6],
-  salvage: [1, 1.3, 1.6],
+  hp: [1, 1.43, 1.76],
+  damage: [1, 1.265, 1.43],
+  pdRate: [1, 1.15, 1.3],
+  threat: [1, 1.43, 1.76],
+  salvage: [1, 1.43, 1.76],
   /**
    * The odds by sector, sector 1 first: a weight on each generation, Gen 1 first (0: never). The last row
    * holds for sector 5 and every one after; an endless run reads the row one past its supply lines.

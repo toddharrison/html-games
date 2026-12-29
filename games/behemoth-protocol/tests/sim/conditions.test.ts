@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONDITIONS, CONDITION_IDS, conditionName, STORM_NAMES, stormy, THUNDER_NAMES } from '../../src/content/conditions';
-import { BIOME_IDS } from '../../src/content/biomes';
+import { BIOME_IDS, type BiomeId } from '../../src/content/biomes';
 import { CONCEALMENT, CONDITION } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
 import { autoReach, IDLE_COMMAND } from '../../src/sim/behemoth';
@@ -235,6 +235,74 @@ describe('conditions on the map', () => {
     const a = generateMap(5).sectors.flatMap((s) => s.nodes.map((n) => n.battle?.condition ?? null));
     const b = generateMap(5).sectors.flatMap((s) => s.nodes.map((n) => n.battle?.condition ?? null));
     expect(a).toEqual(b);
+  });
+
+  describe('a Pursuit is fought by night half the time', () => {
+    /** A Decapitation on Hard, five sectors: its last objective is a Pursuit. One map a seed. */
+    const PURSUIT_SEEDS = Array.from({ length: 600 }, (_, i) => i + 1);
+    /** A battle's chance of night, and of a storm (a thunderstorm among them), in a biome, as any battle but a Pursuit draws them. */
+    const odds = (biome: BiomeId) => {
+      const total = CONDITION_IDS.reduce((sum, c) => sum + CONDITIONS[c].weight[biome], 0);
+      return { night: (CONDITION.chance * CONDITIONS.night.weight[biome]) / total, storm: (CONDITION.chance * CONDITIONS.storm.weight[biome]) / total };
+    };
+
+    it('night in about half of them, everywhere; the other half clear or stormy as a battle not at night is', () => {
+      let pursuits = 0;
+      let nights = 0;
+      let days = 0;
+      let storms = 0;
+      let stormsWanted = 0;
+      for (const seed of PURSUIT_SEEDS) {
+        const map = generateMap(seed, 'decapitation', 5, true);
+        expect(map.sectors[0]!.nodes[0]!.battle!.condition).toBeNull();
+        map.sectors.forEach((s) => {
+          for (const n of s.nodes) {
+            if (n.battle?.mode !== 'pursuit') continue;
+            pursuits++;
+            const c = n.battle.condition;
+            if (c === 'night') nights++;
+            else {
+              days++;
+              const o = odds(s.biome);
+              stormsWanted += o.storm / (1 - o.night);
+              if (c !== null && stormy(c)) storms++;
+            }
+          }
+        });
+      }
+      expect(pursuits).toBe(PURSUIT_SEEDS.length);
+      expect(CONDITION.pursuitNight).toBe(0.5);
+      expect(Math.abs(nights / pursuits - CONDITION.pursuitNight)).toBeLessThan(0.06);
+      expect(Math.abs(storms / days - stormsWanted / days)).toBeLessThan(0.07);
+    }, 20_000);
+
+    it('every other battle draws its condition as it did, at the shares it did', () => {
+      let battles = 0;
+      let nights = 0;
+      let storms = 0;
+      let nightWanted = 0;
+      let stormWanted = 0;
+      for (const seed of PURSUIT_SEEDS.slice(0, 300)) {
+        const decapitation = generateMap(seed, 'decapitation', 5, true);
+        // No Directive draws no Pursuit, so every node keeps the condition it was drawn with.
+        const plain = generateMap(seed, null, 5);
+        decapitation.sectors.forEach((s, si) => {
+          for (const n of s.nodes) {
+            if (!n.battle || n.battle.mode === 'pursuit') continue;
+            expect(n.battle.condition).toBe(plain.sectors[si]!.nodes[n.id]!.battle!.condition);
+            if (si === 0 && n.layer === 0) continue;
+            battles++;
+            const o = odds(s.biome);
+            nightWanted += o.night;
+            stormWanted += o.storm;
+            if (n.battle.condition === 'night') nights++;
+            else if (n.battle.condition !== null) storms++;
+          }
+        });
+      }
+      expect(Math.abs(nights / battles - nightWanted / battles)).toBeLessThan(0.02);
+      expect(Math.abs(storms / battles - stormWanted / battles)).toBeLessThan(0.02);
+    }, 20_000);
   });
 
   it("the run's battle takes its node's condition, and a practice override replaces it", () => {

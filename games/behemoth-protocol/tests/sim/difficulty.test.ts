@@ -72,12 +72,14 @@ describe('a run’s difficulty', () => {
         expect(run.difficulty).toBe(id);
         expect(run.callsign).toBe(hard.callsign);
         // The one exception (the user, Dec 15, 2026): on Easy the Monolith does not come, so
-        // Decapitation's last objective is its own Breach. Everything else on the map is the same.
+        // Decapitation's last objective is its own Breach, with the condition any battle draws, not a
+        // Pursuit's (night half the time; Dec 28, 2026). Everything else on the map is the same.
         const map = structuredClone(run.map);
         const last = objectiveNode(map, map.sectors.length - 1)!.battle!;
         if (id === 'easy' && directive === 'decapitation') {
           expect(last.mode).toBe('breach');
           last.mode = 'pursuit';
+          last.condition = objectiveNode(hard.map, map.sectors.length - 1)!.battle!.condition;
         }
         expect(map, `${directive}, ${id}`).toEqual(hard.map);
       }

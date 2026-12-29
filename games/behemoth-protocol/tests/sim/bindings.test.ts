@@ -320,7 +320,9 @@ describe('bindings in the run', () => {
   });
 
   it('version 3 saves load with default bindings and fire control intact', () => {
-    const run = newRun(1);
+    // A run whose Directive has no Pursuit: a save from before the sector map has its map drawn again
+    // from the seed with no Directive, so no Pursuit's own condition (night half the time) is drawn.
+    const run = newRun(2);
     const v3 = JSON.parse(serializeRun(run));
     v3.version = 3;
     delete v3.run.behemoth.fireControl;

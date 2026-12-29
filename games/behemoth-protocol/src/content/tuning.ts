@@ -911,6 +911,12 @@ export const CONCEALMENT = {
 export const CONDITION = {
   /** Chance a battle node (not the opening battle) has a condition; which one is weighted by biome. */
   chance: 0.3,
+  /**
+   * Chance a Pursuit is fought by night, in every biome (in place of `chance` and the biome's weights), so
+   * the Monolith's searchlights are seen about every other Pursuit (user, Dec 28, 2026). A Pursuit not at
+   * night is clear or stormy in the proportion any battle not at night is in its biome.
+   */
+  pursuitNight: 0.5,
   night: {
     /** How far the Behemoth sees (the light tank's gun reaches 160, the heavy's 210). */
     sight: 140,

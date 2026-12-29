@@ -110,6 +110,7 @@ export function generateMap(seed: number, directive: DirectiveId | null = null, 
   const map = { sectors: built };
   placeEvents(map, seed);
   if (directive) setObjectiveModes(map, directive, finalMode);
+  pursuitConditions(map, seed);
   placeRivers(map, seed);
   return map;
 }
@@ -386,6 +387,29 @@ function conditionFor(seed: number, s: number, node: number, biome: BiomeId): Co
   const id = rng.weighted(CONDITION_IDS, (c) => CONDITIONS[c].weight[biome])!;
   if (id === 'storm' && new Rng(hashSeed(seed, 0x7d0e, s, node)).chance(CONDITION.lightning.chance[biome])) return 'thunderstorm';
   return id;
+}
+
+/**
+ * A Pursuit's condition (SPEC §4.6), drawn again once the modes are final: night at
+ * `CONDITION.pursuitNight` in every biome, so the Monolith's searchlights are seen about every other
+ * Pursuit; otherwise a storm in the share of a battle not at night in its biome (`conditionFor`'s odds),
+ * and a thunderstorm out of it on that node's own lightning stream, as `conditionFor` draws one. On a
+ * stream of its own, so every other draw of the map stays as it was. The opening battle stays clear.
+ */
+function pursuitConditions(map: SectorMap, seed: number): void {
+  map.sectors.forEach((sector, s) => {
+    const biome = sector.biome;
+    const total = CONDITION_IDS.reduce((sum, c) => sum + CONDITIONS[c].weight[biome], 0);
+    const night = (CONDITION.chance * CONDITIONS.night.weight[biome]) / total;
+    const storm = ((CONDITION.chance * CONDITIONS.storm.weight[biome]) / total) / (1 - night);
+    for (const n of sector.nodes) {
+      if (n.battle?.mode !== 'pursuit' || (s === 0 && n.layer === 0)) continue;
+      const rng = new Rng(hashSeed(seed, 0x9e17, s, n.id));
+      if (rng.chance(CONDITION.pursuitNight)) n.battle.condition = 'night';
+      else if (!rng.chance(storm)) n.battle.condition = null;
+      else n.battle.condition = new Rng(hashSeed(seed, 0x7d0e, s, n.id)).chance(CONDITION.lightning.chance[biome]) ? 'thunderstorm' : 'storm';
+    }
+  });
 }
 
 function shuffle<T>(rng: Rng, items: T[]): T[] {

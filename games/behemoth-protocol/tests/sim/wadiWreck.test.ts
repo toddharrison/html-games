@@ -10,9 +10,9 @@ import { createWorld, stepWorld, type World } from '../../src/sim/world';
 
 /**
  * A span fallen onto a dry bed (a wadi) or bank ice lies there for the rest of the battle (`Tile.sunk`,
- * no crater under it). Two things that turn a tile into something else were thought able to take its
- * wreck away: a trench dug across it, and a train car's wreckage strewn onto it (`Terrain.strew`, which
- * makes the tile fresh and so drops `sunk`).
+ * no crater under it). Nothing that turns a tile into something else takes its wreck away: a trench is
+ * never dug across it, and a train car's wreckage is never strewn onto it (`Terrain.strew` refuses a tile
+ * with a fallen span's wreck on it).
  */
 
 const ROWS = 21;
@@ -70,16 +70,16 @@ describe('a trench dug across a fallen span on a dry bed or bank ice', () => {
   });
 });
 
-describe("a train car's wreck thrown onto a fallen rail bridge's dry bed (the record of a known fault, not a rule)", () => {
+describe("a train car's wreck thrown toward a fallen rail bridge's dry bed", () => {
   // A car's wreck lands at the car's middle, thrown `TRAIN.derail.scatter` sideways (`jackknife`,
   // sim/train.ts). Coming up to a break in its track, a car is at least half its length short of the
   // break's first column (the front one goes into the river there, lost, and so does each after it), so
   // its wreck lands two columns short or more. But a rail bridge's span may reach two columns further back
   // on the other track's rows than on the car's own (the banks slant), and the scatter can throw a wreck
-  // there. `strew` takes a wadi (open, drivable, bearing nothing), so the fallen span's tile becomes a
-  // wreck and the span's wreckage (`Tile.sunk`) is gone from it. Today's behaviour, pinned so a change
-  // to it is seen: a fix would change those battles (a wreck is an obstacle the hull plows; a wadi is not).
-  it('happens in a desert Intercept: the bridge shot out before the armored train comes, and a car destroyed by the hull as it comes up to the break', { timeout: 120_000 }, () => {
+  // there. `strew` takes only open, drivable ground bearing nothing and with no fallen span on it, so the
+  // span's tile refuses it and stays a wadi with the span's wreck on it, as any tile `strew` refuses is
+  // left: the car's hulk lies over it all the same, and its fuel burns there.
+  it('leaves the span on every tile in a desert Intercept: the bridge shot out before the armored train comes, and a car destroyed by the hull as it comes up to the break', { timeout: 120_000 }, () => {
     const battle = (seed: number) => createWorld({ seed, frameWidth: 324, fieldRows: ROWS, recipe: { biome: 'desert', approach: null }, objective: { mode: 'intercept', strength: 'normal' } });
     const half = Math.min(...Object.values(TRAIN_CARS).map((c) => c.length)) / 2;
     // Where a span on the armored train's track (track 0) reaches a row the scatter can throw to, two columns or more short of the break.
@@ -112,7 +112,7 @@ describe("a train car's wreck thrown onto a fallen rail bridge's dry bed (the re
       }
     }
     expect(cases.length).toBeGreaterThan(0);
-    const lost: number[] = [];
+    const refused: number[] = [];
     for (const { seed, col } of cases) {
       const w = quiet(battle(seed));
       w.train!.raid = null;
@@ -121,6 +121,9 @@ describe("a train car's wreck thrown onto a fallen rail bridge's dry bed (the re
       const r0 = Array.from({ length: ROWS }, (_, r) => r).find((r) => t.tile(col, r)?.mat === 'railBridge')!;
       t.damage(col, r0, 1e9, w.events);
       if (!t.lineCut(col, 0)) continue;
+      // Every tile the span fell onto, as it lies there.
+      const span: { c: number; r: number; was: string }[] = [];
+      for (let c = col - 4; c < col + 40; c++) for (let r = 0; r < ROWS; r++) if (t.tile(c, r)?.sunk) span.push({ c, r, was: JSON.stringify(t.tile(c, r)) });
       // The car whose middle first comes into the column two short of the break, destroyed by the hull's fire.
       for (let i = 0; i < 60 * 240; i++) {
         const b = w.behemoth;
@@ -131,21 +134,21 @@ describe("a train car's wreck thrown onto a fallen rail bridge's dry bed (the re
         const v = tr.vehicles.find((q) => q.alive && q.state === 'coupled' && q.x >= (col - 2) * TS && q.x < col * TS);
         if (!v) continue;
         const e = w.enemies.find((u) => u.id === v.enemyId && u.alive)!;
-        const sunkBefore = new Set<string>();
-        for (let c = col - 4; c < col; c++) for (let r = 0; r < ROWS; r++) if (t.tile(c, r)?.sunk) sunkBefore.add(`${c},${r}`);
         destroyEnemy(w, e, 'shot');
-        const at = `${Math.floor(v.x / TS)},${Math.floor(v.y / TS)}`;
-        if (sunkBefore.has(at)) {
-          const tile = t.tile(Math.floor(v.x / TS), Math.floor(v.y / TS))!;
-          expect(tile.mat).toBe('wreck');
-          expect(tile.sunk).toBeUndefined();
-          lost.push(seed);
-        }
+        if (span.some(({ c, r }) => c === Math.floor(v.x / TS) && r === Math.floor(v.y / TS))) refused.push(seed);
         break;
       }
+      // What follows piles up behind it and burns; the span lies as it fell, tile for tile.
+      for (let i = 0; i < 60 * 10; i++) {
+        const b = w.behemoth;
+        b.y = t.laneY(b.x);
+        stepWorld(w, { ...IDLE_COMMAND, aimX: b.x + 200, aimY: b.y });
+        w.events.length = 0;
+      }
+      for (const { c, r, was } of span) expect(JSON.stringify(t.tile(c, r)), `seed ${seed} ${c},${r}`).toBe(was);
     }
-    // On this machine 2 of the 5 cases do (seeds 74 and 83: the wreck thrown toward the far track lands on
-    // the span's tile there); the deploy's runner may differ in a case or two.
-    expect(lost.length).toBeGreaterThan(0);
+    // On this machine 2 of the 5 cases throw the wreck onto the span (seeds 74 and 83: toward the far
+    // track, onto the span's tile there); the deploy's runner may differ in a case or two.
+    expect(refused.length).toBeGreaterThan(0);
   });
 });

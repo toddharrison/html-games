@@ -146,7 +146,7 @@ export class BootScene extends Phaser.Scene {
       // Straight into the run's opening battle (the map comes after it).
       run = enterMapNode(run, reachable(run.map, null)[0]!);
       const depot = v.depot;
-      // Two battles to a sector, for what the depot stocks (generations rise with the sector), unless `?sector` names the one the odds are read from; its header names that sector.
+      // Two battles to a sector, for what the depot stocks (generations rise with the sector), unless `?sector` names the one the odds are read from; its header names that sector after the one the run stands in (sector 1).
       let sector: number | undefined;
       if (depot !== null) {
         sector = v.sector !== null ? v.sector - 1 : Math.floor((depot - 1) / 2);

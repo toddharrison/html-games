@@ -5,7 +5,7 @@ import type { DirectiveId } from '../content/directives';
 import { DEPOT_WEAPONS } from '../content/depot';
 import { DEPOT } from '../content/tuning';
 import { moduleMagazines, TRAILER_MODULES, type ModuleId } from '../content/trailer';
-import { ARMOR_KINDS, GRADES, trackMax, TRACKS, type Gen, type TrackId, type Upgrades } from '../content/upgrades';
+import { ARMOR_KINDS, ARMOR_PARTS, GRADES, trackMax, TRACKS, type Gen, type TrackId, type Upgrades } from '../content/upgrades';
 import { firstGen, gensOf, weaponAt } from '../content/weaponGens';
 import { BINDINGS, SHELL_TYPES, shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
 import { allowedBindings, bayIndex, createBehemoth, deckIndex, defaultBindingFor, type BehemothState } from './behemoth';
@@ -13,6 +13,7 @@ import { channelsOf, fits, lendWeapon, slotsOf } from './depot';
 import { advanceTrial } from './trials';
 import { newRun, snapshotBehemoth, type BehemothSnapshot, type RunState } from './run';
 import { setRivers } from './sectorMap';
+import { CORE_COMPONENTS } from './upgrades';
 
 /**
  * A practice run's Behemoth, from the practice URL params (`config.ts`) as plain strings. The
@@ -165,8 +166,22 @@ export function applyBindings(b: BehemothSnapshot, bindings: Readonly<Record<str
 }
 
 /**
+ * Every part a mod goes on, on some hull (SPEC §5.6; `partKind`, sim/depot.ts): the core components, the
+ * armor's parts, every hull's own mounts and those its add-ons bring, and the add-ons that are tread sets
+ * or plows. A trailer's or a deck bay's pod takes none.
+ */
+const MOD_PARTS: ReadonlySet<string> = new Set([
+  ...CORE_COMPONENTS,
+  ...ARMOR_PARTS,
+  ...Object.values(CHASSIS).flatMap((c) =>
+    [...c.hardpoints, ...Object.values(c.addonMounts).flatMap((m) => m?.hardpoint ?? [])].filter((h) => h.position !== 'trailer' && h.position !== 'deck').map((h) => h.id),
+  ),
+  ...(Object.keys(ADDONS) as AddonId[]).filter((id) => ADDONS[id].kind === 'treads' || ADDONS[id].kind === 'plow'),
+]);
+
+/**
  * Grades (`armor` the armor's, SPEC §8.2a), mods, and the armor's kind (§5.7) from the practice URL;
- * unknown components, tracks, levels, and kinds are dropped. The armor has a fit only over Gen 1 or
+ * unknown components, mods' parts (`MOD_PARTS`; a name every object inherits among them), tracks, levels, and kinds are dropped. The armor has a fit only over Gen 1 or
  * with a kind, and a `kind` key only with a kind, so a composite hull is built as it always was.
  */
 function practiceUpgrades(grades: Readonly<Record<string, string>>, mods: Readonly<Record<string, string>>, armor?: string): Upgrades {
@@ -182,7 +197,7 @@ function practiceUpgrades(grades: Readonly<Record<string, string>>, mods: Readon
     const dot = key.lastIndexOf('.');
     const part = key.slice(0, dot);
     const track = key.slice(dot + 1);
-    if (dot <= 0 || !Object.hasOwn(TRACKS, track)) continue;
+    if (dot <= 0 || !MOD_PARTS.has(part) || !Object.hasOwn(TRACKS, track)) continue;
     const n = Math.min(trackMax(track as TrackId, DEPOT.maxModLevel), Math.floor(Number(level)));
     if (n > 0) u.mods[part] = { ...u.mods[part], [track]: n };
   }

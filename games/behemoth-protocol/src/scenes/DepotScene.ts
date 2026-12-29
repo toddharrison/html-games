@@ -1,7 +1,6 @@
 import { DEPOT, MASS, WADING } from '../content/tuning';
 import Phaser from 'phaser';
 import { RESOLUTION } from '../config';
-import { BIOMES } from '../content/biomes';
 import { ADDONS, type AddonDef } from '../content/addons';
 import { ARC_NAMES, ARMOR_ARCS, CHASSIS, type ChassisDef, type CoreComponent, type DriveKind, type DriveSetDef, type HardpointSlotDef } from '../content/chassis';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES } from '../content/depot';
@@ -50,7 +49,8 @@ import {
   type Load,
 } from '../sim/depot';
 import { isOpen, loanPassed } from '../sim/trials';
-import { currentBiome, leaveDepot, unusedActionsWorth, type BehemothSnapshot, type RunState } from '../sim/run';
+import { leaveDepot, unusedActionsWorth, type BehemothSnapshot, type RunState } from '../sim/run';
+import { sectorLine } from './depotHeader';
 import { checkpoint, enterNode, type RunContext } from './flow';
 import { fitCamera } from './screen';
 import { keyLabel, usingPad } from '../input/gamepad';
@@ -113,7 +113,7 @@ export function roleName(weapon: WeaponDef, slot?: HardpointSlotDef): string {
   return `${ROLE_NAME[b]} (${b === 'space' && !usingPad() ? 'Space' : bindingName(b)})`;
 }
 
-/** What the depot is opened with: the run, and for a practice depot the sector its stock was drawn for (0 for sector 1), which its header names. */
+/** What the depot is opened with: the run, and for a practice depot the sector its stock was drawn for (0 for sector 1), which its header names beside the sector it stands in (`sectorLine`). */
 export type DepotContext = RunContext & { sector?: number };
 
 export class DepotScene extends Phaser.Scene {
@@ -730,10 +730,7 @@ export class DepotScene extends Phaser.Scene {
       const time = `${Math.floor(r.time / 60)}:${String(Math.floor(r.time % 60)).padStart(2, '0')}`;
       this.text(14, 28, `Battle ${r.battle} won in ${time}   ${r.kills} kills   +${r.salvage} salvage, +${r.bonus} for extraction`, PAL.hudDim, line);
     }
-    // `total` leaves out actions bought, so they never read as a cache.
-    const cache = (run.depot?.total ?? DEPOT.actions) - DEPOT.actions;
-    const cacheNote = cache > 0 ? `   Supply ${cache === 1 ? 'cache' : 'caches'}: +${cache} ${cache === 1 ? 'action' : 'actions'}` : '';
-    this.text(14, 37, `Sector ${(this.ctx.sector ?? run.at?.sector ?? 0) + 1}: ${BIOMES[currentBiome(run)].name}${cacheNote}`, PAL.hudDim, line);
+    this.text(14, 37, sectorLine(run, this.ctx.sector), PAL.hudDim, line);
   }
 
   /**

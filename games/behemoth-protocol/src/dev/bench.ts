@@ -9,8 +9,8 @@ import { MODES, type BattleModeId } from '../content/modes';
 import { TRAILER_MODULES } from '../content/trailer';
 import { armorKindWord, type ArmorKind } from '../content/upgrades';
 import { forgetLoadedShells, WEAPONS, type DamageKind, type RoundSpec, type WeaponId } from '../content/weapons';
-import { forgetSteppedWeapons } from '../content/weaponGens';
-import { botCommand } from '../input/demoBot';
+import { forgetSteppedWeapons, genOf, weaponShort } from '../content/weaponGens';
+import { answering, botCommand } from '../input/demoBot';
 import { createDemoWorld, demoClip, demoLoadout, demoRun, type DemoClip } from '../scenes/demo';
 import * as TUNING from '../content/tuning';
 import { PURSUIT, TERRAIN_GEN } from '../content/tuning';
@@ -1228,7 +1228,7 @@ export function withBenchPatch<T>(patch: BenchPatch | undefined, fn: () => T): T
 
 export interface BenchRow {
   clip: DemoClip;
-  /** The main guns: every L gun, and the gun in each ring's main slot whatever its size (the Carrier's island). */
+  /** The main guns: every L gun, and the gun in each ring's main slot whatever its size (the Carrier's island), as `mainGuns` names them. */
   guns: string;
   outcome: 'extracted' | 'destroyed' | 'running';
   seconds: number;
@@ -1242,7 +1242,7 @@ export interface BenchRow {
   /** What a depot would charge to mend the hull whole after the battle; null when it was destroyed. */
   bill: RepairBill | null;
   kills: number;
-  /** Steering reversals (left to right or back) a minute, and mean sideways speed. */
+  /** Steering reversals (left to right or back) a minute, of the steer the bot means (an answer to a scrambler's switch is none), and mean sideways speed. */
   reversals: number;
   sideways: number;
   /** A Pursuit's own measures; null in any other battle. */
@@ -1328,8 +1328,10 @@ export function runBench(opts: Partial<BenchOptions> = {}): BenchRow[] {
     let steps = 0;
     while (steps * SIM_DT < o.seconds && !w.behemoth.destroyed && w.extractedAt === null) {
       const cmd = botCommand(w, o.style);
-      if (cmd.steer !== 0 && last !== 0 && cmd.steer !== last) reversals++;
-      if (cmd.steer !== 0) last = cmd.steer;
+      // The steer the bot means: an answer to a scrambler's switch, given as its opposite, is no change of mind.
+      const steer = answering(w) ? -cmd.steer : cmd.steer;
+      if (steer !== 0 && last !== 0 && steer !== last) reversals++;
+      if (steer !== 0) last = steer;
       stepWorld(w, cmd);
       tallyStep(w, tally);
       w.events.length = 0;
@@ -1354,7 +1356,7 @@ export function runBench(opts: Partial<BenchOptions> = {}): BenchRow[] {
     const seconds = steps * SIM_DT;
     rows.push({
       clip: played,
-      guns: w.behemoth.hardpoints.filter((h) => h.weapon && (h.slot.size === 'L' || isRingMain(h.slot))).map((h) => h.weapon!.short).join('+'),
+      guns: mainGuns(w.behemoth),
       outcome: w.behemoth.destroyed ? 'destroyed' : w.extractedAt !== null ? 'extracted' : 'running',
       seconds,
       progress: Math.min(1, (w.behemoth.x - startX) / Math.max(1, w.exitX - startX)),
@@ -1370,6 +1372,17 @@ export function runBench(opts: Partial<BenchOptions> = {}): BenchRow[] {
     });
   }
   return rows;
+}
+
+/**
+ * A bench row's main guns: every L gun, and the gun in each ring's main slot whatever its size, by
+ * short name, a generation past the first written as the HUD's narrow strip writes it ("G3 cannon").
+ */
+export function mainGuns(b: BehemothState): string {
+  return b.hardpoints
+    .filter((h) => h.weapon && (h.slot.size === 'L' || isRingMain(h.slot)))
+    .map((h) => weaponShort(h.weapon!.id, genOf(h.weapon!)).replace(/^Gen /, 'G'))
+    .join('+');
 }
 
 /** Every hull, in the Hull row's order, over the same battles (`opts` but the hull, for each). */

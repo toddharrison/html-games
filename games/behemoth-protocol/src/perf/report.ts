@@ -161,10 +161,14 @@ export function linkCost(m: Measured, refreshHz: number): { ms: number; fps: num
 /** A page clock coarser than this, ms, is said: a single frame's figures are rounded to it (Firefox gives whole milliseconds). */
 export const COARSE_CLOCK = 0.15;
 
-/** A card's name out of a renderer's ("ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)": "NVIDIA GeForce RTX 3060"). */
+/**
+ * A card's name out of a renderer's ("ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)": "NVIDIA GeForce RTX 3060").
+ * Firefox gives a card's name with ", or similar" after it ("Apple M1, or similar"), which is left off.
+ */
 export function cardName(renderer: string): string {
-  const angle = /^ANGLE \((.*)\)$/.exec(renderer.trim());
-  const device = angle ? (angle[1]!.split(', ')[1] ?? angle[1]!) : renderer;
+  const said = renderer.trim().replace(/,\s*or similar$/i, '');
+  const angle = /^ANGLE \((.*)\)$/.exec(said);
+  const device = angle ? (angle[1]!.split(', ')[1] ?? angle[1]!) : said;
   return device
     .replace(/^ANGLE \w+ Renderer: /, '')
     .replace(/\s*\(0x[0-9a-f]+\)/gi, '')

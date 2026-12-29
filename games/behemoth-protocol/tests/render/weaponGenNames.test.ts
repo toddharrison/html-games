@@ -198,8 +198,13 @@ describe('the depot', () => {
     expect(rows.map((r) => r.slice(1, 25).trimEnd())).toEqual(['Gen 3 ballistic', 'Ballistic missile lau..', 'Gen 3 siege howitzer', 'Gen 2 AP guns']);
   });
 
-  it("a practice depot's header names the sector its stock is drawn for", () => {
-    expect(depotSays(at(stepped({})), 'drawHeader', null, 3).find((t) => t.startsWith('Sector'))).toMatch(/^Sector 4: /);
-    expect(depotSays(at(stepped({})), 'drawHeader').find((t) => t.startsWith('Sector'))).toMatch(/^Sector 1: /);
+  it("a practice depot's header names the sector it stands in, and the sector its stock is drawn for where that is another", () => {
+    const line = (sector?: number) => depotSays(at(stepped({})), 'drawHeader', null, sector).find((t) => t.startsWith('Sector'));
+    // The run stands in sector 1 (its biome beside it); the stock drawn for sector 4 is named after them.
+    expect(line(3)).toMatch(/^Sector 1: \S.*   Stock for sector 4$/);
+    expect(line(0)).toMatch(/^Sector 1: /);
+    expect(line(0)).not.toContain('Stock for');
+    expect(line()).toMatch(/^Sector 1: /);
+    expect(line()).not.toContain('Stock for');
   });
 });

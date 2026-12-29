@@ -282,7 +282,7 @@ export function resultText(check: Check, about: { version: string; threads?: num
     ...(check.probe === undefined ? [] : [typeof check.probe === 'number' ? probeLine(check.probe) : probeMissedLine(check.probe)]),
     ...(onTier ? [onTier.music, onTier.effects, ...(onTier.both ? [onTier.both] : [])].map(timingLine) : []),
     ...(hops === undefined ? [] : [typeof hops === 'string' ? `The pause the busiest figures take off: not measured: ${hops}.` : hopLine(hops.pauseMs, hops.hops)]),
-    ...(small ? smallLines(small.figures, small.missed) : []),
+    ...(small ? smallLines(small.figures, about.agent, small.missed) : []),
     ...(check.stopped === undefined ? [] : [`The check stopped early (${check.stopped}): what is above is what it measured before that.`]),
     `Machine: ${about.threads ?? '?'} threads${about.memory ? `, ${about.memory} GB or more of memory` : ''}; ${about.agent}`,
     ...(check.live === undefined ? [] : liveLines(check.live)),

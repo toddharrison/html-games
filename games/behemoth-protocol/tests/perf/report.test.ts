@@ -83,6 +83,14 @@ describe("a card's name", () => {
     expect(cardName('ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('AMD Radeon RX 6600');
     expect(cardName('NVIDIA GeForce GTX 980/PCIe/SSE2')).toBe('NVIDIA GeForce GTX 980');
   });
+
+  it("leaves off Firefox's \", or similar\"", () => {
+    expect(cardName('Apple M1, or similar')).toBe('Apple M1');
+    expect(cardName('NVIDIA GeForce GTX 980, or similar')).toBe('NVIDIA GeForce GTX 980');
+    expect(cardName('ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0), or similar')).toBe('NVIDIA GeForce GTX 980');
+    // The M1 in Firefox 162 (Dec 22).
+    expect(cardName('ANGLE (Apple, ANGLE Metal Renderer: Apple M1), or similar')).toBe('Apple M1');
+  });
 });
 
 describe('kept up, a little under, or well short, against the screen as measured', () => {
@@ -125,6 +133,11 @@ describe('the verdict, the first line', () => {
 
   it('a card, and every quality keeps up', () => {
     expect(verdict({ game: card, light: card, passes: three(60, 60, 60), refresh: 60 })).toBe(`${CARD} The game kept up with the screen's 60 frames a second at every light quality: full light 60, low light 60 and the light off 60.`);
+  });
+
+  it("Firefox's card, named without its \", or similar\"", () => {
+    const firefox = { renderer: 'Apple M1, or similar', software: false, caveatFree: true };
+    expect(verdict({ game: firefox, light: firefox, passes: three(60, 60, 60), refresh: 60 })).toMatch(/^The graphics card \(Apple M1\) is drawing the picture\. /);
   });
 
   it('a card, every quality a little under', () => {
@@ -375,7 +388,7 @@ const m1Pass = (quality: PassReport['quality'], frames: number, fps: number, lin
 };
 
 describe("the time a stretch lost to the browser making its shaders", () => {
-  const LINE = "The graphics card (ANGLE (Apple, ANGLE Metal Renderer: Apple M1), or similar) is drawing the picture.";
+  const LINE = 'The graphics card (Apple M1) is drawing the picture.';
 
   it("is said in the verdict where it changes the stretch's pace: the M1's first visit, whose full stretch paid 696 ms of them", () => {
     const passes = [m1Pass('full', 1645, 109.0, 696), m1Pass('low', 1720, 116.0, 0), m1Pass('off', 1756, 117.1, 255)];

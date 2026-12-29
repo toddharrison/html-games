@@ -3,8 +3,9 @@
 // the fixed light from the upper left (src/render/lit/once.ts, `LIGHT.once`: what a battle at quality off and
 // the screens outside the battle show); and its heights as a grey ramp (the family's tallest pixel white,
 // transparent pixels dark blue). The families are the registry's (src/render/lit/families.ts): a family
-// added there needs nothing here. The laser tower large, on its own, with the `enemies` family; a
-// stretch of painted ground as painted and lit once, with the `ground` family. No browser.
+// added there needs nothing here. The laser tower large, on its own, with the `enemies` family; the steps'
+// bands of the biome and look, with the `rock` family; a stretch of painted ground as painted and lit once, with
+// the `ground` family. No browser.
 //
 //   npm run lit:pictures [-- <family id> ...] [--biome <id>] [--look <id>] [--out DIR]
 //
@@ -246,6 +247,15 @@ try {
     sheet.image(12, 40, span, n, s, colours(wide, GROUND), GROUND);
     sheet.image(12 + span * s + 24, 40, span, n, s, heights(wide, tallest), VOID);
     written.push(sheet.write('laser-tower.png'));
+  }
+
+  // The bands of the rock's steps (render/lit/terrain/rock.ts `stepsFor`), with its family: a battle's sheet of them for the
+  // biome and look asked for, which no family lists, lit once by its edges as the pilot lights it.
+  if (families.some((f) => f.id === 'rock')) {
+    const items = [...lit.stepsFor(biome, look)].map(([name, pic]) => ({ name, pic, once: pictureOnce(pic, 'clear') }));
+    const white = Math.max(1, Math.ceil(items.reduce((m, { pic }) => pic.height.reduce((t, h) => Math.max(t, h), m), 0)));
+    shown += items.length;
+    written.push(...contactSheets(`rock-steps${away ? `-${biome}-${look.id}` : ''}`, `Rock's steps' bands (${biome} ${look.id})`, items, rgbOf(look.tones[0][0]), white));
   }
 
   // A stretch of painted ground (render/views/ground.ts), as painted and lit once, as a battle at off draws it: the

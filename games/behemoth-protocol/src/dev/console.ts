@@ -28,7 +28,7 @@ import { lampedSpots } from '../render/light/searchLamps';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, armorTakenLine, component, damageComponent, damageTaken, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devApc, devArmorKind, devBfr, devBlast, devBreakWall, devChaser, devDropSpan, devJeep, devRegiment, devTrench, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devScrambler, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, scramblerStatus, setInvulnerable, type DevSide } from '../sim/dev';
+import { devApc, devArmorKind, devBfr, devBlast, devBreakWall, devChaser, devDropSpan, devJeep, devRegiment, devTrench, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devScrambler, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, postStatus, scramblerStatus, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -264,7 +264,7 @@ export class DevConsole {
     const m = w.monolith;
     if (!m) return '';
     const lead = pursuitLead(w);
-    return `\nmonolith ${lead === null ? 'destroyed' : `lead ${Math.round(lead / TUNING.SCALE.unitsPerMetre)} m of ${Math.round(m.ceiling / TUNING.SCALE.unitsPerMetre)}  ${m.pace.toFixed(1)} u/s${m.caught ? '  CAUGHT' : ''}  volley ${isFinite(m.volleyIn) ? `${Math.max(0, m.volleyIn).toFixed(0)} s (warns ${m.warning.toFixed(1)})` : 'off'}  rocket ${isFinite(m.rocketIn) ? `${Math.max(0, m.rocketIn).toFixed(0)} s (warns ${m.rocketWarning.toFixed(1)})` : 'off'}  bays ${isFinite(m.bayIn) ? `${Math.max(0, m.bayIn).toFixed(0)} s` : 'off'}`}  post ${w.objective.command?.state ?? 'none'}`;
+    return `\nmonolith ${lead === null ? 'destroyed' : `lead ${Math.round(lead / TUNING.SCALE.unitsPerMetre)} m of ${Math.round(m.ceiling / TUNING.SCALE.unitsPerMetre)}  ${m.pace.toFixed(1)} u/s${m.caught ? '  CAUGHT' : ''}  volley ${isFinite(m.volleyIn) ? `${Math.max(0, m.volleyIn).toFixed(0)} s (warns ${m.warning.toFixed(1)})` : 'off'}  rocket ${isFinite(m.rocketIn) ? `${Math.max(0, m.rocketIn).toFixed(0)} s (warns ${m.rocketWarning.toFixed(1)})` : 'off'}  bays ${isFinite(m.bayIn) ? `${Math.max(0, m.bayIn).toFixed(0)} s` : 'off'}`}  post ${postStatus(w)}`;
   }
 
   // ── Panel ───────────────────────────────────────────────────────────────────────────────────

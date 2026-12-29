@@ -48,7 +48,11 @@ const live = (o: Partial<Live> = {}): Live => ({
   health: { effects: health(8.7, 0, [0, 0]), music: health(8.7, 0, [0, 0]) },
   ...o,
 });
-const about = { version: 'v0.30.0 abc1234', threads: 24, memory: 32, agent: 'A browser' };
+/** User agents as each browser gives its own: the small timings' reference is Chrome's, so only Chrome's line reads without saying so. */
+const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36';
+const FIREFOX = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:162.0) Gecko/20100101 Firefox/162.0';
+const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
+const about = { version: 'v0.30.0 abc1234', threads: 24, memory: 32, agent: CHROME };
 const hops = { pauseMs: 0.15, hops: Array.from({ length: 340 }, (_, i) => (i % 10 === 9 ? 0.3 : 0.14)) };
 
 /**
@@ -215,7 +219,7 @@ describe('the result to send back', () => {
       'The pause the busiest figures take off: 0.15 ms a pause; of 340 pauses timed, the middle 0.14 ms, 9 in 10 under 0.30 ms, the longest 0.30 ms: pauses that long could move a busiest figure by about 0.9 points.',
       "Small timings (ms, the best of 6 in 2 rounds; then × the M5 Pro's of Dec 22): oscillators 29.0 ×2.0; their pitch moving 223.5 ×5.0; filters 34.6 ×2.0; their cutoffs moving 483.6 ×6.0; the hall's convolver 60.6 ×2.0; a tail into silence 80.4 ×2.0; the same over a floor 120 dB down 80.2 ×2.0.",
       "Against this machine's overall speed (×2.0 the M5 Pro's time, by the oscillators): out of line, their pitch moving (2.5 times what that speed would say), their cutoffs moving (3.0 times what that speed would say).",
-      'Machine: 24 threads, 32 GB or more of memory; A browser',
+      `Machine: 24 threads, 32 GB or more of memory; ${CHROME}`,
       'Sound output: the device runs at 48 kHz; the game would open its sound at 32 kHz (the lighter sound quality).',
       "Live contexts (silent, opened and closed by the page): a second context was had and ran, so the game would play the music and the effects on two threads; buffers: the effects' context 10 ms and 40 ms to the speaker, the music's 32 kHz, 10 ms and 40 ms to the speaker; this browser counts dropouts (playbackStats) and gives no load reading.",
       "Over 8.7 s, against the wall's clock: the effects' context fell 0 ms short, ran dry 0 times (0 ms); the music's fell 0 ms short, ran dry 0 times (0 ms).",
@@ -263,6 +267,17 @@ describe('the result to send back', () => {
     }
   });
 
+  it("on Firefox and Safari the small timings say the M5 Pro's figures they are read against are Chrome's; every other line is Chrome's own", () => {
+    const chrome = resultText(MAC, about).split('\n');
+    for (const agent of [FIREFOX, SAFARI]) {
+      const lines = resultText(MAC, { ...about, agent }).split('\n');
+      expect(lines[9]).toBe(
+        "Small timings (ms, the best of 6 in 2 rounds; then × the M5 Pro's of Dec 22, timed in Chrome): oscillators 14.5 ×1.0; their pitch moving 44.7 ×1.0; filters 17.3 ×1.0; their cutoffs moving 80.6 ×1.0; the hall's convolver 30.3 ×1.0; a tail into silence 40.2 ×1.0; the same over a floor 120 dB down 40.1 ×1.0.",
+      );
+      expect(lines.filter((_, i) => i !== 9 && !lines[i]!.startsWith('Machine:'))).toEqual(chrome.filter((_, i) => i !== 9 && !chrome[i]!.startsWith('Machine:')));
+    }
+  });
+
   it('one context: the two timed together are a line of their own, after the music and the effects', () => {
     const one: Check = { ...MAC, onTier: onTier('full', [0.148, 0.253], [0.048, 0.108], [0.2, 0.33]), live: live({ second: 'unmade', music: undefined }) };
     const lines = resultText(one, about).split('\n');
@@ -272,7 +287,7 @@ describe('the result to send back', () => {
 
   it('a run that stopped early says so, after what it measured', () => {
     const lines = resultText({ scenes: MAC.scenes, probe: 0.322, stopped: 'x is not a function' }, about).split('\n');
-    expect(lines.slice(-2)).toEqual(['The check stopped early (x is not a function): what is above is what it measured before that.', 'Machine: 24 threads, 32 GB or more of memory; A browser']);
+    expect(lines.slice(-2)).toEqual(['The check stopped early (x is not a function): what is above is what it measured before that.', `Machine: 24 threads, 32 GB or more of memory; ${CHROME}`]);
     expect(lines[1]).toContain("This page can't judge the sound on this browser");
   });
 

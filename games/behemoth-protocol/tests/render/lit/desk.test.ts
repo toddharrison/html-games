@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DeskEntry, DeskFamily } from '@html-games/light/desk';
 import { LIGHT } from '../../../src/content/tuning';
 import { sunOf } from '../../../src/render/light/lights';
-import { BASE_FRAME, OUTCROP, rockSheet, type LitFamily, type LitPicture } from '../../../src/render/lit';
+import { BASE_FRAME, OUTCROP, rockSheet, stepSheet, stepsFor, type LitFamily, type LitPicture } from '../../../src/render/lit';
+import { rockSteps } from '../../../src/render/lit/terrain/rock';
+import { CLUMP, TILE } from '../../../src/render/views/tileFrames';
 import { cutPieces } from '../../../src/render/lit/terrain/cutting';
 import { ovPieces } from '../../../src/render/lit/terrain/overpass';
 import { HEIGHTS } from '../../../src/render/lit/heights';
-import { deskFamilies, pictureDesk } from '../../../src/render/lit/desk';
+import { deskFamilies, MASSES, pictureDesk } from '../../../src/render/lit/desk';
 import { FAMILIES } from '../../../src/render/lit/families';
 import { LOOKS, lookPalette } from '../../../src/render/looks';
 
@@ -91,6 +93,67 @@ describe('the picture desk’s content', { timeout: 30_000 }, () => {
     expect(Math.max(...tops)).toBeGreaterThan(HEIGHTS.rock.levels.at(-1)!.foot + 4);
     const others = rock.flatMap(entriesOf).filter((e) => e.name.startsWith(`${rockSheet('temperate_spring')}#`));
     expect(others.length).toBe((HEIGHTS.rock.levels.length - 1) * OUTCROP);
+    // Then the look's steps' bands, a part of their own after the boulders.
+    expect(rock.map((d) => d.name).slice(1, 3)).toEqual([`${rock[0]!.name.split(':')[0]}: ${rockSheet('temperate_spring')}`, `${rock[0]!.name.split(':')[0]}: ${stepSheet('temperate_spring')}`]);
+    const bands = stepsFor('temperate', SPRING);
+    expect(entriesOf(rock[2]!).map((e) => [e.name, e.picture])).toEqual([...bands].map(([frame, pic]) => [`${stepSheet('temperate_spring')}#${frame}`, pic]));
+  });
+
+  it('lays the bands of the steps on the composed rock as the terrain view lays them, and none where no step is two heights or more', () => {
+    const masses = named.get('rock at its heights (composed)')!.picture;
+    const sheet = 'temperate_spring';
+    const bands = stepsFor('temperate', SPRING);
+    const level = (x: number, y: number) => (MASSES[y]?.[x] ?? '.') === '.' ? -1 : Number(MASSES[y]![x]);
+    // A band's pixels at (x, y) in the stretch's frame, flipped as it is laid: where, and in what colour.
+    const pixels = (pic: LitPicture, x: number, y: number, flipX: boolean, flipY: boolean) => {
+      const out: [number, number, string][] = [];
+      for (let j = 0; j < pic.h; j++) {
+        for (let i = 0; i < pic.w; i++) {
+          const src = (flipY ? pic.h - 1 - j : j) * pic.w + (flipX ? pic.w - 1 - i : i);
+          if (pic.rgba[src * 4 + 3]) out.push([x + i, y + j, Array.from(pic.rgba.subarray(src * 4, src * 4 + 4)).join()]);
+        }
+      }
+      return out;
+    };
+    // Every tile's bands from `rockSteps`, as the terrain view asks it (the tile at (col, row) is (−y − 1, x)), laid in turn: the last laid shows.
+    const want = new Map<string, string>();
+    let laid = 0;
+    MASSES.forEach((line, y) =>
+      [...line].forEach((c, x) => {
+        if (c === '.') return;
+        for (const b of rockSteps(sheet, -y - 1, x, Number(c), (dc, dr) => level(x + dr, y - dc))) {
+          laid++;
+          for (const [px, py, rgba] of pixels(bands.get(b.frame)!, x * TILE + b.x, y * TILE + b.y, b.flipX, b.flipY)) want.set(`${px},${py}`, rgba);
+        }
+      }),
+    );
+    expect(laid).toBeGreaterThan(10);
+    // The composed picture's corner in the stretch's frame: the boulders, jittered, reach past the tiles' up to a clump's overhang.
+    const at = (x0: number, y0: number) => (px: number, py: number) => {
+      const i = ((py - y0) * masses.w + px - x0) * 4;
+      return [0, 1, 2, 3].map((c) => masses.rgba[i + c]).join();
+    };
+    const corners = Array.from({ length: CLUMP + 1 }, (_, i) => -i).flatMap((x0) => Array.from({ length: CLUMP + 1 }, (_, j) => [x0, -j] as const));
+    const corner = corners.find(([x0, y0]) => [...want].every(([k, rgba]) => at(x0, y0)(...(k.split(',').map(Number) as [number, number])) === rgba));
+    expect(corner).toBeDefined();
+    const colourAt = at(...corner!);
+    // No band of any pair of heights lies along a side whose rock beside it is not two heights or more over the tile.
+    MASSES.forEach((line, y) =>
+      [...line].forEach((c, x) => {
+        if (c === '.') return;
+        const sides: [number, number][] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+        for (const [dc, dr] of sides) {
+          if (level(x + dr, y - dc) - Number(c) >= HEIGHTS.rock.step.least) continue;
+          // Where a band would lie along that side, were the rock beside it tall.
+          const [b] = rockSteps(sheet, -y - 1, x, 0, (dc2, dr2) => (dc2 === dc && dr2 === dr ? 5 : -1));
+          for (const [frame, pic] of bands) {
+            if (frame[0] !== b!.frame[0]) continue;
+            const px = pixels(pic, x * TILE + b!.x, y * TILE + b!.y, b!.flipX, b!.flipY);
+            expect(px.every(([qx, qy, rgba]) => colourAt(qx, qy) === rgba), `a band ${frame} along a side of (${x}, ${y}) with no step`).toBe(false);
+          }
+        }
+      }),
+    );
   });
 
   it('gives a terrain family its frames for a biome and look that has them, and an empty list for one that has none', () => {

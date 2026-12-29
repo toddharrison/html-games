@@ -38,6 +38,13 @@ export const REFERENCE: { date: string; machine: string; figures: Record<SmallId
   figures: { oscillators: 14.5, detune: 44.7, filters: 17.3, ramps: 80.6, convolver: 30.3, silence: 40.2, floor: 40.1 },
 };
 
+/**
+ * Whether a user agent is Chrome's engine, which the reference was measured in: Chrome, and the browsers built on it
+ * that say so in theirs (Edge, Opera, Brave, Samsung Internet). Chrome on an iPhone or iPad is Safari's engine and
+ * says `CriOS`, so it is not.
+ */
+const onChrome = (agent: string): boolean => /\bChrom(e|ium)\//.test(agent);
+
 /** A timing is out of line where it is this many times further from this Mac's than the plain one is. Provisional: no machine has been measured yet. */
 export const OUT_OF_LINE = 1.5;
 
@@ -63,16 +70,17 @@ const times = (x: number) => `×${x.toFixed(1)}`;
 
 /**
  * The result's two lines: each timing's figure and its ratio to this Mac's; then this machine's overall speed (the
- * plain one's ratio) and which timings are out of line with it. `missed`: why a timing has no figure.
+ * plain one's ratio) and which timings are out of line with it. `agent`: the browser's user agent; on one not Chrome's
+ * engine the first line says this Mac's figures were timed in Chrome. `missed`: why a timing has no figure.
  */
-export function smallLines(figures: SmallFigures, missed: Partial<Record<SmallId, string>> = {}): string[] {
+export function smallLines(figures: SmallFigures, agent: string, missed: Partial<Record<SmallId, string>> = {}): string[] {
   const r = ratios(figures);
   const parts = SMALL.map((id) => {
     const f = figures[id];
     if (f === undefined) return `${SMALL_WORDS[id]} not measured (${missed[id] ?? 'not run'})`;
     return `${SMALL_WORDS[id]} ${ms(f)}${r[id] === undefined ? '' : ` ${times(r[id]!)}`}`;
   });
-  const first = `Small timings (ms, the best of ${TRIES * ROUNDS} in ${ROUNDS} rounds; then × ${REFERENCE.machine}'s of ${REFERENCE.date}): ${parts.join('; ')}.`;
+  const first = `Small timings (ms, the best of ${TRIES * ROUNDS} in ${ROUNDS} rounds; then × ${REFERENCE.machine}'s of ${REFERENCE.date}${onChrome(agent) ? '' : ', timed in Chrome'}): ${parts.join('; ')}.`;
   if (r.oscillators === undefined) return [first, 'Against this machine\'s overall speed: not known, as the plain timing (the oscillators) was not measured.'];
   const odd = outOfLine(r);
   const said = odd.length

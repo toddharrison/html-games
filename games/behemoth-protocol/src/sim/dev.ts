@@ -10,6 +10,7 @@ import { baySites, hullBox, hullToWorld, mapArcs, mountPosition, mountWorldAngle
 import { warn } from './chaser';
 import { createCondition } from './conditions';
 import { launchDrones } from './drones';
+import { ashore, landNear } from './banks';
 import { waterNear } from './boat';
 import { arrival } from './encounter';
 import { planStretch } from './endless';
@@ -22,8 +23,8 @@ import { endLastStand } from './lastStand';
 import { destroyMonolith } from './monolith';
 import { componentAt, goAboard, layCharge, sapperTargetKind, setCharge, startClimb } from './sappers';
 import { entryPoint, openSpot } from './spawner';
-import { lineToHull, parkSpots, placeRadar, radarGround, stepRadars } from './radar';
-import { controlsSwitched, scramblerLocks, stepScramblers } from './scrambler';
+import { holds, lineToHull, parkSpots, placeRadar, radarGround, stepRadars } from './radar';
+import { controlsSwitched, scramblerLocks } from './scrambler';
 import { light, shootBeam, spawnProjectile } from './weapons';
 import { firePulse } from './emp';
 import { sidePoint } from './ai/carrier';
@@ -75,6 +76,15 @@ function nearSpot(w: World, def: EnemyDef): { x: number; y: number } | null {
     if (at) return at;
   }
   return null;
+}
+
+/**
+ * Whether a lever that puts a unit by the hull may put one of this definition at a point: anywhere it
+ * otherwise would on a battle with no river; on a river battle only ashore on the land side (`ashore`,
+ * sim/banks.ts), never on the water or the far bank, troops who could wade the river included.
+ */
+function onLand(w: World, def: EnemyDef, x: number, y: number): boolean {
+  return w.terrain.waterway() === null || ashore(w.terrain, def, x, y);
 }
 
 /** Every component, add-on, armor zone, deck module, and trailer part back to full; a burning reactor put out; Immobilized ends. */
@@ -393,8 +403,8 @@ export function devBfr(w: World, ahead: number): boolean {
  *   on the next step, as in play: brake first, or freeze the enemy);
  * - `aboard`: on the deck now, crossing to `component` (or its own pick);
  * - `set`: its charge set against `component` now, the fuse running, and the team jumping clear;
- * - `laid`: its charge laid on the hull's line ahead (the warning's worth of travel past the nose),
- *   and the team falling back to fire it.
+ * - `laid`: its charge laid on the hull's line ahead (the warning's worth of travel past the nose; on
+ *   a river battle the first dry ground on the land side from there), and the team falling back to fire it.
  * `component`: the main gun's slot, another armed mount on the hull, `sensors`, or `reactor`.
  * Returns what it did, or why it did nothing, for the console to show.
  */
@@ -405,10 +415,16 @@ export function devSappers(w: World, state: 'climb' | 'aboard' | 'set' | 'laid',
   const d = ENEMIES.sappers.sappers!;
   const box = hullBox(b);
   if (state === 'laid') {
-    const ahead = Math.max(b.vx, d.boardSpeed) * d.ground.warn;
-    const at = hullToWorld(b, { x: box.hl + ahead, y: 0 });
-    layCharge(w, spawnEnemy(w, 'sappers', at.x, at.y));
-    return `Charge laid ${Math.round(ahead)} ahead`;
+    const warned = Math.max(b.vx, d.boardSpeed) * d.ground.warn;
+    // On a river battle, the first dry ground on the land side along the hull's line from there, a tile at a time.
+    for (let k = 0; k <= LAID_TILES; k++) {
+      const ahead = warned + k * w.terrain.tileSize;
+      const at = hullToWorld(b, { x: box.hl + ahead, y: 0 });
+      if (!onLand(w, ENEMIES.sappers, at.x, at.y)) continue;
+      layCharge(w, spawnEnemy(w, 'sappers', at.x, at.y));
+      return `Charge laid ${Math.round(ahead)} ahead`;
+    }
+    return "No dry ground on the hull's line ahead for a charge";
   }
   // Amidships, on the right-hand side.
   const side = hullToWorld(b, { x: 0, y: box.hw });
@@ -433,10 +449,13 @@ export function devSappers(w: World, state: 'climb' | 'aboard' | 'set' | 'laid',
   return `Charge set on ${w.hullCharges[w.hullCharges.length - 1]!.component}, ${d.fuse} s`;
 }
 
+/** How many tiles past the warning's worth of travel `devSappers` looks along the hull's line for dry ground to lay a charge on (a river battle only). */
+const LAID_TILES = 8;
+
 /**
  * Jump troops (SPEC §7.7) for looking at, on any hull, frozen or not. A pair is put beside the hull
- * (`out` from its right-hand side amidships, or its left, on the nearest ground a soldier stands on)
- * only when none is alive; then:
+ * (`out` from its right-hand side amidships, or its left, on the nearest ground a soldier stands on;
+ * on a river battle, the pair on dry ground on the land side) only when none is alive; then:
  * - `leap`: every soldier let go, leapfrogging as in play;
  * - `air`: one soldier of each pair held at the top of a leap (the one already up, if any), the other
  *   on the ground; a lone survivor in the air;
@@ -450,10 +469,13 @@ export function devJumpTroops(w: World, state: 'leap' | 'air' | 'ground'): strin
   let added = '';
   if (!w.enemies.some((e) => e.alive && e.def.jump)) {
     const out = hullBox(b).hw + def.jump!.out;
+    const { gap } = def.jump!;
+    // Both of the pair on the land side: the first here, his partner `gap` across the field from him (whichever way is on it).
+    const land = (x: number, y: number) => onLand(w, def, x, y) && [gap, -gap].every((dy) => y + dy <= def.radius || y + dy >= w.terrain.height - def.radius || onLand(w, def, x, y + dy));
     let at: { x: number; y: number } | null = null;
     for (const side of [out, -out]) {
       const p = hullToWorld(b, { x: 0, y: side });
-      at ??= nearest(w, def, p.x, p.y, 0);
+      at ??= nearest(w, def, p.x, p.y, 0, land);
     }
     if (!at) return 'No ground beside the hull for jump troops';
     spawnEnemy(w, 'jumpTroops', at.x, at.y);
@@ -482,7 +504,7 @@ export function devJumpTroops(w: World, state: 'leap' | 'air' | 'ground'): strin
 
 /**
  * A mobile radar (SPEC §7.8) for looking at, on any hull, frozen or not: in the frame ahead of the
- * hull, off its line on whichever side has ground and a clear view of it, beside a field battery or a
+ * hull, off its line on whichever side has ground (on a river battle, the land side's) and a clear view of it, beside a field battery or a
  * missile launcher put down with it (`beside`), or alone. It takes its track at once if it can (the
  * `radarTrack` event with it). Returns what it did, for the console to show.
  */
@@ -499,14 +521,14 @@ export function devRadar(w: World, beside: 'battery' | 'launcher' | 'none'): str
       if (e || !inFrame(w.frame, { x, def: radar })) continue;
       if (!gunId) {
         const y = b.y + side * out;
-        if (radarGround(w, radar, x, y) && lineToHull(w, x, y)) e = spawnEnemy(w, radar.id, x, y);
+        if (radarGround(w, radar, x, y) && onLand(w, radar, x, y) && lineToHull(w, x, y)) e = spawnEnemy(w, radar.id, x, y);
         continue;
       }
       const y = b.y + side * DEV_RADAR.out;
       const gun = ENEMIES[gunId];
-      if (!radarGround(w, gun, x, y) || w.terrain.blocksShotAt(x, y)) continue;
+      if (!radarGround(w, gun, x, y) || w.terrain.blocksShotAt(x, y) || !onLand(w, gun, x, y)) continue;
       // Only where the radar has a spot by the gun with a view of the hull.
-      const spot = parkSpots(w, { x, y }, out - DEV_RADAR.out).find((s) => radarGround(w, radar, x + s.dx, y + s.dy) && lineToHull(w, x + s.dx, y + s.dy));
+      const spot = parkSpots(w, { x, y }, out - DEV_RADAR.out).find((s) => radarGround(w, radar, x + s.dx, y + s.dy) && onLand(w, radar, x + s.dx, y + s.dy) && lineToHull(w, x + s.dx, y + s.dy));
       if (spot) e = placeRadar(w, spawnEnemy(w, gunId, x, y));
     }
   }
@@ -518,10 +540,11 @@ export function devRadar(w: World, beside: 'battery' | 'launcher' | 'none'): str
 
 /**
  * A scrambler (SPEC §7.15) for looking at, on any hull, frozen or not: in the frame ahead of the hull, as
- * far off its line as it keeps (its spotter's `off`), on whichever side has ground and a clear view of it,
- * clear of a unit already there (so each call adds one). It starts taking its lock at once if it can (the
- * `scramblerLocking` event with it); the lock takes hold after its warning. Returns what it did, for the
- * console to show.
+ * far off its line as it keeps (its spotter's `off`), on whichever side has ground (on a river battle, the
+ * land side's) and a clear view of it, clear of a unit already there (so each call adds one). It starts
+ * taking its lock at once if it can (the `scramblerLocking` event with it), and the battle's own steps take
+ * it on from there, so the lock takes hold after its warning's steps; the other scramblers' locks are left
+ * as they are. Returns what it did, for the console to show.
  */
 export function devScrambler(w: World): string {
   const b = w.behemoth;
@@ -534,11 +557,18 @@ export function devScrambler(w: World): string {
       const x = b.x + dx;
       const y = b.y + side * off;
       if (e || !inFrame(w.frame, { x, def }) || w.enemies.some((o) => o.alive && Math.hypot(o.x - x, o.y - y) < 2 * def.radius)) continue;
-      if (radarGround(w, def, x, y) && lineToHull(w, x, y)) e = spawnEnemy(w, def.id, x, y);
+      if (radarGround(w, def, x, y) && onLand(w, def, x, y) && lineToHull(w, x, y)) e = spawnEnemy(w, def.id, x, y);
     }
   }
   if (!e) return 'No ground in view of the hull for a scrambler';
-  stepScramblers(w);
+  // Its own lock started as the battle's step starts one (`stepScramblers`, sim/scrambler.ts), and no other
+  // scrambler's stepped: the battle's next step takes every lock on from here.
+  const s = (e.ai.scrambler ??= { lock: null, held: false });
+  if (holds(w, e)) {
+    s.lock = 0;
+    w.events.push({ type: 'scramblerLocking', id: e.id, x: e.x, y: e.y, ...(w.scramblerLocked ? {} : { first: true as const }) });
+    w.scramblerLocked = true;
+  }
   return `Scrambler, ${e.ai.scrambler?.lock != null ? 'taking its lock' : 'no lock yet'}`;
 }
 
@@ -551,12 +581,25 @@ export function scramblerStatus(w: World): string {
   return `${what.length > 0 ? what.join(', ') : 'none locking'}; controls ${controlsSwitched(w) ? 'SWITCHED' : 'your own'}`;
 }
 
+/**
+ * The console's word for the battle's command post: its state (`CommandState`), but a mobile post's
+ * `running` once it has pulled out and `escaped` once it got away over the extraction line; `none`
+ * with no post.
+ */
+export function postStatus(w: World): string {
+  const c = w.objective.command;
+  if (!c) return 'none';
+  if (c.state === 'standing' && c.mobile?.state === 'running') return 'running';
+  if (c.state === 'lost' && c.mobile?.state === 'escaped') return 'escaped';
+  return c.state;
+}
+
 /** Where `devRadar` puts things: this far ahead of the hull's middle (the first that fits), and the gun this far off its line (a field battery's shortest range is 90). */
 const DEV_RADAR = { ahead: [120, 90, 150, 60, 180], out: 100 };
 
 /**
  * A heavy laser tower (SPEC §7.11) for looking at: in the frame ahead of the hull and off its line
- * (`near`), or several screens ahead (`far`), on open ground; reloaded and its emitter on the hull,
+ * (`near`), or several screens ahead (`far`), on open ground (on a river battle, the land side's); reloaded and its emitter on the hull,
  * so it lays its lane at once. Returns what it did, for the console to show.
  */
 export function devLaser(w: World, where: 'near' | 'far'): string {
@@ -568,7 +611,7 @@ export function devLaser(w: World, where: 'near' | 'far'): string {
   for (let k = 0; k < 24; k++) {
     const x = b.x + ahead + Math.floor(k / 4) * w.terrain.tileSize;
     const y = b.y + (k % 2 === 0 ? 1 : -1) * out * (1 + (k % 4 >> 1));
-    if (!radarGround(w, def, x, y) || w.terrain.blocksShotAt(x, y)) continue;
+    if (!radarGround(w, def, x, y) || w.terrain.blocksShotAt(x, y) || !onLand(w, def, x, y)) continue;
     const e = spawnEnemy(w, def.id, x, y);
     e.cooldown = 0;
     e.turret = Math.atan2(b.y + b.vy * def.aimTime - y, b.x + b.vx * def.aimTime - x);
@@ -585,7 +628,7 @@ const DEV_LASER = { near: { ahead: 170, out: 70 }, far: { ahead: 800, out: 40 } 
  * post's is, from the battle's mix, or from every kind it carries if the mix fields none of those
  * that ride inside): `run`, put down in the frame near its leading edge, off the hull's line, to
  * make for its drop point as in play; `drop`, put down at its drop point, stopping there to unload
- * at once. Returns what it did, for the console to show.
+ * at once. On a river battle, only on the land side. Returns what it did, for the console to show.
  */
 export function devApc(w: World, how: 'run' | 'drop', load: ApcLoad | null = null): string {
   const b = w.behemoth;
@@ -598,7 +641,7 @@ export function devApc(w: World, how: 'run' | 'drop', load: ApcLoad | null = nul
   for (const side of [1, -1] as const) {
     // Where it drops, as its behavior has it; or near the frame's leading edge, farther out.
     const p = how === 'drop' && d ? sidePoint(w, def.radius, side, b.chassis.length / 2 + d.ahead, d.out) : sidePoint(w, def.radius, side, frameRight(w.frame) - b.x - def.radius - 12, (d?.out ?? 50) + 30);
-    if (!radarGround(w, def, p.x, p.y)) continue;
+    if (!radarGround(w, def, p.x, p.y) || !onLand(w, def, p.x, p.y)) continue;
     const e = fieldApc(w, cargo, p.x, p.y);
     e.ai.apc!.side = p.side;
     if (how === 'drop') {
@@ -617,13 +660,15 @@ export function devApc(w: World, how: 'run' | 'drop', load: ApcLoad | null = nul
  * An infantry regiment (SPEC §7.12) for looking at, as in play: its line put down across the field
  * through the hull's line, `near` (in view, `DEV_REGIMENT.near` ahead of the hull's middle, coming
  * into reach) or at the post line (`post`: past the frame's leading edge, where a post's units come
- * on). Returns what it did, for the console to show.
+ * on). On a river battle the pack it fans out from is on dry ground on the land side; its line still
+ * fans out across the field as a post's does. Returns what it did, for the console to show.
  */
 export function devRegiment(w: World, where: 'near' | 'post'): string {
   const b = w.behemoth;
   if (b.destroyed) return 'No hull to fight';
-  const x = where === 'near' ? b.x + DEV_REGIMENT.near : frameRight(w.frame) + SPAWNER.spawnDistance;
-  const e = spawnEnemy(w, 'infantryRegiment', x, b.y);
+  const at = regimentSpot(w, where === 'near' ? b.x + DEV_REGIMENT.near : frameRight(w.frame) + SPAWNER.spawnDistance);
+  if (!at) return "No ground ahead for a regiment on the hull's side";
+  const e = spawnEnemy(w, 'infantryRegiment', at.x, at.y);
   return `Infantry regiment ${where === 'near' ? 'ahead, in view' : 'at the post line'}: ${e.ai.regiment?.left ?? 1} riflemen`;
 }
 
@@ -631,10 +676,21 @@ export function devRegiment(w: World, where: 'near' | 'post'): string {
 const DEV_REGIMENT = { near: 150 };
 
 /**
+ * Where a lever's regiment is bought at world x: on the hull's line; on a river battle, if that is not
+ * dry ground on the land side, the nearest place along x's column that is (`landNear`). Null with none.
+ */
+function regimentSpot(w: World, x: number): { x: number; y: number } | null {
+  const def = ENEMIES.infantryRegiment;
+  const y = w.behemoth.y;
+  return onLand(w, def, x, y) ? { x, y } : landNear(w.terrain, def, x, y);
+}
+
+/**
  * A trench for looking at (SPEC §4.5 "Trenches"), for the console's *Trench* lever and `?trench`: dug
  * across the field `TRENCH.ahead` past the frame's leading edge (so troops in it are past every hull's
  * sensor reach when it comes into view), with `squads` infantry squads in it, spread along it
- * `TRENCH.spacing` tiles apart either side of the tile nearest the lane, each holding its spot. The
+ * `TRENCH.spacing` tiles apart either side of the tile nearest the lane (on a river battle, of its tiles
+ * on the land side), each holding its spot. The
  * banner waits for it to come into view. Returns what it did, for the console to show.
  */
 export function devTrench(w: World, squads: number): string {
@@ -647,7 +703,9 @@ export function devTrench(w: World, squads: number): string {
   const tiles = digTrench(t, col, 0, t.rows - 1, w.events);
   if (tiles.length === 0) return 'No ground to dig ahead';
   trenchDug(w, tiles);
-  const places = trenchPlaces(tiles, t.laneY((col + 0.5) * ts), ts, squads);
+  // On a river battle, its squads only in the trench on the land side.
+  const land = t.waterway() ? tiles.filter(([c, r]) => onLand(w, ENEMIES.infantry, (c + 0.5) * ts, (r + 0.5) * ts)) : tiles;
+  const places = trenchPlaces(land, t.laneY((col + 0.5) * ts), ts, squads);
   for (const at of places) spawnEnemy(w, 'infantry', at.x, at.y).ai.anchor = at;
   const placed = places.length;
   return `Trench ahead: ${tiles.length} tiles, ${placed === 0 ? 'empty' : `${placed} ${placed === 1 ? 'squad' : 'squads'} in it`}`;
@@ -683,19 +741,23 @@ export function devChaserSetup(w: World, how: 'off' | 'now' | 'short'): void {
  * A command jeep (SPEC §7.13) for looking at, in view ahead of the hull: behind units for it to
  * command (`guns`: a gun emplacement, a light tank, and an infantry squad ahead and off the hull's
  * line, on ground they stand on; `regiment`: an infantry regiment's line, `devRegiment`'s near), or
- * alone off the hull's line. Each call adds one. Returns what it did, for the console to show.
+ * alone off the hull's line. On a river battle, each on dry ground on the land side (a regiment's pack;
+ * its line fans out as a post's does). Each call adds one. Returns what it did, for the console to show.
  */
 export function devJeep(w: World, beside: 'guns' | 'regiment' | 'alone'): string {
   const b = w.behemoth;
   if (b.destroyed) return 'No hull to fight';
   const start = w.enemies.length;
-  if (beside === 'regiment') spawnEnemy(w, 'infantryRegiment', b.x + DEV_REGIMENT.near, b.y);
-  else if (beside === 'guns') {
+  if (beside === 'regiment') {
+    const at = regimentSpot(w, b.x + DEV_REGIMENT.near);
+    if (!at) return "No ground ahead for a regiment on the hull's side";
+    spawnEnemy(w, 'infantryRegiment', at.x, at.y);
+  } else if (beside === 'guns') {
     for (const [id, dx, dy] of DEV_JEEP.guns) {
       for (const side of [1, -1]) {
         const x = b.x + dx;
         const y = b.y + side * dy;
-        if (radarGround(w, ENEMIES[id], x, y) && !w.terrain.blocksShotAt(x, y)) {
+        if (radarGround(w, ENEMIES[id], x, y) && !w.terrain.blocksShotAt(x, y) && onLand(w, ENEMIES[id], x, y)) {
           spawnEnemy(w, id, x, y);
           break;
         }
@@ -704,6 +766,11 @@ export function devJeep(w: World, beside: 'guns' | 'regiment' | 'alone'): string
   }
   const units = w.enemies.slice(start).filter(commandable);
   const jeep = placeJeep(w, units.length > 0 ? units : [{ x: b.x + DEV_JEEP.alone.ahead, y: b.y + DEV_JEEP.alone.off }]);
+  // With no land near enough, `placeJeep` puts it where the first of its units stands, or the spot asked for alone: not on a river's far side.
+  if (!onLand(w, jeep.def, jeep.x, jeep.y)) {
+    jeep.alive = false;
+    return "No ground for a command jeep on the hull's side";
+  }
   const by = commanders(w);
   const led = units.filter((u) => commandedBy(by, u) === jeep).length;
   return units.length > 0 ? `Command jeep behind ${units.length} units, commanding ${led}` : 'Command jeep alone';
@@ -798,7 +865,7 @@ export function devFire(w: World): string {
 
 /**
  * A burning wreck for looking at (SPEC §6 "Fire"): a light tank put down on open ground ahead of the
- * hull, off its line, and destroyed there as by a shot, so it brews up as in play (`destroyEnemy`,
+ * hull, off its line (on a river battle, on the land side), and destroyed there as by a shot, so it brews up as in play (`destroyEnemy`,
  * `burnWreck`: its wreck burns `FIRE.fuel.wreck` seconds; the kill is counted and its salvage paid,
  * as *Kill all*'s are). Returns what it did, for the console to show.
  */
@@ -811,7 +878,7 @@ export function devWreck(w: World): string {
   for (let k = 0; k < 24; k++) {
     const x = b.x + ahead + Math.floor(k / 4) * w.terrain.tileSize;
     const y = b.y + (k % 2 === 0 ? 1 : -1) * out * (1 + (k % 4 >> 1));
-    if (!radarGround(w, def, x, y) || w.terrain.blocksShotAt(x, y)) continue;
+    if (!radarGround(w, def, x, y) || w.terrain.blocksShotAt(x, y) || !onLand(w, def, x, y)) continue;
     const e = spawnEnemy(w, def.id, x, y);
     destroyEnemy(w, e, 'shot');
     return w.fires.has(fireKey(Math.floor(x / w.terrain.tileSize), Math.floor(y / w.terrain.tileSize))) ? `Burning wreck ahead (${FIRE.fuel.wreck} s)` : 'Wreck ahead, but its ground would not burn';

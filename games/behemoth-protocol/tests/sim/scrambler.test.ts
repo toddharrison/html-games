@@ -456,6 +456,28 @@ describe('the lever', () => {
       }
     }
   }, 20_000);
+
+  it("a put-down steps no other scrambler's lock: one taking its lock has what the battle's step gives it, and the new one holds after its warning's steps, not one early", () => {
+    const w = world();
+    const first = scrambler(w);
+    run(w, 30);
+    const before = first.ai.scrambler!.lock!;
+    expect(before).toBeCloseTo(29 / 60, 9);
+    expect(devScrambler(w)).toBe('Scrambler, taking its lock');
+    expect(first.ai.scrambler!.lock).toBe(before);
+    const added = w.enemies.find((e) => e.def.id === 'scrambler' && e !== first)!;
+    expect(added.ai.scrambler).toEqual({ lock: 0, held: false });
+    // Held where it was put, off the hull, as the first is.
+    kept.set(added, { dx: added.x - w.behemoth.x, dy: added.y - w.behemoth.y });
+    added.def = { ...added.def, maxSpeed: 0, accel: 0 };
+    run(w, 1);
+    expect(first.ai.scrambler!.lock).toBe(before + 1 / 60);
+    expect(added.ai.scrambler!.lock).toBe(1 / 60);
+    run(w, WARN_STEPS - 2);
+    expect(added.ai.scrambler!.held).toBe(false);
+    run(w, 1);
+    expect(added.ai.scrambler!.held).toBe(true);
+  });
 });
 
 describe('determinism', () => {

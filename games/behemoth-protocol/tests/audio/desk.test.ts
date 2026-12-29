@@ -8,6 +8,20 @@ import { HEAT } from '../../src/audio/music/heat';
 import { MONOLITH_DOWN, SCORES } from '../../src/audio/music/scores';
 import { PURSUIT } from '../../src/content/tuning';
 import { DESK_GAME, SOUND_TABLES } from '../../src/audio/music/tables';
+import { place } from '../../src/audio/cues';
+import { ENEMIES } from '../../src/content/enemies';
+
+/** What the desk's sound effects play, in place of the game's `Synth` (which needs an audio context): each sound, its size, and where. */
+const played = vi.hoisted(() => [] as { sound: string; size: number; at: { gain: number; pan: number; distance: number } }[]);
+vi.mock('../../src/audio/synth', async (original) => ({
+  ...(await original<object>()),
+  Synth: class {
+    play(sound: string, size: number, at: (typeof played)[number]['at']) {
+      played.push({ sound, size, at });
+    }
+    startMachine() {}
+  },
+}));
 
 const VOICES = Object.keys(BAND.instruments) as VoiceId[];
 
@@ -97,6 +111,31 @@ describe("the game's sound desk (audio/desk.ts)", () => {
     }
     for (const link of DESK.links!) expect(new URLSearchParams(link.href('ashes').split('?')[1]).has('desk')).toBe(true);
     expect(new URLSearchParams(DESK.links![0]!.href('ashes').split('?')[1]).get('music')).toBe('ashes');
+  });
+
+  it("keeps every control it had, and auditions the heavy laser tower's two sounds as a battle plays them", () => {
+    const labels = DESK.sections!.flatMap((s) => s.controls.map((c) => c.label));
+    for (const label of [
+      'Speed', 'engine and reactor running',
+      'Enemy fires', 'Hull hit', 'Component lost', 'Alert wave', 'Immobilized',
+      'the Monolith behind', 'Lead', 'Its horn', 'Bays open', 'Its heavy rocket', 'It destroys itself',
+      'Detonation', 'Extraction',
+      'Main gun', 'Howitzer', 'Explosion', 'Vehicle kill', 'Missile', 'Radio call', 'Missile warning', 'AP burst', 'Autocannon', 'Rifle line',
+    ])
+      expect(labels, label).toContain(label);
+    const effects = DESK.sections!.find((s) => s.title === 'Sound effects')!;
+    const desk = { duck: () => {} } as never;
+    DESK.start!(desk);
+    const press = (label: string) => {
+      const c = effects.controls.find((x) => x.label === label);
+      if (c?.kind !== 'button') throw new Error(`no button ${label}`);
+      played.length = 0;
+      c.press(desk);
+      return [...played];
+    };
+    // The targeting laser's whine in the cab for the tower's warning; its beam where it strikes, 60 off as the offline render takes it, for its rake.
+    expect(press('Targeting laser')).toEqual([{ sound: 'laserLock', size: ENEMIES.laserTower.aimTime, at: { gain: 1, pan: 0, distance: 0 } }]);
+    expect(press("Laser tower's beam")).toEqual([{ sound: 'laserBeam', size: ENEMIES.laserTower.laser!.beam, at: place({ x: 0, y: 0 }, { x: 60, y: 18 }) }]);
   });
 
   it('puts a Monolith behind the machine: its lead makes the heat a Pursuit would, and its fall cues the chord', () => {

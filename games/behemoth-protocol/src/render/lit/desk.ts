@@ -11,7 +11,8 @@ import { CLUMP, TILE } from '../views/tileFrames';
 import { armorKeys, armorSet, hullPlates } from './armor';
 import { FAMILIES } from './families';
 import { BASE_FRAME, type LitFamily } from './family';
-import { litPicture, litSheet, rockChoice, rocksFor, rockSheet } from './index';
+import { litPicture, litSheet, rockChoice, rocksFor, rockSheet, stepSheet, stepsFor } from './index';
+import { rockSteps } from './terrain/rock';
 import { rgbaOf, type LitPicture } from './picture';
 
 /**
@@ -38,8 +39,8 @@ const SPLIT_OVER = 60;
  * its second part at most (`cut.wall.shoulder.lo.w.0.1` is `cut.wall`, `dry_slab0` is `dry_slab`).
  */
 function kindOf(name: string): string {
-  // A frame named by numbers alone (the boulders' `<height>.<n>`) goes by its sheet's key, as a boot key's frame does.
-  const own = /^lit_[^#]*#(?=\D)/.exec(name);
+  // A frame named by numbers alone (the boulders' `<height>.<n>`), or by a letter and numbers (the steps' bands' `s03.0`), goes by its sheet's key, as a boot key's frame does.
+  const own = /^lit_[^#]*#(?=\D\D)/.exec(name);
   const bare = own ? name.slice(own[0].length) : name.replace(/^(tiles|clumps)#/, '').replace(/#.*$/, '');
   const parts = bare.split('.');
   const first = parts.findIndex((s) => /^\d+$/.test(s));
@@ -186,11 +187,11 @@ function laserTower(): DeskEntry[] {
  * a middling one (mostly 3.4 to 6.2), a tall one (mostly 6.2 to 11), and a low one (2.3 to 4.6);
  * a small outcrop; and a wall along the field's edge on the left, tall and broken. Laid as the terrain view lays them: the gravel
  * tile, and over it the boulder its place and height are given (`rockChoice`), jittered and turned
- * as a battle does. Then the look's boulders at every height but
- * the middle one, which are made for a battle in the look and listed nowhere else (the middle ones
- * are `lit_rocks`').
+ * as a battle does, and over the boulders the bands of the steps of two heights or more (`rockSteps`).
+ * Then the look's boulders at every height but the middle one, and its steps' bands, which are made for
+ * a battle in the look and listed nowhere else (the middle boulders are `lit_rocks`').
  */
-const MASSES = [
+export const MASSES = [
   '53.....132..',
   '45....3142..',
   '535...2413..',
@@ -228,8 +229,24 @@ function rockMasses(biome: BiomeId, look: Look): DeskEntry[] {
       if (pic) parts.push({ pic, x: px, y: py, flipX: ((h >> 4) & 1) === 1, flipY: chosen.flipY });
     }),
   );
+  const bands = stepsFor(biome, look);
+  const levelAt = (x: number, y: number) => {
+    const c = MASSES[y]?.[x];
+    return c === undefined || c === '.' ? -1 : Number(c);
+  };
+  MASSES.forEach((line, y) =>
+    [...line].forEach((c, x) => {
+      if (c === '.') return;
+      // As the terrain view's steps, over the boulders: the tile beside it at (col + dc, row + dr) is a line up for each dc, a place along for each dr.
+      for (const b of rockSteps(sheet, -y - 1, x, Number(c), (dc, dr) => levelAt(x + dr, y - dc))) {
+        const pic = bands.get(b.frame);
+        if (pic) parts.push({ pic, x: x * TILE + b.x, y: y * TILE + b.y, flipX: b.flipX, flipY: b.flipY });
+      }
+    }),
+  );
   const boulders = [...others].map(([frame, picture]): DeskEntry => ({ name: `${rockSheet(sheet)}#${frame}`, picture }));
-  return [{ name: 'rock at its heights (composed)', picture: composeLit(parts) }, ...boulders];
+  const steps = [...bands].map(([frame, picture]): DeskEntry => ({ name: `${stepSheet(sheet)}#${frame}`, picture }));
+  return [{ name: 'rock at its heights (composed)', picture: composeLit(parts) }, ...boulders, ...steps];
 }
 
 /**

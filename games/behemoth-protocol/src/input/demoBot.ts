@@ -231,6 +231,15 @@ function answered(w: World): boolean {
 }
 
 /**
+ * Whether the bot's last command on `w` was its answer to the switch: its surge, brake, and steer the
+ * opposite of what it means. Read, never changed, by the battle bench, which counts the steering the
+ * bot means (a battle whose controls were never switched: never).
+ */
+export function answering(w: World): boolean {
+  return reactions.get(w)?.acting ?? false;
+}
+
+/**
  * Whether trigger `trigger` may be held on `aim`, a thing `radius` across (the user's playtest, Dec 12,
  * 2026: "the bot fires from the turret as soon as an enemy appears on screen, not when the turret is
  * actually pointing at them"). A ring's guns fire along the ring's facing whether or not it has come

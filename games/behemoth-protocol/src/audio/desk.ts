@@ -1,6 +1,7 @@
 import type { DeskContent, DeskControl, DeskTable, Family } from '@html-games/sound/desk';
 import { barSeconds, titleOf } from '@html-games/sound/music';
 import { CHASSIS } from '../content/chassis';
+import { ENEMIES } from '../content/enemies';
 import { PURSUIT } from '../content/tuning';
 import { BLAST_UNIT, MONOLITH_SOUND, place, type EngineState, type MonolithSound, type Placement, type SoundId } from './cues';
 import { duckFor } from './music/duck';
@@ -68,6 +69,9 @@ const behind = (carry: number): Placement => ({ ...place({ x: 0, y: 0 }, { x: -l
 /** Its heavy rocket's mark, where a Class II at cruise will be, and the seconds the rocket takes to it: what that hull is given (`MonolithState.rocketWarning`). */
 const ROCKET_MARK = place({ x: 0, y: 0 }, { x: 125, y: 0 });
 const ROCKET_FLIGHT = 3.4;
+/** A heavy laser tower's warning and its beam's rake, in seconds (the sizes a battle plays its two sounds at), and where its beam strikes: 60 off, as the offline render takes it. */
+const LASER = ENEMIES.laserTower;
+const LASER_STRIKE = place({ x: 0, y: 0 }, { x: 60, y: 18 });
 /** Its loop as a battle would hold it (`monolithSound`): louder as the lead goes, grinding once it has the hull. */
 const monolithLoop = (): MonolithSound | null => (monolith && !fallen ? { x: 0, y: 0, at: behind(MONOLITH_SOUND.carry), grind: lead <= 0, near: lead <= PURSUIT.lead, bays: false } : null);
 /** The Monolith is there (again), and the heat is what it alone would make of this lead. */
@@ -253,6 +257,8 @@ export const DESK: DeskContent<VoiceId> = {
         sound('Missile', 'missile', 0.6),
         sound('Radio call', 'radio', 1),
         sound('Missile warning', 'missileWarning', 1),
+        sound('Targeting laser', 'laserLock', LASER.aimTime, ON_BOARD, `A heavy laser tower lays its lane on the hull: the cab's whine for its ${LASER.aimTime} s warning`),
+        sound("Laser tower's beam", 'laserBeam', LASER.laser!.beam, LASER_STRIKE, `Its beam strikes 60 off and rakes down the lane for ${LASER.laser!.beam} s`),
         burst('AP burst', 'machineGun', 0.3, 6, 0.08, 'Six shots: these never duck the music'),
         burst('Autocannon', 'autocannon', 0.6, 3, 0.25, 'Three shots: these never duck the music'),
         press('Rifle line', 'Four seconds of a full infantry regiment firing at the machine, its rounds striking the hull, as a battle thins them: these never duck the music', (desk) => {

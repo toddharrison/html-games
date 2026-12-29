@@ -290,6 +290,8 @@ function meetTrain(w: World, dt: number, steer: -1 | 0 | 1): void {
     const maxLat = lateralLimit(b);
     b.vy = clamp(b.vy, -maxLat, maxLat);
     b.ay = 0;
+    // A drifting hull's nose comes round with the shove, so its course doesn't pull it back.
+    if (b.nose !== undefined) b.nose = b.vy;
   }
   tr.contact = contact;
 }
@@ -554,6 +556,8 @@ function deflectOffRock(w: World, dt: number, steer: -1 | 0 | 1): void {
     const maxLat = lateralLimit(b);
     b.vy = clamp(b.vy, -maxLat, maxLat);
     b.ay = 0;
+    // A drifting hull's nose comes round with the shove, so its course doesn't pull it back onto the face.
+    if (b.nose !== undefined) b.nose = b.vy;
   }
 
   const contact = facePoint ?? side;

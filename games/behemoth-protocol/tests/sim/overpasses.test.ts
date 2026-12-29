@@ -363,7 +363,10 @@ describe('overpasses in a city: the hull meets one', () => {
     let wholeAfter = false;
     for (let i = 0; i < 60 * 30 && tailX(b) <= (ov.c1 + 2) * TS; i++) {
       const want = lane(w, b.x + 3 * TS);
-      const ahead = b.y + b.vy * 0.6;
+      // As a player who sees the nose: on a drifting hull (the Skimmer), where its course is going (its place plus
+      // the slide still to come, drift × course) moves as an undrifting hull's place with the nose's speed, so it
+      // looks ahead along the nose from there. On every other hull (no drift, no nose) this is b.y + b.vy × 0.6.
+      const ahead = b.y + (b.chassis.drift ?? 0) * b.vy + (b.nose ?? b.vy) * 0.6;
       const before = health(b);
       w.events.length = 0;
       stepWorld(w, { ...IDLE_COMMAND, steer: Math.abs(want - ahead) < 2 ? 0 : want > ahead ? 1 : -1, aimX: b.x + 200, aimY: b.y });

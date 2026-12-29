@@ -149,9 +149,15 @@ export interface BehemothState {
   vx: number;
   /** Lateral speed (units/s). */
   vy: number;
-  /** Lateral acceleration (units/s²): eased in and out, so turns start and settle smoothly. */
+  /** Lateral acceleration (units/s²): eased in and out, so turns start and settle smoothly. On a drifting hull, the nose's (`nose`). */
   ay: number;
-  /** Hull heading in radians (0 = forward, +x). Follows the velocity direction. */
+  /**
+   * On a drifting hull (`ChassisDef.drift`), the sideways speed its nose points along: the steering
+   * eases this (with `ay`), the heading follows it, and `vy`, the course, follows it after. Written
+   * by its first step that drifts; missing on every other hull, where the nose is the course.
+   */
+  nose?: number;
+  /** Hull heading in radians (0 = forward, +x). Follows the velocity direction (on a drifting hull, `nose`). */
   heading: number;
   /** Turret rings: the chassis' own (main first), then any an add-on brings. */
   turrets: TurretState[];
@@ -839,8 +845,17 @@ export function stepMovement(b: BehemothState, cmd: PlayerCommand, dt: number, f
   const grip = Math.max(MOVEMENT.minGrip, b.wading.grip);
   const latAccel = c.lateral.accel * grip;
   const latJerk = c.lateral.jerk * grip;
+  // A drifting hull (the Skimmer): the steering turns its nose, and its course follows after.
+  const drift = c.drift ?? 0;
 
   const steerTo = (target: number) => {
+    if (drift > 0) {
+      const e = easeToward(b.nose ?? b.vy, b.ay, target, latAccel, latJerk, dt);
+      b.nose = e.v;
+      b.ay = e.a;
+      b.vy = courseAfter(b.vy, e.v, drift, dt);
+      return;
+    }
     const e = easeToward(b.vy, b.ay, target, latAccel, latJerk, dt);
     b.vy = e.v;
     b.ay = e.a;
@@ -866,8 +881,9 @@ export function stepMovement(b: BehemothState, cmd: PlayerCommand, dt: number, f
     const halfW = hullWidth(b) / 2;
     const maxLat = Math.min(lateralLimit(b), b.vx * c.lateral.maxRatio);
     let targetVy = cmd.steer * maxLat;
-    // Near the field edge, straighten out in time to arrive square instead of snapping straight.
-    const room = targetVy < 0 ? b.y - halfW : fieldHeight - halfW - b.y;
+    // Near the field edge, straighten out in time to arrive square instead of snapping straight. A
+    // drifting hull's course slides on after its nose by drift × its sideways speed: that much less room.
+    const room = (targetVy < 0 ? b.y - halfW : fieldHeight - halfW - b.y) - drift * Math.max(0, Math.sign(targetVy) * b.vy);
     targetVy = Math.sign(targetVy) * Math.min(Math.abs(targetVy), edgeApproachSpeed(latAccel, latJerk, Math.max(0, room)));
     steerTo(targetVy);
   }
@@ -882,12 +898,22 @@ export function stepMovement(b: BehemothState, cmd: PlayerCommand, dt: number, f
     b.y = clampedY;
     b.vy = 0;
     b.ay = 0;
+    if (b.nose !== undefined) b.nose = 0;
   }
 
-  // The hull turns with its velocity, up to the steering ratio's angle (a deflection shove can
-  // push sideways faster than steering allows).
+  // The hull turns with its velocity (a drifting hull with its nose, which its course follows), up
+  // to the steering ratio's angle (a deflection shove can push sideways faster than steering allows).
   const maxHeading = Math.atan(c.lateral.maxRatio);
-  if (b.vx > 0.5) b.heading = clamp(Math.atan2(b.vy, b.vx), -maxHeading, maxHeading);
+  if (b.vx > 0.5) b.heading = clamp(Math.atan2(drift > 0 ? (b.nose ?? b.vy) : b.vy, b.vx), -maxHeading, maxHeading);
+}
+
+/**
+ * A drifting hull's sideways speed after a step (`ChassisDef.drift`): its course `vy` closes on its
+ * nose's sideways speed by the share 1 − e^(−dt/drift), so it never passes the nose and never swings
+ * back past it. (The autopilot plans its slide with this too.)
+ */
+export function courseAfter(vy: number, nose: number, drift: number, dt: number): number {
+  return nose + (vy - nose) * Math.exp(-dt / drift);
 }
 
 /**

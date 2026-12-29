@@ -8,7 +8,7 @@ import { moduleMagazines, TRAILER_MODULES, type ModuleId } from '../content/trai
 import { ARMOR_KINDS, GRADES, trackMax, TRACKS, type Gen, type TrackId, type Upgrades } from '../content/upgrades';
 import { firstGen, gensOf, weaponAt } from '../content/weaponGens';
 import { BINDINGS, SHELL_TYPES, shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
-import { allowedBindings, bayIndex, createBehemoth, deckIndex, defaultBindingFor } from './behemoth';
+import { allowedBindings, bayIndex, createBehemoth, deckIndex, defaultBindingFor, type BehemothState } from './behemoth';
 import { channelsOf, fits, lendWeapon, slotsOf } from './depot';
 import { advanceTrial } from './trials';
 import { newRun, snapshotBehemoth, type BehemothSnapshot, type RunState } from './run';
@@ -102,6 +102,15 @@ export function practiceTrial(run: RunState, weapon: WeaponId, have: number | nu
   const behemoth = structuredClone(run.behemoth);
   const slot = behemoth.hardpoints.find((h) => fits(behemoth, h.slot, weapon))?.slot;
   return slot ? { ...run, arsenal, behemoth, loan: lendWeapon(behemoth, slot, weapon) } : { ...run, arsenal };
+}
+
+/**
+ * `?drift` (seconds, SPEC §5.5): the battle's hull drifts this much in place of its own, if it has a
+ * drift in its data (`ChassisDef.drift`, the Skimmer); any other hull, and no param, as it is. The
+ * chassis is replaced, never changed: unfitted, it is the content table's own.
+ */
+export function practiceDrift(b: BehemothState, drift: number | undefined): void {
+  if (drift !== undefined && b.chassis.drift !== undefined) b.chassis = { ...b.chassis, drift };
 }
 
 /** The practice Behemoth alone (no run, no map): for the builder's slot lists and load readout. */

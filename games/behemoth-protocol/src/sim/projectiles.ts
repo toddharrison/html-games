@@ -170,18 +170,25 @@ function steerMissile(w: World, p: Projectile, dt: number): void {
  * thrown `scatter` off where its target was; it flies on to that spot. Returns whether it was jammed.
  */
 function jam(w: World, p: Projectile, t: Enemy): boolean {
-  for (const e of w.enemies) {
-    const ecm = e.def.ecm;
-    if (!ecm || !e.alive || Math.hypot(e.x - p.x, e.y - p.y) > ecm.range) continue;
-    const a = w.rng.range(0, Math.PI * 2);
-    const r = w.rng.range(ecm.scatter[0], ecm.scatter[1]);
-    p.targetId = null;
-    p.tx = t.x + Math.cos(a) * r;
-    p.ty = t.y + Math.sin(a) * r;
-    w.events.push({ type: 'jammed', x0: e.x, y0: e.y, x: p.x, y: p.y });
-    return true;
-  }
-  return false;
+  const e = jammerAt(w, p.x, p.y);
+  if (!e) return false;
+  const ecm = e.def.ecm!;
+  const a = w.rng.range(0, Math.PI * 2);
+  const r = w.rng.range(ecm.scatter[0], ecm.scatter[1]);
+  p.targetId = null;
+  p.tx = t.x + Math.cos(a) * r;
+  p.ty = t.y + Math.sin(a) * r;
+  w.events.push({ type: 'jammed', x0: e.x, y0: e.y, x: p.x, y: p.y });
+  return true;
+}
+
+/**
+ * The jammer that turns a locked missile at (x, y) (`jam`): the first live unit with `ecm` within its
+ * `range`, stunned or not, on screen or not; else null. A pure read, so the art can ask which units
+ * a missile would be turned away from (render/views/radarView.ts, the jammer's mark).
+ */
+export function jammerAt(w: World, x: number, y: number): Enemy | null {
+  return w.enemies.find((e) => !!e.def.ecm && e.alive && Math.hypot(e.x - x, e.y - y) <= e.def.ecm.range) ?? null;
 }
 
 /** The nearest unit in view within `SWARM.retarget` of a swarm missile, or null. */

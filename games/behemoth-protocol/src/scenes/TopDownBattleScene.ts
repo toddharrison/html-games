@@ -75,6 +75,7 @@ import { demoCommand } from '../input/demoBot';
 import { BotPace, botDriving, botLine, botLog, commandFor } from '../input/botSwitch';
 import type { ConditionId } from '../content/conditions';
 import type { CommendationId } from '../content/commendations';
+import { practiceDrift } from '../sim/practice';
 import { devApc, devChaserSetup, devFire, devJeep, devPlasma, devRegiment, devTrench, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devScrambler, devSpawn, devSquall, devWreck, setInvulnerable } from '../sim/dev';
 import { fitCamera } from './screen';
 import { page } from './page';
@@ -691,6 +692,7 @@ export class TopDownBattleScene extends Phaser.Scene {
   private applyUrlSetup(): void {
     const w = this.world;
     const { values: v, apc, dev: consoleOn, switches: dev } = page();
+    practiceDrift(w.behemoth, v.drift);
     for (const [id, n] of Object.entries(v.spawn)) for (let i = 0; i < n; i++) devSpawn(w, id as EnemyId, 'near');
     if (v.sappers) devSappers(w, v.sappers.state, v.sappers.component);
     if (v.jumptroops) devJumpTroops(w, v.jumptroops);
@@ -886,7 +888,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.charges.update(w, bp, w.time);
     this.traces.update(w, this.interp, w.time);
     this.scramblerLines.update(w, this.interp, w.time);
-    this.command.update(w, this.interp, w.time);
+    this.command.update(w, this.interp);
     this.lanes.update(w.lanes, w.time, (x, y) => this.units.addDecal('char', x, y, Math.random() * Math.PI * 2, 1.5, 0.9 + Math.random() * 0.4));
     this.locks.update(w.enemies, b, this.interp, w.time);
     // Salvage flies to the hull (a gone hull: it scatters and fades).

@@ -679,7 +679,7 @@ export class DevConsole {
         ),
         row(
           'Command jeep',
-          jeep('guns', 'A command jeep in view ahead, behind a gun emplacement, a light tank, and an infantry squad off the hull\'s line: they reload a quarter faster in its ring (each press adds one)'),
+          jeep('guns', 'A command jeep in view ahead, behind a gun emplacement, a light tank, and an infantry squad off the hull\'s line: they reload a quarter faster within its reach (each press adds one)'),
           jeep('regiment', "A command jeep behind an infantry regiment's line 150 ahead of the hull (each press adds one)"),
           jeep('alone', 'A command jeep alone, ahead and off the hull\'s line (each press adds one)'),
           jeepLine,

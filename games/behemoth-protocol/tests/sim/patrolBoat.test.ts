@@ -44,11 +44,16 @@ function river(seed: number, biome: BiomeId, hull: ChassisId = 'class2', trailer
   return w;
 }
 
-/** The hull kept on the lane: over the bridges, never into the river. */
+/**
+ * The hull kept on the lane: over the bridges, never into the river. As a player who sees the nose: on a drifting
+ * hull (the Skimmer) it steers by where its course is going (its place plus the slide still to come, drift ×
+ * course); on every other hull (no drift) by its place.
+ */
 function drive(w: World, throttle: -1 | 0 | 1 = 1): void {
   const b = w.behemoth;
   const lane = w.terrain.laneY(b.x + 3 * TS);
-  stepWorld(w, { ...IDLE_COMMAND, throttle, steer: Math.abs(lane - b.y) < 3 ? 0 : lane > b.y ? 1 : -1, aimX: b.x + 200, aimY: b.y });
+  const y = b.y + (b.chassis.drift ?? 0) * b.vy;
+  stepWorld(w, { ...IDLE_COMMAND, throttle, steer: Math.abs(lane - y) < 3 ? 0 : lane > y ? 1 : -1, aimX: b.x + 200, aimY: b.y });
 }
 
 /** A patrol boat the hull's fire can't sink, on the river `ahead` of the hull (behind it, if negative). */

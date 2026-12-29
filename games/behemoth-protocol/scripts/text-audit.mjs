@@ -674,7 +674,7 @@ const REGIMENT_STAGE = `
 
 /**
  * The command jeep (SPEC §7.13): its first-sight banner (its callout's text) over it behind a gun, a
- * tank, and a squad, its ring and their marks shown (\`devJeep\`'s guns); then the call when it is
+ * tank, and a squad, its rank and their marks shown (\`devJeep\`'s guns); then the call when it is
  * destroyed (the scene's own, from its \`commandLost\`). Enemies held and the hull unhurt, so each
  * state stays as staged.
  */

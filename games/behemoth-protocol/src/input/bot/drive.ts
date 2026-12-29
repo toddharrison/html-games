@@ -3,7 +3,7 @@ import type { ChassisDef } from '../../content/chassis';
 import { OBSTACLE_CLASSES, type ObstacleClass } from '../../content/obstacles';
 import { MATERIALS } from '../../content/terrain';
 import { MOVEMENT, TERRAIN_GEN } from '../../content/tuning';
-import { breaksRock, hullWidth, lateralLimit, loadMass, ramRating, speedLimits, treadSets, type BehemothState } from '../../sim/behemoth';
+import { breaksRock, courseAfter, hullWidth, lateralLimit, loadMass, ramRating, speedLimits, treadSets, type BehemothState } from '../../sim/behemoth';
 import { frameRight } from '../../sim/frame';
 import { laneDistance } from '../../sim/laser';
 import { stepsOver } from '../../sim/strider';
@@ -132,9 +132,9 @@ export interface DriveFacts {
   /** Half its width (crushing, mines), and half its ground box's (rock, water, bearing). */
   half: number;
   groundHalf: number;
-  /** Forward units it covers per second, and its sideways figures now (ice takes its grip). */
+  /** Forward units it covers per second, and its sideways figures now (ice takes its grip), with the seconds its course lags its nose (`ChassisDef.drift`; 0 on a hull that doesn't drift). */
   speed: number;
-  lateral: { accel: number; jerk: number; max: number };
+  lateral: { accel: number; jerk: number; max: number; lag: number };
   /** Most it moves across a unit forward (its heading's limit). */
   maxRatio: number;
   /** How far ahead of its nose it reads (the frame), and its turn-in at the speed it's going. */
@@ -169,7 +169,7 @@ export function driveFacts(w: World, style: BotStyleId): DriveFacts {
   }
   const grip = Math.max(MOVEMENT.minGrip, b.wading.grip);
   const speed = Math.max(b.vx, speedLimits(b).min);
-  const lateralAt = (v: number) => ({ accel: c.lateral.accel * grip, jerk: c.lateral.jerk * grip, max: Math.max(1, Math.min(lateralLimit(b), v * c.lateral.maxRatio)) });
+  const lateralAt = (v: number) => ({ accel: c.lateral.accel * grip, jerk: c.lateral.jerk * grip, max: Math.max(1, Math.min(lateralLimit(b), v * c.lateral.maxRatio)), lag: c.drift ?? 0 });
   const lateral = lateralAt(speed);
   const half = hullWidth(b) / 2;
   const facts = { kind: c.drive.kind, classCost, walls, wear, breaksRock: breaksRock(b), mass: loadMass(b), half, groundHalf: half * c.ground.width, speed, lateral, maxRatio: c.lateral.maxRatio, reach: Math.max(DRIVE.minSight, frameRight(w.frame) - b.x - c.length / 2), turn: 0, blind: false, rest: letGo(b), style: BOT_STYLES[style].drive };
@@ -181,10 +181,11 @@ export function driveFacts(w: World, style: BotStyleId): DriveFacts {
 
 /**
  * Forward units the hull covers while it moves `across` units sideways from rest to rest: sideways
- * acceleration builds and eases at its jerk, up to its sideways speed limit (SPEC §4.2).
+ * acceleration builds and eases at its jerk, up to its sideways speed limit (SPEC §4.2); a drifting
+ * hull's course comes its lag behind its nose's.
  */
 function turnIn(f: Pick<DriveFacts, 'lateral' | 'speed'>, across: number): number {
-  const { accel: a, jerk: j, max: v } = f.lateral;
+  const { accel: a, jerk: j, max: v, lag } = f.lateral;
   const d = Math.abs(across);
   // The time to reach sideways speed u from rest (and to ease back off it), and the distance a rest-to-rest move at peak u takes.
   const rise = (u: number) => (u <= (a * a) / j ? 2 * Math.sqrt(u / j) : u / a + a / j);
@@ -196,7 +197,7 @@ function turnIn(f: Pick<DriveFacts, 'lateral' | 'speed'>, across: number): numbe
     if (u > (a * a) / j) u = ((-a / j + Math.sqrt((a / j) ** 2 + (4 * d) / a)) * a) / 2;
     time = 2 * rise(u);
   }
-  return time * f.speed;
+  return (time + lag) * f.speed;
 }
 
 /** The line it drives: kept per world, not per style, so a battle handed to another style keeps it. */
@@ -306,10 +307,23 @@ function steerFor(b: BehemothState, y: number): -1 | 0 | 1 {
 /**
  * Where the hull comes to rest across the field if it lets go of the steering now: how far it drifts
  * on (signed) and in how long, as the sim eases its sideways speed and push to nothing (on ice, with
- * less grip, it drifts further).
+ * less grip, it drifts further; a drifting hull's course follows its nose as the sim has it).
  */
 function letGo(b: BehemothState): { drift: number; time: number } {
   const grip = Math.max(MOVEMENT.minGrip, b.wading.grip);
+  const lag = b.chassis.drift ?? 0;
+  if (lag > 0) {
+    // At rest once its nose is straight and its course down to the settled speed; the course's tail (its speed
+    // times the lag) is added to how far it goes, not to how long.
+    let [nose, a, vy, drift, time] = [b.nose ?? b.vy, b.ay, b.vy, 0, 0];
+    while ((nose !== 0 || Math.abs(vy) >= DRIVE.settle) && time < 10) {
+      ({ v: nose, a } = easeToward(nose, a, 0, b.chassis.lateral.accel * grip, b.chassis.lateral.jerk * grip, SIM_DT));
+      vy = courseAfter(vy, nose, lag, SIM_DT);
+      drift += vy * SIM_DT;
+      time += SIM_DT;
+    }
+    return { drift: drift + vy * lag, time };
+  }
   let [v, a, drift, time] = [b.vy, b.ay, 0, 0];
   while (v !== 0 && time < 10) {
     ({ v, a } = easeToward(v, a, 0, b.chassis.lateral.accel * grip, b.chassis.lateral.jerk * grip, SIM_DT));

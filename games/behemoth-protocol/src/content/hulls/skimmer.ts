@@ -51,6 +51,10 @@ export const SKIMMER: ChassisDef = {
   // it's slow into a slide and slow out of one; once going, a third faster sideways (43 × 0.87 of
   // its cruise, the same ~41° of heading at most).
   lateral: { maxSpeed: 43, accel: 24, jerk: 55, maxRatio: 0.87 },
+  // A hovercraft's slide (the user, Dec 28, 2026: "let's introduce some drift"; SPEC §15 "The Skimmer
+  // drifts (Dec 28)"): the steering turns the nose and the course follows half a second behind, so a
+  // full turn at cruise leads by about 10° and it slides about 20 units further on after letting go.
+  drift: 0.5,
   turrets: [{ id: 'main', pivot: { x: 4, y: 0 }, traverseDegPerSec: 75, slot: 'turret' }],
   treadHp: FIRST.hp,
   massCapacity: FIRST.capacity,

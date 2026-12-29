@@ -31,7 +31,7 @@ All enemies are small next to the Behemoth. Variety comes from **role**, so the 
 | Bomb truck | Suicide vehicle | Industrial biome unit (§7.4): drives at the hull and blows on contact | Whatever it hits |
 | Trapdoor team | Ambush | Desert biome unit (§7.4): pops out of a lidded hole to fire, can't be shot while it's shut | Flank and rear armor |
 | Rocket artillery | Saturation | Fires ripple salvos over a wide zone | Everything in the zone |
-| Mobile radar | Spotter / jammer | An unarmed truck with a turning dish (§7.8). While it holds a track on the hull, the guns it serves shoot straighter; its jammer turns tracking missiles away from itself and its neighbours, as the convoy's hauler does; kill it first | — (what it serves) |
+| Mobile radar | Spotter / jammer | An unarmed truck with a turning dish (§7.8). While it holds a track on the hull, the guns it serves shoot straighter; its jammer turns tracking missiles away from itself and its neighbours, as the convoy's hauler does; the units it helps carry a mark (§7.8, Dec 28, 2026); kill it first | — (what it serves) |
 | EW / jammer truck | Disruption | Slows power regen nearby (its missile jamming is the mobile radar's since Dec 15, 2026, §7.8) | Power |
 | Shield generator | Support | Projects a dome over nearby units | — |
 | Tank destroyer | Heavy hitter | Low, heavily armored front, one big gun | Front armor, hardpoints |

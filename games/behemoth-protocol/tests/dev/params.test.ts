@@ -288,6 +288,21 @@ describe('the new params', () => {
     expect(paramDef('scrambler')).toMatchObject({ group: 'enemy', input: { kind: 'number', min: 1, max: 4, step: 1 } });
   });
 
+  it('drift: the Skimmer’s drift in seconds for a practice battle, 0 to 2; a practice param in the Behemoth section, its default the Skimmer’s own', () => {
+    const read = (s: string) => paramValue('drift', new URLSearchParams({ drift: s }));
+    expect(read('0.25')).toBe(0.25);
+    expect(read('0')).toBe(0);
+    expect(read('5')).toBe(2);
+    expect(read('-1')).toBe(0);
+    expect(read('')).toBeUndefined();
+    expect(read('wide')).toBeUndefined();
+    expect(paramValue('drift', new URLSearchParams())).toBeUndefined();
+    expect(PRACTICE_KEYS).toContain('drift');
+    expect(paramDef('drift')).toMatchObject({ group: 'behemoth', input: { kind: 'number', min: 0, max: 2 } });
+    expect(paramDef('drift')!.help).toContain(`Default: its own, ${CHASSIS.skimmer.drift}.`);
+    expect(pageSetup(new URLSearchParams('chassis=skimmer&drift=1')).values.drift).toBe(1);
+  });
+
   it('laser: a heavy laser tower in view ahead, far ahead past the frame, or on every Breach wall; a practice param in the Enemy section', () => {
     const read = (s: string) => paramValue('laser', new URLSearchParams({ laser: s }));
     expect(read('near')).toBe('near');
@@ -457,7 +472,7 @@ describe("?dev and ?terrain: the page's own, rows with no control (cleanup step 
   it('neither makes a practice run, and the practice params are the ones they were', () => {
     expect(PRACTICE_KEYS).not.toContain('dev');
     expect(PRACTICE_KEYS).not.toContain('terrain');
-    expect(PRACTICE_KEYS).toEqual(['objective', 'map', 'depot', 'event', 'summary', 'endless', 'survivor', 'seed', 'difficulty', 'sectors', 'sector', 'directive', 'maprivers', 'salvage', 'mode', 'strength', 'threat', 'guard', 'post', 'pace', 'biome', 'citygun', 'cutting', 'overpass', 'river', 'approach', 'condition', 'sun', 'fire', 'squall', 'lamps', 'doctrine', 'enemygen', 'mix', 'farbank', 'sappers', 'jumptroops', 'radar', 'scrambler', 'laser', 'apc', 'apcload', 'regiment', 'trench', 'dig', 'jeep', 'chaser', 'spawn', 'chassis', 'addons', 'trailer', 'deck', 'weapons', 'gens', 'trial', 'trialcount', 'shells', 'bindings', 'grades', 'armor', 'mods', 'wear', 'immobilize', 'cookoff', 'perf']);
+    expect(PRACTICE_KEYS).toEqual(['objective', 'map', 'depot', 'event', 'summary', 'endless', 'survivor', 'seed', 'difficulty', 'sectors', 'sector', 'directive', 'maprivers', 'salvage', 'mode', 'strength', 'threat', 'guard', 'post', 'pace', 'biome', 'citygun', 'cutting', 'overpass', 'river', 'approach', 'condition', 'sun', 'fire', 'squall', 'lamps', 'doctrine', 'enemygen', 'mix', 'farbank', 'sappers', 'jumptroops', 'radar', 'scrambler', 'laser', 'apc', 'apcload', 'regiment', 'trench', 'dig', 'jeep', 'chaser', 'spawn', 'chassis', 'drift', 'addons', 'trailer', 'deck', 'weapons', 'gens', 'trial', 'trialcount', 'shells', 'bindings', 'grades', 'armor', 'mods', 'wear', 'immobilize', 'cookoff', 'perf']);
   });
 
   it('the builder draws no control for them, and they are the only rows it skips', () => {

@@ -212,6 +212,13 @@ export interface ChassisDef {
    * off (jerk, units/s³: turns start and settle smoothly), and max sideways:forward ratio.
    */
   lateral: { maxSpeed: number; accel: number; jerk: number; maxRatio: number };
+  /**
+   * Drift (the Skimmer, SPEC §5.5): seconds its course takes to follow its heading. The steering
+   * turns the nose as `lateral` says, and the sideways speed it moves at closes on the nose's by the
+   * share 1 − e^(−dt/drift) each step, so it slides wide through a turn and settles. Missing or 0:
+   * none, the course is the heading (every other hull).
+   */
+  drift?: number;
   /** Its own turret rings, main ring first. Add-ons can add more (`AddonMount.turret`). */
   turrets: TurretDef[];
   /** The first drive set's `hp`, kept equal to it (a test checks): read `drive.sets` for the rest. */

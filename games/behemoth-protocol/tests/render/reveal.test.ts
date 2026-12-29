@@ -423,7 +423,7 @@ describe('everything drawn with a unit comes and goes with it', () => {
     expect(Math.max(...values), what).toBeCloseTo(full, 9);
   }
 
-  it('a commanding jeep\'s ring and rank, and the chevron over what it commands; a team\'s lock (its ring, its line, the brackets on the hull); an off-screen arrow; a lock bracket on a soldier and in the air: at full, low, and off, by night and in a squall', async () => {
+  it('a commanding jeep\'s rank, and the chevron over what it commands; a team\'s lock (its ring, its line, the brackets on the hull); an off-screen arrow; a lock bracket on a soldier and in the air: at full, low, and off, by night and in a squall', async () => {
     for (const where of ['night', 'squall'] as const)
     for (const quality of ['full', 'low', 'off'] as const) {
       await at(quality);
@@ -447,18 +447,16 @@ describe('everything drawn with a unit comes and goes with it', () => {
       const threats = new ThreatIndicators(scene, LAYOUT);
       const [cmdG, lockG] = scene.graphics as [Strokes, Strokes];
       const ip = new Interp();
-      const rows = { ring: [] as number[], marks: [] as number[], lock: [] as number[], arrow: [] as number[], bracket: [] as number[], shares: [] as number[] };
+      const rows = { marks: [] as number[], lock: [] as number[], arrow: [] as number[], bracket: [] as number[], shares: [] as number[] };
       for (let i = 0; i < 85; i++) {
         for (const e of units) e.hidden = script(i);
         aim(script(i));
         stepReveal(w, DT);
         // Time held still, so the marks' own pulses hold too and only the share moves them.
-        command.update(w, ip, 0);
+        command.update(w, ip);
         locks.update(w.enemies, b, ip, 0);
         threats.update(w.enemies, w.frame, 0);
         rows.shares.push(revealed(jeep));
-        // The ring's dots are the faint ones; the chevron and the rank the strong.
-        rows.ring.push(cmdG.alphas.length > 0 ? Math.min(...cmdG.alphas) : 0);
         rows.marks.push(cmdG.most);
         rows.lock.push(lockG.most);
         const arrows = (threats as unknown as { pool: Picture[] }).pool;
@@ -466,7 +464,6 @@ describe('everything drawn with a unit comes and goes with it', () => {
         rows.bracket.push(markerAlpha(commanded));
       }
       follows(rows.marks, rows.shares, 1, `${what}: chevron and rank`);
-      follows(rows.ring, rows.shares, rows.ring[30]!, `${what}: the ring`);
       if (where === 'night') follows(rows.lock, rows.shares, rows.lock[30]!, `${what}: the lock`);
       else {
         follows(rows.lock.slice(0, 45), rows.shares.slice(0, 45), rows.lock[30]!, `${what}: the lock`);
@@ -478,7 +475,7 @@ describe('everything drawn with a unit comes and goes with it', () => {
       flier.air = 0.4;
       expect(markerAlpha(flier)).toBeCloseTo(markerAlpha({ air: 0.4 } as Enemy) * revealed(flier), 12);
       // Out: nothing of any of them.
-      expect([rows.marks.at(-1), rows.ring.at(-1), rows.lock.at(-1), rows.arrow.at(-1), rows.bracket.at(-1)]).toEqual([0, 0, 0, 0, 0]);
+      expect([rows.marks.at(-1), rows.lock.at(-1), rows.arrow.at(-1), rows.bracket.at(-1)]).toEqual([0, 0, 0, 0]);
     }
   });
 

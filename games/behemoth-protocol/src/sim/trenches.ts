@@ -14,8 +14,8 @@ import type { World } from './world';
  * Trenches (SPEC §4.5 "Trenches"): a line of dug ground a tile wide across the field, with a kink or
  * two in it. It is ground (the material `'trench'`): it stops nothing and costs nothing, and nothing
  * breaks it. What it does is for troops on foot standing in it (`inTrench`), asked where each rule
- * lives: hidden as in a wood (`concealed`, sim/concealment.ts), half of direct fire and all of a burst,
- * a shell from above, or fire (`coverProtection`, sim/projectiles.ts), and never crushed by anything
+ * lives: hidden as in a wood (`concealed`, sim/concealment.ts), a quarter of direct fire, half of a
+ * burst, and all of a shell from above or fire (`coverProtection`, sim/projectiles.ts), and never crushed by anything
  * of the player's (`crushUnder`, sim/collision.ts). Troops that take cover go to one and hold it
  * (`holdsTrench`; `bestCover` and `findCover`, sim/ai/ambusher.ts; `coverNear`, sim/regiment.ts).
  * Posts dig them for their troops (`planDefenders`, `digPost`), and a Breach's line has one behind its

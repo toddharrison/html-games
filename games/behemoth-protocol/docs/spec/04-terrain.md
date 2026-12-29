@@ -63,7 +63,7 @@ Extra terrain features that can appear in several biomes: **minefields** (hidden
 
 - **Hide.** They are concealed as troops in a wood are: unseen beyond the hull's sensors until they line up a shot, fire, or are hit, and the guns on Auto and a missile's lock pass over them while they are.
 - **Shoot from.** They fire out of it as they would from open ground, and firing shows them for a moment, as it does from a wood.
-- **Cover.** Direct fire does half its damage to them (a wood takes 30% off, a building 60%). A blast, a lobbed shell, and fire do all of their damage: they are the answer to a trench. (A wood and a building take their share off a blast too; a trench does not, on purpose. A shell or a rocket that strikes a squad in a trench directly does half on that hit.)
+- **Cover.** Direct fire does a quarter of its damage to them (a wood takes 30% off, a building 60%). A blast that is not a lobbed shell's (a shell, a rocket, or a missile going off beside them) does half. A lobbed shell, fire, and a bolt of lightning do all of their damage: they are the answer to a trench. (A shell or a rocket that strikes a squad in a trench directly does a quarter on that hit, and half of its blast to the squads round it.) *The user, Dec 28, 2026: "trenches should better protect infantry". It was half of direct fire and all of a blast; the quarter and the half are the director's reading, provisional (§15 "Trenches protect infantry better (Dec 28)").*
 - **Not run over.** The hull's treads, a Strider's foot, and a Skimmer's skirts pass over troops in a trench and crush none of them. The trailer the same.
 
 It gives nothing to anything that is not on foot, and nothing to troops beside it.

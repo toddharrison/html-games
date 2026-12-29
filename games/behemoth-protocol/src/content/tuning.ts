@@ -2448,12 +2448,23 @@ export const STEREO = {
 
 /**
  * Trenches (SPEC §4.5 "Trenches", `sim/trenches.ts`): dug ground a tile wide across the field. Troops
- * on foot in one are hidden as in a wood, take `protection` of direct fire off (a burst, a lobbed
- * shell, and fire do all of theirs), and are passed over by everything of the player's that crushes.
+ * on foot in one are hidden as in a wood, take `protection` off direct fire and `blast` off a burst (a
+ * lobbed shell and fire do all of theirs), and are passed over by everything of the player's that crushes.
  */
 export const TRENCH = {
-  /** Share of a direct hit's damage a unit in a trench avoids (a wood's is 0.3, a building's 0.6). */
-  protection: 0.5,
+  /**
+   * Share of a direct hit's damage troops in a trench avoid (a wood's is 0.3, a building's 0.6): a quarter
+   * gets through. Provisional, the director's reading of the user's "trenches should better protect
+   * infantry" (Dec 28, 2026); it was 0.5.
+   */
+  protection: 0.75,
+  /**
+   * Share of a burst's damage troops in a trench avoid, for a burst that is not a lobbed shell's (a shell,
+   * a rocket, or a missile striking near them: `'blast'`, sim/projectiles.ts): half gets through. A lobbed
+   * shell, fire, a pool, and a bolt still do all of theirs, as the answers to a trench. Provisional, the
+   * director's reading (Dec 28, 2026); it was 0.
+   */
+  blast: 0.5,
   /**
    * What a trench tile is worth to troops choosing cover, as a share of protection on `COVER.preference`'s
    * scale: over a bunker's 0.8, so it is the best cover there is (a wood is 0.3, a building 0.6).

@@ -3,12 +3,16 @@ import type { AddonId } from '../../src/content/addons';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import type { EnemyId } from '../../src/content/enemies';
 import { MATERIALS, type MaterialId } from '../../src/content/terrain';
-import { CONCEALMENT, TERRAIN_GEN, TRENCH } from '../../src/content/tuning';
-import { WEAPONS, type RoundSpec } from '../../src/content/weapons';
+import { CONCEALMENT, POOL, TERRAIN_GEN, TRENCH } from '../../src/content/tuning';
+import { WEAPONS, type FlameSpec, type RoundSpec, type ShellSpec } from '../../src/content/weapons';
 import { footprint, IDLE_COMMAND, trailerBox, treadSets, type BehemothState, type PlayerCommand } from '../../src/sim/behemoth';
 import { resolveTrailerCollisions } from '../../src/sim/collision';
 import { devTrench } from '../../src/sim/dev';
-import { damageEnemy, roundSpec, shotSpec } from '../../src/sim/projectiles';
+import { damageEnemy, fireBeam, roundSpec, shotSpec } from '../../src/sim/projectiles';
+import { igniteEnemy, shootFlame, splashFuel, stepFire } from '../../src/sim/fire';
+import { spawnPool, stepPools } from '../../src/sim/pools';
+import { shootRail } from '../../src/sim/rail';
+import { shootArc } from '../../src/sim/arc';
 import { spawnEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import type { SimEvent } from '../../src/sim/events';
@@ -20,7 +24,7 @@ import { digTrench, inTrench, trenchAt } from '../../src/sim/trenches';
 import { missileLockTarget, spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 
-/** Trenches (SPEC §4.5 "Trenches"): dug ground troops on foot hide in, shoot from, take half of direct fire in, and are never run over in. */
+/** Trenches (SPEC §4.5 "Trenches"): dug ground troops on foot hide in, shoot from, take a quarter of direct fire and half of a burst in, and are never run over in. */
 
 const TS = TERRAIN_GEN.tileSize;
 const ROWS = 21;
@@ -247,54 +251,153 @@ describe('hidden in a trench', () => {
 });
 
 describe('cover in a trench', () => {
-  it('direct fire does half; a burst, a lobbed shell, and a flamethrower do all of theirs; a wood is as it was', () => {
+  type Place = 'open' | 'wood' | 'trench';
+  /**
+   * What a squad standing at the middle of a 3×3 block of `place` takes from `hit` (too tough to die, so all of it
+   * counts). `hit` is handed the battle and the squad, with a second squad a tile beside it on the same ground
+   * (for a burst that strikes one and catches the other), and says which of the two it measures.
+   */
+  const taken = (place: Place, hit: (w: World, e: Enemy, beside: Enemy) => Enemy): number => {
     const w = world();
     const b = w.behemoth;
-    const open = mid(b.x + 80, b.y - 80);
-    const wood = mid(b.x + 80, b.y);
-    const trench = mid(b.x + 80, b.y + 80);
-    block(w, wood.x, wood.y, 'forest');
-    block(w, trench.x, trench.y, 'trench');
+    const at = mid(b.x + 120, b.y + 60);
+    if (place !== 'open') block(w, at.x, at.y, place === 'wood' ? 'forest' : 'trench');
+    const e = parked(w, 'infantry', at.x, at.y);
+    const beside = parked(w, 'infantry', at.x, at.y + TS);
+    for (const s of [e, beside]) s.hp = 1000;
+    const measured = hit(w, e, beside);
+    return 1000 - measured.hp;
+  };
+  const shot = (weapon: keyof typeof WEAPONS) => (w: World, e: Enemy) => {
+    spawnProjectile(w, 'player', WEAPONS[weapon], e.x - 30, e.y, 0, { spreadMul: 0 });
+    steps(w, 30);
+    return e;
+  };
+  /** Each source of harm, what it does in a trench (`direct`: a quarter gets through; `blast`: half; `whole`: all of it), and how it is dealt. */
+  const SOURCES: Record<string, { gets: 'direct' | 'blast' | 'whole'; hit: (w: World, e: Enemy, beside: Enemy) => Enemy }> = {
+    bullet: { gets: 'direct', hit: shot('autocannon') },
+    beam: {
+      gets: 'direct',
+      hit: (w, e) => {
+        fireBeam(w, WEAPONS.pulseLaser, e.x - 30, e.y, 0);
+        return e;
+      },
+    },
+    "railgun's slug": {
+      gets: 'direct',
+      hit: (w, e) => {
+        shootRail(w, WEAPONS.railgun, e.x - 30, e.y, 0, { spreadMul: 0, slot: 'test' });
+        return e;
+      },
+    },
+    "main gun's shell, struck": { gets: 'direct', hit: shot('heavyCannon') },
+    "main gun's shell, its burst on the squad beside": {
+      gets: 'blast',
+      hit: (w, e, beside) => {
+        shot('heavyCannon')(w, e);
+        return beside;
+      },
+    },
+    'rocket, struck': { gets: 'direct', hit: shot('infantryRockets') },
+    'lobbed shell, striking and bursting': {
+      gets: 'whole',
+      hit: (w, e) => {
+        spawnProjectile(w, 'player', WEAPONS.mortar, e.x - 100, e.y, 0, { spreadMul: 0, fuse: 100 });
+        steps(w, 60);
+        return e;
+      },
+    },
+    flame: {
+      gets: 'whole',
+      hit: (w, e) => {
+        shootFlame(w, WEAPONS.flamethrower, e.x - 30, e.y, 0, 'test');
+        return e;
+      },
+    },
+    'burning squad': {
+      gets: 'whole',
+      hit: (w, e) => {
+        const spec = WEAPONS.flamethrower.projectile as FlameSpec;
+        igniteEnemy(e, spec as unknown as RoundSpec, spec.burn);
+        stepFire(w, w.fireTick);
+        return e;
+      },
+    },
+    'burning tile': {
+      gets: 'whole',
+      hit: (w, e) => {
+        splashFuel(w, Math.floor(e.x / TS), Math.floor(e.y / TS), 5);
+        stepFire(w, w.fireTick);
+        return e;
+      },
+    },
+    pool: {
+      gets: 'whole',
+      hit: (w, e) => {
+        const spec = roundSpec(WEAPONS.plasmaThrower) as ShellSpec;
+        spawnPool(w, e.x, e.y, spec, spec.pool!);
+        stepPools(w, POOL.tick);
+        return e;
+      },
+    },
+    "an arc's leap": {
+      gets: 'whole',
+      hit: (w, e) => {
+        shootArc(w, WEAPONS.arcProjector, e.x - 30, e.y, 0, { spreadMul: 0, slot: 'test' });
+        return e;
+      },
+    },
+    // A bolt comes as from above (`'top'`, sim/lightning.ts) and the laser tower's rake as `'splash'` (sim/laser.ts): neither is a blast.
+    bolt: {
+      gets: 'whole',
+      hit: (w, e) => {
+        damageEnemy(w, e, WEAPONS.arcProjector.projectile as RoundSpec, 10, 'top', 'hazard');
+        return e;
+      },
+    },
+    "laser tower's beam": {
+      gets: 'whole',
+      hit: (w, e) => {
+        damageEnemy(w, e, WEAPONS.towerLaser.projectile as RoundSpec, 10, 'splash', 'laser');
+        return e;
+      },
+    },
+  };
+  const share = (gets: 'direct' | 'blast' | 'whole') => (gets === 'direct' ? 1 - TRENCH.protection : gets === 'blast' ? 1 - TRENCH.blast : 1);
+
+  it('a quarter of direct fire gets through, half of a burst that is not a lobbed shell\'s, and all of a lobbed shell, fire, a pool, a bolt, an arc, and the tower\'s beam', { timeout: 10_000 }, () => {
+    expect([TRENCH.protection, TRENCH.blast]).toEqual([0.75, 0.5]);
+    for (const [name, { gets, hit }] of Object.entries(SOURCES)) {
+      const open = taken('open', hit);
+      expect(open, name).toBeGreaterThan(0);
+      expect(taken('trench', hit), name).toBeCloseTo(open * share(gets), 6);
+    }
+    expect(roundSpec(WEAPONS.heavyCannon).kind).toBe('shell');
+    expect((roundSpec(WEAPONS.mortar) as ShellSpec).lobbed).toBe(true);
+  });
+
+  it('a wood takes its own share off every kind of hit, a burst included, as it did', () => {
     const round = shotSpec(WEAPONS.autocannon);
-    const fire = WEAPONS.flamethrower.projectile as unknown as RoundSpec;
-    const hits = {
-      direct: (e: Enemy) => damageEnemy(w, e, round, 4, { dx: 1, dy: 0, x: e.x, y: e.y }),
-      burst: (e: Enemy) => damageEnemy(w, e, round, 4, 'splash'),
-      lobbed: (e: Enemy) => damageEnemy(w, e, round, 4, 'top'),
-      flame: (e: Enemy) => damageEnemy(w, e, fire, 4, 'splash'),
-    };
-    const taken = (at: { x: number; y: number }, hit: (e: Enemy) => void) => {
-      const e = parked(w, 'infantry', at.x, at.y);
-      e.hp = 1000;
-      hit(e);
-      return 1000 - e.hp;
-    };
-    for (const [kind, hit] of Object.entries(hits)) {
-      const full = taken(open, hit);
-      expect(full, kind).toBeGreaterThan(0);
-      expect(taken(wood, hit), kind).toBeCloseTo(full * (1 - MATERIALS.forest.protection.intact), 6);
-      expect(taken(trench, hit), kind).toBeCloseTo(kind === 'direct' ? full * (1 - TRENCH.protection) : full, 6);
+    const forms: Parameters<typeof damageEnemy>[4][] = [{ dx: 1, dy: 0, x: 0, y: 0 }, 'blast', 'splash', 'top'];
+    for (const from of forms) {
+      const hit = (w: World, e: Enemy) => {
+        damageEnemy(w, e, round, 4, from);
+        return e;
+      };
+      expect(taken('wood', hit), String(from)).toBeCloseTo(taken('open', hit) * (1 - MATERIALS.forest.protection.intact), 6);
     }
   });
 
-  it("a main gun's shell or a rocket striking a squad in a trench directly does half on that hit", () => {
-    const struck = (onTrench: boolean, weapon: 'heavyCannon' | 'infantryRockets') => {
-      const w = world();
-      const b = w.behemoth;
-      const at = mid(b.x + 120, b.y);
-      if (onTrench) block(w, at.x, at.y, 'trench');
-      const e = parked(w, 'infantry', at.x, at.y);
-      e.hp = 1000;
-      spawnProjectile(w, 'player', WEAPONS[weapon], at.x - 30, at.y, 0, { spreadMul: 0 });
-      steps(w, 30);
-      return 1000 - e.hp;
-    };
-    for (const weapon of ['heavyCannon', 'infantryRockets'] as const) {
-      const open = struck(false, weapon);
-      expect(open, weapon).toBeGreaterThan(0);
-      expect(struck(true, weapon), weapon).toBeCloseTo(open * (1 - TRENCH.protection), 6);
+  it("with the trench's figures set back to before (half of direct fire, nothing off a burst), each hit does what it did", { timeout: 10_000 }, () => {
+    const now = { protection: TRENCH.protection, blast: TRENCH.blast };
+    Object.assign(TRENCH, { protection: 0.5, blast: 0 });
+    try {
+      for (const [name, { gets, hit }] of Object.entries(SOURCES)) {
+        expect(taken('trench', hit), name).toBeCloseTo(taken('open', hit) * (gets === 'direct' ? 0.5 : 1), 6);
+      }
+    } finally {
+      Object.assign(TRENCH, now);
     }
-    expect(roundSpec(WEAPONS.heavyCannon).kind).toBe('shell');
   });
 });
 

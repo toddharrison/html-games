@@ -412,7 +412,7 @@ function detonate(w: World, p: Projectile, target?: Enemy): void {
   for (const c of w.charges) if (Math.hypot(c.x - p.x, c.y - p.y) <= r + c.body) shootCharge(c);
 
   // A lobbed shell comes down on top of whatever it catches.
-  const from = spec.kind === 'shell' && spec.lobbed ? 'top' : 'splash';
+  const from = spec.kind === 'shell' && spec.lobbed ? 'top' : 'blast';
   for (const e of w.enemies) {
     if (!e.alive || e === target) continue;
     const d = Math.hypot(e.x - p.x, e.y - p.y) - e.def.radius;
@@ -445,10 +445,11 @@ function ownBlast(w: World, x: number, y: number, r: number, damage: number, kin
  * Share of the damage a unit avoids where it stands: troops on foot use cover (SPEC §4.5). Troops
  * riding a train car have its parapet, whatever ground the train is passing over; troops riding an APC, nothing.
  * In a trench (`inTrench`, SPEC §4.5 "Trenches") a direct hit (`from` a direction, or not given) loses
- * `TRENCH.protection`, and a burst, a shell from above, or fire nothing: they are the answer to one.
+ * `TRENCH.protection` and a burst's `TRENCH.blast`; a shell from above, fire, and the rest of what
+ * comes as splash lose nothing: they are the answer to one.
  */
 export function coverProtection(w: World, e: Enemy, from?: HitFrom): number {
-  if (inTrench(w, e)) return typeof from === 'string' ? 0 : TRENCH.protection;
+  if (inTrench(w, e)) return from === 'blast' ? TRENCH.blast : typeof from === 'string' ? 0 : TRENCH.protection;
   if (e.ai.riding) return e.ai.parapet ?? 0;
   // On an APC's deck there is none (SPEC §7.10).
   if (e.ai.carrier !== undefined) return 0;
@@ -458,10 +459,13 @@ export function coverProtection(w: World, e: Enemy, from?: HitFrom): number {
 }
 
 /**
- * How a hit reached a unit: a direct hit by a round traveling (dx, dy), striking at (x, y); splash
- * from a burst or a burning pool; or from above (a lobbed shell).
+ * How a hit reached a unit: a direct hit by a round traveling (dx, dy), striking at (x, y); a burst
+ * that is not a lobbed shell's (`'blast'`: a shell, a rocket, a missile going off near it); splash
+ * that is no blast (`'splash'`: fire, a burning pool, the laser tower's rake, an arc's leap, a hit
+ * through an APC's deck); or from above (`'top'`: a lobbed shell, a bolt). Only a trench tells a
+ * blast from splash (`coverProtection`); everything else takes them alike.
  */
-export type HitFrom = { dx: number; dy: number; x: number; y: number } | 'splash' | 'top';
+export type HitFrom = { dx: number; dy: number; x: number; y: number } | 'blast' | 'splash' | 'top';
 
 /** A projectile's direct hit, from the way it's flying. */
 function direct(p: Projectile): HitFrom {
@@ -469,7 +473,7 @@ function direct(p: Projectile): HitFrom {
 }
 
 /**
- * Facing armor (SPEC §7): a vehicle's multiplier for the side the hit lands on. Splash counts as
+ * Facing armor (SPEC §7): a vehicle's multiplier for the side the hit lands on. Splash and a blast count as
  * a flank hit and a top hit as a rear one. A direct hit on a flank or the rear throws its own
  * spark (`facingHit`), so players learn to go for them. A unit the same on every face
  * (`EnemyDef.allRound`, the Hedgehog) takes every hit, splash and top too, as a direct hit on its front.
@@ -477,7 +481,7 @@ function direct(p: Projectile): HitFrom {
 export function facingMultiplier(w: World, e: Enemy, spec: RoundSpec, from: HitFrom): number {
   const armor = e.def.facing;
   if (!armor) return 1;
-  if (from === 'splash' && !e.def.allRound) return armor.flank;
+  if ((from === 'splash' || from === 'blast') && !e.def.allRound) return armor.flank;
   if (from === 'top' && !e.def.allRound) return armor.rear;
   const facing = typeof from === 'string' ? 'front' : hitFacing(e, from.dx, from.dy);
   if (facing !== 'front' && typeof from !== 'string') w.events.push({ type: 'facingHit', facing, x: from.x, y: from.y });

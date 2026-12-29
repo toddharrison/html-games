@@ -238,6 +238,13 @@ export interface EnemyDef {
    */
   allRound?: true;
   /**
+   * Its whole hull turns, in degrees a second, while any of its mounts has something in its arc and
+   * reach (the Hedgehog: the user, Dec 28, 2026, "should spin and fire when one weapon is cooling
+   * down"): a steady turn one way, so as a mount that has fired is reloading the next comes round to
+   * bear. The mounts ride it. With nothing in reach it rests, and turns to its course as any unit does.
+   */
+  spin?: number;
+  /**
    * Its fuel goes up when it dies (the Scorcher), however it dies: a blast of this size where it
    * stood, set off as explosive terrain's is (`MaterialDef.explodes`, `stepHazards`), hurting
    * whatever is in it, its own side included. `hot`: drawn in the blue flame's colours.
@@ -1792,6 +1799,9 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     fireRange: 0,
     aimTime: 0,
     behavior: blocker({ lead: 4, siege: { minRange: 60, maxRange: 90, angularSpeed: 0.05, coverReach: 0 } }),
+    // A turn every 4 s while anything is in reach: a mount bears on a still target for 1.4 s of each turn, about
+    // its aim and one volley, and comes round again after its reload (2.2 s, 2.6 s) is done. Provisional (Dec 28, 2026).
+    spin: 90,
     spawn: 'ahead',
     threat: 3,
     salvage: 28,

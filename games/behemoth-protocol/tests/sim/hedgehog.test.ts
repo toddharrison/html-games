@@ -47,10 +47,13 @@ function steps(w: World, n: number, log: SimEvent[] = [], each?: () => void): Si
   return log;
 }
 
-/** A Hedgehog that holds still, its bow along `heading`, every mount loaded and resting on its own bearing. */
-function parked(w: World, x: number, y: number, heading = 0): Enemy {
+/**
+ * A Hedgehog that holds still, its bow along `heading`, every mount loaded and resting on its own bearing.
+ * `spin`: its hull's rate of turn while it fights (default none, so each mount's part of the circle stays where it is put).
+ */
+function parked(w: World, x: number, y: number, heading = 0, spin = 0): Enemy {
   const e = spawnEnemy(w, 'hedgehog', x, y);
-  e.def = { ...e.def, maxSpeed: 0, accel: 0 };
+  e.def = { ...e.def, maxSpeed: 0, accel: 0, spin };
   e.vx = 0;
   e.heading = heading;
   for (const g of e.guns) {
@@ -255,6 +258,117 @@ describe('the Hedgehog', () => {
     for (const g of guns) expect([0, 1, 7]).toContain(g);
     // And with nothing in its arc a mount rests on its own bearing.
     expect(deg(angleDiff(e.heading, e.guns[4]!.turret))).toBeCloseTo(180, 0);
+  });
+
+  it('turns its hull steadily while the hull is in reach, so more of its mounts fire on it than without the turn, none faster than its reload', { timeout: 10_000 }, () => {
+    expect(DEF.spin).toBeGreaterThan(0);
+    const fight = (spin: number) => {
+      const w = world();
+      const b = w.behemoth;
+      // Kept 70 off the hull's side, level with its middle, as the hull drives on.
+      const e = parked(w, b.x, b.y + 70, 0, spin);
+      e.hp = 1e6;
+      const headings: number[] = [];
+      const fired: { gun: number; t: number; angle: number; heading: number }[] = [];
+      for (let i = 0; i < 60 * 8; i++) {
+        const step = steps(w, 1, [], () => {
+          e.x = b.x;
+          e.y = b.y + 70;
+        });
+        for (const r of rounds(step, e)) fired.push({ ...r, t: i / 60, heading: e.heading });
+        headings.push(e.heading);
+      }
+      return { headings, fired };
+    };
+    const still = fight(0);
+    const turning = fight(DEF.spin!);
+    // Without the turn its bow never moves; with it, it goes round at its rate.
+    expect(new Set(still.headings).size).toBe(1);
+    let turned = 0;
+    for (let i = 1; i < turning.headings.length; i++) turned += angleDiff(turning.headings[i - 1]!, turning.headings[i]!);
+    expect(deg(turned)).toBeCloseTo(DEF.spin! * 8, -1);
+    // More of its mounts open on the hull, and more volleys reach it.
+    const mounts = (f: typeof still.fired) => new Set(f.map((r) => r.gun)).size;
+    const volleys = (f: typeof still.fired) => f.filter((r, i) => !f.slice(0, i).some((o) => o.gun === r.gun && r.t - o.t < 0.5)).length;
+    expect(mounts(turning.fired)).toBeGreaterThan(mounts(still.fired));
+    expect(mounts(turning.fired)).toBe(8);
+    expect(volleys(turning.fired)).toBeGreaterThan(volleys(still.fired));
+    // Each mount still waits out its own reload between volleys, and fires only inside its own part of the circle.
+    for (const [gun, t] of DEF.turrets!.entries()) {
+      const starts = turning.fired.filter((r) => r.gun === gun).filter((r, i, all) => i === 0 || r.t - all[i - 1]!.t > 0.5);
+      for (let i = 1; i < starts.length; i++) expect(starts[i]!.t - starts[i - 1]!.t, `mount ${gun}`).toBeGreaterThanOrEqual(WEAPONS[t.weapon].reload * 0.85 - 1e-6);
+    }
+    for (const r of turning.fired) {
+      const t = DEF.turrets![r.gun]!;
+      expect(Math.abs(deg(angleDiff(r.heading + (t.arc!.at * Math.PI) / 180, r.angle))), `mount ${r.gun}`).toBeLessThanOrEqual(t.arc!.half + 10);
+    }
+  });
+
+  it('turning, its mounts still each go for their own: the hull off one side and a drone off the other, together', { timeout: 10_000 }, () => {
+    const w = world('class2', true);
+    const b = w.behemoth;
+    const e = parked(w, b.x + 150, b.y, Math.PI, DEF.spin!);
+    e.hp = 1e6;
+    const dr = drone(w, e.x + 60, e.y);
+    const at = { hull: 0, drone: 0, other: 0 };
+    for (let i = 0; i < 60 * 4; i++) {
+      for (const r of rounds(
+        steps(w, 1, [], () => {
+          e.x = b.x + 150;
+          dr.x = e.x + 60;
+          dr.y = e.y;
+        }),
+        e,
+      )) {
+        at[Math.abs(angleDiff(r.angle, Math.PI)) < 0.6 ? 'hull' : Math.abs(angleDiff(r.angle, 0)) < 0.6 ? 'drone' : 'other']++;
+      }
+    }
+    expect(at.hull).toBeGreaterThan(0);
+    expect(at.drone).toBeGreaterThan(0);
+    expect(at.other).toBe(0);
+  });
+
+  it('with nothing in reach it goes and sits exactly as with the rate at 0: it turns to its course, and holds still once there', { timeout: 10_000 }, () => {
+    const go = (spin: number) => {
+      const w = world();
+      const b = w.behemoth;
+      // Far ahead of the hull, out of its reach: it makes for the hull's line and sits.
+      const e = spawnEnemy(w, 'hedgehog', b.x + 420, b.y + 24);
+      e.def = { ...e.def, spin };
+      const track: number[] = [];
+      for (let i = 0; i < 60 * 5; i++) {
+        steps(w, 1);
+        track.push(e.x, e.y, e.heading);
+      }
+      return { track, speed: Math.hypot(e.vx, e.vy) };
+    };
+    const turning = go(DEF.spin!);
+    expect(turning.track).toEqual(go(0).track);
+    expect(turning.speed).toBeLessThan(4);
+    expect(new Set(turning.track.filter((_, i) => i % 3 === 2).slice(-30)).size).toBe(1);
+  });
+
+  it('turns as it plods after the hull with the hull in reach; with the rate at 0 it goes nose first, as before', { timeout: 10_000 }, () => {
+    const chase = (spin: number) => {
+      const w = world();
+      const b = w.behemoth;
+      const e = spawnEnemy(w, 'hedgehog', b.x - b.chassis.length / 2 - 40, b.y);
+      e.def = { ...e.def, spin };
+      e.hp = 1e6;
+      e.heading = 0;
+      let turned = 0;
+      for (let i = 0; i < 60; i++) {
+        const h = e.heading;
+        steps(w, 1, [], () => {
+          // Kept just behind the hull's tail, in reach of it, as it plods after it.
+          e.x = Math.max(e.x, b.x - b.chassis.length / 2 - 40);
+        });
+        turned += angleDiff(h, e.heading);
+      }
+      return deg(turned);
+    };
+    expect(chase(DEF.spin!)).toBeGreaterThan(DEF.spin! * 0.9);
+    expect(Math.abs(chase(0))).toBeLessThan(5);
   });
 
   it('makes for the hull’s line ahead and sits there', { timeout: 10_000 }, () => {

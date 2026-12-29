@@ -8,7 +8,8 @@ import { PAL } from '../../src/render/palette';
 import { UnitViews } from '../../src/render/views/unitViews';
 import { gunPivot, spawnEnemy } from '../../src/sim/enemies';
 import type { TurretGun } from '../../src/sim/entities';
-import { createWorld } from '../../src/sim/world';
+import { IDLE_COMMAND } from '../../src/sim/behemoth';
+import { createWorld, stepWorld } from '../../src/sim/world';
 import { viewAngle, viewX, viewY } from '../../src/viewTransform';
 
 /**
@@ -188,5 +189,40 @@ describe('the Hedgehog as the units view draws it', () => {
       expect(last(o, 'setVisible'), `mount ${i}`).toBe('setVisible(true)');
     });
     expect(new Set(mounts.map((o) => last(o, 'setRotation'))).size).toBe(8);
+  });
+});
+
+describe('the Hedgehog turning, as the units view draws it', () => {
+  it('its body and its mounts at their pivots follow the sim\'s heading as it spins, step by step', () => {
+    const w = createWorld({ seed: 3, frameWidth: 324, fieldRows: 21 });
+    w.encounter.off = true;
+    w.enemies = [];
+    w.behemoth.autoEnabled.fill(false);
+    const b = w.behemoth;
+    // The real Hedgehog, held 70 off the hull's side, in reach of it, so it turns.
+    const e = spawnEnemy(w, 'hedgehog', b.x, b.y + 70);
+    e.hp = 1e6;
+    const scene = sceneOf();
+    const views = new UnitViews(scene as never);
+    const ip = new Interp();
+    const headings = new Set<number>();
+    for (let f = 0; f < 90; f++) {
+      e.x = b.x;
+      e.y = b.y + 70;
+      stepWorld(w, { ...IDLE_COMMAND, aimX: b.x + 200, aimY: b.y });
+      w.events.length = 0;
+      capturePose(ip, e, e.turret);
+      views.update(w, ip, 1 / 60, w.frame.left - 64);
+      headings.add(e.heading);
+      const body = scene.made.find((o) => o.key === 'hedgehog_body')!;
+      expect(last(body, 'setRotation'), `frame ${f}`).toBe(`setRotation(${viewAngle(e.heading)})`);
+      const mounts = scene.made.filter((o) => o.key === 'hedgehog_twin' || o.key === 'hedgehog_auto');
+      mounts.forEach((o, i) => {
+        const p = gunPivot(e, SEAM[i]!);
+        expect(last(o, 'setPosition'), `frame ${f} mount ${i}`).toBe(`setPosition(${viewX(p.x, p.y)}, ${viewY(p.x)})`);
+        expect(last(o, 'setRotation'), `frame ${f} mount ${i}`).toBe(`setRotation(${viewAngle(e.guns[i]!.turret)})`);
+      });
+    }
+    expect(headings.size).toBeGreaterThan(60);
   });
 });

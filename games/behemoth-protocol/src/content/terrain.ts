@@ -393,8 +393,8 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     // in a running battle and never generated. It stops nothing and costs nothing: the hull and every
     // vehicle cross it as open ground, and nothing breaks it, scars it, or burns it. It is the best
     // cover troops know (`TRENCH.prefer`); what it does for troops on foot standing in it (hidden,
-    // half of direct fire, never crushed) is the trench's own rule (`inTrench`), not these rows,
-    // so a vehicle in one gets nothing.
+    // a quarter of direct fire, half of a blast, never crushed) is the trench's own rule
+    // (`inTrench`), not these rows, so a vehicle in one gets nothing.
     id: 'trench',
     maxHp: 0,
     damagedAt: 0,

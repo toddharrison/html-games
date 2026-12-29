@@ -163,6 +163,7 @@ export const NOT_A_KIND = {
   ecm: "a jammer several units carry (the hauler, the mobile radar), read where a missile is steered (`jam`, sim/projectiles.ts)",
   biome: 'where it is fielded, not what it does',
   allRound: 'armor the same on every face: a flag read where a hit lands and its face is told (`facingMultiplier`, `hitFacing`)',
+  spin: "a turn of the whole hull while a mount has a target: the common aim makes it (`aimAndFire`) and the common steering leaves the heading to it then (`steerHull`)",
   explodes: "a blast queued as it dies, of the sort explosive terrain makes: the common rules of a death read it (`destroyEnemy`)",
   lockOn: "the main gun's telegraph, in the common aim (`aimGun`, `breakLock`)",
   offscreen: 'a flag the common aim reads (`aimGun`)',

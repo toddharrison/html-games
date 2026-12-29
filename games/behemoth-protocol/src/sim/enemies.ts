@@ -14,7 +14,7 @@ import type { KillCause } from './events';
 import { burnWreck, shootFlame, smoky } from './fire';
 import { frameRight, inFrame } from './frame';
 import { footprint, hitched, hullBox, trailerBox } from './behemoth';
-import { angleDiff, boxBounds, circleIntersectsBox, circleIntersectsRect, clamp, distanceToBox, rotateToward, type Box, type Rect } from './math';
+import { angleDiff, boxBounds, circleIntersectsBox, circleIntersectsRect, clamp, distanceToBox, rotateToward, wrapAngle, type Box, type Rect } from './math';
 import { objectiveTaken } from './objective';
 import { legged } from './strider';
 import { roundSpec, shotSpec } from './projectiles';
@@ -301,6 +301,8 @@ function moveEnemy(w: World, e: Enemy, dt: number, kinds: readonly KindHooks[]):
  * backs up instead, so it keeps its front armor toward it (SPEC §7 "Facing armor").
  */
 function steerHull(w: World, e: Enemy, dt: number): void {
+  // A hull that spins while it fights (`EnemyDef.spin`) is turned by its aim then, not by its course.
+  if (spinning(w, e)) return;
   const speed = Math.hypot(e.vx, e.vy);
   if (speed <= 4) return;
   const course = Math.atan2(e.vy, e.vx);
@@ -368,6 +370,8 @@ function aimAndFire(w: World, e: Enemy, dt: number, pace: number): void {
     }
     return;
   }
+  // A hull that spins (`EnemyDef.spin`, the Hedgehog) turns while anything is in reach of a mount, before they lay.
+  if (spinning(w, e)) e.heading = wrapAngle(e.heading + ((d.spin! * Math.PI) / 180) * dt);
   // What the main gun goes for is its definition's, unless its kind says (a boat astern: `boatTarget`, sim/boat.ts).
   const target = firstHook(kindsOf(d), 'aims')?.(e) ?? d.target ?? 'behemoth';
   aimGun(w, e, e, { turretDegPerSec: d.turretDegPerSec, fireRange: d.fireRange, minRange: d.minRange, aimTime: d.aimTime, pivot: CENTER, target }, dt, pace);
@@ -428,6 +432,11 @@ function nearestTarget(w: World, e: Enemy, at: { x: number; y: number }, m: GunM
   if (t) consider(t.x, t.y, distanceToBox(trailerBox(t), at.x, at.y));
   consider(b.x, b.y, distanceToBox(hullBox(b), at.x, at.y));
   return best;
+}
+
+/** Whether a unit that spins (`EnemyDef.spin`) is spinning now: one of its mounts that goes for the nearest has something in its arc and reach. */
+function spinning(w: World, e: Enemy): boolean {
+  return !!e.def.spin && e.guns.some((g) => g.def.target === 'nearest' && nearestTarget(w, e, gunPivot(e, g.def.pivot), g.def) !== null);
 }
 
 function aimGun(w: World, e: Enemy, g: EnemyGun, m: GunMount, dt: number, pace: number): void {

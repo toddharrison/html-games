@@ -9,8 +9,11 @@ import type { EnemyId } from './enemies';
  * running the length of the field: its engines are the targets. Gauntlet (M4) has the same double
  * line and no armored train: short attack trains come up it from behind, one after another, and
  * their engines are the targets. Pursuit (M4, a first slice) sets the Monolith coming on behind
- * (`sim/monolith.ts`) and a command post late on the route that kills it: the post is the target. No
- * map node draws it yet (`weight` 0): it's fought from `?mode=pursuit` and the mission builder.
+ * (`sim/monolith.ts`) and a command post late on the route that kills it: the post is the target. Its
+ * `weight` is 0, so no ordinary map node draws it: a run meets one only as Decapitation's last
+ * objective, the high command, on every difficulty but Easy (`DirectiveDef.finalMode`,
+ * `DifficultyDef.finalMode`, `setObjectiveModes` in sim/sectorMap.ts). It's also fought from
+ * `?mode=pursuit` and the mission builder.
  */
 
 export type BattleModeId = 'assault' | 'breach' | 'chase' | 'intercept' | 'gauntlet' | 'pursuit';
@@ -277,7 +280,8 @@ export const MODES: Record<BattleModeId, ModeDef> = {
     id: 'pursuit',
     name: 'Pursuit',
     goal: 'Outrun the Monolith: destroy its command post',
-    // Never drawn for a map node: a first slice, fought from `?mode=pursuit` and the mission builder.
+    // No ordinary map node draws it: a run meets one only as Decapitation's last objective (not on
+    // Easy; `finalMode`). Also fought from `?mode=pursuit` and the mission builder.
     weight: 0,
     bonus: 100,
     // The rest of the battle is an Assault's: the node's defenders and the alert clock as they come.

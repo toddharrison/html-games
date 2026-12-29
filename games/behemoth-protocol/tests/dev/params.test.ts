@@ -166,6 +166,20 @@ describe('the builder model (scenario.ts)', () => {
     expect(practiceRun(9, loadoutOf(p)).behemoth).toEqual(practiceBehemoth(loadoutOf(p)));
     expect(practiceBehemoth(loadoutOf(p)).armorFit).toEqual({ gen: 1, kind: 'reactive' });
   });
+
+  it("a name every object inherits is dropped from the loadout and the train as an unknown id is (an add-on, a module, a weapon, a shell, a grade's part, a mod's track, a car)", () => {
+    const link = (id: string) => new URLSearchParams(`chassis=carrier&addons=sponsonL,${id}&trailer=missilePod,${id}&deck=${id},hunterBay&weapons=turret:${id},prow:-&shells=turret:${id}&grades=${id}:2,reactor:3&mods=turret.${id}:2,turret.traverse:1`);
+    const unknown = link('kazoo');
+    for (const id of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
+      expect(practiceBehemoth(loadoutOf(link(id))), id).toEqual(practiceBehemoth(loadoutOf(unknown)));
+      expect(practiceRun(9, loadoutOf(link(id))).behemoth, id).toEqual(practiceRun(9, loadoutOf(unknown)).behemoth);
+      expect(parseTrain(`engine,${id},box`), id).toEqual(['engine', 'boxcar']);
+      // The builder writes back what it reads.
+      const p = new URLSearchParams();
+      writeLoadout(p, { addons: ['sponsonL', id], trailer: null, weapons: {}, shells: { turret: id } });
+      expect(p.toString(), id).toBe('addons=sponsonL');
+    }
+  });
 });
 
 describe('the new params', () => {
@@ -472,7 +486,7 @@ describe("?dev and ?terrain: the page's own, rows with no control (cleanup step 
   it('neither makes a practice run, and the practice params are the ones they were', () => {
     expect(PRACTICE_KEYS).not.toContain('dev');
     expect(PRACTICE_KEYS).not.toContain('terrain');
-    expect(PRACTICE_KEYS).toEqual(['objective', 'map', 'depot', 'event', 'summary', 'endless', 'survivor', 'seed', 'difficulty', 'sectors', 'sector', 'directive', 'maprivers', 'salvage', 'mode', 'strength', 'threat', 'guard', 'post', 'pace', 'biome', 'citygun', 'cutting', 'overpass', 'river', 'approach', 'condition', 'sun', 'fire', 'squall', 'lamps', 'doctrine', 'enemygen', 'mix', 'farbank', 'sappers', 'jumptroops', 'radar', 'scrambler', 'laser', 'apc', 'apcload', 'regiment', 'trench', 'dig', 'jeep', 'chaser', 'spawn', 'chassis', 'drift', 'addons', 'trailer', 'deck', 'weapons', 'gens', 'trial', 'trialcount', 'shells', 'bindings', 'grades', 'armor', 'mods', 'wear', 'immobilize', 'cookoff', 'perf']);
+    expect(PRACTICE_KEYS).toEqual(['objective', 'map', 'depot', 'event', 'summary', 'endless', 'survivor', 'seed', 'difficulty', 'sectors', 'sector', 'directive', 'maprivers', 'salvage', 'mode', 'strength', 'threat', 'guard', 'post', 'pace', 'biome', 'citygun', 'cutting', 'overpass', 'river', 'approach', 'condition', 'sun', 'fire', 'squall', 'lamps', 'doctrine', 'enemygen', 'mix', 'farbank', 'boats', 'sappers', 'jumptroops', 'radar', 'scrambler', 'laser', 'apc', 'apcload', 'regiment', 'trench', 'dig', 'jeep', 'chaser', 'spawn', 'chassis', 'drift', 'addons', 'trailer', 'deck', 'weapons', 'gens', 'trial', 'trialcount', 'shells', 'bindings', 'grades', 'armor', 'mods', 'wear', 'immobilize', 'cookoff', 'perf']);
   });
 
   it('the builder draws no control for them, and they are the only rows it skips', () => {

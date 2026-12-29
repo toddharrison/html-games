@@ -132,6 +132,12 @@ export interface WorldOptions {
    */
   farBank?: number;
   /**
+   * Practice (`?boats=none`): a river battle's defenders field no boat (SPEC §W4), whatever its mix
+   * says, as a battle with no river fields none (`groundMix`). A boat put by `?spawn` or the dev lever is
+   * still put. No effect on a battle with no river.
+   */
+  boats?: 'none';
+  /**
    * The sector the enemy's generations are rolled by (SPEC §8.2a; 1 and up): a run's battle's node's,
    * or practice's (`?sector`). Missing or 1: every unit Gen 1, and nothing drawn. An endless world reads
    * its supply lines instead (`EndlessOptions`).
@@ -338,9 +344,9 @@ export function createWorld(opts: WorldOptions): World {
     recipe = { ...recipe, fortress: planFortress(opts.seed, terrainSeed, opts.fieldRows, recipe, START_X, exitX, spec.strength, spec.command ?? false) };
   }
   const terrain = new Terrain(terrainSeed, opts.fieldRows, recipe);
-  // A river battle's defenders have boats (SPEC §W4); no other battle has one, whatever its mix says.
+  // A river battle's defenders have boats (SPEC §W4), unless practice takes them away; no other battle has one, whatever its mix says.
   const river = terrain.waterway() !== null;
-  const mix = groundMix(opts.mix ?? homeMix(DOCTRINES.combined.mix, (opts.recipe ?? DEFAULT_RECIPE).biome), river);
+  const mix = groundMix(opts.mix ?? homeMix(DOCTRINES.combined.mix, (opts.recipe ?? DEFAULT_RECIPE).biome), river && opts.boats !== 'none');
   // And its defenders dig guns in on the far bank (SPEC §W4): as many as its threat buys, or as practice says.
   const farBank = river ? (opts.farBank ?? farBankMost(opts.seed, threat)) : 0;
   // Beside a rail line it starts in the lane, on the line's wide side; beside a river, in the lane on the land side.

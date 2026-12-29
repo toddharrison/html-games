@@ -66,8 +66,11 @@ interface NumberRule<A, B> {
   absent?: A;
   /** The value when the text is not a finite number, is under its range (unless `below` clamps), or is blank where `blank` says so (`absent`'s if not given). */
   bad?: B;
-  /** Text of nothing but spaces is bad (else it reads as `Number` reads it: 0). */
-  blank?: 'bad';
+  /**
+   * Blank text (empty, or nothing but spaces: `?seed=`, the bare `?seed`) reads as the key not given
+   * (`absent`), unless this says it is bad, or 0 (`Number`'s reading) for a row whose bare key means something.
+   */
+  blank?: 'bad' | 'zero';
   /** Rounded down before the range is checked. */
   whole?: boolean;
   /** The least it can be; under it, bad, or the least with `below: 'clamp'`. */
@@ -80,14 +83,14 @@ interface NumberRule<A, B> {
 }
 
 /**
- * A number, as `Number` reads the text (so `0x10`, `1e3`, and spaces round it are numbers, and empty
- * text is 0 unless `blank` says), then rounded and held to its range by the rule.
+ * A number, as `Number` reads the text (so `0x10`, `1e3`, and spaces round it are numbers; blank text
+ * is the key not given unless `blank` says), then rounded and held to its range by the rule.
  */
 export function number<const A = undefined, const B = A>(rule: NumberRule<A, B>): (text: string | null) => number | NoInfer<A> | NoInfer<B> {
   const absent = rule.absent as A;
   const bad = ('bad' in rule ? rule.bad : rule.absent) as B;
   return (text) => {
-    if (text === null) return absent;
+    if (text === null || (text.trim() === '' && rule.blank === undefined)) return absent;
     if (rule.blank === 'bad' && text.trim() === '') return bad;
     let n = Number(text);
     if (rule.whole) n = Math.floor(n);

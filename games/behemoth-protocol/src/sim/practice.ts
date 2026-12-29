@@ -17,7 +17,7 @@ import { setRivers } from './sectorMap';
 /**
  * A practice run's Behemoth, from the practice URL params (`config.ts`) as plain strings. The
  * battle (`BootScene`) and the dev console's mission builder both build it here, so what the
- * builder shows is what the run gets. Unknown ids are dropped.
+ * builder shows is what the run gets. Unknown ids are dropped (a name every object inherits, `constructor`, among them).
  */
 export interface PracticeLoadout {
   chassis?: ChassisId;
@@ -47,11 +47,11 @@ const PRACTICE_MOUNT_GUNS: Readonly<Record<string, WeaponId>> = { sponsonL: 'aut
 
 /** What `newRun` builds the practice Behemoth from. */
 function resolve(l: PracticeLoadout) {
-  let addons = l.addons.filter((id): id is AddonId => id in ADDONS);
+  let addons = l.addons.filter((id): id is AddonId => Object.hasOwn(ADDONS, id));
   const bays = l.bays?.map(module) ?? [];
   // `?trailer=` tows the smallest trailer with a bay for everything listed.
   if (l.bays) addons = [...addons.filter((id) => ADDONS[id].kind !== 'trailer'), bays.length > 3 ? 'superTrailer' : bays.length > 2 ? 'heavyTrailer' : 'trailer'];
-  const picked = Object.fromEntries(Object.entries(l.weapons).filter(([, id]) => id in WEAPONS)) as Record<string, WeaponId>;
+  const picked = Object.fromEntries(Object.entries(l.weapons).filter(([, id]) => Object.hasOwn(WEAPONS, id))) as Record<string, WeaponId>;
   const chassis = l.chassis ?? 'class2';
   // `?deck=` fills the hull's deck bays in order (a bay it doesn't name is empty); without it, the hull's own.
   const deck = l.deck ? (CHASSIS[chassis].deckBays ?? []).map((_, i) => module(l.deck![i] ?? null)) : undefined;
@@ -60,7 +60,7 @@ function resolve(l: PracticeLoadout) {
 
 /** A module id from the URL, or null for an empty bay or an unknown id. */
 function module(id: string | null): ModuleId | null {
-  return id !== null && id in TRAILER_MODULES ? (id as ModuleId) : null;
+  return id !== null && Object.hasOwn(TRAILER_MODULES, id) ? (id as ModuleId) : null;
 }
 
 /** `-` empties a slot (the chassis' own loadout fills every slot otherwise); then the generations, the shells, and the bindings. */
@@ -139,7 +139,7 @@ function applyGens(b: BehemothSnapshot, gens: Readonly<Record<string, string>>):
 function applyShells(b: BehemothSnapshot, shells: Readonly<Record<string, string>>): void {
   for (const [slot, shell] of Object.entries(shells)) {
     const h = b.hardpoints.find((hp) => hp.slot === slot);
-    if (h?.weapon && shell in SHELL_TYPES && shellsOf(WEAPONS[h.weapon]).includes(shell as ShellType)) h.shell = shell as ShellType;
+    if (h?.weapon && Object.hasOwn(SHELL_TYPES, shell) && shellsOf(WEAPONS[h.weapon]).includes(shell as ShellType)) h.shell = shell as ShellType;
   }
 }
 
@@ -174,7 +174,7 @@ function practiceUpgrades(grades: Readonly<Record<string, string>>, mods: Readon
   for (const [component, gen] of Object.entries(grades)) {
     if (gen !== '2' && gen !== '3') continue;
     if (component === 'armor') u.armorFit = { gen: Number(gen) as 2 | 3 };
-    else if (component in GRADES) u.grades[component as keyof typeof GRADES] = Number(gen) as 2 | 3;
+    else if (Object.hasOwn(GRADES, component)) u.grades[component as keyof typeof GRADES] = Number(gen) as 2 | 3;
   }
   const kind = ARMOR_KINDS.find((k) => k === armor);
   if (kind) u.armorFit = { gen: u.armorFit?.gen ?? 1, kind };
@@ -182,7 +182,7 @@ function practiceUpgrades(grades: Readonly<Record<string, string>>, mods: Readon
     const dot = key.lastIndexOf('.');
     const part = key.slice(0, dot);
     const track = key.slice(dot + 1);
-    if (dot <= 0 || !(track in TRACKS)) continue;
+    if (dot <= 0 || !Object.hasOwn(TRACKS, track)) continue;
     const n = Math.min(trackMax(track as TrackId, DEPOT.maxModLevel), Math.floor(Number(level)));
     if (n > 0) u.mods[part] = { ...u.mods[part], [track]: n };
   }

@@ -42,15 +42,16 @@ describe('the machinery (urlParams.ts), on a table made here', () => {
   });
 
   it('a number: absent, blank, bad, rounded, and held to its range as its rule says', () => {
+    // Blank text (empty, or only spaces) is the key not given, unless the rule says it is bad or 0.
     const plain = number({ absent: null });
     const sized = number({ blank: 'bad', min: 0 });
-    const count = number({ absent: null, bad: 1, whole: true, min: 1, below: 'clamp', max: 8 });
+    const count = number({ absent: null, bad: 1, blank: 'zero', whole: true, min: 1, below: 'clamp', max: 8 });
     const over = number({ absent: 7, over: 0 });
     const cases: [string | null, number | null, number | undefined, number | null, number][] = [
       // text, plain, sized, count, over
       [null, null, undefined, null, 7],
-      ['', 0, undefined, 1, 7],
-      [' ', 0, undefined, 1, 7],
+      ['', null, undefined, 1, 7],
+      [' ', null, undefined, 1, 7],
       ['3', 3, 3, 3, 3],
       [' 3 ', 3, 3, 3, 3],
       ['2.7', 2.7, 2.7, 2, 2.7],
@@ -109,7 +110,7 @@ describe("the game's table (params.ts)", () => {
       seed: null, difficulty: undefined, sectors: undefined, sector: null, directive: undefined, maprivers: undefined, salvage: undefined,
       mode: undefined, strength: undefined, threat: undefined, guard: undefined, post: undefined, pace: undefined, exit: null, lead: undefined, monolith: undefined, battery: undefined, bays: undefined, rocket: undefined, train: undefined,
       biome: undefined, citygun: undefined, cutting: undefined, overpass: undefined, river: undefined, approach: undefined, look: undefined, condition: undefined, sun: null, fire: [], squall: false, lamps: {}, quality: null, lightcheck: null, lightrate: null, lightratecheck: null,
-      doctrine: undefined, enemygen: undefined, mix: undefined, farbank: undefined, sappers: null, jumptroops: null, radar: null, scrambler: undefined, laser: null, apc: null, apcload: null, regiment: null, trench: undefined, dig: undefined, jeep: null, chaser: null, spawn: {},
+      doctrine: undefined, enemygen: undefined, mix: undefined, farbank: undefined, boats: undefined, sappers: null, jumptroops: null, radar: null, scrambler: undefined, laser: null, apc: null, apcload: null, regiment: null, trench: undefined, dig: undefined, jeep: null, chaser: null, spawn: {},
       chassis: undefined, drift: undefined, addons: [], trailer: null, deck: null, weapons: {}, gens: {}, trial: undefined, trialcount: null, shells: {}, bindings: {}, grades: {}, armor: undefined, mods: {},
       wear: {}, immobilize: null, cookoff: null,
       music: undefined, latency: 'playback', rate: 'auto', contexts: 'two', bake: null, heat: undefined, desk: false,
@@ -166,7 +167,7 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['event', 'event', 'random'],
     ['event=convoy', 'event', 'convoy'],
     ['event=kazoo', 'event', 'random'],
-    ['event=constructor', 'event', 'constructor'],
+    ['event=constructor', 'event', 'random'],
     ['summary', 'summary', 'won'],
     ['summary=failed', 'summary', 'failed'],
     ['summary=destroyed', 'summary', 'destroyed'],
@@ -183,7 +184,10 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['survivor=2.9', 'survivor', 2],
     ['survivor=0', 'survivor', null],
     ['survivor=x', 'survivor', null],
-    ['seed', 'seed', 0],
+    ['seed', 'seed', null],
+    ['seed=', 'seed', null],
+    ['seed=%20', 'seed', null],
+    ['seed=0', 'seed', 0],
     ['seed=3', 'seed', 3],
     ['seed=-1', 'seed', 4294967295],
     ['seed=1.5', 'seed', 1],
@@ -192,8 +196,9 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['difficulty', 'difficulty', undefined],
     ['difficulty=hard', 'difficulty', 'hard'],
     ['difficulty=Hard', 'difficulty', undefined],
-    ['difficulty=constructor', 'difficulty', 'constructor'],
-    ['sectors', 'sectors', 1],
+    ['difficulty=constructor', 'difficulty', undefined],
+    ['sectors', 'sectors', undefined],
+    ['sectors=', 'sectors', undefined],
     ['sectors=0', 'sectors', 1],
     ['sectors=3', 'sectors', 3],
     ['sectors=99', 'sectors', 5],
@@ -209,7 +214,7 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['salvage=0x10', 'salvage', 16],
     ['mode=pursuit', 'mode', 'pursuit'],
     ['mode=Pursuit', 'mode', undefined],
-    ['mode=toString', 'mode', 'toString'],
+    ['mode=toString', 'mode', undefined],
     ['strength=strong', 'strength', 'strong'],
     ['strength=objective', 'strength', 'objective'],
     ['strength=x', 'strength', undefined],
@@ -252,7 +257,7 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['train=kazoo', 'train', undefined],
     ['biome=arctic', 'biome', 'arctic'],
     ['biome=kazoo', 'biome', undefined],
-    ['biome=constructor', 'biome', 'constructor'],
+    ['biome=constructor', 'biome', undefined],
     ['citygun=on', 'citygun', 'on'],
     ['citygun=off', 'citygun', 'off'],
     ['citygun=x', 'citygun', undefined],
@@ -280,6 +285,12 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['farbank=-2', 'farbank', 0],
     ['farbank=x', 'farbank', undefined],
     ['farbank', 'farbank', 0],
+    ['farbank=', 'farbank', 0],
+    ['boats=none', 'boats', 'none'],
+    ['boats', 'boats', undefined],
+    ['boats=', 'boats', undefined],
+    ['boats=None', 'boats', undefined],
+    ['boats=all', 'boats', undefined],
     ['drift=0.8', 'drift', 0.8],
     ['drift=0', 'drift', 0],
     ['drift=3', 'drift', 2],
@@ -287,6 +298,8 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['drift', 'drift', undefined],
     ['drift=x', 'drift', undefined],
     ['trench', 'trench', 0],
+    ['trench=', 'trench', 0],
+    ['trench=%20', 'trench', 0],
     ['trench=0', 'trench', 0],
     ['trench=3', 'trench', 3],
     ['trench=2.7', 'trench', 2],
@@ -317,7 +330,9 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['squall=later', 'squall', false],
     ['lamps=traffic:on,hull:off', 'lamps', { traffic: 'on', hull: 'off' }],
     ['lamps=hull:on,hull:off', 'lamps', { hull: 'off' }],
-    ['lamps=hull%20:%20on', 'lamps', {}],
+    ['lamps=hull%20:%20on', 'lamps', { hull: 'on' }],
+    ['lamps=%20traffic:on%20,%20street%20:%20off', 'lamps', { traffic: 'on', street: 'off' }],
+    ['lamps=hull:on,hull:maybe', 'lamps', { hull: 'on' }],
     ['lamps=street:maybe', 'lamps', {}],
     ['lamps=search:on:x', 'lamps', { search: 'on' }],
     ['quality', 'quality', null],
@@ -334,7 +349,13 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['mix=siegeTank:1,lightTank:2', 'mix', { siegeTank: 1, lightTank: 2 }],
     ['mix=siegeTank:0,lightTank:1.5', 'mix', { lightTank: 1.5 }],
     ['mix=kazoo:1', 'mix', undefined],
-    ['mix=constructor:2', 'mix', { constructor: 2 }],
+    ['mix=constructor:2', 'mix', undefined],
+    ['mix=constructor:2,lightTank:1', 'mix', { lightTank: 1 }],
+    ['mix=siegeTank:Infinity', 'mix', undefined],
+    ['mix=siegeTank:Infinity,lightTank:1', 'mix', { lightTank: 1 }],
+    ['mix=siegeTank:-Infinity,lightTank:1', 'mix', { lightTank: 1 }],
+    ['mix=siegeTank:NaN,lightTank:1', 'mix', { lightTank: 1 }],
+    ['mix=siegeTank:1e3', 'mix', { siegeTank: 1000 }],
     ['mix=commandPost:1', 'mix', undefined],
     ['sappers=climb', 'sappers', { state: 'climb' }],
     ['sappers=aboard:turret', 'sappers', { state: 'aboard', component: 'turret' }],
@@ -351,6 +372,7 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['scrambler=-1', 'scrambler', 1],
     ['scrambler=x', 'scrambler', undefined],
     ['scrambler', 'scrambler', 1],
+    ['scrambler=', 'scrambler', 1],
     ['laser=far', 'laser', 'far'],
     ['laser=x', 'laser', null],
     ['apc=drop', 'apc', 'drop'],
@@ -370,6 +392,8 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['spawn=lightTank:2.7', 'spawn', { lightTank: 2 }],
     ['spawn=lightTank:0', 'spawn', {}],
     ['spawn=kazoo:1', 'spawn', {}],
+    ['spawn=constructor:2,lightTank:1', 'spawn', { lightTank: 1 }],
+    ['spawn=lightTank:Infinity', 'spawn', { lightTank: 50 }],
     ['chassis=lance', 'chassis', 'lance'],
     ['chassis=kazoo', 'chassis', undefined],
     ['addons', 'addons', []],
@@ -405,11 +429,16 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['wear=legFR:0', 'wear', { legFR: 0 }],
     ['wear=kazoo:50', 'wear', {}],
     ['wear=treads:-5,ammo:x', 'wear', { treads: 0 }],
-    ['immobilize', 'immobilize', 0],
+    ['immobilize', 'immobilize', null],
+    ['immobilize=', 'immobilize', null],
+    ['immobilize=%20', 'immobilize', null],
+    ['immobilize=0', 'immobilize', 0],
     ['immobilize=30', 'immobilize', 30],
     ['immobilize=-1', 'immobilize', null],
     ['immobilize=x', 'immobilize', null],
-    ['cookoff', 'cookoff', 0],
+    ['cookoff', 'cookoff', null],
+    ['cookoff=', 'cookoff', null],
+    ['cookoff=0', 'cookoff', 0],
     ['cookoff=12.5', 'cookoff', 12.5],
     ['latency', 'latency', 'playback'],
     ['latency=interactive', 'latency', 'interactive'],
@@ -464,6 +493,13 @@ describe('what the old parsers gave, pinned (each row)', () => {
     ['res=640', 'res', { width: 640, height: 360 }],
     ['res=999', 'res', { width: 576, height: 324 }],
     ['res', 'res', { width: 576, height: 324 }],
+    ['res=constructor', 'res', { width: 576, height: 324 }],
+    ['train=constructor', 'train', undefined],
+    ['objective=', 'objective', 1],
+    ['map=', 'map', 1],
+    ['depot=', 'depot', 1],
+    ['endless=', 'endless', 0],
+    ['trialcount=', 'trialcount', null],
     ['seed=3&seed=5', 'seed', 3],
     ['mode=kazoo&mode=pursuit', 'mode', undefined],
     ['lamps=hull:on&lamps=hull:off', 'lamps', { hull: 'on' }],
@@ -513,16 +549,19 @@ describe('what the old parsers gave, pinned (each row)', () => {
     for (const [query, value] of pins) expect(paramValue('music', q(query)), `?${query}`).toBe(value);
   });
 
-  it("keeps the old parsers' oddities (TODO \"Known bugs and gaps\")", () => {
-    // A name every object inherits passes an id check made with `in` (not the music's: it reads to an id, above).
-    expect(paramValue('chassis', q('chassis=constructor'))).toBe('constructor');
-    expect(paramValue('res', q('res=constructor'))).toBe(Object);
-    // Empty text reads as 0 for these, where `?threat=` reads as not given.
-    expect(paramValue('seed', q('seed'))).toBe(0);
-    expect(paramValue('immobilize', q('immobilize='))).toBe(0);
-    expect(paramValue('sectors', q('sectors'))).toBe(1);
-    // An infinite weight is kept in a mix.
-    expect(paramValue('mix', q('mix=siegeTank:Infinity'))).toEqual({ siegeTank: Infinity });
+  it('a name every object inherits reads as any unknown name does, in every row, alone and in a pair', () => {
+    // The rows that hand their text on as written (a look, the bake's voices, the loadout's ids and slots) are read
+    // where it is used: the practice loadout's, tests/dev/params.test.ts.
+    const carried = new Set<ParamKey>(['look', 'bake', 'addons', 'trailer', 'deck', 'weapons', 'gens', 'shells', 'bindings', 'grades', 'mods']);
+    for (const def of PARAM_DEFS) {
+      if (carried.has(def.key)) continue;
+      for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf', 'isPrototypeOf']) {
+        for (const form of ['%s', '%s:2', '%s:on']) {
+          const asked = `${def.key}=${form.replace('%s', name)}`;
+          expect(paramValue(def.key, q(asked)), `?${asked}`).toStrictEqual(paramValue(def.key, q(`${def.key}=${form.replace('%s', 'kazoo')}`)));
+        }
+      }
+    }
   });
 
   it("what several rows give together (the functions of the record, and the bake's voices)", () => {

@@ -457,3 +457,85 @@ describe('the dev lever and ?spawn (`devSpawn`)', () => {
     }
   });
 });
+
+describe('`?boats=none` (`WorldOptions.boats`)', () => {
+  const LONG = { timeout: 240_000 };
+  const boats = (ids: readonly EnemyId[]) => ids.filter((id) => ENEMIES[id].boat);
+
+  /** The battle driven on its lane to the extraction line: how many boats were made in it. */
+  function boatsMade(w: World): number {
+    w.behemoth.invulnerable = true;
+    const seen = new Set<number>();
+    for (let i = 0; i < 60 * 200 && w.extractedAt === null; i++) {
+      drive(w);
+      for (const e of w.enemies) if (e.def.boat) seen.add(e.id);
+    }
+    expect(w.extractedAt).not.toBeNull();
+    return seen.size;
+  }
+
+  it('a river battle with it fields no patrol boat and no gunboat at its posts or in its waves, whatever the mix; the same battle without it has its boats', LONG, () => {
+    const cases: [BiomeId, number, Partial<Record<EnemyId, number>> | undefined][] = [
+      ['temperate', 1, undefined],
+      ['desert', 2, undefined],
+      ['arctic', 3, { lightTank: 2, patrolBoat: 5, gunboat: 3 }],
+      ['temperate', 4, { patrolBoat: 1 }],
+    ];
+    for (const [biome, seed, mix] of cases) {
+      const name = `${biome} seed ${seed}${mix ? ' ' + JSON.stringify(mix) : ''}`;
+      const own = battle(seed, biome, true, mix ? { mix } : {});
+      const asked = battle(seed, biome, true, { boats: 'none', ...(mix ? { mix } : {}) });
+      // Its mix is the same battle's without the boats, and no post buys one.
+      expect(boats(Object.keys(own.mix) as EnemyId[]), name).not.toEqual([]);
+      const { patrolBoat: _p, gunboat: _g, ...rest } = own.mix;
+      expect(asked.mix, name).toEqual(rest);
+      expect(boats(asked.encounter.posts.flatMap((p) => p.units)), name).toEqual([]);
+      expect(boatsMade(asked), name).toBe(0);
+    }
+    // The first, without it, makes its boats as it always has.
+    expect(boatsMade(battle(1, 'temperate', true))).toBeGreaterThan(0);
+  });
+
+  it("nor in a river battle's last stand, with a mix of boats", { timeout: 120_000 }, () => {
+    const w = battle(1, 'temperate', true, { boats: 'none', mix: { patrolBoat: 3, lightTank: 1 } });
+    w.encounter.off = true;
+    w.behemoth.invulnerable = true;
+    for (let i = 0; i < 60 * 4; i++) drive(w);
+    w.behemoth.immobilized = true;
+    let made = 0;
+    for (let i = 0; i < 60 * 90; i++) {
+      stepWorld(w, { ...IDLE_COMMAND, aimX: w.behemoth.x + 200, aimY: w.behemoth.y });
+      if (w.enemies.some((e) => e.def.boat)) throw new Error('a boat in the last stand');
+      made = Math.max(made, w.enemies.length);
+    }
+    expect(w.lastStand).not.toBeNull();
+    expect(made).toBeGreaterThan(0);
+  });
+
+  it('the dev lever and ?spawn still put a boat on its river', () => {
+    const w = battle(2, 'temperate', true, { boats: 'none' });
+    w.encounter.off = true;
+    expect(devSpawn(w, 'patrolBoat', 'near')).not.toBeNull();
+    expect(devSpawn(w, 'gunboat', 'ahead')).not.toBeNull();
+  });
+
+  it('on a battle without a river it changes nothing: the same world, step for step, in every mode', { timeout: 120_000 }, () => {
+    const seen = (w: World) => w.enemies.map((e) => [e.id, e.def.id, e.x, e.y, e.hp]);
+    for (const mode of Object.keys(MODES) as BattleModeId[]) {
+      for (const mix of [undefined, { lightTank: 1, patrolBoat: 9 }]) {
+        const opts = { seed: 2, frameWidth: 324, fieldRows: ROWS, recipe: { biome: 'temperate' as const, approach: null }, objective: { mode, strength: 'normal' as const }, ...(mix ? { mix } : {}) };
+        const plain = createWorld(opts);
+        const asked = createWorld({ ...opts, boats: 'none' });
+        expect(asked.encounter.posts, mode).toEqual(plain.encounter.posts);
+        expect(asked.mix, mode).toEqual(plain.mix);
+        for (const w of [plain, asked]) w.behemoth.invulnerable = true;
+        for (let i = 0; i < 60 * 30; i++) {
+          for (const w of [plain, asked]) stepWorld(w, { ...IDLE_COMMAND, throttle: 1, aimX: w.behemoth.x + 200, aimY: w.behemoth.y });
+          if (i % 60 === 0) expect(seen(asked), `${mode} step ${i}`).toEqual(seen(plain));
+        }
+        expect(seen(asked), mode).toEqual(seen(plain));
+        expect([asked.behemoth.x, asked.behemoth.y, asked.rng.next()], mode).toEqual([plain.behemoth.x, plain.behemoth.y, plain.rng.next()]);
+      }
+    }
+  });
+});

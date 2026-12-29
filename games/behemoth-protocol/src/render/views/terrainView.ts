@@ -58,7 +58,12 @@ interface Column {
  * wall, a boulder).
  */
 const isFloor = (t: Tile): boolean => MATERIALS[t.mat].obstacle[t.state] === 'none';
-/** The materials that are a bridge's deck, standing: a unit with any part on one stands on it whole (render/light/pilot.ts `still`). */
+/**
+ * The materials that are a bridge's deck, standing: a unit with any part over a deck's open air (or
+ * near its end, along its road) stands on the deck's level, all of it, and that level is carried flat
+ * past the deck's side edges, so the part of its shadow past an edge falls from the deck's height,
+ * further out than on level ground (render/light/pilot.ts `still`, render/light/heights.ts `Placing.deck`).
+ */
 const DECKS: ReadonlySet<Tile['mat']> = new Set(['bridge', 'lightBridge', 'railBridge', 'footbridge']);
 
 /**
@@ -219,7 +224,8 @@ export class TerrainView {
           if (this.sheetOf(frame) === this.sheetOf(was)) img.setFrame(frame);
           else img.setTexture(this.sheetOf(frame), frame);
           img.setVisible(frame !== 'clear');
-          // A bridge's deck (over water, a dry bed, ice, or a cutting): a unit partly on it stands on it whole. Under an
+          // A bridge's deck (over water, a dry bed, ice, or a cutting): a unit partly on it stands on the deck's level, all of
+          // it, and its shadow past the deck's side edge falls from the deck's height (`DECKS`). Under an
           // overpass's deck, the boulevard's road is a road, which things stand on, as any is (the deck is heavy to the hull).
           if (t) this.light.still(img, DECKS.has(t.mat) ? 'deck' : t.mat === 'overpass' || isFloor(t));
         }

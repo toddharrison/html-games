@@ -19,8 +19,10 @@
 //              gauntlet, pursuit), at its ordinary length on the real battlefield (21 rows, not the
 //              attract mode's 36), and the header line names it. pursuit: the Monolith behind, its
 //              command post ahead, default --seconds 300; it prints a line a hull (post destroyed,
-//              outcomes, immobilized, seconds caught, the lowest and the mean lead, treads, armor) and
-//              no battle-by-battle tables.
+//              outcomes, immobilized, seconds caught, the lowest and the mean lead, treads, armor),
+//              then a posts-lost table, a line a hull: battles whose command post got away over the
+//              extraction line ahead of the hull (away), and whose post was left behind the frame or
+//              under the Monolith (behind). No battle-by-battle tables.
 //   --threat   every battle fought at this threat (what the defenders may field at once) in place of
 //              each clip's own (10); the header line names it.
 //   --doctrine every battle against this doctrine's forces (combined, armoredFist, entrenched, raiders,

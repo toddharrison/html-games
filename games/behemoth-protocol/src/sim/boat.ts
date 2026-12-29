@@ -253,8 +253,9 @@ function stretchSpot(w: World, def: EnemyDef, x: number): { x: number; y: number
  * of `BOATS.mix` joins it at its share of the summed weights of the units the mix draws (the common
  * ones: not a unit its battle places, nor one bought on a stream of its own); but a mix that names a
  * boat itself has the boats it names and no other. On any other battle a unit that comes by water
- * (`spawn: 'water'`) is dropped, since it has no river to come by. A mix neither changes is handed
- * back as it is.
+ * (`spawn: 'water'`) is dropped, since it has no river to come by, and so on a river battle whose boats
+ * practice takes away (`WorldOptions.boats`, which `createWorld` hands here as no river). A mix neither
+ * changes is handed back as it is.
  */
 export function groundMix(mix: Partial<Record<EnemyId, number>>, river: boolean): Partial<Record<EnemyId, number>> {
   const ids = Object.keys(mix) as EnemyId[];

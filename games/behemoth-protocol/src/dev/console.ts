@@ -37,7 +37,7 @@ import { TRIAL_IDS } from '../content/trials';
 import { pageRecord, setCommendation, setWeapon } from '../scenes/record';
 import { bankSalvage } from '../sim/salvage';
 import { sapperTargetKind } from '../sim/sappers';
-import type { World } from '../sim/world';
+import { START_X, type World } from '../sim/world';
 import type { BattleDev, TopDownBattleScene } from '../scenes/TopDownBattleScene';
 import { TweakStore, leaves, type TweakValue } from './tweaks';
 import { button, checkbox, h, num, row, section, select } from './dom';
@@ -255,7 +255,7 @@ export class DevConsole {
   private distanceLine(w: World): string {
     const e = w.endless;
     const m = TUNING.SCALE.unitsPerMetre;
-    if (!e) return `${Math.round((w.behemoth.x - 70) / m)} m of ${Math.round((w.exitX - 70) / m)}`;
+    if (!e) return `${Math.round((w.behemoth.x - START_X) / m)} m of ${Math.round((w.exitX - START_X) / m)}`;
     return `${endlessDistance(w)} m  line ${e.line}, next in ${Math.max(0, Math.ceil((e.nextX - w.behemoth.x) / m))} m`;
   }
 

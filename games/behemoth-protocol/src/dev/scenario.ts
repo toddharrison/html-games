@@ -192,7 +192,7 @@ export function writeLoadout(
     bindings?: Record<string, string>;
   },
 ): void {
-  put(p, 'addons', next.addons.filter((id) => id in ADDONS && ADDONS[id as AddonId].kind !== 'trailer').join(','));
+  put(p, 'addons', next.addons.filter((id) => Object.hasOwn(ADDONS, id) && ADDONS[id as AddonId].kind !== 'trailer').join(','));
   put(p, 'trailer', next.trailer ? next.trailer.bays.map((m) => m ?? '-').join(',') : null);
   if (next.deck) put(p, 'deck', next.deck.map((m) => m ?? '-').join(','));
   // What each slot carries with nothing asked for, given the add-ons and trailer just written.
@@ -204,7 +204,7 @@ export function writeLoadout(
     if (w !== undefined && w !== (row.stock ?? '-') && (w === '-' || row.options.includes(w as WeaponId))) weapons[row.id] = w;
     const shell = next.shells[row.id];
     const weapon = (w && w !== '-' ? w : row.stock) as WeaponId | null;
-    if (shell && weapon && shell in SHELL_TYPES && shellsOf(WEAPONS[weapon]).indexOf(shell as never) > 0) shells[row.id] = shell;
+    if (shell && weapon && Object.hasOwn(SHELL_TYPES, shell) && shellsOf(WEAPONS[weapon]).indexOf(shell as never) > 0) shells[row.id] = shell;
   }
   put(p, 'weapons', encodePairs(weapons));
   put(p, 'shells', encodePairs(shells));

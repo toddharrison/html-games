@@ -300,10 +300,10 @@ export class TopDownBattleScene extends Phaser.Scene {
         enemyGen: v.enemygen,
         ...discoveredFor(v.discoveries),
       });
-      // Practice: the gun trucks on guard forced on or off (SPEC §7.6), a laser tower on every Breach wall (SPEC §7.11), and a river battle's far-bank guns (SPEC §W4).
+      // Practice: the gun trucks on guard forced on or off (SPEC §7.6), a laser tower on every Breach wall (SPEC §7.11), and a river battle's far-bank guns and boats (SPEC §W4).
       const guard = v.guard;
       const wall = v.laser === 'wall';
-      const banked = v.farbank === undefined ? opts : { ...opts, farBank: v.farbank };
+      const banked = { ...opts, ...(v.farbank !== undefined && { farBank: v.farbank }), ...(v.boats && { boats: v.boats }) };
       this.world = createWorld((guard || wall) && banked.objective ? { ...banked, objective: { ...banked.objective, ...(guard && { guard }), ...(wall && { laser: 'on' as const }) } } : banked);
       this.applyUrlSetup();
     }

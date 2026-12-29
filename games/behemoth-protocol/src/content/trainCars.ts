@@ -161,7 +161,7 @@ export function sampleTrain(): TrainCarId[] {
 
 /**
  * A train's vehicles from a layout string (`?train=engine,gun,ammo,box,...`), front to back: each
- * name a car's id or its `short` name; unknown names are skipped. `all` is one of everything
+ * name a car's id or its `short` name; unknown names (`constructor` too) are skipped. `all` is one of everything
  * (`sampleTrain`).
  */
 export function parseTrain(text: string): TrainCarId[] {
@@ -170,7 +170,7 @@ export function parseTrain(text: string): TrainCarId[] {
     .split(',')
     .map((s) => s.trim())
     .flatMap((s) => {
-      const id = s in TRAIN_CARS ? (s as TrainCarId) : TRAIN_CAR_IDS.find((c) => TRAIN_CARS[c].short === s);
+      const id = Object.hasOwn(TRAIN_CARS, s) ? (s as TrainCarId) : TRAIN_CAR_IDS.find((c) => TRAIN_CARS[c].short === s);
       return id ? [id] : [];
     });
 }

@@ -233,8 +233,7 @@ export function pageSetup(p: URLSearchParams): PageSetup {
     apc: apcFrom(values),
     switches: devSwitchesFrom(values),
   };
-  // Not the resolution, a table's own object and no row's making (with a name every object inherits, not even
-  // that: TODO "Known bugs and gaps").
+  // Not the resolution, a table's own object and no row's making.
   for (const [key, value] of Object.entries(values)) if (key !== 'res') freeze(value);
   for (const part of Object.values(setup)) if (part !== values) freeze(part);
   Object.freeze(values);

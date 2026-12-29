@@ -20,7 +20,9 @@ export function patrol(e: Enemy, d: PatrolDef, w: World, dt: number): Goal | nul
   // Its first spell is abeam, its length set by the unit's number (no draw as its memory is made).
   const s = (e.ai.boat ??= { station: 'abeam', t: d.abeam.spell[0] + ((e.id % 4) / 4) * (d.abeam.spell[1] - d.abeam.spell[0]) });
   const at = place(e, d, w, s.station);
-  // No river's water there for it (a pond it was put on by the dev lever; a deep draft's place over a shoal): it stays where it is.
+  // No river's water there for it: on a battle with no river, where the dev lever or `?spawn` put it on a pond or a lake
+  // (`waterNear`), it stays where it is. On a river battle it floats on the river's open water anywhere, over the fords
+  // and shoals too: the one boat with this behavior, the patrol boat, is a shallow draft (the gunboat, the deep draft, holds a stretch).
   if (!at) return null;
   const dist = Math.hypot(at.x - e.x, at.y - e.y);
   s.t -= dt * (dist <= 2 * d.arrive ? 1 : d.adrift);

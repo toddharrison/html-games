@@ -465,6 +465,38 @@ describe("a bridge's deck never shades what is on it, over a cutting or a river 
     }
   }, 150_000);
 
+  it("a hull the sim has beside a deck, on the water or the floor (its ground box on no deck tile), with its picture reaching over the deck's edge, stands as wholly off a deck, as with the deck a plain floor: every pixel, so its shadow too by a low sun and the moon; it was lifted onto the deck's plates, shadow and all", () => {
+    let reached = 0;
+    for (const bed of BEDS) {
+      for (const chassis of CHASSIS_IDS) {
+        const units = (cx: number, cy: number) => hull(chassis, cx, cy);
+        // The ground box's side (sim/behemoth.ts `groundFootprint`) a pixel or so short of the deck's edge, either side.
+        const half = (CHASSIS[chassis].width * CHASSIS[chassis].ground.width) / 2;
+        for (const deck of EVERY) {
+          for (const x of [SPAN[deck][0] - Math.ceil(half) - 1, SPAN[deck][1] + Math.ceil(half) + 1]) {
+            const where = `${chassis} beside the ${deck} deck over ${over(bed)} at ${x}`;
+            const [now, was] = [stood(units, x, MID, deck, { bed }), stood(units, x, MID, deck, { bed, kind: true })];
+            // Its picture reaches over the deck (where it was lifted onto it).
+            if (!now.mine.some((i) => (i % W) + now.x0 >= SPAN[deck][0] && (i % W) + now.x0 < SPAN[deck][1])) continue;
+            reached++;
+            expect(now.field.data.every((v, i) => v === was.field.data[i]), where).toBe(true);
+          }
+        }
+      }
+    }
+    // Every hull's picture is wider than its ground box: on most of them it reaches over the deck.
+    expect(reached).toBeGreaterThan(2 * CHASSIS_IDS.length);
+    // Its shadow by a low sun and the moon, on the water beside a girder bridge: as with the deck a plain floor, and not as lifted onto the plates.
+    const x = SPAN.girder[0] - Math.ceil((CHASSIS.class2.width * CHASSIS.class2.ground.width) / 2) - 1;
+    const units = (cx: number, cy: number) => hull('class2', cx, cy);
+    const [now, was, lifted] = [stood(units, x, MID, 'girder', { bed: 'water' }), stood(units, x, MID, 'girder', { bed: 'water', kind: true }), stood(units, x + 2, MID, 'girder', { bed: 'water' })];
+    for (const time of ['morning', 'night'] as const) {
+      expect(shadow(now, bare(x, MID, 'girder', { bed: 'water' }), time), time).toEqual(shadow(was, bare(x, MID, 'girder', { bed: 'water', kind: true }), time));
+    }
+    // Two pixels nearer, its ground box over the deck's edge, it stands across the side edge on the plates, as the ruling has it.
+    expect(Math.min(...footing(units, x + 2, MID, lifted).filter(onPlates).map((f) => f.on))).toBeGreaterThan(PLATE.girder - 0.1);
+  }, 300_000);
+
   it('a boat passing under a deck stays on the water, as it was: never lifted onto the deck over it (and would be, were it not said to be afloat)', () => {
     for (const deck of DECKS) {
       for (const x of [(SPAN[deck][0] + SPAN[deck][1]) / 2, SPAN[deck][0] - 4]) {

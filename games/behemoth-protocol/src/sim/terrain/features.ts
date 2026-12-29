@@ -420,9 +420,13 @@ export function neighborOf(seed: number, ci: number, rows: number, rc: Resolved)
   // Everything of a river battle's river that shapes a chunk is in the key (its side, its crossovers, its end),
   // so a river battle and the same seed without it never share one.
   const river = rc.river ? `r${rc.river.spec.side ?? ''}/${rc.river.spec.crossovers.join('/')}/${rc.river.spec.end}` : '';
-  // And a city's share of lines in a cutting, which the practice address can change.
+  // And a city's share of lines in a cutting, which the practice address can change. Its share of
+  // overpasses is not: an overpass is painted over a column's lots (`overpassColumn`), outside the cache.
   const cut = rc.shapes ? `c${rc.shapes.share}` : '';
-  const key = `${seed}|${rows}|${rc.biome.id}|${rc.approach?.id ?? ''}|${fort ? `${fort.col}/${fort.guns}/${fort.gates}/${fort.keep ? 'k' : ''}` : ''}|${rc.line ? `l${rc.line.spec.rivers.join('/')}` : ''}${river}${cut}|${ci}`;
+  // A fortress's whole spec (its gate widths shape its wall), and a rail line's rivers and crossovers (no river comes near one).
+  const fortKey = fort ? `${fort.col}/${fort.guns}/${fort.gates}/${fort.gateWidth.join('-')}/${fort.keep ? 'k' : ''}` : '';
+  const line = rc.line ? `l${rc.line.spec.rivers.join('/')}x${(rc.line.spec.crossovers ?? []).join('/')}` : '';
+  const key = `${seed}|${rows}|${rc.biome.id}|${rc.approach?.id ?? ''}|${fortKey}|${line}${river}${cut}|${ci}`;
   let n = chunkCache.get(key);
   if (!n) {
     n = { ci, features: chunkFeatures(seed, ci, rows, rc), river: riverOf(seed, ci, rows, rc) };

@@ -5,7 +5,7 @@ import { addonOf, component, fraction, mobile, treadIntegrity, type BehemothStat
 import { ownDrive } from '../../sim/depot';
 import { ecmSwitchedOn } from '../../sim/ecm';
 import type { Arc } from '../../sim/events';
-import { HitFlash, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, whiteOut } from './compositor';
+import { HitFlash, jolt, meetGround, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, whiteOut } from './compositor';
 import { down, up, type Layout } from '../depotProfile/layout';
 import { Mask } from '../depotProfile/raster';
 import { DIAG, levelOf, TONES } from '../depotProfile/style';
@@ -160,6 +160,7 @@ class SkimmerView implements HullView {
       // The cupola, on the turret's roof.
       ...this.guns.raised,
     ]);
+    meetGround(this.root, b);
   }
 
   onFire(slot: string, weapon: WeaponId): void {

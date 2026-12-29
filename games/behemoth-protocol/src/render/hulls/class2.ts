@@ -4,7 +4,7 @@ import type { WeaponId } from '../../content/weapons';
 import { addonOf, fraction, hitched, treadIntegrity, type BehemothState } from '../../sim/behemoth';
 import { ecmSwitchedOn } from '../../sim/ecm';
 import type { Arc } from '../../sim/events';
-import { HitFlash, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from './compositor';
+import { HitFlash, jolt, meetGround, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from './compositor';
 import { down, fore, up, type Layout } from '../depotProfile/layout';
 import type { Pose } from '../interp';
 import { BH } from '../oldPictures/placeholder';
@@ -127,6 +127,7 @@ class Class2View implements HullView {
       // Main ring first: the dorsal ring is raised to fire over it, so it draws on top.
       ...this.guns.turrets,
     ]);
+    meetGround(this.root, b);
   }
 
   onFire(slot: string, weapon: WeaponId): void {

@@ -5,7 +5,7 @@ import { addonOf, fraction, hitched, treadIntegrity, type BehemothState } from '
 import { ownDrive } from '../../sim/depot';
 import { ecmSwitchedOn } from '../../sim/ecm';
 import type { Arc } from '../../sim/events';
-import { HitFlash, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from './compositor';
+import { HitFlash, jolt, meetGround, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from './compositor';
 import { belt } from '../depotProfile/kit';
 import { down, fore, up, type Layout, type Pt } from '../depotProfile/layout';
 import { Mask } from '../depotProfile/raster';
@@ -161,6 +161,7 @@ class DreadnoughtView implements HullView {
         .sort((p, q) => p.level - q.level)
         .map((r) => r.rig),
     ]);
+    meetGround(this.root, b);
   }
 
   onFire(slot: string, weapon: WeaponId): void {

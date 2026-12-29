@@ -380,9 +380,9 @@ function guardPost(rng: Rng, units: EnemyId[], gens: Gen[], share: number, genOf
  * Whether a post buys a mobile radar (SPEC §7.8): one with a gun it serves rolls `odds` (the radar's
  * weight in the mix), and pays as a guard is paid: its last-drawn units other than the guns it serves
  * go until the radar fits in the post's `share` (its guards counted). With no room beside those guns
- * and their guards, none is bought and the post is as it was.
+ * and their guards, none is bought and the post is as it was. (Exported for its test.)
  */
-function radarPost(rng: Rng, odds: number, units: EnemyId[], gens: Gen[], share: number, guards: readonly Gen[], genOf: GenOf): Gen | undefined {
+export function radarPost(rng: Rng, odds: number, units: EnemyId[], gens: Gen[], share: number, guards: readonly Gen[], genOf: GenOf): Gen | undefined {
   const def = ENEMIES.mobileRadar;
   const serves = def.radar!.serves;
   if (odds <= 0 || !units.some((id) => serves[id]) || !rng.chance(odds)) return undefined;
@@ -392,7 +392,8 @@ function radarPost(rng: Rng, odds: number, units: EnemyId[], gens: Gen[], share:
   // Its generation, the room for it the share beside the guns it serves and their guards.
   const gen = genOf(def.id, share - held);
   const paid = guarding + enemyAt(def.id, gen).threat;
-  for (let i = units.length - 1; costOf(units, gens, paid) > share; i--) {
+  // No further than its first unit, so the walk ends whatever the price (`genOf` gives one the room can pay, so it never gets there).
+  for (let i = units.length - 1; i >= 0 && costOf(units, gens, paid) > share; i--) {
     if (serves[units[i]!]) continue;
     units.splice(i, 1);
     gens.splice(i, 1);

@@ -278,6 +278,25 @@ function clear(on: Footing, gx: number, gy: number, top: number, deck: { top: nu
   return top;
 }
 
+const grounds = new WeakMap<object, number>();
+
+/**
+ * A view says that `o` meets the ground only within `half` pixels either side of its middle, across
+ * the screen (a hull, whose ground box, sim/behemoth.ts `groundFootprint`, is narrower than its
+ * picture): only a pixel of it there puts it on a bridge's deck (`deckUnder`), so a hull the sim has
+ * beside a deck, on the water, a dry bed, or a cutting's floor, stands there, whatever of its picture
+ * reaches over the deck. Once, when it is made. (Kept here, not on the pilot: the hull views say it,
+ * and every stand-in pilot a test builds them with would have to learn it.)
+ */
+export function meetsGround(o: object, half: number): void {
+  grounds.set(o, half);
+}
+
+/** How far either side of its middle `o` meets the ground (`meetsGround`), if it said. */
+export function meetsGroundOf(o: object): number | undefined {
+  return grounds.get(o);
+}
+
 /**
  * Whether a picture placed by `m` on `on` (as `place` places it, with no tiling) is on a bridge's
  * deck, and if so the top of the tallest of the decks round it, in 256ths of a level (a girder's
@@ -286,8 +305,10 @@ function clear(on: Footing, gx: number, gy: number, top: number, deck: { top: nu
  * lies, `Footing.decks`), or within half a block of a deck's end along its road, on the road or on
  * the deck: there the deck's level and the ground's are still one (`Still`), so nothing of it moves
  * as it comes on or goes off. A deck's road runs up the screen, as every bridge's in the game does.
+ * `band`: the field's columns (x, across the screen) the thing meets the ground within (`meetsGround`),
+ * if it said: only a pixel of it there counts, so beside a deck, its ground on none, it is on none.
  */
-export function deckUnder(pic: HeightPicture, m: Affine, on: Footing): number {
+export function deckUnder(pic: HeightPicture, m: Affine, on: Footing, band?: readonly [number, number]): number {
   const { decks, floor } = on;
   if (!decks || !floor) return 0;
   const [a, b, c, d, e, f] = m;
@@ -317,6 +338,7 @@ export function deckUnder(pic: HeightPicture, m: Affine, on: Footing): number {
     // The block up or down the road from this row's, whichever is nearer.
     const next = y - by * BLOCK < BLOCK / 2 ? by - 1 : by + 1;
     for (let x = x0; x <= x1; x++) {
+      if (band && (x - on.x + 0.5 < band[0] || x - on.x + 0.5 > band[1])) continue;
       const bx = Math.floor(x / BLOCK);
       const deck = decks[by * bw + bx]!;
       const end = next >= 0 && next < bh && decks[next * bw + bx] !== deck;

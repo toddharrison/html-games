@@ -8,7 +8,7 @@ import { ecmSwitchedOn } from '../../sim/ecm';
 import type { Drone } from '../../sim/entities';
 import type { Arc } from '../../sim/events';
 import { approach } from '../../sim/math';
-import { HitFlash, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from './compositor';
+import { HitFlash, jolt, meetGround, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from './compositor';
 import { drawEmpty, drawWeapon } from '../depotProfile/kit';
 import { down, fore, up, type Layout } from '../depotProfile/layout';
 import { Mask } from '../depotProfile/raster';
@@ -165,6 +165,7 @@ class CarrierView implements HullView {
       ...this.guns.ownMounts,
       ...this.guns.turrets,
     ]);
+    meetGround(this.root, b);
   }
 
   onFire(slot: string, weapon: WeaponId): void {

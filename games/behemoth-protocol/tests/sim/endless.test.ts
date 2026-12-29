@@ -9,12 +9,13 @@ import { ENCOUNTER, ENDLESS, FIRE, RUN, SCALE, SPAWNER, TERRAIN_GEN } from '../.
 import { demoCommand } from '../../src/input/demoBot';
 import { damageComponent, IDLE_COMMAND, type PlayerCommand } from '../../src/sim/behemoth';
 import { devExtract, devSupplyLine } from '../../src/sim/dev';
-import { battleForces, encounterMix, planDefenders, type DefenderPost } from '../../src/sim/encounter';
+import { alertInterval, alertWaveBudget, battleForces, encounterMix, planDefenders, type DefenderPost } from '../../src/sim/encounter';
 import { endlessDistance, endlessDoctrine, endlessLineX, endlessScore, endlessThreat, endlessWorldOptions, type EndlessOverrides } from '../../src/sim/endless';
 import type { SimEvent } from '../../src/sim/events';
 import { frameRight } from '../../src/sim/frame';
 import { hashSeed } from '../../src/sim/rng';
 import { newRun } from '../../src/sim/run';
+import { liveThreat } from '../../src/sim/spawner';
 import { createWorld, START_X, stepWorld, type World } from '../../src/sim/world';
 
 /** The real battlefield at the default resolution (`RUN_FIELD`). */
@@ -220,6 +221,44 @@ describe('the field goes on', () => {
       expect(s.smoke, at).toBeLessThanOrEqual(2 * FIRE.maxTiles);
       expect(s.spent, at).toBeLessThanOrEqual(40);
       expect(s.events, at).toBeLessThanOrEqual(80);
+    }
+  });
+});
+
+describe('far past where any hull has driven', () => {
+  // The bots' furthest is about line 23 (the Dreadnought's best on the old ramp, Dec 15: 11,764 m at ten units a metre); on today's the bench's
+  // hulls die past line 4 or 5 (Dec 22). What follows the threat grows with the line and nothing else bounds it, but in proportion:
+  // measured Dec 29 (seeds 1 to 3), 3.2 to 3.4 units laid in the two stretches a point of threat at lines 1,000 to
+  // 100,000, and live units at 0.42, 0.38, and 0.37 of the threat in 45 to 60 s at lines 250, 400, and 1,000.
+  it('every number finite, and what is laid and what is live in proportion to the threat, no more', { timeout: 180_000 }, () => {
+    for (const line of [250, 1000, 1e6, 1e9, 1e15]) {
+      const threat = endlessThreat(line);
+      for (const n of [threat, threat * ENCOUNTER.alert.cap, alertWaveBudget(threat, 1), alertWaveBudget(threat, 1000), alertInterval(1000), endlessLineX(line)]) expect(Number.isFinite(n), `line ${line}`).toBe(true);
+    }
+    for (const line of [250, 1000, 10_000]) {
+      const w = quiet(3, 'class2', { startLine: line });
+      expect(w.encounter.posts.length).toBeLessThanOrEqual(most(line) + most(line + 1));
+      expect(w.encounter.posts.reduce((s, p) => s + p.units.length, 0), `line ${line}`).toBeLessThanOrEqual(4 * w.threat);
+    }
+    // A god-mode drive from line 250, past its first wave: the queue held to the cap, the live units to half the threat.
+    for (const seed of [1, 2, 3]) {
+      const w = endless(seed, 'class2', { startLine: 250 });
+      w.behemoth.invulnerable = true;
+      const cap = w.threat * ENCOUNTER.alert.cap;
+      let live = 0;
+      let waves = 0;
+      for (let i = 0; i < 40 * 60; i++) {
+        stepWorld(w, demoCommand(w));
+        waves += w.events.filter((e) => e.type === 'alert').length;
+        w.events.length = 0;
+        const a = w.encounter.alert;
+        expect([a.queue, a.next, liveThreat(w), w.behemoth.x].every(Number.isFinite)).toBe(true);
+        expect(a.queue).toBeLessThanOrEqual(cap);
+        live = Math.max(live, w.enemies.filter((e) => e.alive).length);
+      }
+      expect(waves, `seed ${seed}`).toBeGreaterThan(0);
+      expect(live, `seed ${seed}`).toBeGreaterThan(30);
+      expect(live, `seed ${seed}`).toBeLessThanOrEqual(0.5 * w.threat);
     }
   });
 });

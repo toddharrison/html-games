@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { DOCTRINES } from '../../src/content/doctrines';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
+import { enemyAt } from '../../src/content/enemyGens';
+import type { Gen } from '../../src/content/upgrades';
 import { WEAPONS } from '../../src/content/weapons';
 import { demoCommand } from '../../src/input/demoBot';
 import { IDLE_COMMAND } from '../../src/sim/behemoth';
 import { battleWorldOptions } from '../../src/sim/battleSetup';
 import { createCondition } from '../../src/sim/conditions';
 import { devRadar } from '../../src/sim/dev';
-import { battleForces, createEncounter, planDefenders, stepEncounter } from '../../src/sim/encounter';
+import { battleForces, createEncounter, planDefenders, radarPost, stepEncounter } from '../../src/sim/encounter';
 import { spawnEnemy } from '../../src/sim/enemies';
 import type { Enemy, Projectile } from '../../src/sim/entities';
 import type { SimEvent } from '../../src/sim/events';
@@ -442,6 +444,18 @@ describe('buying', () => {
     }
     expect(bought).toBeGreaterThan(posts / 3);
     expect(dropped).toBeGreaterThan(0);
+  });
+
+  it('a radar dearer than the room (a broken promise of `rollGen`) gives up none of the guns it serves, and the walk ends', () => {
+    // The room is the launcher and a Gen 1 radar; the roll gives Gen 3 anyway. Both troops go, and the walk
+    // stops at the launcher: without the stop it would go on past the list's start and give up the launcher too.
+    const units: EnemyId[] = ['missileLauncher', 'infantry', 'infantry'];
+    const gens: Gen[] = [1, 1, 1];
+    const share = ENEMIES.missileLauncher.threat + DEF.threat;
+    expect(enemyAt('mobileRadar', 3).threat).toBeGreaterThan(share - ENEMIES.missileLauncher.threat);
+    expect(radarPost(new Rng(1), 1, units, gens, share, [], () => 3)).toBe(3);
+    expect(units).toEqual(['missileLauncher']);
+    expect(gens).toEqual([1]);
   });
 
   it('put down beside the first gun it serves when the post is met, its guns then served', () => {

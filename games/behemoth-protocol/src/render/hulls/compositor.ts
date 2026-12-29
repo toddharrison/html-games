@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import { component, fraction, type BehemothState, type ComponentId } from '../../sim/behemoth';
+import { component, fraction, groundFootprint, type BehemothState, type ComponentId } from '../../sim/behemoth';
 import type { Pose } from '../interp';
+import { meetsGround } from '../light/heights';
 import { lightPilot } from '../light/lightSwitch';
 import { THROWN } from '../oldPictures/placeholder';
 import { armorStage, heatColor, HEAT_VISIBLE } from '../effects/statusFx';
@@ -15,6 +16,16 @@ import { HIT_FLASH } from '../../content/tuning';
  */
 
 type Part = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
+
+/**
+ * Says to the light what of a hull meets the ground: its ground box (sim/behemoth.ts `groundFootprint`,
+ * what the sim finds on a bridge), narrower than its picture, so a hull the sim has beside a deck is
+ * not lifted onto it by its picture's overhang (render/light/heights.ts `meetsGround`).
+ */
+export function meetGround(root: object, b: BehemothState): void {
+  const fp = groundFootprint(b);
+  meetsGround(root, (fp.y1 - fp.y0) / 2);
+}
 
 export const SHAKE_SECONDS = 0.12;
 export const FLASH_SECONDS = 0.06;

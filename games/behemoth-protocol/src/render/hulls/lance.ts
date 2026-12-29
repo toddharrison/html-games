@@ -4,7 +4,7 @@ import type { WeaponId } from '../../content/weapons';
 import { addonOf, fraction, hitched, treadIntegrity, type BehemothState } from '../../sim/behemoth';
 import { ecmSwitchedOn } from '../../sim/ecm';
 import type { Arc } from '../../sim/events';
-import { HitFlash, jolt, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from './compositor';
+import { HitFlash, jolt, meetGround, Plate, pulseGlow, radomeWorld, retexture, SHAKE_SECONDS, TreadPods, whiteOut } from './compositor';
 import { levelOf, TONES } from '../depotProfile/style';
 import { down, fore, up, type Layout } from '../depotProfile/layout';
 import { Mask } from '../depotProfile/raster';
@@ -149,6 +149,7 @@ class LanceView implements HullView {
       casemate,
       ...this.guns.ownMounts,
     ]);
+    meetGround(this.root, b);
   }
 
   onFire(slot: string, weapon: WeaponId): void {

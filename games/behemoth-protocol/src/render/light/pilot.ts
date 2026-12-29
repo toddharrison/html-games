@@ -18,7 +18,7 @@ import { armorKeys, armorSet } from '../lit/armor';
 import { HEIGHTS } from '../lit/heights';
 import { LOOKS, type Look } from '../looks';
 import { TILE } from '../views/tileFrames';
-import { deckUnder, FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine, type Footing, type HeightField, type HeightPicture, type Placing } from './heights';
+import { deckUnder, FULL, LEVEL, levelsOf, markOf, meetsGroundOf, place, Still, within, type Affine, type Footing, type HeightField, type HeightPicture, type Placing } from './heights';
 import { beamLights, flamesOf, NOTHING_DRAWN, reactorLight, type Drawn } from './drawn';
 import { Fade, type Offer } from './fade';
 import { FireLights } from './fires';
@@ -709,17 +709,23 @@ export class FieldBuild {
    * Whether `o` is on a bridge's deck, any part of it drawn (`deckUnder`): the top of the tallest of
    * the decks round it, 0 if it is on none; all its parts are on it together (`Placing.deck`).
    * Something that covers stands over the lowest the ground goes, on no deck; something afloat
-   * passes under a deck, never on it.
+   * passes under a deck, never on it; something that meets the ground narrower than it is drawn (a
+   * hull, `meetsGround`) is on a deck only by what of it lies within that (`band`, the field's columns).
    */
-  private deckOf(o: Thing, parent: Affine, on: Footing, alpha: number): number {
+  private deckOf(o: Thing, parent: Affine, on: Footing, alpha: number, band?: readonly [number, number]): number {
     alpha *= drawnAlpha(o);
     if (alpha <= 0 || this.lit.coversOf(o) || this.lit.afloatOf(o)) return 0;
+    const half = meetsGroundOf(o);
+    if (half !== undefined) {
+      const x = parent[0] * o.x + parent[2] * o.y + parent[4];
+      band = [x - half, x + half];
+    }
     if (o.list) {
       const m = within(parent, o.x, o.y, o.rotation, o.scaleX, o.scaleY);
-      return o.list.reduce((top, part) => Math.max(top, this.deckOf(part, m, on, alpha)), 0);
+      return o.list.reduce((top, part) => Math.max(top, this.deckOf(part, m, on, alpha, band)), 0);
     }
     const pic = o.type !== 'TileSprite' && o.frame && this.lit.heightsOf(o.frame);
-    return pic ? deckUnder(pic, placing(parent, o, pic.w, pic.h), on) : 0;
+    return pic ? deckUnder(pic, placing(parent, o, pic.w, pic.h), on, band) : 0;
   }
 
   /** The drawing order put right for the light, with nothing placed: what a frame the light is not worked still does (render/light/rate.ts). */

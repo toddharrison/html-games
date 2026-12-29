@@ -18,7 +18,7 @@ import { armorKeys, armorSet } from '../lit/armor';
 import { HEIGHTS } from '../lit/heights';
 import { LOOKS, type Look } from '../looks';
 import { TILE } from '../views/tileFrames';
-import { deckUnder, FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine, type Footing, type HeightField, type HeightPicture } from './heights';
+import { deckUnder, FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine, type Footing, type HeightField, type HeightPicture, type Placing } from './heights';
 import { beamLights, flamesOf, NOTHING_DRAWN, reactorLight, type Drawn } from './drawn';
 import { Fade, type Offer } from './fade';
 import { FireLights } from './fires';
@@ -79,7 +79,7 @@ function standing(pic: LitPicture, overlay: boolean): Standing {
 
 /** What the terrain has said of a picture it draws that never moves (`LightPilot.still`, `ground`). */
 interface Declared {
-  /** Things stand on it (a road, a deck, the painted ground; 'deck': a bridge's deck, which a thing partly on stands on whole); or it stands on the ground itself (a tree, a house). */
+  /** Things stand on it (a road, a deck, the painted ground; 'deck': a bridge's deck, which a thing partly on stands on at its plates' height, over what is beside it too); or it stands on the ground itself (a tree, a house). */
   floor: Floor;
   /** The painted ground's own heights, in game pixels, a row `width` long at a time. */
   heights?: Float32Array;
@@ -371,7 +371,8 @@ export class LightPilot {
    * it (a road, a bridge's deck, fallen trees: its heights lie on the painted ground and are ground
    * too); else it stands on the ground itself (a tree, a house, a wall). 'deck': a bridge's deck
    * (over water, a dry bed, ice, or a rail cutting), a floor that a unit any part of which is on it
-   * stands on whole, over what is beside it too, so nothing of the deck shades it. 'over': an
+   * stands on at its plates' height, over what is beside it too, with nothing of the deck shading
+   * it (`Footing.decked`, `Placing.deck`). 'over': an
    * overpass's deck, standing with open air under it, lifting nothing and no bridge's deck to the
    * rule above: what moves and is drawn under it stands in its open air, what is drawn over it (the
    * hull, the trailer) covers it where the two meet (`Placing.overpass`). Say it again when that changes.
@@ -623,6 +624,15 @@ function tiling(o: Thing): Affine {
 const WORLD: Affine = [1, 0, 0, 1, 0, 0];
 
 /**
+ * How much the light of the lowest sun (or the moon) comes down for each pixel it crosses, in 256ths
+ * of a level: what a part of a deck may stand over a thing beside it, a pixel between them, and not
+ * shade it (`Placing.deck`).
+ */
+function lowestLight(): number {
+  return (Math.min(...(Object.keys(LIGHT.sun) as TimeOfDay[]).map((time) => Math.tan(sunOf(time).elevation))) / LIGHT.top) * FULL;
+}
+
+/**
  * A battle's picture of heights, frame by frame (render/light/heights.ts). What the terrain said
  * never moves (`LightPilot.still`, `ground`) is held in `still` and worked only when it changes:
  * each frame such a picture costs a look at whether it is as it was. Everything else lit is placed
@@ -688,13 +698,18 @@ export class FieldBuild {
     if (covers) this.movers.sort((a, b) => a.depth! - b.depth!);
     // Only where a bridge's deck is in the window is anything asked whether it is on one.
     const decks = !!on.decks?.includes(1);
-    for (const o of this.movers) this.stand(o, world, 0, on, false, 1, decks ? this.deckOf(o, world, on, 1) : 0, on.over ? (o.depth! > this.overDepth ? 'over' : 'under') : undefined);
+    const fall = decks ? lowestLight() : 0;
+    for (const o of this.movers) {
+      const top = decks ? this.deckOf(o, world, on, 1) : 0;
+      this.stand(o, world, 0, on, false, 1, top > 0 ? { top, fall } : undefined, on.over ? (o.depth! > this.overDepth ? 'over' : 'under') : undefined);
+    }
   }
 
   /**
-   * What `o` stands on whole where any part of it drawn is over a bridge's deck (`deckUnder`), 0 if
-   * none: all its parts together (`Placing.deck`). Something that covers stands over the lowest the
-   * ground goes, on no deck; something afloat passes under a deck, never on it.
+   * Whether `o` is on a bridge's deck, any part of it drawn (`deckUnder`): the top of the tallest of
+   * the decks round it, 0 if it is on none; all its parts are on it together (`Placing.deck`).
+   * Something that covers stands over the lowest the ground goes, on no deck; something afloat
+   * passes under a deck, never on it.
    */
   private deckOf(o: Thing, parent: Affine, on: Footing, alpha: number): number {
     alpha *= drawnAlpha(o);
@@ -742,10 +757,11 @@ export class FieldBuild {
    * its picture says; covering what is under it if it or its container `covers`; nothing where the
    * part it is drawn under (`drawnUnder`) is drawn. Drawn at an alpha (its own times its
    * container's, `alpha`), it stands that share of its height and its ride. On a deck (`deck`, from
-   * `deckOf`), it stands on that wherever the ground under it is lower. Where an overpass's deck stands,
-   * it is placed under it or over it as it is drawn (`overpass`, by its depth against the deck's).
+   * `deckOf`), it stands on the deck's level, over what is beside the deck too, clear of the deck's
+   * own shadow. Where an overpass's deck stands, it is placed under it or over it as it is drawn
+   * (`overpass`, by its depth against the deck's).
    */
-  private stand(o: Thing, parent: Affine, ride: number, on: Footing, covers: boolean, alpha: number, deck: number, overpass?: 'under' | 'over'): void {
+  private stand(o: Thing, parent: Affine, ride: number, on: Footing, covers: boolean, alpha: number, deck: Placing['deck'], overpass?: 'under' | 'over'): void {
     alpha *= drawnAlpha(o);
     if (alpha <= 0) return;
     ride += this.lit.rideOf(o);
@@ -765,7 +781,7 @@ export class FieldBuild {
     place(this.field, s, placing(parent, o, tile ? tile.w : s.w, tile ? tile.h : s.h), {
       ...(hider ? { behind: { pic: hider, m: placing(parent, over!, hider.w, hider.h) } } : {}),
       on: covers ? undefined : on,
-      ...(deck > 0 ? { deck } : {}),
+      ...(deck ? { deck } : {}),
       ...(overpass ? { overpass } : {}),
       cover: covers,
       tile,

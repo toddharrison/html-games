@@ -1,30 +1,36 @@
 import { describe, expect, it, vi } from 'vitest';
 import { lightHeights } from '@html-games/light/webgl';
-import type { ChassisId } from '../../../src/content/chassis';
+import { CHASSIS, type ChassisId } from '../../../src/content/chassis';
 import { LIGHT } from '../../../src/content/tuning';
 import type { TimeOfDay } from '../../../src/config';
 import { hullArt } from '../../../src/render/hulls';
+import { Interp } from '../../../src/render/interp';
 import { FULL, levelsOf, markOf, type HeightField, type HeightPicture } from '../../../src/render/light/heights';
 import { startLight } from '../../../src/render/light/lightSwitch';
 import { sunOf } from '../../../src/render/light/lights';
 import { FieldBuild, type LightPilot, type Thing } from '../../../src/render/light/pilot';
 import { litPicture, litSheet, type LitPicture } from '../../../src/render/lit';
+import { bridgeDeck, footbridge } from '../../../src/render/lit/heights/roads';
 import { cutPieces } from '../../../src/render/lit/terrain/cutting';
 import { ovPieces } from '../../../src/render/lit/terrain/overpass';
 import { LOOKS } from '../../../src/render/looks';
 import { ENEMY_ART } from '../../../src/render/oldPictures/placeholder';
 import { DECK_DEPTH, ovFrame } from '../../../src/render/views/overpassPieces';
 import { TILE } from '../../../src/render/views/tileFrames';
+import { TrailerView } from '../../../src/render/views/trailerView';
 import { practiceBehemoth } from '../../../src/sim/practice';
 import { restoreBehemoth } from '../../../src/sim/run';
 
 /**
- * A deck over a rail cutting under the light (docs/features/03-city.md "Rail cuttings, drawn"): a
- * hull, or any unit, with any part of it on the deck or across its side edge stands on the deck
- * whole, so nothing of the deck (its plates, a girder's beam, a light bridge's kerb and handrail)
- * shades it; wholly beside the deck, on the floor, it stands as ever and lies in the deck's shadow
- * as the light gives it. The pilot's own frame build over a stand-in scene (the hull's real battle
- * view, the deck's and the floor's real pictures), lit by the light's CPU twin.
+ * A deck over a rail cutting or a river under the light (docs/features/03-city.md "Rail cuttings,
+ * drawn"): a hull, or any unit, with any part of it on the deck or across its side edge stands on
+ * the deck's plates, level, over the floor beside the deck too, and nothing of the deck (its
+ * plates, a girder's beam, a light bridge's kerb and handrail) shades it; so its shadow on the
+ * plates is its shadow on any ground, and past the deck's edge it falls from the deck's height. Up
+ * the road onto the deck and off it, it rises and falls with the road's own level, with no step.
+ * Wholly beside the deck, on the floor, it stands as ever and lies in the deck's shadow as the
+ * light gives it. The pilot's own frame build over a stand-in scene (the hull's real battle view,
+ * the trailer's, the deck's and the floor's real pictures), lit by the light's CPU twin.
  */
 
 // The hull views and the pilot use Phaser's constants; nothing here draws.
@@ -126,18 +132,24 @@ interface Lay {
   bed?: Bed;
   /** Over a cutting, the deck's ends over its outer columns (`cut.end`, coming down to the street at the coping) in place of the plain deck there. */
   ends?: boolean;
+  /** No cutting and no river: the street, level, everywhere. */
+  level?: boolean;
 }
 
 /** The cutting's floor or the river round (cx, cy) with a deck across it, or none. */
-function cutting(cx: number, cy: number, deck: Deck | null, { kind = 'deck', span = deck ? SPAN[deck] : undefined, bed = 'cut', ends = false }: Lay = {}): { things: Thing[]; x0: number; y0: number } {
+function cutting(cx: number, cy: number, deck: Deck | null, lay: Lay = {}): { things: Thing[]; x0: number; y0: number } {
   const [x0, y0] = [Math.round(cx) - W / 2, Math.round(cy) - W / 2];
-  const gw = W + 4 * TILE;
-  const [gx, gy] = [x0 - 2 * TILE, y0 - 2 * TILE];
-  const heights = new Float32Array(gw * gw);
-  for (let j = 0; j < gw; j++) heights.fill(gy + j >= 0 && gy + j < BAND ? 0 : STREET, j * gw, (j + 1) * gw);
+  return { things: laid(x0 - 2 * TILE, y0 - 2 * TILE, W + 4 * TILE, W + 4 * TILE, deck, lay), x0, y0 };
+}
+
+/** The same over the world's pixels from (gx, gy), `gw` across and `gh` down. */
+function laid(gx: number, gy: number, gw: number, gh: number, deck: Deck | null, { kind = 'deck', span = deck ? SPAN[deck] : undefined, bed = 'cut', ends = false, level = false }: Lay = {}): Thing[] {
+  const heights = new Float32Array(gw * gh);
+  for (let j = 0; j < gh; j++) heights.fill(!level && gy + j >= 0 && gy + j < BAND ? 0 : STREET, j * gw, (j + 1) * gw);
   const ground = make('Image', gx, gy);
   stills.set(ground, { floor: true, heights, width: gw });
   const things = [ground];
+  if (level) return things;
   for (let row = Math.floor(gx / TILE); row * TILE < gx + gw; row++) {
     for (let c = 0; c < 4; c++) {
       const floor = bed === 'water' ? scene.add.image(row * TILE, c * TILE, 'tiles', 'water0').setOrigin(0, 0) : scene.add.image(row * TILE, c * TILE, 'cut', `cut.floor.${c === 0 || c === 3 ? 'shoulder' : 'track'}.0`).setOrigin(0, 0);
@@ -154,7 +166,7 @@ function cutting(cx: number, cy: number, deck: Deck | null, { kind = 'deck', spa
       things.push(img);
     }
   }
-  return { things, x0, y0 };
+  return things;
 }
 
 /** A hull of `chassis` at (x, y) of the screen, heading up it: its battle view's root. */
@@ -163,6 +175,22 @@ function hull(chassis: ChassisId, x: number, y: number): Thing[] {
   const view = hullArt(chassis).view(scene as never, b);
   view.update(b, { x: -y, y: x, heading: 0, turret: 0 }, b.turrets.map((t) => t.angle), b.hardpoints.map((h) => h.angle), 0, 0, []);
   return [view.root as unknown as Thing];
+}
+/** A hull of `chassis` towing a trailer, heading up the screen: `at` moves the hull to (x, y) and gives its battle view's root and the trailer's; `back`, how far behind the hull's middle the trailer's is. */
+function towing(chassis: ChassisId): { at: (x: number, y: number) => Thing[]; back: number } {
+  const b = restoreBehemoth(practiceBehemoth({ chassis, addons: ['trailer'], bays: null, weapons: {}, shells: {}, grades: {}, mods: {} }), 0, 0);
+  const view = hullArt(chassis).view(scene as never, b);
+  const t = b.trailer!;
+  const back = b.x - t.x;
+  const towed = new TrailerView(scene as never, t);
+  const now = new Interp();
+  const at = (x: number, y: number) => {
+    [b.x, b.y, t.x, t.y] = [-y, x, -y - back, x];
+    view.update(b, { x: -y, y: x, heading: 0, turret: 0 }, b.turrets.map((r) => r.angle), b.hardpoints.map((h) => h.angle), 0, 0, []);
+    towed.update(b, [], now, 0, 0);
+    return [view.root, towed.root] as unknown as Thing[];
+  };
+  return { at, back };
 }
 /** A light tank as the units' view draws it, its body and turret two images, facing up the screen. */
 function tank(x: number, y: number): Thing[] {
@@ -234,21 +262,22 @@ function deckTop(s: Stood): number {
  * light's three channels. The sun and the moon throw their shadows at full and at low alike (low
  * lets fewer of the battle's own lights throw theirs), so one quality's casters stand for both.
  */
-function lit(field: HeightField, x0: number, y0: number, time: TimeOfDay): Float32Array {
-  const n = W * W;
+function lit(field: HeightField, x0: number, y0: number, time: TimeOfDay, look: 'soft' | 'stepped' = 'soft'): Float32Array {
+  const { w, h } = field;
+  const n = w * h;
   const [data, fine, under, below] = [new Uint8Array(n), new Uint8Array(n), new Uint8Array(n), new Uint8Array(n)];
   for (let i = 0; i < n; i++) {
     const v = field.data[i]!;
     [data[i], under[i], below[i], fine[i]] = [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, v >>> 24];
   }
-  const sky = { area: { x: x0, y: y0, w: W, h: W }, top: LIGHT.top, margin: MARGIN, sun: sunOf(time), lights: [], casters: LIGHT.casters, least: time === 'night' ? LIGHT.nightLeast : LIGHT.least, steps: LIGHT.steps, shadow: LIGHT.shadow };
-  const l = lightHeights({ w: W, h: W, data, fine, under, below }, sky, 'soft');
-  const ow = W - 2 * MARGIN;
+  const sky = { area: { x: x0, y: y0, w, h }, top: LIGHT.top, margin: MARGIN, sun: sunOf(time), lights: [], casters: LIGHT.casters, least: time === 'night' ? LIGHT.nightLeast : LIGHT.least, steps: LIGHT.steps, shadow: LIGHT.shadow };
+  const l = lightHeights({ w, h, data, fine, under, below }, sky, look);
+  const ow = w - 2 * MARGIN;
   const out = new Float32Array(n);
-  for (let y = 0; y < ow; y++) {
+  for (let y = 0; y < h - 2 * MARGIN; y++) {
     for (let x = 0; x < ow; x++) {
       const k = (y * ow + x) * 4;
-      out[(y + MARGIN) * W + x + MARGIN] = (l[k]! + l[k + 1]! + l[k + 2]!) / 3;
+      out[(y + MARGIN) * w + x + MARGIN] = (l[k]! + l[k + 1]! + l[k + 2]!) / 3;
     }
   }
   return out;
@@ -277,27 +306,93 @@ const DECKS: Deck[] = ['girder', 'light'];
 /** Every kind of bridge's deck: a road bridge's (girder and light), a rail bridge's, a footbridge's. */
 const EVERY: Deck[] = ['girder', 'light', 'rail', 'foot'];
 const SUNS: TimeOfDay[] = ['morning', 'afternoon', 'night'];
-const CHASSIS: ChassisId[] = ['class2', 'lance', 'strider', 'skimmer', 'dreadnought', 'carrier'];
+const CHASSIS_IDS: ChassisId[] = ['class2', 'lance', 'strider', 'skimmer', 'dreadnought', 'carrier'];
 
 const BEDS: Bed[] = ['cut', 'water'];
 const over = (bed: Bed) => (bed === 'cut' ? 'a cutting' : 'a river');
 
+/** How high a deck's plates stand over what it crosses, in game pixels (a rail bridge's are a road bridge's, under its sleepers and rails). */
+const PLATE: Record<Deck, number> = { girder: bridgeDeck.girder.top, light: bridgeDeck.light.top, rail: bridgeDeck.girder.top, foot: footbridge.top };
+/** How far over its plates a deck's own level may stand: a rail bridge's sleepers and rails lie on its plates. */
+const PLATE_SLACK: Record<Deck, number> = { girder: 0.1, light: 0.1, rail: 0.7, foot: 0.1 };
+/** A level street with no cutting in it, for what a thing stands and throws of itself where it is (its tracks' links lie as it has driven). */
+const LEVEL: Lay = { level: true };
+
+/**
+ * What each pixel of the units stood at (cx, cy) stands on, in game pixels, with the world's row it
+ * is in and how tall the unit is there of itself: its top, less its top at the same pixel of the
+ * same picture on a level street, less the street.
+ */
+function footing(units: (x: number, y: number) => Thing[], cx: number, cy: number, s: Stood): { y: number; on: number; own: number }[] {
+  const level = stood(units, cx, cy, null, LEVEL);
+  const there = new Set(level.mine);
+  return s.mine.filter((i) => there.has(i)).map((i) => {
+    const own = topPx(level.field.data[i]!) - STREET;
+    return { y: Math.floor(i / W) + s.y0, on: topPx(s.field.data[i]!) - own, own };
+  });
+}
+/** The rows of the band where a deck's level is its plates' (past the half tile at each end where it meets the road's). */
+const onPlates = (f: { y: number }) => f.y >= TILE / 2 && f.y < BAND - TILE / 2;
+
+/** The units' shadow: the field's pixels darker for them (by more than 3 of the light picture's 255), not their own. */
+function shadow(s: Stood, without: HeightField, time: TimeOfDay): number[] {
+  const own = new Set(s.mine);
+  const [a, b] = [lit(s.field, s.x0, s.y0, time), lit(without, s.x0, s.y0, time)];
+  return Array.from({ length: W * W }, (_, i) => i).filter((i) => !own.has(i) && a[i]! > 0 && b[i]! - a[i]! > 3);
+}
+/** How far the furthest pixel of `from` is from the first pixel that is `to` on its way to the light, in pixels along that way; 0 if none meets one. */
+function reach(from: readonly number[], to: (i: number) => boolean, time: TimeOfDay): number {
+  const sun = sunOf(time);
+  const [dx, dy] = [Math.sin(sun.bearing), -Math.cos(sun.bearing)];
+  let most = 0;
+  for (const i of from) {
+    for (let t = 1; t <= 64; t++) {
+      const [x, y] = [Math.floor((i % W) + 0.5 + dx * t), Math.floor(Math.floor(i / W) + 0.5 + dy * t)];
+      if (x < 0 || y < 0 || x >= W || y >= W) break;
+      if (to(y * W + x)) {
+        most = Math.max(most, t);
+        break;
+      }
+    }
+  }
+  return most;
+}
+/** How far the furthest pixel of `from` is from any pixel of `to` (or of one of `or`), in whole pixels (the larger of across and down), pixels numbered `stride` a row; 24 if none is that near. */
+function far(from: Iterable<number>, to: ReadonlySet<number>, stride: number, ...or: ReadonlySet<number>[]): number {
+  let most = 0;
+  for (const k of from) {
+    let r = 0;
+    const near = (): boolean => {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && (to.has(k + dy * stride + dx) || or.some((set) => set.has(k + dy * stride + dx)))) return true;
+      return false;
+    };
+    while (r < 24 && !near()) r++;
+    most = Math.max(most, r);
+  }
+  return most;
+}
+
 describe("a bridge's deck never shades what is on it, over a cutting or a river (render/light/heights.ts `deckUnder`)", () => {
-  it('every hull across either side edge of a girder, light, rail, or foot bridge, or on it, stands higher at every pixel than anything of the deck; with the deck a plain floor (as it was) none did', () => {
+  it("every hull across either side edge of a girder, light, rail, or foot bridge, or on it, stands on the deck's plates at every pixel, over the floor or the water beside the deck too: never lower, and level (a low pixel beside a beam or a rail is raised clear of it, no more); with the deck a plain floor (as it was) it sagged toward the floor", () => {
     for (const bed of BEDS) {
-      for (const chassis of CHASSIS) {
+      for (const chassis of CHASSIS_IDS) {
+        const units = (cx: number, cy: number) => hull(chassis, cx, cy);
         for (const deck of EVERY) {
           for (const x of [...across(deck), (SPAN[deck][0] + SPAN[deck][1]) / 2]) {
-            const s = stood((cx, cy) => hull(chassis, cx, cy), x, MID, deck, { bed });
-            expect(lowest(s), `${chassis} on the ${deck} deck over ${over(bed)} at ${x}`).toBeGreaterThan(deckTop(s));
-            // As it was, sagging under the deck beside it (where a hull as big as the Dreadnought leaves any of a footbridge uncovered).
-            const was = x === across(deck)[0] && stood((cx, cy) => hull(chassis, cx, cy), x, MID, deck, { bed, kind: true });
-            if (was && deckTop(was) > 0) expect(lowest(was), `${chassis} across the ${deck} deck's edge over ${over(bed)}, as it was`).toBeLessThan(deckTop(was));
+            const where = `${chassis} on the ${deck} deck over ${over(bed)} at ${x}`;
+            const feet = footing(units, x, MID, stood(units, x, MID, deck, { bed })).filter(onPlates);
+            expect(Math.min(...feet.map((f) => f.on)), where).toBeGreaterThan(PLATE[deck] - 0.1);
+            // What stands taller of itself than any part of a deck stands over its plates is on the plates exactly.
+            expect(Math.max(...feet.filter((f) => f.own > 2.5).map((f) => f.on)), where).toBeLessThan(PLATE[deck] + PLATE_SLACK[deck]);
+            // Nothing of it is raised more than a beam or a rail stands over the plates.
+            expect(Math.max(...feet.map((f) => f.on)), where).toBeLessThan(PLATE[deck] + 2.6);
+            // As it was, sagging toward the floor beside the deck.
+            if (x === across(deck)[0]) expect(Math.min(...footing(units, x, MID, stood(units, x, MID, deck, { bed, kind: true })).filter(onPlates).map((f) => f.on)), `${where}, as it was`).toBeLessThan(PLATE[deck] - 1);
           }
         }
       }
     }
-  }, 150_000);
+  }, 300_000);
 
   it('so by a morning sun, an afternoon sun, and the moon, at full and at low, no pixel of a hull across a side edge is darker for the deck; with the deck a plain floor (as it was) some were', () => {
     let before = 0;
@@ -349,7 +444,7 @@ describe("a bridge's deck never shades what is on it, over a cutting or a river 
         // Across the girder's left edge and the light bridge's right one.
         for (const [deck, x] of [['girder', SPAN.girder[0] - 2], ['light', SPAN.light[1] + 2]] as [Deck, number][]) {
           const s = stood(units, x, MID, deck, { bed });
-          expect(lowest(s), `${name} on the ${deck} deck over ${over(bed)} at ${x}`).toBeGreaterThan(deckTop(s));
+          expect(Math.min(...footing(units, x, MID, s).map((f) => f.on)), `${name} on the ${deck} deck over ${over(bed)} at ${x}`).toBeGreaterThan(PLATE[deck] - 0.1);
           if (bed === 'cut') for (const time of SUNS) expect(shaded(s, x, MID, time), `${name} on the ${deck} deck at ${x}, ${time}`).toEqual([]);
         }
       }
@@ -377,28 +472,182 @@ describe("a bridge's deck never shades what is on it, over a cutting or a river 
         const was = stood(boat(true), x, MID, deck, { bed: 'water', kind: true });
         expect(s.mine.length).toBeGreaterThan(0);
         expect(Array.from(s.field.data), `a boat under the ${deck} deck at ${x}`).toEqual(Array.from(was.field.data));
-        expect(Array.from(stood(boat(false), x, MID, deck, { bed: 'water' }).field.data)).not.toEqual(Array.from(was.field.data));
+        // Across the deck's side edge, where a thing on the deck stands higher than the water's level gives.
+        if (x !== (SPAN[deck][0] + SPAN[deck][1]) / 2) expect(Array.from(stood(boat(false), x, MID, deck, { bed: 'water' }).field.data)).not.toEqual(Array.from(was.field.data));
       }
     }
   }, 30_000);
 
-  it("onto a deck along its road the hull's ground steps up once, as much over a river (its deck's end 1.9 px over the bank's road) as over a cutting (its deck's ends coming down to the street)", () => {
-    /** The biggest step up, in game pixels, of the hull's middle as it drives up the screen a pixel at a time from wholly on the road below the band onto the deck. */
+  it("up the road onto a deck, across it, and off it the hull rises and falls with the road's own level, a little a pixel and never a step, over a river (its deck's end 1.9 px over the bank's road) as over a cutting (its deck's ends coming down to the street); it stepped up 4.1 px as its front reached the deck, and down as it left", () => {
+    /** The biggest rise or fall, in game pixels, of the hull's middle as it drives up the screen a pixel at a time from wholly on the road below the band to wholly on the road above it. */
     const step = (bed: Bed) => {
       const x = (SPAN.girder[0] + SPAN.girder[1]) / 2;
       let [was, most] = [NaN, 0];
-      for (let y = BAND + 40; y >= BAND - 8; y--) {
+      for (let y = BAND + 44; y >= -44; y--) {
         const s = stood((cx, cy) => hull('class2', cx, cy), x, y, 'girder', { bed, ends: true });
         const here = topPx(s.field.data[(y - s.y0) * W + x - s.x0]!);
-        if (!Number.isNaN(was)) most = Math.max(most, here - was);
+        if (!Number.isNaN(was)) most = Math.max(most, Math.abs(here - was));
         was = here;
       }
       return most;
     };
-    const [cut, river] = [step('cut'), step('water')];
-    expect(river).toBeLessThanOrEqual(cut + 0.05);
-    expect(cut).toBeGreaterThan(0);
-  }, 150_000);
+    for (const bed of BEDS) {
+      const most = step(bed);
+      expect(most, over(bed)).toBeGreaterThan(0);
+      expect(most, over(bed)).toBeLessThan(0.2);
+    }
+  }, 300_000);
+});
+
+describe("a hull's shadow over a bridge changes at the deck's edge, in space, not at a moment (render/light/heights.ts `Footing.decked`)", () => {
+  const MIDDLE = (SPAN.girder[0] + SPAN.girder[1]) / 2;
+  const class2 = (cx: number, cy: number) => hull('class2', cx, cy);
+  /** The Class II set 18 px off the field's middle toward the light, so the field holds the whole of its shadow (38 px of room, where a low sun's reaches 21 on level ground and 30 past a deck's edge). */
+  const toLight = (time: TimeOfDay) => (time === 'morning' ? 18 : -18);
+  const aside = (time: TimeOfDay) => (cx: number, cy: number) => hull('class2', cx + toLight(time), cy);
+
+  it("on a deck's plates, a girder 6 px from its side, the hull stands as on any level ground and throws the same shadow, to a pixel, by a morning sun, an afternoon sun, and the moon (it stood at the beam's height, 2 px over the plates, its shadow 3 to 5 px longer)", () => {
+    /** A deck under the whole field, its girders where the bridge's are. */
+    const WIDE: [number, number] = [-20 * TILE, 20 * TILE];
+    for (const bed of BEDS) {
+      for (const time of SUNS) {
+        // Its shadow falling away from the girder, onto plain plates.
+        const x = (time === 'morning' ? SPAN.girder[0] - 26 : SPAN.girder[1] + 26) - toLight(time);
+        const units = aside(time);
+        const [on, level] = [stood(units, x, MID, 'girder', { bed, span: WIDE }), stood(units, x, MID, null, LEVEL)];
+        for (const f of footing(units, x, MID, on).filter(onPlates)) expect(Math.abs(f.on - PLATE.girder)).toBeLessThan(0.05);
+        // Its shadow on the rows of the deck whose light passes only what stands on the plates (the moon's comes 16 px down the screen).
+        const rows = (i: number) => Math.floor(i / W) + on.y0 >= TILE / 2 + 16 && Math.floor(i / W) + on.y0 < BAND - TILE / 2;
+        const [here, there] = [shadow(on, bare(x, MID, 'girder', { bed, span: WIDE }), time), shadow(level, bare(x, MID, null, LEVEL), time)];
+        expect(here.filter(rows).length, `${over(bed)}, ${time}`).toBeGreaterThan(100);
+        expect(Math.max(far(here.filter(rows), new Set(there), W), far(there.filter(rows), new Set(here), W)), `${over(bed)}, ${time}`).toBeLessThanOrEqual(1);
+      }
+    }
+  }, 300_000);
+
+  /**
+   * A rig driven up the road from its nose 12 px short of a girder bridge to its tail 12 px past it,
+   * `v` pixels a frame, the field following it: the furthest its shadow (the stepped look's, hard to
+   * the pixel: the world's pixels darker for the rig, not its own) is from the last frame's at any
+   * frame, in pixels. A pixel beside what the deck itself shades is not far: the rig's shadow runs on
+   * under the deck's own, where it does not show, and comes out the far side of it a pixel at a
+   * time. Nor is one at the rig's own foot: the light on a pixel reads the heights two pixels round
+   * it. `len`: the hull's length; `tail`: how far the rig reaches behind the hull.
+   */
+  function drive(at: (x: number, y: number) => Thing[], bed: Bed, time: TimeOfDay, v: number, len: number, tail = 0): number {
+    // Room for the shadow on the side it falls to (44 px across by a low sun, 16 down), in a field no larger than it must be.
+    const [w, h] = [136, 136 + tail];
+    const x0 = MIDDLE - (time === 'morning' ? 88 : 48);
+    const top = (y: number) => Math.round(y) - 60;
+    const [from, to] = [BAND + len / 2 + 12, -len / 2 - tail - 12];
+    const [y0, y1] = [top(to), top(from) + h];
+    const lay: Lay = { bed, ends: bed === 'cut' };
+    const road = (deck: Deck | null) => laid(x0 - 2 * TILE, y0 - 2 * TILE, w + 4 * TILE, y1 - y0 + 4 * TILE, deck, lay);
+    // The road with no rig on it, lit once; and what the deck itself shades of it (darker than with no deck there).
+    const over = (deck: Deck | null): HeightField => {
+      const whole: HeightField = { w, h: y1 - y0, data: new Uint32Array(w * (y1 - y0)) };
+      new FieldBuild(pilot as never, whole).build(road(deck), x0, y0);
+      return whole;
+    };
+    const whole = over('girder');
+    const without = lit(whole, x0, y0, time, 'stepped');
+    const open = lit(over(null), x0, y0, time, 'stepped');
+    const shade = new Set(Array.from({ length: without.length }, (_, i) => i).filter((i) => open[i]! - without[i]! > 3));
+    const things = road('girder');
+    const field: HeightField = { w, h, data: new Uint32Array(w * h) };
+    const build = new FieldBuild(pilot as never, field);
+    let last: Set<number> | null = null;
+    let most = 0;
+    for (let y = from; y >= to; y -= v) {
+      const fy = top(y);
+      build.build([...things, ...at(MIDDLE, y)], x0, fy);
+      const l = lit(field, x0, fy, time, 'stepped');
+      const [now, own] = [new Set<number>(), new Set<number>()];
+      // Kept clear of the field's own edge, which moves with the rig.
+      for (let j = MARGIN + 3; j < h - MARGIN - 3; j++) {
+        for (let i = MARGIN; i < w - MARGIN; i++) {
+          const [k, wk] = [j * w + i, (j + fy - y0) * w + i];
+          if (field.data[k] !== whole.data[wk]) own.add(wk);
+          else if (without[wk]! - l[k]! > 3) now.add(wk);
+        }
+      }
+      if (last) most = Math.max(most, far(now, last, w, shade, own), far(last, now, w, shade, own));
+      last = now;
+    }
+    return most;
+  }
+  const speed = CHASSIS.class2.speed;
+
+  it("driving on along the road, across, and off, frame by frame, the hull and its trailer by a morning sun: no frame's shadow, anywhere, is further from the last frame's than the rig moved (a pixel more for the shadow's own edge); it jumped 13 px as the hull's front reached the deck", () => {
+    const rig = towing('class2');
+    // At its cruise over a cutting, at its top speed over a river.
+    expect(drive(rig.at, 'cut', 'morning', speed.cruise / 60, CHASSIS.class2.length, 72)).toBeLessThanOrEqual(2);
+    expect(drive(rig.at, 'water', 'morning', speed.top / 60, CHASSIS.class2.length, 72)).toBeLessThanOrEqual(3);
+  }, 600_000);
+
+  it('the same by an afternoon sun and the moon, the hull alone at its top speed', () => {
+    for (const bed of BEDS) for (const time of ['afternoon', 'night'] as const) expect(drive(class2, bed, time, speed.top / 60, CHASSIS.class2.length), `${over(bed)}, ${time}`).toBeLessThanOrEqual(3);
+  }, 600_000);
+
+  it("across a side edge the hull's shadow on the lower ground beside the deck lies as much further out than on level ground as the deck's own plates throw their shadow there (8 px by a low sun, 3 by the moon; by a low sun it lay 5 px further still, thrown from the beam's height)", () => {
+    for (const bed of BEDS) {
+      for (const time of SUNS) {
+        // The edge its shadow falls past: the left by a morning sun, the right by an afternoon sun and the moon.
+        const left = time === 'morning';
+        const x = across('girder')[left ? 0 : 1]! - toLight(time);
+        const units = aside(time);
+        const s = stood(units, x, MID, 'girder', { bed });
+        const own = new Set(s.mine);
+        const lower = (i: number) => Math.floor(i / W) + s.y0 >= 0 && Math.floor(i / W) + s.y0 < BAND && ((i % W) + s.x0 < SPAN.girder[0] || (i % W) + s.x0 >= SPAN.girder[1]);
+        const low = reach(shadow(s, bare(x, MID, 'girder', { bed }), time).filter(lower), (i) => own.has(i), time);
+        // On level ground, the same part of its shadow.
+        const level = stood(units, x, MID, null, LEVEL);
+        const there = new Set(level.mine);
+        const flat = reach(shadow(level, bare(x, MID, null, LEVEL), time).filter(lower), (i) => there.has(i), time);
+        // The plates' own shadow on the lower ground: a deck that ends in plain plates a tile short of the girder, and the same ground with none.
+        const span: [number, number] = left ? [SPAN.girder[0] + TILE, SPAN.girder[1]] : [SPAN.girder[0], SPAN.girder[1] - TILE];
+        const edge = span[left ? 0 : 1];
+        const [plain, none] = [bare(edge, MID, 'girder', { bed, span }), bare(edge, MID, null, { bed })];
+        const [ex, ey] = [edge - W / 2, MID - W / 2];
+        const [a, b] = [lit(plain, ex, ey, time), lit(none, ex, ey, time)];
+        const deck = (i: number) => Math.floor(i / W) + ey >= 0 && Math.floor(i / W) + ey < BAND && (i % W) + ex >= span[0] && (i % W) + ex < span[1];
+        const plates = reach(Array.from({ length: W * W }, (_, i) => i).filter((i) => !deck(i) && a[i]! > 0 && b[i]! - a[i]! > 3), deck, time);
+        expect(plates, `${over(bed)}, ${time}`).toBeGreaterThan(2);
+        expect(Math.abs(low - flat - plates), `${over(bed)}, ${time}: ${low} on the lower ground, ${flat} on level ground, the plates' own ${plates}`).toBeLessThanOrEqual(2);
+      }
+    }
+  }, 300_000);
+
+  it("the trailer the same, behind a hull coming off a deck: across a side edge it stands on the plates, level, and nothing of the deck shades it", () => {
+    const rig = towing('class2');
+    /** The trailer alone, its middle at (x, y). */
+    const trailer = (x: number, y: number) => [rig.at(x, y - rig.back)[1]!];
+    for (const bed of BEDS) {
+      for (const x of across('girder')) {
+        const s = stood(trailer, x, MID, 'girder', { bed });
+        const feet = footing(trailer, x, MID, s).filter(onPlates);
+        expect(feet.length).toBeGreaterThan(200);
+        expect(Math.min(...feet.map((f) => f.on)), `over ${over(bed)} at ${x}`).toBeGreaterThan(PLATE.girder - 0.1);
+        expect(Math.max(...feet.filter((f) => f.own > 2.5).map((f) => f.on)), `over ${over(bed)} at ${x}`).toBeLessThan(PLATE.girder + 0.1);
+        for (const time of SUNS) expect(shaded(s, x, MID, time, bed), `over ${over(bed)} at ${x}, ${time}`).toEqual([]);
+      }
+    }
+  }, 300_000);
+
+  it('wholly off a deck (on the road more than half a tile short of it or past it, on the floor or the water beside it) a hull and a trailer stand exactly as with the deck a plain floor, as they did: every pixel of the field the same, so their shadows too', () => {
+    const rig = towing('class2');
+    const both = (x: number, y: number) => rig.at(x, y);
+    for (const bed of BEDS) {
+      // The rig's tail 10 px past the deck's far end, the hull's nose 10 px short of its near end, and the hull's side 2 px short of its left edge.
+      for (const [units, x, y] of [[both, MIDDLE, -32 - 10 - rig.back - 24], [class2, MIDDLE, BAND + 32 + 10], [class2, SPAN.girder[0] - 21, MID]] as const) {
+        for (const ends of [false, true]) {
+          const [now, was] = [stood(units, x, y, 'girder', { bed, ends }), stood(units, x, y, 'girder', { bed, ends, kind: true })];
+          expect(now.mine.length).toBeGreaterThan(1000);
+          expect(now.field.data.every((v, i) => v === was.field.data[i]), `over ${over(bed)} at ${x}, ${y}`).toBe(true);
+        }
+      }
+    }
+  }, 300_000);
 });
 
 /** An overpass's deck: three columns up the screen from y = 0 (its high column on top), over the street (1.6 px) everywhere. */

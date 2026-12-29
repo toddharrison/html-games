@@ -87,7 +87,9 @@ export function within(parent: Affine, x: number, y: number, rotation: number, s
  * `w` × `h`) with the field's corner at (`x`, `y`) of it. `floor`, over the same window: the ground's
  * own columns as a field holds them, so that a thing standing on a deck keeps the open air under the
  * deck. `decks`: one a `BLOCK` square of the window (`w / BLOCK` a row), set where a bridge's deck lies
- * (`StillKind` 'deck'), for `deckUnder`.
+ * (`StillKind` 'deck'), for `deckUnder`. `decked`, over the same window: the level a thing on a
+ * bridge's deck stands on in place of `level` (`Placing.deck`), which is `level` but that a deck's
+ * plates are carried on level past its side edges, where `level` falls toward the floor beside it.
  */
 export interface Footing {
   w: number;
@@ -97,6 +99,7 @@ export interface Footing {
   level: Uint16Array;
   floor?: Uint32Array;
   decks?: Uint8Array;
+  decked?: Uint16Array;
   /**
    * Over the same window: where an overpass's deck stands (`StillKind` 'over'), its top and its
    * underside as a field holds them, else 0; left out where there is none in the window. What is
@@ -118,11 +121,14 @@ export interface Placing {
    */
   sink?: number;
   /**
-   * It stands on a deck this high (256ths of a level, `deckUnder`), wherever the ground's level under
-   * a pixel of it is lower: a thing partly on a bridge's deck rests on it whole, over the
-   * floor beside it too, and over the deck's own tallest part.
+   * It is on a bridge's deck (`deckUnder`): it stands on the deck's level (`Footing.decked`) in place
+   * of the ground's, so over the floor beside the deck too it is at the height of the deck's plates.
+   * And nothing of the deck shades it: `top` is the tallest of the decks round it, and `fall` how
+   * much lower than a part of a deck a pixel may stand for each pixel it is from that part and still
+   * be clear of its shadow by the lowest sun (256ths of a level a pixel); a pixel that would stand
+   * lower (a hull's rim beside a girder's beam) is raised to that.
    */
-  deck?: number;
+  deck?: { top: number; fall: number };
   /**
    * How it is drawn against an overpass's deck (`Footing.over`), where one stands: drawn under it (a
    * unit going under), it stands in the deck's open air, its top held under the deck's underside, so
@@ -167,9 +173,10 @@ export function place(field: HeightField, pic: HeightPicture, m: Affine, how: Pl
   const [a, b, c, d, e, f] = m;
   const det = a * d - b * c;
   if (det === 0) return 0;
-  const { on, sink, clip, cover, tile, behind, overpass } = how;
+  const { on, sink, clip, cover, tile, behind, overpass, deck } = how;
   const overs = overpass && on?.over;
-  const deck = how.deck ?? 0;
+  // What it stands on: the ground's level, or on a deck the deck's.
+  const stood = on && ((deck && on.decked) || on.level);
   const ride = how.ride ?? 0;
   // The area it covers: the picture, or the tiled area.
   const w = tile ? tile.w : pic.w;
@@ -205,9 +212,10 @@ export function place(field: HeightField, pic: HeightPicture, m: Affine, how: Pl
         const gx = x + on.x;
         if (gx >= 0 && gy >= 0 && gx < on.w && gy < on.h) {
           ground = gy * on.w + gx;
-          const g = Math.max(on.level[ground]!, deck);
+          const g = stood![ground]!;
           top += g;
           if (under > 0) under += g;
+          if (deck && top < deck.top) top = clear(on, gx, gy, top, deck);
         }
       }
       // Against an overpass's deck: under it, held in its open air; over it, covering it.
@@ -245,12 +253,39 @@ export function place(field: HeightField, pic: HeightPicture, m: Affine, how: Pl
   return (x1 - x0 + 1) * (y1 - y0 + 1);
 }
 
+/** A pixel this near a part of a deck, in pixels, stands no lower than that part: the light reads between pixels, a pixel and a half either way. */
+const BESIDE = 1.5;
+
 /**
- * What a picture placed by `m` on `on` (as `place` places it, with no tiling) stands on whole, in
- * 256ths of a level: where any pixel of it is over a bridge's deck, the top of the
- * tallest of the decks round it (a girder's beam, a light bridge's handrail; out to a block past it),
- * so nothing of a deck it is on stands over it to shade it; else 0 (`Placing.deck`). A deck's pixel
- * is one with open air under it in a block where such a deck lies (`Footing.decks`).
+ * How high a pixel of a thing on a deck stands (`Placing.deck`), at (gx, gy) of the window where it
+ * would stand `top`: `top`, or as much higher as keeps it clear of the shadow of every part of a
+ * deck near it (what lies in a block where a deck lies: its plates, a beam, a kerb, a handrail and
+ * its posts), each part letting it stand `fall` lower a pixel it is away.
+ */
+function clear(on: Footing, gx: number, gy: number, top: number, deck: { top: number; fall: number }): number {
+  const { decks, floor } = on;
+  if (!decks || !floor) return top;
+  const r = Math.ceil((deck.top - top) / deck.fall + BESIDE);
+  const bw = on.w / BLOCK;
+  for (let y = Math.max(0, gy - r); y <= Math.min(on.h - 1, gy + r); y++) {
+    const row = Math.floor(y / BLOCK) * bw;
+    for (let x = Math.max(0, gx - r); x <= Math.min(on.w - 1, gx + r); x++) {
+      if (!decks[row + Math.floor(x / BLOCK)]) continue;
+      const part = topOf(floor[y * on.w + x]!);
+      if (part > top) top = Math.max(top, Math.round(part - deck.fall * Math.max(0, Math.hypot(x - gx, y - gy) - BESIDE)));
+    }
+  }
+  return top;
+}
+
+/**
+ * Whether a picture placed by `m` on `on` (as `place` places it, with no tiling) is on a bridge's
+ * deck, and if so the top of the tallest of the decks round it, in 256ths of a level (a girder's
+ * beam, a light bridge's handrail; out to a block past it), for `Placing.deck`; else 0. It is on a
+ * deck where any pixel of it is over one (a pixel with open air under it in a block where a deck
+ * lies, `Footing.decks`), or within half a block of a deck's end along its road, on the road or on
+ * the deck: there the deck's level and the ground's are still one (`Still`), so nothing of it moves
+ * as it comes on or goes off. A deck's road runs up the screen, as every bridge's in the game does.
  */
 export function deckUnder(pic: HeightPicture, m: Affine, on: Footing): number {
   const { decks, floor } = on;
@@ -269,17 +304,23 @@ export function deckUnder(pic: HeightPicture, m: Affine, on: Footing): number {
   const bw = on.w / BLOCK;
   const air = (v: number): boolean => ((v >>> 8) & 0xff) > ((v >>> 16) & 0xff);
   const [bx0, bx1, by0, by1] = [Math.floor(x0 / BLOCK), Math.floor(x1 / BLOCK), Math.floor(y0 / BLOCK), Math.floor(y1 / BLOCK)];
+  const bh = on.h / BLOCK;
   let near = false;
-  for (let by = by0; by <= by1 && !near; by++) for (let bx = bx0; bx <= bx1; bx++) if (decks[by * bw + bx]) near = true;
+  for (let by = Math.max(0, by0 - 1); by <= Math.min(bh - 1, by1 + 1) && !near; by++) for (let bx = bx0; bx <= bx1; bx++) if (decks[by * bw + bx]) near = true;
   if (!near) return 0;
-  // Is any pixel of it over a deck?
+  // Is any pixel of it over a deck, or within half a block of a deck's end along its road?
   const [ua, va, uc, vc] = [d / det, -b / det, -c / det, a / det];
   let over = false;
   for (let y = y0; y <= y1 && !over; y++) {
     const py = y - on.y + 0.5 - f;
-    const row = Math.floor(y / BLOCK) * bw;
+    const by = Math.floor(y / BLOCK);
+    // The block up or down the road from this row's, whichever is nearer.
+    const next = y - by * BLOCK < BLOCK / 2 ? by - 1 : by + 1;
     for (let x = x0; x <= x1; x++) {
-      if (!decks[row + Math.floor(x / BLOCK)] || !air(floor[y * on.w + x]!)) continue;
+      const bx = Math.floor(x / BLOCK);
+      const deck = decks[by * bw + bx]!;
+      const end = next >= 0 && next < bh && decks[next * bw + bx] !== deck;
+      if (!end && !(deck && air(floor[y * on.w + x]!))) continue;
       const px = x - on.x + 0.5 - e;
       const u = ua * px + uc * py;
       const v = va * px + vc * py;
@@ -292,7 +333,6 @@ export function deckUnder(pic: HeightPicture, m: Affine, on: Footing): number {
   if (!over) return 0;
   // The tallest of the decks round it.
   let top = 0;
-  const bh = on.h / BLOCK;
   for (let by = Math.max(0, by0 - 1); by <= Math.min(bh - 1, by1 + 1); by++) {
     for (let bx = Math.max(0, bx0 - 1); bx <= Math.min(bw - 1, bx1 + 1); bx++) {
       if (!decks[by * bw + bx]) continue;
@@ -327,7 +367,7 @@ function tiled(pic: HeightPicture, at: Affine, u: number, v: number): number {
 
 /**
  * What kind of thing never moves: the painted `ground`; a `floor` lying on it, which things stand on;
- * a bridge's `deck`, a floor that a thing partly on it stands on whole (`deckUnder`); a thing
+ * a bridge's `deck`, a floor that a thing partly on it stands on at its plates' height, over what is beside it too (`deckUnder`); a thing
  * `standing` on it; or an overpass's deck (`over`), standing with open air under it and drawn over
  * the units that pass under it, which the movers are placed against (`Footing.over`, `Placing.overpass`).
  */
@@ -344,10 +384,13 @@ export interface StillThing {
 export const BLOCK = 16;
 /** Blocks of room round the field before the window must move again (so a shaking camera moves nothing). */
 const SLACK = 2;
-/** A block's ground, the level things stand on in it, or what stands in it, is out of date. */
+/** A block's ground, the level things stand on in it, what stands in it, or the level a thing on a deck stands on in it, is out of date. */
 const FLOOR = 1;
 const LEVELS = 2;
 const STANDS = 4;
+const DECKED = 8;
+/** How many blocks past a deck's side edge its plates are carried on level for what is on it: further than any hull or trailer reaches over the edge. */
+const REACH = 8;
 
 interface Entry extends StillThing {
   /** The world blocks it lies in: from (bx0, by0) up to and including (bx1, by1). */
@@ -367,6 +410,15 @@ const same = (a: HeightPicture, b: HeightPicture): boolean => a === b || (a.mark
  * rippled sand keeps its own flat deck and stands at the sand's level, and a squad walking over a
  * dune rises and falls with it. Where the ground itself is higher than a thing standing there, the
  * ground shows.
+ *
+ * **What a thing on a bridge's deck stands on is that level with the deck carried on past its side
+ * edges** (`Footing.decked`): each block of a deck counts as its plates' height (not its mean, which
+ * a beam or a handrail raises), and each block beside a deck, out to `REACH` blocks to its left and
+ * right, as that deck's plates too, where its own ground is lower. So across a side edge a thing is
+ * at the plates' height, where the ground's level falls toward the floor; up and down the road the
+ * two are the same blend of the road's level and the deck's, and the same level wherever no deck
+ * is near. A deck's road runs up the screen, as every bridge's in the game does: its side edges are
+ * to its left and right.
  */
 export class Still {
   /** Pictures placed and pixels looked at since it was made: what a frame's work is counted by. */
@@ -384,13 +436,15 @@ export class Still {
   private readonly ground: Uint16Array;
   private readonly floor: Uint32Array;
   private readonly level: Uint16Array;
+  private readonly decked: Uint16Array;
   private readonly stands: Uint32Array;
   /** An overpass's decks alone, as they stand (`Footing.over`), and how many are held. */
   private readonly overs: Uint32Array;
   private overCount = 0;
-  /** Each block's mean ground level, whether a bridge's deck lies in it, and what of it is out of date. */
+  /** Each block's mean ground level, whether a bridge's deck lies in it and how high its plates are, and what of it is out of date. */
   private readonly means: Float32Array;
   private readonly decks: Uint8Array;
+  private readonly plates: Float32Array;
   private readonly stale: Uint8Array;
   private dirty = true;
 
@@ -411,10 +465,12 @@ export class Still {
     this.ground = new Uint16Array(this.w * this.h);
     this.floor = new Uint32Array(this.w * this.h);
     this.level = new Uint16Array(this.w * this.h);
+    this.decked = new Uint16Array(this.w * this.h);
     this.stands = new Uint32Array(this.w * this.h);
     this.overs = new Uint32Array(this.w * this.h);
     this.means = new Float32Array(this.bw * this.bh);
     this.decks = new Uint8Array(this.bw * this.bh);
+    this.plates = new Float32Array(this.bw * this.bh);
     this.stale = new Uint8Array(this.bw * this.bh).fill(FLOOR | LEVELS | STANDS);
   }
 
@@ -477,7 +533,7 @@ export class Still {
       const from = (y + dy) * this.w + dx;
       field.data.set(this.stands.subarray(from, from + field.w), y * field.w);
     }
-    return { w: this.w, h: this.h, x: dx, y: dy, level: this.level, floor: this.floor, decks: this.decks, ...(this.overCount > 0 ? { over: this.overs } : {}) };
+    return { w: this.w, h: this.h, x: dx, y: dy, level: this.level, floor: this.floor, decks: this.decks, decked: this.decked, ...(this.overCount > 0 ? { over: this.overs } : {}) };
   }
 
   /** A key for a block of the world. */
@@ -522,9 +578,10 @@ export class Still {
       else if (by < 0) a.copyWithin(0, -by);
     };
     const px = (sy * this.w + sx) * BLOCK;
-    for (const a of [this.ground, this.floor, this.level, this.stands, this.overs]) shift(a, px);
+    for (const a of [this.ground, this.floor, this.level, this.decked, this.stands, this.overs]) shift(a, px);
     shift(this.means, sy * this.bw + sx);
     shift(this.decks, sy * this.bw + sx);
+    shift(this.plates, sy * this.bw + sx);
     shift(this.stale, sy * this.bw + sx);
     for (let j = 0; j < this.bh; j++) {
       for (let i = 0; i < this.bw; i++) {
@@ -554,20 +611,28 @@ export class Still {
         for (let y = clip[1]; y < clip[3]; y++) for (let k = y * w + clip[0]; k < y * w + clip[2]; k++) this.ground[k] = topOf(this.floor[k]!);
         // What lies on it, each over the painted ground where it is.
         const on: Footing = { w, h: this.h, x: 0, y: 0, level: this.ground };
-        let deck = 0;
+        let decked = false;
         if (here) {
           for (const t of here) {
             if (t.kind !== 'floor' && t.kind !== 'deck') continue;
             put(window, t, { clip, on });
-            if (t.kind === 'deck') deck = 1;
+            if (t.kind === 'deck') decked = true;
           }
         }
-        this.decks[j * bw + i] = deck;
+        // A deck lies here if any of one does (a deck's picture is listed a block past each of its ends, as `place` covers it).
+        const plate = decked ? this.plate(clip) : 0;
+        const deck = plate > 0 ? 1 : 0;
         let sum = 0;
         for (let y = clip[1]; y < clip[3]; y++) for (let k = y * w + clip[0]; k < y * w + clip[2]; k++) sum += topOf(this.floor[k]!);
         this.means[j * bw + i] = sum / (BLOCK * BLOCK);
         // The level changes here and in the blocks round it, and with it what stands there.
-        for (let n = Math.max(j - 1, 0); n <= Math.min(j + 1, bh - 1); n++) for (let k = Math.max(i - 1, 0); k <= Math.min(i + 1, bw - 1); k++) stale[n * bw + k]! |= LEVELS | STANDS;
+        for (let n = Math.max(j - 1, 0); n <= Math.min(j + 1, bh - 1); n++) {
+          for (let k = Math.max(i - 1, 0); k <= Math.min(i + 1, bw - 1); k++) stale[n * bw + k]! |= LEVELS | STANDS;
+          // A deck here, or one gone, changes what a thing on a deck stands on as far to either side as its plates are carried.
+          if (deck || this.decks[j * bw + i]) for (let k = Math.max(i - REACH - 1, 0); k <= Math.min(i + REACH + 1, bw - 1); k++) stale[n * bw + k]! |= DECKED;
+        }
+        this.decks[j * bw + i] = deck;
+        this.plates[j * bw + i] = plate;
         stale[j * bw + i]! &= ~FLOOR;
       }
     }
@@ -578,9 +643,10 @@ export class Still {
     for (let j = 1; j < bh - 1; j++) {
       for (let i = 1; i < bw - 1; i++) {
         const flags = stale[j * bw + i]!;
+        if (flags & (LEVELS | DECKED)) this.smooth(i, j);
+        stale[j * bw + i] = 0;
         if (!(flags & (LEVELS | STANDS))) continue;
         const clip = [i * BLOCK, j * BLOCK, (i + 1) * BLOCK, (j + 1) * BLOCK] as const;
-        if (flags & LEVELS) this.smooth(i, j);
         for (let y = clip[1]; y < clip[3]; y++) {
           this.stands.set(this.floor.subarray(y * w + clip[0], y * w + clip[2]), y * w + clip[0]);
           this.overs.fill(0, y * w + clip[0], y * w + clip[2]);
@@ -593,15 +659,41 @@ export class Still {
             if (t.kind === 'over') put(overs, t, { clip, on });
           }
         }
-        stale[j * bw + i] = 0;
       }
     }
     this.dirty = false;
   }
 
-  /** The level things stand on in block (i, j): the blocks' means, blended between their middles. */
+  /** How high the plates of the deck in the block `clip` are: the middle one of its pixels with open air under them (its beam, kerb, and rail are fewer and taller; at a cutting's wall its end comes down to the street over a few); 0 if it has none. */
+  private plate(clip: readonly [number, number, number, number]): number {
+    const tops: number[] = [];
+    for (let y = clip[1]; y < clip[3]; y++) {
+      for (let k = y * this.w + clip[0]; k < y * this.w + clip[2]; k++) {
+        const v = this.floor[k]!;
+        if (((v >>> 8) & 0xff) > ((v >>> 16) & 0xff)) tops.push(topOf(v));
+      }
+    }
+    return tops.length ? tops.sort((a, b) => a - b)[tops.length >> 1]! : 0;
+  }
+
+  /** Block (i, j)'s height to a thing on a deck: a deck's plates; beside a deck (the nearest within `REACH` blocks to the left or right), that deck's plates where they are higher than its own ground; else its own mean. */
+  private carried(i: number, j: number): number {
+    const { bw, decks, plates } = this;
+    const k = j * bw + i;
+    if (decks[k]) return plates[k]!;
+    for (let n = 1; n <= REACH; n++) {
+      if (i - n >= 0 && decks[k - n]) return Math.max(this.means[k]!, plates[k - n]!);
+      if (i + n < bw && decks[k + n]) return Math.max(this.means[k]!, plates[k + n]!);
+    }
+    return this.means[k]!;
+  }
+
+  /** The level things stand on in block (i, j): the blocks' means, blended between their middles; and the level a thing on a deck stands on there, the same blend of `carried`. */
   private smooth(i: number, j: number): void {
     const { bw, w, means } = this;
+    // The nine blocks the blend reads, as a thing on a deck finds them, a row of three at a time from the block up and to the left.
+    const on: number[] = [];
+    for (let n = j - 1; n <= j + 1; n++) for (let k = i - 1; k <= i + 1; k++) on.push(this.carried(k, n));
     for (let yy = 0; yy < BLOCK; yy++) {
       // Above the block's middle the blend is with the block above; below it, with the one below.
       const v = (yy + 0.5) / BLOCK - 0.5;
@@ -614,7 +706,10 @@ export class Still {
         const k = j0 * bw + i0;
         const top = means[k]! * (1 - fx) + means[k + 1]! * fx;
         const bottom = means[k + bw]! * (1 - fx) + means[k + bw + 1]! * fx;
-        this.level[(j * BLOCK + yy) * w + i * BLOCK + xx] = Math.round(top * (1 - fy) + bottom * fy);
+        const at = (j * BLOCK + yy) * w + i * BLOCK + xx;
+        this.level[at] = Math.round(top * (1 - fy) + bottom * fy);
+        const c = (j0 - j + 1) * 3 + i0 - i + 1;
+        this.decked[at] = Math.round((on[c]! * (1 - fx) + on[c + 1]! * fx) * (1 - fy) + (on[c + 3]! * (1 - fx) + on[c + 4]! * fx) * fy);
       }
     }
   }

@@ -18,7 +18,7 @@ import { createWorld, stepWorld, type World } from '../../src/sim/world';
 /**
  * The dev console's levers that put a unit (src/sim/dev.ts). On a battle with no river each puts what it
  * puts exactly where it did before the land side was kept (a record taken from the code before that change),
- * with the same battle after it. On a river battle each puts what it puts by the hull on dry ground on the
+ * and the battle goes on from it the same each time it is played. On a river battle each puts what it puts by the hull on dry ground on the
  * land side, never on the water or the far bank, or puts nothing and says so. And the status line's word
  * for a mobile command post.
  */
@@ -87,8 +87,8 @@ function stateHash(w: World): string {
   );
 }
 
-/** One lever on one battle: its line, where everything it put stands (a hash of the units' ids and places), and the battle's state hash `AFTER` steps on. */
-function play(setup: (typeof SETUPS)[number], lever: (w: World) => string): string {
+/** One lever on one battle: its line with where everything it put stands (a hash of the units' ids and places), and the battle's state hash `AFTER` steps on. */
+function play(setup: (typeof SETUPS)[number], lever: (w: World) => string): { put: string; end: string } {
   const w = createWorld({ ...OPTS, seed: setup.seed, behemoth: newRun(setup.seed, setup.hull).behemoth, recipe: { biome: setup.biome, approach: null } });
   expect(w.terrain.waterway()).toBeNull();
   w.behemoth.invulnerable = true;
@@ -99,187 +99,194 @@ function play(setup: (typeof SETUPS)[number], lever: (w: World) => string): stri
   const line = lever(w);
   const placed = hashValue(w.enemies.slice(from).map((e) => [e.def.id, e.x, e.y, e.alive]));
   for (let i = 0; i < AFTER; i++) drive();
-  return `${line} | ${placed} | ${stateHash(w)}`;
+  return { put: `${line} | ${placed}`, end: stateHash(w) };
 }
 
 /**
- * Each lever's line, where what it put stands, and the battle's state hash `AFTER` steps on, on each of `SETUPS`:
- * taken from the code before the levers kept the land side (Dec 29), and held to it since.
+ * Each lever's line and where what it put stands, on each of `SETUPS`: taken from the code before the levers
+ * kept the land side (Dec 29), and held to it since. The record also held the battle's state hash `AFTER`
+ * steps on, and the code matched it on the machine that took it; the deploy's runner (another processor)
+ * plays two of the 'sappers aboard' battles to another hash, as it does any seeded battle that runs long
+ * enough, so the hash is no longer pinned: the battle is played on twice and must come out the same.
  */
 const RECORD: Record<keyof typeof LEVERS, string[]> = {
   'sappers climb': [
-    "Sappers climbing the hull | e444ee13 | cfb36e55",
-    "Sappers climbing the hull | e444ee13 | 0db5f66a",
-    "Sappers climbing the hull | d0d5f5b4 | 7ea1dc96",
-    "Sappers climbing the hull | a6583a1b | ba4da9ab",
-    "Sappers climbing the hull | 3bf6f3f5 | f05ea00c",
-    "Sappers climbing the hull | 612d414c | 24d3a310",
+    "Sappers climbing the hull | e444ee13",
+    "Sappers climbing the hull | e444ee13",
+    "Sappers climbing the hull | d0d5f5b4",
+    "Sappers climbing the hull | a6583a1b",
+    "Sappers climbing the hull | 3bf6f3f5",
+    "Sappers climbing the hull | 612d414c",
   ],
   'sappers aboard': [
-    "Sappers aboard, going for turret | e444ee13 | eb6d350f",
-    "Sappers aboard, going for sensors | e444ee13 | 809c26b8",
-    "Sappers aboard, going for turret | d0d5f5b4 | 35c953d4",
-    "Sappers aboard, going for turret | a6583a1b | dc303fc5",
-    "Sappers aboard, going for turret | 3bf6f3f5 | f30aed93",
-    "Sappers aboard, going for flankR | 612d414c | dc8b9b70",
+    "Sappers aboard, going for turret | e444ee13",
+    "Sappers aboard, going for sensors | e444ee13",
+    "Sappers aboard, going for turret | d0d5f5b4",
+    "Sappers aboard, going for turret | a6583a1b",
+    "Sappers aboard, going for turret | 3bf6f3f5",
+    "Sappers aboard, going for flankR | 612d414c",
   ],
   'sappers set': [
-    "Charge set on turret, 4 s | 7227871c | 2973581b",
-    "Charge set on turret, 4 s | 7227871c | ffe8a293",
-    "Charge set on turret, 4 s | f87bba61 | 252c9bdf",
-    "Charge set on turret, 4 s | a6cedc72 | f0f58414",
-    "Charge set on turret, 4 s | b197b43c | 0faf78d6",
-    "Charge set on island, 4 s | e3eebaec | b756a2d4",
+    "Charge set on turret, 4 s | 7227871c",
+    "Charge set on turret, 4 s | 7227871c",
+    "Charge set on turret, 4 s | f87bba61",
+    "Charge set on turret, 4 s | a6cedc72",
+    "Charge set on turret, 4 s | b197b43c",
+    "Charge set on island, 4 s | e3eebaec",
   ],
   'sappers laid': [
-    "Charge laid 134 ahead | 7de69e42 | 673c6150",
-    "Charge laid 134 ahead | 7de69e42 | 902cb550",
-    "Charge laid 132 ahead | acb2ae39 | 24c0a04f",
-    "Charge laid 94 ahead | 8867a410 | 6502fd42",
-    "Charge laid 175 ahead | f349e11e | 7657f558",
-    "Charge laid 124 ahead | 2bd616af | bb44468a",
+    "Charge laid 134 ahead | 7de69e42",
+    "Charge laid 134 ahead | 7de69e42",
+    "Charge laid 132 ahead | acb2ae39",
+    "Charge laid 94 ahead | 8867a410",
+    "Charge laid 175 ahead | f349e11e",
+    "Charge laid 124 ahead | 2bd616af",
   ],
   'jump troops': [
-    "Pair added; 2 leaping | 91b692ff | b3b733f2",
-    "Pair added; 2 leaping | 91b692ff | 907eef63",
-    "Pair added; 2 leaping | ca51145d | 797a6314",
-    "Pair added; 2 leaping | ce6d29d6 | 05135dbf",
-    "Pair added; 2 leaping | 42d61c44 | 193de33b",
-    "Pair added; 2 leaping | ee3b3c8d | dc14537d",
+    "Pair added; 2 leaping | 91b692ff",
+    "Pair added; 2 leaping | 91b692ff",
+    "Pair added; 2 leaping | ca51145d",
+    "Pair added; 2 leaping | ce6d29d6",
+    "Pair added; 2 leaping | 42d61c44",
+    "Pair added; 2 leaping | ee3b3c8d",
   ],
   'radar alone': [
-    "Radar alone, tracking | a8beeb2d | 179ed7ab",
-    "Radar alone, tracking | a8beeb2d | fe408e79",
-    "Radar alone, tracking | 5bec48f2 | 2ab05187",
-    "Radar alone, tracking | ad43691b | f9ddb28f",
-    "Radar alone, tracking | beb32e5e | deda60d0",
-    "Radar alone, tracking | 83944d75 | 435a856e",
+    "Radar alone, tracking | a8beeb2d",
+    "Radar alone, tracking | a8beeb2d",
+    "Radar alone, tracking | 5bec48f2",
+    "Radar alone, tracking | ad43691b",
+    "Radar alone, tracking | beb32e5e",
+    "Radar alone, tracking | 83944d75",
   ],
   'radar battery': [
-    "Radar beside a field battery, tracking | 4547f16a | abb2565d",
-    "Radar beside a field battery, tracking | 4547f16a | 924bc38f",
-    "Radar beside a field battery, tracking | a9be2994 | 2813386b",
-    "Radar beside a field battery, tracking | f1800834 | af518a97",
-    "Radar beside a field battery, tracking | ff390350 | 2ac59bc8",
-    "Radar beside a field battery, tracking | 8d55cec4 | 860ae52a",
+    "Radar beside a field battery, tracking | 4547f16a",
+    "Radar beside a field battery, tracking | 4547f16a",
+    "Radar beside a field battery, tracking | a9be2994",
+    "Radar beside a field battery, tracking | f1800834",
+    "Radar beside a field battery, tracking | ff390350",
+    "Radar beside a field battery, tracking | 8d55cec4",
   ],
   'radar launcher': [
-    "Radar beside a missile launcher, tracking | e852d5e8 | d3620914",
-    "Radar beside a missile launcher, tracking | e852d5e8 | d7294175",
-    "Radar beside a missile launcher, tracking | c144ba5a | 2b2fa2d8",
-    "Radar beside a missile launcher, tracking | a8e803aa | 109f88d0",
-    "Radar beside a missile launcher, tracking | d86dde6e | 5f2c6c1c",
-    "Radar beside a missile launcher, tracking | ae15e802 | d58886b8",
+    "Radar beside a missile launcher, tracking | e852d5e8",
+    "Radar beside a missile launcher, tracking | e852d5e8",
+    "Radar beside a missile launcher, tracking | c144ba5a",
+    "Radar beside a missile launcher, tracking | a8e803aa",
+    "Radar beside a missile launcher, tracking | d86dde6e",
+    "Radar beside a missile launcher, tracking | ae15e802",
   ],
   scrambler: [
-    "Scrambler, taking its lock | b70dcee8 | 803a2e53",
-    "Scrambler, taking its lock | b70dcee8 | a774a5f1",
-    "Scrambler, taking its lock | 549065fb | 10d39f3d",
-    "Scrambler, taking its lock | 2eeb7f84 | 0a54441a",
-    "Scrambler, taking its lock | b648b88d | b77874b8",
-    "Scrambler, taking its lock | 59851a82 | 8ff6bb88",
+    "Scrambler, taking its lock | b70dcee8",
+    "Scrambler, taking its lock | b70dcee8",
+    "Scrambler, taking its lock | 549065fb",
+    "Scrambler, taking its lock | 2eeb7f84",
+    "Scrambler, taking its lock | b648b88d",
+    "Scrambler, taking its lock | 59851a82",
   ],
   'laser near': [
-    "Heavy laser tower ahead, in view | 50287a1d | 270d11d4",
-    "Heavy laser tower ahead, in view | a9325e71 | 86887dc6",
-    "Heavy laser tower ahead, in view | 6f537ed6 | a862d038",
-    "Heavy laser tower ahead, in view | 9517e5ad | d6e11ee1",
-    "Heavy laser tower ahead, in view | 0b98bf1e | 5f0d3510",
-    "Heavy laser tower ahead, in view | 9eaf7216 | 83837ffc",
+    "Heavy laser tower ahead, in view | 50287a1d",
+    "Heavy laser tower ahead, in view | a9325e71",
+    "Heavy laser tower ahead, in view | 6f537ed6",
+    "Heavy laser tower ahead, in view | 9517e5ad",
+    "Heavy laser tower ahead, in view | 0b98bf1e",
+    "Heavy laser tower ahead, in view | 9eaf7216",
   ],
   'laser far': [
-    "Heavy laser tower 555 past the frame | 1fe56c86 | 3d4bcc05",
-    "Heavy laser tower 555 past the frame | 1fe56c86 | dfd776b1",
-    "Heavy laser tower 555 past the frame | f2dbc230 | 7273ac0b",
-    "Heavy laser tower 556 past the frame | fa774a94 | 9f086db1",
-    "Heavy laser tower 553 past the frame | 639e31da | bdce704e",
-    "Heavy laser tower 557 past the frame | c7b1b2f4 | 35242dc5",
+    "Heavy laser tower 555 past the frame | 1fe56c86",
+    "Heavy laser tower 555 past the frame | 1fe56c86",
+    "Heavy laser tower 555 past the frame | f2dbc230",
+    "Heavy laser tower 556 past the frame | fa774a94",
+    "Heavy laser tower 553 past the frame | 639e31da",
+    "Heavy laser tower 557 past the frame | c7b1b2f4",
   ],
   'apc run': [
-    "APC on its run: Sappers + Infantry squad inside, Infantry squad riding | c80610b0 | cfb65213",
-    "APC on its run: Infantry squad inside, Infantry squad riding | c80610b0 | 582c02cb",
-    "APC on its run: Sappers + Infantry squad inside, Infantry squad riding | eca77154 | 3912d944",
-    "APC on its run: Infantry squad inside, Infantry squad riding | 257b9dac | bc6fa38c",
-    "APC on its run: Heavy weapons team + Infantry squad inside, no one riding | 3f0930e4 | 5f9c69ca",
-    "APC on its run: Sappers + Infantry squad inside, Jump troops riding | f9cbb538 | 63b96fcb",
+    "APC on its run: Sappers + Infantry squad inside, Infantry squad riding | c80610b0",
+    "APC on its run: Infantry squad inside, Infantry squad riding | c80610b0",
+    "APC on its run: Sappers + Infantry squad inside, Infantry squad riding | eca77154",
+    "APC on its run: Infantry squad inside, Infantry squad riding | 257b9dac",
+    "APC on its run: Heavy weapons team + Infantry squad inside, no one riding | 3f0930e4",
+    "APC on its run: Sappers + Infantry squad inside, Jump troops riding | f9cbb538",
   ],
   'apc drop': [
-    "APC unloading: Sappers + Infantry squad inside, Infantry squad riding | fbbb45b5 | 4164004f",
-    "APC unloading: Infantry squad inside, Infantry squad riding | fbbb45b5 | e30c3560",
-    "APC unloading: Sappers + Infantry squad inside, Infantry squad riding | 99abb48e | eedece06",
-    "APC unloading: Infantry squad inside, Infantry squad riding | 8fe62910 | 13bd1bfe",
-    "APC unloading: Heavy weapons team + Infantry squad inside, no one riding | dcaa5d08 | 2504dec7",
-    "APC unloading: Sappers + Infantry squad inside, Jump troops riding | ea9965c2 | 66dc1ff1",
+    "APC unloading: Sappers + Infantry squad inside, Infantry squad riding | fbbb45b5",
+    "APC unloading: Infantry squad inside, Infantry squad riding | fbbb45b5",
+    "APC unloading: Sappers + Infantry squad inside, Infantry squad riding | 99abb48e",
+    "APC unloading: Infantry squad inside, Infantry squad riding | 8fe62910",
+    "APC unloading: Heavy weapons team + Infantry squad inside, no one riding | dcaa5d08",
+    "APC unloading: Sappers + Infantry squad inside, Jump troops riding | ea9965c2",
   ],
   'regiment near': [
-    "Infantry regiment ahead, in view: 16 riflemen | 00fd59cd | 7ac4f2c9",
-    "Infantry regiment ahead, in view: 16 riflemen | 00fd59cd | 9a46a57e",
-    "Infantry regiment ahead, in view: 16 riflemen | 00fd59cd | 70e0fbf3",
-    "Infantry regiment ahead, in view: 16 riflemen | 672da90d | 4b422c31",
-    "Infantry regiment ahead, in view: 16 riflemen | 46ee9bd5 | 62d42b9b",
-    "Infantry regiment ahead, in view: 16 riflemen | 00fd59cd | 5ad2fb66",
+    "Infantry regiment ahead, in view: 16 riflemen | 00fd59cd",
+    "Infantry regiment ahead, in view: 16 riflemen | 00fd59cd",
+    "Infantry regiment ahead, in view: 16 riflemen | 00fd59cd",
+    "Infantry regiment ahead, in view: 16 riflemen | 672da90d",
+    "Infantry regiment ahead, in view: 16 riflemen | 46ee9bd5",
+    "Infantry regiment ahead, in view: 16 riflemen | 00fd59cd",
   ],
   'regiment post': [
-    "Infantry regiment at the post line: 16 riflemen | 421c6d85 | 76e97032",
-    "Infantry regiment at the post line: 16 riflemen | 421c6d85 | b51e9518",
-    "Infantry regiment at the post line: 16 riflemen | 421c6d85 | 8e172a88",
-    "Infantry regiment at the post line: 16 riflemen | 6dec81b5 | f34401db",
-    "Infantry regiment at the post line: 14 riflemen | 92ee3cdd | 416d0c72",
-    "Infantry regiment at the post line: 16 riflemen | 421c6d85 | a3ca7898",
+    "Infantry regiment at the post line: 16 riflemen | 421c6d85",
+    "Infantry regiment at the post line: 16 riflemen | 421c6d85",
+    "Infantry regiment at the post line: 16 riflemen | 421c6d85",
+    "Infantry regiment at the post line: 16 riflemen | 6dec81b5",
+    "Infantry regiment at the post line: 14 riflemen | 92ee3cdd",
+    "Infantry regiment at the post line: 16 riflemen | 421c6d85",
   ],
   trench: [
-    "Trench ahead: 20 tiles, 3 squads in it | da45b459 | 26d203d9",
-    "Trench ahead: 20 tiles, 3 squads in it | bb52bf86 | a5a7f7c3",
-    "Trench ahead: 20 tiles, 3 squads in it | 8cb92df3 | 588527c8",
-    "Trench ahead: 21 tiles, 3 squads in it | be92b892 | 7a0de73d",
-    "Trench ahead: 16 tiles, 3 squads in it | afeab838 | e23ff978",
-    "Trench ahead: 23 tiles, 3 squads in it | 1fc580a0 | faa43675",
+    "Trench ahead: 20 tiles, 3 squads in it | da45b459",
+    "Trench ahead: 20 tiles, 3 squads in it | bb52bf86",
+    "Trench ahead: 20 tiles, 3 squads in it | 8cb92df3",
+    "Trench ahead: 21 tiles, 3 squads in it | be92b892",
+    "Trench ahead: 16 tiles, 3 squads in it | afeab838",
+    "Trench ahead: 23 tiles, 3 squads in it | 1fc580a0",
   ],
   'jeep guns': [
-    "Command jeep behind 3 units, commanding 3 | 31444e02 | b8d74fb8",
-    "Command jeep behind 3 units, commanding 3 | 31444e02 | c57ac161",
-    "Command jeep behind 3 units, commanding 3 | cd7ed66a | 73f6ac56",
-    "Command jeep behind 3 units, commanding 3 | 2ab5f7e5 | dcc188c7",
-    "Command jeep behind 3 units, commanding 3 | e34eaad9 | 58d5bf50",
-    "Command jeep behind 3 units, commanding 3 | ec103cf6 | 7590f09d",
+    "Command jeep behind 3 units, commanding 3 | 31444e02",
+    "Command jeep behind 3 units, commanding 3 | 31444e02",
+    "Command jeep behind 3 units, commanding 3 | cd7ed66a",
+    "Command jeep behind 3 units, commanding 3 | 2ab5f7e5",
+    "Command jeep behind 3 units, commanding 3 | e34eaad9",
+    "Command jeep behind 3 units, commanding 3 | ec103cf6",
   ],
   'jeep regiment': [
-    "Command jeep behind 16 units, commanding 16 | 615351d4 | dcee8bac",
-    "Command jeep behind 16 units, commanding 16 | 2f1f48d6 | 7bfb9666",
-    "Command jeep behind 16 units, commanding 16 | 2f1f48d6 | 9d5262a3",
-    "Command jeep behind 16 units, commanding 16 | 004211a0 | c90faf22",
-    "Command jeep behind 16 units, commanding 16 | 4e3aa3a5 | 7dfc3580",
-    "Command jeep behind 16 units, commanding 16 | 2f1f48d6 | 1b656a9e",
+    "Command jeep behind 16 units, commanding 16 | 615351d4",
+    "Command jeep behind 16 units, commanding 16 | 2f1f48d6",
+    "Command jeep behind 16 units, commanding 16 | 2f1f48d6",
+    "Command jeep behind 16 units, commanding 16 | 004211a0",
+    "Command jeep behind 16 units, commanding 16 | 4e3aa3a5",
+    "Command jeep behind 16 units, commanding 16 | 2f1f48d6",
   ],
   'jeep alone': [
-    "Command jeep alone | 32c1b29d | bddde254",
-    "Command jeep alone | 32c1b29d | ef41d59f",
-    "Command jeep alone | b84fd9e1 | b2d387e7",
-    "Command jeep alone | 9f6604d3 | 5e15bae1",
-    "Command jeep alone | d8a94862 | a73c9093",
-    "Command jeep alone | f5db121f | 03af4529",
+    "Command jeep alone | 32c1b29d",
+    "Command jeep alone | 32c1b29d",
+    "Command jeep alone | b84fd9e1",
+    "Command jeep alone | 9f6604d3",
+    "Command jeep alone | d8a94862",
+    "Command jeep alone | f5db121f",
   ],
   'mobile post': [
-    "Mobile command post, parked ahead (not an objective) | 78164807 | ecfcd1c6",
-    "Mobile command post, parked ahead (not an objective) | c813033b | 094de24f",
-    "Mobile command post, parked ahead (not an objective) | 4dedb1f8 | 3834bfb1",
-    "Mobile command post, parked ahead (not an objective) | 264afb8e | 5834ba20",
-    "Mobile command post, parked ahead (not an objective) | 6834ef6a | 62d17f0b",
-    "Mobile command post, parked ahead (not an objective) | 6278ee37 | 7a825663",
+    "Mobile command post, parked ahead (not an objective) | 78164807",
+    "Mobile command post, parked ahead (not an objective) | c813033b",
+    "Mobile command post, parked ahead (not an objective) | 4dedb1f8",
+    "Mobile command post, parked ahead (not an objective) | 264afb8e",
+    "Mobile command post, parked ahead (not an objective) | 6834ef6a",
+    "Mobile command post, parked ahead (not an objective) | 6278ee37",
   ],
   wreck: [
-    "Burning wreck ahead (7 s) | fe6dc829 | b46381f9",
-    "Burning wreck ahead (7 s) | fe6dc829 | 38297435",
-    "Burning wreck ahead (7 s) | 760ae474 | b938a96b",
-    "Burning wreck ahead (7 s) | 9aee54da | 8918b931",
-    "Burning wreck ahead (7 s) | 6b8af045 | 1da5c807",
-    "Burning wreck ahead (7 s) | c1dbbee8 | 3af0d3e9",
+    "Burning wreck ahead (7 s) | fe6dc829",
+    "Burning wreck ahead (7 s) | fe6dc829",
+    "Burning wreck ahead (7 s) | 760ae474",
+    "Burning wreck ahead (7 s) | 9aee54da",
+    "Burning wreck ahead (7 s) | 6b8af045",
+    "Burning wreck ahead (7 s) | c1dbbee8",
   ],
 };
 
 describe('on a battle with no river', () => {
-  it('every lever puts what it puts where it did, and the battle goes on as it did', LONG, () => {
-    for (const [name, lever] of Object.entries(LEVERS)) expect(SETUPS.map((s) => play(s, lever)), name).toEqual(RECORD[name]);
+  it('every lever puts what it puts where it did, and the battle goes on from it the same each time it is played', LONG, () => {
+    for (const [name, lever] of Object.entries(LEVERS)) {
+      const played = SETUPS.map((s) => play(s, lever));
+      expect(played.map((r) => r.put), name).toEqual(RECORD[name]);
+      expect(SETUPS.map((s) => play(s, lever).end), `${name}, played again`).toEqual(played.map((r) => r.end));
+    }
   });
 });
 

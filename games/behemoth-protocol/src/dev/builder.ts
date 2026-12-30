@@ -7,7 +7,7 @@ import { TRAIN_CAR_IDS, TRAIN_CARS } from '../content/trainCars';
 import { ARMOR_KINDS, armorKindWord } from '../content/upgrades';
 import { gensOf } from '../content/weaponGens';
 import { SHELL_TYPES, WEAPONS, type Binding, type ShellType } from '../content/weapons';
-import { PARAM_DEFS, PARAM_GROUPS, PASSTHROUGH_KEYS, paramDef, paramValue, type ParamDef, type ParamGroup, type WidgetId } from '../params';
+import { ENDLESS_START_MAX, PARAM_DEFS, PARAM_GROUPS, PASSTHROUGH_KEYS, paramDef, paramValue, type ParamDef, type ParamGroup, type WidgetId } from '../params';
 import { gameStore } from '../save/store';
 import { button, h, select } from './dom';
 import {
@@ -337,7 +337,7 @@ function startWidget(c: Ctx): HTMLElement {
   summary.disabled = current !== 'summary';
   summary.addEventListener('change', () => c.set('summary', summary.value));
   // No extraction from a later supply line: blank is the start (`?endless` alone).
-  const line = h('input', { type: 'number', class: 'n', min: 0, step: 1, value: c.p.get('endless') ?? '', placeholder: 'start' });
+  const line = h('input', { type: 'number', class: 'n', min: 0, max: ENDLESS_START_MAX, step: 1, value: c.p.get('endless') ?? '', placeholder: 'start' });
   line.disabled = current !== 'endless';
   line.addEventListener('input', () => c.setExactly('endless', line.value.trim()));
   return h(

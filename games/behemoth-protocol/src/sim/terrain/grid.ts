@@ -551,11 +551,12 @@ export class Terrain {
   /**
    * Wreckage comes to rest on a tile (a derailed train car, SPEC §7.3): open, dry ground becomes a
    * wreck, an obstacle like any other. A fallen span's tile (`sunk`) refuses it: the span lies there all
-   * battle. Returns whether it did.
+   * battle. So does a trench, which nothing breaks or fills (`MATERIALS.trench`): the wreck's hulk lies
+   * over it and the trench runs on under it. Returns whether it did.
    */
   strew(col: number, row: number, events: SimEvent[]): boolean {
     const t = this.tile(col, row);
-    if (!t || t.sunk || MATERIALS[t.mat].obstacle[t.state] !== 'none' || MATERIALS[t.mat].speed.tracked[t.state] <= 0 || MATERIALS[t.mat].bearing) return false;
+    if (!t || t.sunk || t.mat === 'trench' || MATERIALS[t.mat].obstacle[t.state] !== 'none' || MATERIALS[t.mat].speed.tracked[t.state] <= 0 || MATERIALS[t.mat].bearing) return false;
     this.turnInto(col, row, t, 'wreck', 'intact', events);
     return true;
   }

@@ -1792,10 +1792,12 @@ export const LIGHT = {
    *   lamp: twice its first 340 at the user's word, Dec 28, 2026, "the lights on the monolith should
    *   reach 100% further, and lockon to the behemoth that much further as well", then a quarter off that,
    *   510, at his "reduce the monolith searchlights just a little, so that the player can get to where
-   *   they are in searching pattern and not on the behemoth", the most the director's brief allowed; the
+   *   they are in searching pattern and not on the behemoth", the most the director's brief allowed, then
+   *   450 at his word on his look, Dec 29, 2026, "reduce a bit more to 450", where a Class II at the
+   *   lead's ceiling is let go by the middle beam too, by under a pixel; the
    *   beam's light falls off over the whole of it, so it is brighter at every distance than at 340),
    *   `spread` and `edge` degrees wide, `strength`. `find`, left, middle, right, as shares of the reach
-   *   (so they follow it: 326, 377, and 286 px, from 218, 252, and 190 at 340): the middle finds the hull
+   *   (so they follow it: 288, 333, and 252 px, from 218, 252, and 190 at 340): the middle finds the hull
    *   first as the Monolith closes, then the left, then the right, so one beam on the hull, then two, then
    *   three, tell how close it is. Dead, they go out over `fall` s.
    * - `wall`: one on each of a Breach wall's chosen positions, `front` px out from its middle toward
@@ -1816,7 +1818,7 @@ export const LIGHT = {
     swing: 220,
     ease: 0.25,
     wander: { pace: [9, 18], linger: [0.25, 1.6] },
-    mono: { back: 35, z: 59, side: 72, half: 26, apart: 20, most: 70, reach: 510, find: [0.64, 0.74, 0.56], spread: 18, edge: 8, strength: 0.45, fall: 1 },
+    mono: { back: 35, z: 59, side: 72, half: 26, apart: 20, most: 70, reach: 450, find: [0.64, 0.74, 0.56], spread: 18, edge: 8, strength: 0.45, fall: 1 },
     wall: { front: 7, z: { gunEmplacement: 5, weaponTower: 11, rocketBunker: 5, howitzerPit: 4.2 }, half: 48, tilt: 12, reach: 255, find: 0.7, spread: 22, edge: 8, strength: 0.7 },
   },
   /**

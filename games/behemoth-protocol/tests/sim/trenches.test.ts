@@ -632,6 +632,17 @@ describe('it lasts', () => {
     for (let r = 0; r < ROWS; r++) expect(w.terrain.tile(col, r)!.mat).toBe('trench');
     expect(w.events.filter((e) => e.type === 'tileChanged')).toEqual([]);
   });
+
+  it("a derailed train car's wreckage is not strewn onto it: the trench is refused and left a trench, where the open ground beside it becomes a wreck", () => {
+    const w = world();
+    const col = aheadCol(w, 6);
+    trenchColumn(w, col);
+    for (let r = 0; r < ROWS; r++) expect(w.terrain.strew(col, r, w.events), `row ${r}`).toBe(false);
+    for (let r = 0; r < ROWS; r++) expect(w.terrain.tile(col, r)!.mat).toBe('trench');
+    expect(w.events.filter((e) => e.type === 'tileChanged')).toEqual([]);
+    expect(w.terrain.strew(col + 1, 3, w.events)).toBe(true);
+    expect(w.terrain.tile(col + 1, 3)!.mat).toBe('wreck');
+  });
 });
 
 describe('the banner', () => {

@@ -167,6 +167,12 @@ const inTable =
   (text: string | null): (keyof T & string) | undefined =>
     text && Object.hasOwn(table, text) ? (text as keyof T & string) : undefined;
 
+/**
+ * The furthest supply line a practice endless run starts from (`?endless=N`; over it, this): a start lays
+ * its posts at once, 35 ms at line 1,000 and seconds, then minutes, past it (the user's limit, Dec 29, 2026).
+ */
+export const ENDLESS_START_MAX = 1000;
+
 /** Where a start param opens (`?objective=N`, `?map=N`, `?depot=N`): N, at least 1; given with no number or a bad one, 1. */
 const startAt = number({ absent: null, bad: 1, blank: 'zero', whole: true, min: 1, below: 'clamp' });
 
@@ -282,7 +288,7 @@ export const PARAM_DEFS = [
   { key: 'depot', group: 'start', label: 'Depot', help: 'Opens the depot after N battles won (stock for sector ⌈N/2⌉), with salvage to spend.', practice: true, input: { kind: 'widget', widget: 'start' }, parse: startAt },
   { key: 'event', group: 'start', label: 'Event', help: 'Opens that event (blank: one drawn from the seed) with a worn Behemoth.', practice: true, input: { kind: 'widget', widget: 'start' }, parse: (t) => (t === null ? null : (inTable(MAP_EVENTS)(t) ?? 'random')) },
   { key: 'summary', group: 'start', label: 'Run summary', help: "Previews the run summary screen (endless: an endless run's).", practice: true, input: { kind: 'widget', widget: 'start' }, parse: (t) => (t === null ? null : oneOf(['failed', 'destroyed', 'endless'], 'won')(t)) },
-  { key: 'endless', group: 'start', label: 'No extraction', help: 'An endless run (No extraction) on the hull, ground, weather, and seed asked for, from supply line N with its threat and distance (blank: the start). Ignores the lock; never counts for the endless best or the record.', practice: true, input: { kind: 'widget', widget: 'start' }, parse: number({ absent: null, bad: 0, blank: 'zero', whole: true, min: 0, below: 'clamp' }) },
+  { key: 'endless', group: 'start', label: 'No extraction', help: 'An endless run (No extraction) on the hull, ground, weather, and seed asked for, from supply line N with its threat and distance (blank: the start; 1,000 at most). Ignores the lock; never counts for the endless best or the record.', practice: true, input: { kind: 'widget', widget: 'start' }, parse: number({ absent: null, bad: 0, blank: 'zero', whole: true, min: 0, below: 'clamp', max: ENDLESS_START_MAX }) },
   { key: 'survivor', group: 'start', label: 'As survivor', help: "An endless run (No extraction) as the K-th survivor on this page's list (the first is 1): the samples with survivors=N under Dev switches, else the ones saved in this browser. Repaired and rearmed, under its own callsign; with the supply line, ground, weather, and seed asked for. Ignores the lock; never counts for the endless best or the record.", practice: true, input: { kind: 'number', min: 1, max: 8, step: 1 }, parse: number({ absent: null, whole: true, min: 1 }) },
 
   { key: 'seed', group: 'run', label: 'Seed', help: 'The run seed; its opening battle uses it. Blank: random.', practice: true, input: { kind: 'number', min: 0, step: 1, placeholder: 'random' }, parse: (t) => { const n = number({ absent: null })(t); return n === null ? null : n >>> 0; } },

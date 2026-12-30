@@ -2,6 +2,8 @@
 
 Part of the armored train spec (§T); the index is [SPEC.md](../SPEC.md).
 
+**Closed as built (the user, Dec 29, 2026, going through the TODO, of the armored train's leftovers and his calls on these questions: "keep the river's section 6, drop the rest").** Every question below that is not struck through is closed with it: what is built stands, and none was asked one by one, so any of them reopens on his word. They are left as written, for what each measured.
+
 1. ~~**Pace (§T5)**~~: *user, Nov 24:* "let's try it that way for now": the train paces the Behemoth. Then, after the first build: "it should not be so slow, the player should have to push their throttle to the max to make progress": it now paces the Behemoth's **top speed** (Q15).
 2. ~~**"Detached and detonated" (§T8)**~~: *user, Nov 24:* the crew does it.
 3. ~~**Who can cut the track (§T9)**~~: *user, Nov 24:* "treat it as hardened track": the treads never cut it; cratering blasts and bridge demolition do.

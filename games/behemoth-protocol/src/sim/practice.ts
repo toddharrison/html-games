@@ -9,7 +9,7 @@ import { ARMOR_KINDS, ARMOR_PARTS, GRADES, trackMax, TRACKS, type Gen, type Trac
 import { firstGen, gensOf, weaponAt } from '../content/weaponGens';
 import { BINDINGS, SHELL_TYPES, shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
 import { allowedBindings, bayIndex, createBehemoth, deckIndex, defaultBindingFor, type BehemothState } from './behemoth';
-import { channelsOf, fits, lendWeapon, slotsOf } from './depot';
+import { channelsOf, fits, lendWeapon, slotsOf, tracksOf } from './depot';
 import { advanceTrial } from './trials';
 import { newRun, snapshotBehemoth, type BehemothSnapshot, type RunState } from './run';
 import { setRivers } from './sectorMap';
@@ -56,7 +56,25 @@ function resolve(l: PracticeLoadout) {
   const chassis = l.chassis ?? 'class2';
   // `?deck=` fills the hull's deck bays in order (a bay it doesn't name is empty); without it, the hull's own.
   const deck = l.deck ? (CHASSIS[chassis].deckBays ?? []).map((_, i) => module(l.deck![i] ?? null)) : undefined;
-  return { chassis, addons, guns: { ...PRACTICE_MOUNT_GUNS, ...picked }, bays, upgrades: practiceUpgrades(l.grades, l.mods, l.armor), deck };
+  const upgrades = practiceUpgrades(l.grades, l.mods, l.armor);
+  // The hull with no upgrades, to ask which tracks each of its parts takes.
+  if (Object.keys(upgrades.mods).length > 0) dropStrayTracks(upgrades, snapshotBehemoth(createBehemoth(CHASSIS[chassis], {}, 0, 0, addons, bays, { grades: {}, mods: {} }, deck)));
+  return { chassis, addons, guns: { ...PRACTICE_MOUNT_GUNS, ...picked }, bays, upgrades, deck };
+}
+
+/**
+ * A track its part doesn't take on this hull (`tracksOf`, as the depot sells them: Traverse on the
+ * reactor, Plate on a mount) is dropped, so it neither weighs nor is carried. A part this hull doesn't
+ * have (another hull's mount, an add-on not fitted) is kept as written, as it always was.
+ */
+function dropStrayTracks(u: Upgrades, hull: BehemothSnapshot): void {
+  for (const [part, tracks] of Object.entries(u.mods)) {
+    const takes = tracksOf(hull, part);
+    if (takes.length === 0) continue;
+    const kept = Object.fromEntries(Object.entries(tracks ?? {}).filter(([track]) => takes.includes(track as TrackId)));
+    if (Object.keys(kept).length > 0) u.mods[part] = kept;
+    else delete u.mods[part];
+  }
 }
 
 /** A module id from the URL, or null for an empty bay or an unknown id. */
@@ -181,7 +199,7 @@ const MOD_PARTS: ReadonlySet<string> = new Set([
 
 /**
  * Grades (`armor` the armor's, SPEC §8.2a), mods, and the armor's kind (§5.7) from the practice URL;
- * unknown components, mods' parts (`MOD_PARTS`; a name every object inherits among them), tracks, levels, and kinds are dropped. The armor has a fit only over Gen 1 or
+ * unknown components, mods' parts (`MOD_PARTS`; a name every object inherits among them), tracks, levels, and kinds are dropped (a track its part doesn't take on the hull built: `dropStrayTracks`). The armor has a fit only over Gen 1 or
  * with a kind, and a `kind` key only with a kind, so a composite hull is built as it always was.
  */
 function practiceUpgrades(grades: Readonly<Record<string, string>>, mods: Readonly<Record<string, string>>, armor?: string): Upgrades {

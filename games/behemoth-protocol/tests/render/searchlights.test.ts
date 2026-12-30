@@ -434,29 +434,30 @@ describe('the find, the hold, and the loss', () => {
     expect(off(mid.aim, bearing(mid, b.x, b.y))).toBeLessThan((S.mono.spread / 2) * RAD);
   });
 
-  it('finds the hull at half again the first distances (Dec 28, 2026): the middle at 377 px, the left at 326, the right at 286; a wall\'s as it was', () => {
-    // A reach of 340 first (the middle at 252, the left at 218, the right at 190), twice it (680: 503, 435, 381), then a quarter off that.
-    expect(S.mono.reach).toBe(510);
-    expect(S.mono.find.map((f) => Math.round(f * S.mono.reach))).toEqual([326, 377, 286]);
+  it('finds the hull at a third again the first distances (Dec 29, 2026): the middle at 333 px, the left at 288, the right at 252; a wall\'s as it was', () => {
+    // A reach of 340 first (the middle at 252, the left at 218, the right at 190), twice it (680: 503, 435, 381), a quarter off that
+    // (510: 377, 326, 286), then 450 at the user's word ("reduce a bit more to 450").
+    expect(S.mono.reach).toBe(450);
+    expect(S.mono.find.map((f) => Math.round(f * S.mono.reach))).toEqual([288, 333, 252]);
     // A wall's: 255 and 0.7 of it, 178, unchanged.
     expect([S.wall.reach, S.wall.find]).toEqual([255, 0.7]);
-    // Held across the line at 377 straight ahead of the middle lamp, and kept to 0.1 of the reach (51 px) past it.
-    for (const [ahead, is] of [[372, true], [382, false]] as const) {
+    // Held across the line at 333 straight ahead of the middle lamp, and kept to 0.1 of the reach (45 px) past it.
+    for (const [ahead, is] of [[328, true], [338, false]] as const) {
       const { w, s, mid } = held(ahead);
       s.step(w);
       expect(mid.held, `${ahead} px`).toBe(is);
     }
-    const { w, s, mid, b } = held(372);
+    const { w, s, mid, b } = held(328);
     s.step(w);
-    b.x = mid.x + 423;
+    b.x = mid.x + 373;
     s.step(w);
     expect(mid.held).toBe(true);
-    b.x = mid.x + 433;
+    b.x = mid.x + 383;
     s.step(w);
     expect(mid.held).toBe(false);
   });
 
-  it('a Class II run out to the lead\'s ceiling is let go by the left and right beams, which search; the middle keeps it', () => {
+  it('a Class II run out to the lead\'s ceiling is let go by all three beams, which search, the middle by under a pixel', () => {
     const { w, s, b } = held(100);
     s.step(w);
     expect(s.lamps.every((l) => l.held)).toBe(true);
@@ -465,17 +466,18 @@ describe('the find, the hold, and the loss', () => {
     const behind = b.x - (m.x + pursuitLead(w)!);
     m.x = b.x - behind - m.ceiling;
     s.step(w);
-    expect(s.lamps.map((l) => [l.key, l.held])).toEqual([
-      ['search:mono:0', false],
-      ['search:mono:1', true],
-      ['search:mono:2', false],
-    ]);
+    expect(s.lamps.map((l) => l.held)).toEqual([false, false, false]);
+    // The middle's margin on the middle line: the hull's middle 378.7 px from the lamp, its hold ending at 378.
+    const mid = s.lamps[1]!;
+    const past = Math.hypot(b.x - mid.x, b.y - mid.y) - (S.mono.find[1]! + S.lose) * S.mono.reach;
+    expect(past).toBeGreaterThan(0);
+    expect(past).toBeLessThan(1);
   });
 
   it('as the Monolith closes the middle beam finds the hull first, then the left, then the right', () => {
     const { w, s, b } = held(S.mono.reach);
     const found: string[] = [];
-    // Closing at 45 px a second from the reach (30 from 340, 60 from 680, before), to 150 px.
+    // Closing at 45 px a second from the reach (450), to 90 px.
     follow(w, s, 8, () => {
       b.x -= 45 * SIM_DT;
       for (const l of s.lamps) if (l.held && !found.includes(l.key)) found.push(l.key);

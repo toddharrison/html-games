@@ -2,6 +2,8 @@
 
 Notes and results for the open task "Playtest and tune the economy" ([TODO.md](../TODO.md), M3; it closes M2), moved here from the TODO on Dec 22, 2026 as written. `npm run playtest`, the autopilot bench, and the weapon lab (FEATURES §1) give the numbers. Nothing here was acted on.
 
+**The task is closed (the user, Dec 29, 2026, going through the TODO, asked whether the economy feels right in his own runs: "feels right, close it"), and M2 with it.** What follows is the record as it stood; its open questions (which bot style to read balance from, whether the lost drives are the bot or the game, whether the split front armor reads as a choice) are closed with it and reopen on his word.
+
 - Heavy refits (Nov 24): nothing was rebalanced for the twin turret, the titan cannon, the four-bay trailer, the swarm pod's reload, or the gentler overload curve; prices and masses are first guesses (SPEC §16 Q42). A twin turret shows in only 7–17% of depots
 - Load: outboard treads make a stock Behemoth slightly *faster* (underloaded at 280/420 t); a full trailer is just over capacity (288/280 t); a full Gen 3 refit overloads a Class II (~296/280 t)
 - Risk: a cook-off is a late death spiral (raise the magazine's hit weights if munitions builds should feel riskier); rear hits are rare (~0.3 a battle, SPEC §16 Q13); canister as the main gun's only load is a gamble (§16 Q11); a revive leaves the hull at 30% treads among the besiegers (`revive.fraction`); does the split front armor read as a choice?

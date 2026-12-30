@@ -55,7 +55,7 @@ Settlements, roads, cars, and footbridges · Round craters, bridge edges, and pa
 The city: one district to a chunk, a boulevard down the lane, new buildings, rail lines · The city, second pass: planting, gravel and cross rails, gun cars on sidings, a boulevard bridge, explosive buildings · Bridges that fall in a city: the boulevard's river bridge, and a span fallen onto dry or frozen ground · Rail cuttings in the city: the boulevard and the streets over a line run below the street, a level crossing kept · The city's look, cleaned up · Low, open, and holed buildings let rounds by
 
 ## [3. Terrain: the buildings and the city under the light, street lamps, lit buildings](features/03-settlements-under-the-light.md)
-The buildings under the light · The city under the light · Street lamps · Lit buildings
+The buildings under the light · The city under the light · Street lamps · Which buildings are lit
 
 ## [3. Terrain: the rail line, hazards, mine rings](features/03-rail-and-hazards.md)
 Rail line (an armored train's track, station, and bridges) · Terrain hazards · Swept mines pulse a warning ring · The rail line and hazards under the light

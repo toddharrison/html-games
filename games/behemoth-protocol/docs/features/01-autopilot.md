@@ -51,7 +51,7 @@ The user (Dec 27, 2026): the scrambler switches the hull's surge and brake, left
 - **Limits:** the reaction time is the same every time and for every play style; the bot never anticipates a lock it sees being taken, and never steers to keep a scrambler out of its line or frame; it gives a scrambler no more priority than a radar.
 
 ## The autopilot and the fire keys
-`M3` · `uncommitted` · `playtest: n/a` · SPEC §4.3, §5.6
+`M3` · `593d43e` · `playtest: n/a` · SPEC §4.3, §5.6
 Since Dec 29, 2026 a weapon can be bound to a fire key (FEATURES §5 "Fire keys 1 to 3"). The autopilot fires a weapon on a key as it would fire it on the trigger it defaults to: key 1 is held while LMB would be for a main gun on it, RMB for a secondary (and for a weapon whose default is Auto), Space for a missile rack, and its aim and its waits (`laid`, `aimNeeds`, `onTrigger`, `bfrOnUs`) count the weapon as on that trigger (`botBinding`, src/input/demoBot.ts). A key the fire control doesn't offer, or one with the fire control destroyed, is already its default trigger (`firingBinding`). It is not taught to bind keys, and no stock fit binds one, so the bots' numbers on stock fits don't move. It no longer reads the auto groups (it checked a turret on Auto's group in `leftToAuto`). Test: `tests/sim/fireKeys.test.ts` "the autopilot" (a Gen 2 hull with the autocannon on key 1 plays step for step as the same hull with it on RMB, three seeds).
 
 ## Autopilot playtest

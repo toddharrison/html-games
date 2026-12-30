@@ -205,8 +205,8 @@ export function moveByStick(at: { x: number; y: number }, s: { x: number; y: num
   };
 }
 
-/** D-pad auto-group toggles, clockwise from up: 1–4 like the number keys. */
-export const AUTO_DIRS: readonly Button[] = ['up', 'right', 'down', 'left'];
+/** The D-pad's fire keys 1, 2, and 3, clockwise from up, held as the number keys are; left does nothing. */
+export const FIRE_KEY_DIRS: readonly Button[] = ['up', 'right', 'down'];
 
 /**
  * The nearest target in direction `dir` from `from`, for snapping a cursor between buttons. Targets

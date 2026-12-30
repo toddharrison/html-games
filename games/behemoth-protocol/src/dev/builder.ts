@@ -1,4 +1,7 @@
 import { ADDONS } from '../content/addons';
+import { fireKeysOf } from '../sim/behemoth';
+import { fittedChassis } from '../sim/depot';
+import { practiceBehemoth } from '../sim/practice';
 import { CORE_COMPONENTS } from '../sim/upgrades';
 import { MAP_EVENTS } from '../content/mapEvents';
 import { MODES, type BattleModeId } from '../content/modes';
@@ -6,7 +9,7 @@ import { TRAILER_MODULES } from '../content/trailer';
 import { TRAIN_CAR_IDS, TRAIN_CARS } from '../content/trainCars';
 import { ARMOR_KINDS, armorKindWord } from '../content/upgrades';
 import { gensOf } from '../content/weaponGens';
-import { SHELL_TYPES, WEAPONS, type Binding, type ShellType } from '../content/weapons';
+import { isFireKey, SHELL_TYPES, WEAPONS, type Binding, type ShellType } from '../content/weapons';
 import { ENDLESS_START_MAX, PARAM_DEFS, PARAM_GROUPS, PASSTHROUGH_KEYS, paramDef, paramValue, type ParamDef, type ParamGroup, type WidgetId } from '../params';
 import { gameStore } from '../save/store';
 import { button, h, select } from './dom';
@@ -16,6 +19,7 @@ import {
   BOLT_ONS,
   deckOf,
   encodePairs,
+  loadoutOf,
   loadReadout,
   MIX_UNITS,
   MODULE_IDS,
@@ -355,7 +359,7 @@ function startWidget(c: Ctx): HTMLElement {
 }
 
 /** A binding as the builder names it. */
-const BINDING_LABEL: Record<Binding, string> = { lmb: 'LMB', rmb: 'RMB', space: 'Space', auto: 'Auto' };
+const BINDING_LABEL: Record<Binding, string> = { lmb: 'LMB', rmb: 'RMB', space: 'Space', key1: 'Key 1', key2: 'Key 2', key3: 'Key 3', auto: 'Auto' };
 
 /** Add-ons, trailer and bays, a weapon, shell, and binding per slot, grades, mods, and the load they come to. */
 function loadoutWidget(c: Ctx): HTMLElement {
@@ -412,7 +416,9 @@ function loadoutWidget(c: Ctx): HTMLElement {
   });
 
   // What fires each weapon: the bindings it allows here, the one it has with none asked marked; a
-  // binding asked for but refused for want of a channel stays picked, saying what fires instead.
+  // binding asked for but refused for want of a channel stays picked, saying what fires instead, and a
+  // fire key the fitted fire control doesn't offer says it falls back.
+  const keys = fireKeysOf(fittedChassis(practiceBehemoth(loadoutOf(c.p))));
   const bindingCell = (r: (typeof rows)[number]) => {
     if (r.bindings.length === 0) return h('td', {});
     const s = select(
@@ -421,7 +427,12 @@ function loadoutWidget(c: Ctx): HTMLElement {
     );
     s.disabled = r.bindings.length === 1;
     s.addEventListener('change', () => write({ bindings: { ...current().bindings, [r.id]: s.value } }));
-    const refused = r.asked && r.asked !== r.binding ? h('span', { class: 'hint' }, ` no channel: on ${BINDING_LABEL[r.binding!]}`) : null;
+    const refused =
+      r.asked && r.asked !== r.binding
+        ? h('span', { class: 'hint' }, ` no channel: on ${BINDING_LABEL[r.binding!]}`)
+        : r.binding && isFireKey(r.binding) && !keys.includes(r.binding)
+          ? h('span', { class: 'hint' }, ' not on this fire control: fires on its default')
+          : null;
     return h('td', {}, s, refused);
   };
 

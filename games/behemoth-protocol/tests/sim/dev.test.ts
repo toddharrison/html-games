@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
 import { applyHit, damageComponent, IDLE_COMMAND } from '../../src/sim/behemoth';
 import { TRAILER_MODULES } from '../../src/content/trailer';
-import { devBfr, devBlast, devBreakWall, devChaser, devChaserSetup, devCondition, devDrones, devEmp, devExtract, devFire, devLasers, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSmoke, devSpawn, devSquall, devStrike, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
+import { devBfr, devBlast, devBreakWall, devChaser, devChaserSetup, devCondition, devEmp, devExtract, devFire, devLasers, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSmoke, devSpawn, devSquall, devStrike, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
 import { CHASER, CONDITION, FIRE } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
 import { MATERIALS } from '../../src/content/terrain';
@@ -16,13 +16,15 @@ import { spawnEnemy } from '../../src/sim/enemies';
 import { smoky } from '../../src/sim/fire';
 import { frameRight } from '../../src/sim/frame';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
+import { launchDrones } from '../../src/sim/drones';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 
 function world(): World {
   const w = createWorld(OPTS);
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 
@@ -200,40 +202,35 @@ describe('dev console: missiles and drones', () => {
     }
   });
 
-  it("launches a combat bay's drones with its key on; recall turns the key off and they go home", () => {
+  it("launches a combat bay's drones; with nothing left to do they come home by their own rules", () => {
     const w = createWorld({ ...OPTS, behemoth: newRun(1, 'class2', ['trailer'], {}, ['sentinelBay', 'hunterBay']).behemoth });
     w.encounter.off = true;
     w.enemies.length = 0;
     w.dev.frozen = true;
-    w.behemoth.autoEnabled.fill(false);
-    const sentinels = TRAILER_MODULES.sentinelBay.kind === 'sentinels' ? TRAILER_MODULES.sentinelBay.drones : 0;
+    hush(w, { drones: true });
+    const sentinel = TRAILER_MODULES.sentinelBay.kind === 'sentinels' ? TRAILER_MODULES.sentinelBay : null;
+    const sentinels = sentinel?.drones ?? 0;
     const hunters = TRAILER_MODULES.hunterBay.kind === 'hunters' ? TRAILER_MODULES.hunterBay.drones : 0;
-    expect(devDrones(w, 'sentinels', 'launch')).toBe(sentinels);
-    expect(w.behemoth.autoEnabled[1]).toBe(true);
+    expect(launchDrones(w, 'sentinels')).toBe(sentinels);
     // Hunters need something in reach.
-    expect(devDrones(w, 'hunters', 'launch')).toBe(0);
-    devDrones(w, 'hunters', 'recall');
+    expect(launchDrones(w, 'hunters')).toBe(0);
     const e = devSpawn(w, 'heavyTank', 'near')!;
     Object.assign(e, { x: w.behemoth.x + 100, y: w.behemoth.y + 60, hp: 1e6 });
-    run(w, 1 / 60);
-    expect(devDrones(w, 'hunters', 'launch')).toBe(hunters);
-    expect(w.behemoth.autoEnabled[2]).toBe(true);
+    expect(launchDrones(w, 'hunters')).toBe(hunters);
     run(w, 0.5);
     expect(w.drones).toHaveLength(sentinels + hunters);
-    devDrones(w, 'sentinels', 'recall');
-    devDrones(w, 'hunters', 'recall');
-    expect(w.behemoth.autoEnabled[1]).toBe(false);
-    expect(w.behemoth.autoEnabled[2]).toBe(false);
-    run(w, 4);
+    // There is no recall: the prey gone, the hunters come home, and the sentinels after their idle time.
+    devKillAll(w);
+    run(w, (sentinel?.idle ?? 0) + 4);
     expect(w.drones).toHaveLength(0);
     // No such bay: nothing.
-    expect(devDrones(world(), 'sentinels', 'launch')).toBe(0);
+    expect(launchDrones(world(), 'sentinels')).toBe(0);
   });
 
   it('reloads the BFR and lights it straight ahead; nothing without a cradle in tow', () => {
     const w = createWorld({ ...OPTS, behemoth: newRun(1, 'class2', ['trailer'], {}, ['bfrCradle']).behemoth });
     w.encounter.off = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     const h = w.behemoth.hardpoints.find((x) => x.weapon?.id === 'bfr')!;
     h.ammo = 0;
     expect(devBfr(w, 220)).toBe(true);
@@ -256,7 +253,7 @@ describe('dev console: the Monolith', () => {
   function pursuit(): World {
     const w = createWorld({ ...OPTS, objective: { mode: 'pursuit', strength: 'normal', monolith: { lead: 150 } } });
     w.encounter.off = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     return w;
   }
 
@@ -424,7 +421,7 @@ describe("dev console: a storm's squalls and lightning, for looking at the storm
   const storm = (condition: 'storm' | 'thunderstorm') => {
     const w = createWorld({ ...OPTS, condition });
     w.encounter.off = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     return w;
   };
   /** The squall each step for `seconds`, and the most it moved in one. */

@@ -11,6 +11,7 @@ import { applyObstacle } from '../../src/sim/collision';
 import { addonDef, applyAction, damageOf, openDepot, partKind, quote, tracksOf, type DepotState } from '../../src/sim/depot';
 import { newRun, restoreBehemoth, type RunState } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /**
  * The ram plow's upgrades (SPEC §5.6, §15 "Plow upgrades"): Harden for its integrity, and the
@@ -30,7 +31,7 @@ function atDepot(run: RunState, set: Partial<DepotState> = {}, salvage = 3000): 
 function battle(upgrades: Upgrades = NO_UPGRADES, addons: readonly 'ramPlow'[] = ['ramPlow']): World {
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 16, behemoth: newRun(11, 'class2', addons, {}, [], upgrades).behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

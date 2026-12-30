@@ -27,6 +27,7 @@ import { frameRight } from '../../src/sim/frame';
 import { Rng } from '../../src/sim/rng';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from '../sim/hush';
 
 /**
  * What the dark hid fades in (SPEC §11.5 "Night"; render/reveal.ts): by night a unit the sim shows
@@ -151,7 +152,7 @@ const isGlint = (name: string) => name.endsWith('glint');
 function world(condition?: ConditionId): World {
   const w = createWorld({ frameWidth: 324, fieldRows: 21, seed: 3, behemoth: newRun(3, 'class2').behemoth, ...(condition ? { condition } : {}) });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

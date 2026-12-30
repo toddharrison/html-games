@@ -8,6 +8,7 @@ import type { SimEvent } from '../../src/sim/events';
 import { wavePlacement, waveBudget, waveInterval } from '../../src/sim/lastStand';
 import { entryPoint } from '../../src/sim/spawner';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const TS = TERRAIN_GEN.tileSize;
@@ -33,7 +34,7 @@ function steps(w: World, n: number, log: SimEvent[] = []): SimEvent[] {
 function immobilized(seed = 1, opts: { waves?: boolean; autos?: boolean } = {}): World {
   const w = createWorld({ ...OPTS, seed });
   w.encounter.off = true;
-  if (opts.autos === false) w.behemoth.autoEnabled.fill(false);
+  if (opts.autos === false) hush(w);
   steps(w, 60);
   damageComponent(w.behemoth, 'treads', 1e6, w.events, 'none');
   steps(w, 1);

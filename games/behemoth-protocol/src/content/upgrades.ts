@@ -30,11 +30,13 @@ export interface GradeDef {
   /** Sensors: reveal radius and auto-weapon reach multipliers. */
   reveal?: number;
   reach?: number;
-  /** Fire control: extra channels, and the auto-fire spread multiplier. */
+  /** Fire control: extra channels, the auto-fire spread multiplier, and the fire keys it offers (`FIRE_KEYS`, in order). */
   channels?: number;
   spread?: number;
-  /** Magazine: cook-off damage multiplier. */
+  keys?: number;
+  /** Magazine: cook-off damage multiplier, and the rounds every weapon it feeds carries, a multiplier on the weapon's own (`fullLoad`). */
   cookOff?: number;
+  ammo?: number;
   /** Treads: mass capacity multiplier. */
   capacity?: number;
 }
@@ -49,12 +51,15 @@ export const GRADES: Record<CoreComponent, Record<UpgradeGen, GradeDef>> = {
     3: { mass: 6, hp: 1.5, reveal: 1.6, reach: 1.2, blurb: 'Nothing hides for long.' },
   },
   fireControl: {
-    2: { mass: 4, hp: 1.25, channels: 1, spread: 0.8, blurb: 'One more Auto channel, tighter auto fire.' },
-    3: { mass: 8, hp: 1.5, channels: 2, spread: 0.6, blurb: 'Two more Auto channels, much tighter fire.' },
+    // A fire key a grade (the user, Dec 29, 2026: "improving fire control gives additional keys for fire mapping. let's use 1, 2, and 3").
+    2: { mass: 4, hp: 1.25, channels: 1, spread: 0.8, keys: 1, blurb: 'Fire key 1, one more Auto channel, tighter auto fire.' },
+    3: { mass: 8, hp: 1.5, channels: 2, spread: 0.6, keys: 2, blurb: 'Fire keys 1 and 2, two more Auto channels, much tighter fire.' },
   },
   magazine: {
-    2: { mass: 8, hp: 1.5, cookOff: 0.7, blurb: 'Armored racks: tougher, and a softer cook-off.' },
-    3: { mass: 16, hp: 2, cookOff: 0.45, blurb: 'Compartmented: most of a cook-off is contained.' },
+    // More rounds for every weapon it feeds (the user, Dec 29, 2026: "improving magazines provides more ammo
+    // storage for all ammo-based components"; ×1.25 and ×1.5 are the director's, provisional, SPEC §16 Q109).
+    2: { mass: 8, hp: 1.5, cookOff: 0.7, ammo: 1.25, blurb: 'Armored racks: more rounds, tougher, a softer cook-off.' },
+    3: { mass: 16, hp: 2, cookOff: 0.45, ammo: 1.5, blurb: 'Compartmented: half again the rounds, most of a cook-off contained.' },
   },
   // The treads' grade is the running gear of every tread set: outboard pods get the same
   // multipliers on their own integrity and capacity (user's call, Nov 2026).
@@ -125,6 +130,8 @@ export interface TrackDef {
   blurb: string;
   /** Added to the stat's multiplier per level (+20% = 0.2); for `channel`, channels added per level; unused by `breaker` (it's on or off). */
   per: number;
+  /** Fire keys added per level (the Auto link's one, after the fire control's grade's). */
+  keys?: number;
   /** Tons per level. */
   mass: number;
   /** Levels it goes up to; missing = `DEPOT.maxModLevel`. */
@@ -142,8 +149,8 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   load: { name: 'Load', on: ['treads'], blurb: '+8% load capacity', per: 0.08, mass: 3 },
   // A third weapon on Auto without waiting for a better fire control to turn up: always on offer,
   // one level, and dear (user's call, Nov 2026: "upgradable to 3 autos, but be expensive"). It's
-  // on top of whatever the fire control's grade gives.
-  channel: { name: 'Auto link', on: ['fireControl'], blurb: '+1 Auto channel', per: 1, mass: 4, max: 1 },
+  // on top of whatever the fire control's grade gives, and a fire key after the grade's (Dec 29, 2026).
+  channel: { name: 'Auto link', on: ['fireControl'], blurb: '+1 Auto channel, +1 fire key', per: 1, keys: 1, mass: 4, max: 1 },
   // Teeth and a wedge on the ram plow (user's request, Nov 2026: "an upgrade to the plow that allows
   // the behemoth to crush rocks instead of being redirected left or right"). One level; it works
   // only while the blade holds, and each rock tile wears it (`OBSTACLE_CLASSES.rock`). Since Dec 22,

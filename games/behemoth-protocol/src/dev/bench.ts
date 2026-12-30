@@ -271,6 +271,11 @@ export interface BenchTally {
   lanes: number;
   beams: number;
   beamHits: number;
+  /** A train's laser cars (SPEC §T6), told from the towers by their lanes (`LaserLane.car`): lanes laid, beams fired, beams that hit the hull, and the damage their beams did to the hull or the trailer. */
+  carLanes: number;
+  carBeams: number;
+  carBeamHits: number;
+  carDamage: number;
   posts: number;
   walls: number;
   /** APCs, and the units set beside them. */
@@ -377,6 +382,10 @@ export function newTally(): BenchTally {
     lanes: 0,
     beams: 0,
     beamHits: 0,
+    carLanes: 0,
+    carBeams: 0,
+    carBeamHits: 0,
+    carDamage: 0,
     posts: 0,
     walls: 0,
     apc: {
@@ -488,13 +497,22 @@ export function tallyStep(w: World, t: BenchTally): void {
       const r = jw.fixedRounds.find((r) => !r.p.alive && r.p.x === ev.x && r.p.y === ev.y);
       fixedBurst = r ? { ...ev, kind: r.kind } : null;
     }
-    if (ev.type === 'laserLane') t.lanes++;
-    else if (ev.type === 'laserBeam') t.beams++;
+    // A laser car's lane is told from a tower's by its lane (`LaserLane.car`).
+    if (ev.type === 'laserLane' || ev.type === 'laserBeam') {
+      const car = lanes.some((l) => l.id === ev.id && l.car);
+      if (ev.type === 'laserLane') t[car ? 'carLanes' : 'lanes']++;
+      else t[car ? 'carBeams' : 'beams']++;
+    }
     else if (ev.type === 'enemyDestroyed' && jw.fixed.has(ev.id)) t.fixed[jw.fixed.get(ev.id)!.kind].killed++;
     if (ev.type === 'behemothHit' || ev.type === 'trailerHit') {
-      // A beam's hit lies on its lane; a round's where it came down, or in its burst.
-      const beam = lanes.some((l) => l.phase === 'beam' && laneDistance(l, ev.x, ev.y) < 0.5);
-      const kind = beam ? 'laserTower' : (jw.fixedRounds.find((r) => !r.p.alive && r.p.x === ev.x && r.p.y === ev.y)?.kind ?? (fixedBurst && Math.hypot(ev.x - fixedBurst.x, ev.y - fixedBurst.y) <= fixedBurst.radius + 1e-6 ? fixedBurst.kind : null));
+      // A beam's hit lies on its rake (strike point to end: a laser car's emitter end moves with it); a round's where it came down, or in its burst.
+      const on = lanes.find((l) => l.phase === 'beam' && laneDistance({ x0: l.sx, y0: l.sy, x1: l.x1, y1: l.y1 }, ev.x, ev.y) < 0.5);
+      if (on?.car) {
+        if (ev.type === 'behemothHit') t.carBeamHits++;
+        t.carDamage += ev.damage;
+      }
+      const beam = !!on && !on.car;
+      const kind = on?.car ? null : beam ? 'laserTower' : (jw.fixedRounds.find((r) => !r.p.alive && r.p.x === ev.x && r.p.y === ev.y)?.kind ?? (fixedBurst && Math.hypot(ev.x - fixedBurst.x, ev.y - fixedBurst.y) <= fixedBurst.radius + 1e-6 ? fixedBurst.kind : null));
       if (beam && ev.type === 'behemothHit') t.beamHits++;
       if (kind) {
         t.fixed[kind].hits++;
@@ -993,7 +1011,7 @@ export function fixedTallyReport(groups: readonly { name: string; tallies: reado
     }
     const sum = (k: Count) => g.tallies.reduce((t, r) => t + r[k], 0);
     const tower = g.tallies.map((r) => r.fixed.laserTower);
-    const towers = `lanes ${sum('lanes')}, beams ${sum('beams')}, on the hull ${sum('beamHits')}; posts ${sum('posts')}, towers at posts ${tower.reduce((t, k) => t + k.fielded - k.onWall, 0)}; walls ${sum('walls')}, with a tower ${tower.filter((k) => k.onWall > 0).length}`;
+    const towers = `lanes ${sum('lanes')}, beams ${sum('beams')}, on the hull ${sum('beamHits')}; posts ${sum('posts')}, towers at posts ${tower.reduce((t, k) => t + k.fielded - k.onWall, 0)}; walls ${sum('walls')}, with a tower ${tower.filter((k) => k.onWall > 0).length}; laser cars: lanes ${sum('carLanes')}, beams ${sum('carBeams')}, on the hull ${sum('carBeamHits')}, damage ${sum('carDamage')}`;
     lines.push(`${pad(g.name, width)}${pad('', 19)}${towers}`);
   }
   return lines.join('\n');

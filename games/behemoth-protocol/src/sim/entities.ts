@@ -370,10 +370,11 @@ export interface Barrage {
  * from the emitter (x0, y0) through the strike point (sx, sy), where the beam touches down, half the
  * rake short of where the hull will be when the rake crosses it, to the end of the rake (x1, y1). First the harmless targeting laser (`aim`); then the beam
  * (`beam`) touches down at the strike point and rakes outward to the end, hitting what it crosses
- * within `half` of the line.
+ * within `half` of the line. A train's laser car lays them too (SPEC §T6, `car`): its emitter moves
+ * with the car, so (x0, y0) follows it; the rest of the lane stays fixed.
  */
 export interface LaserLane {
-  /** The tower's `Enemy.id`. */
+  /** The tower's (or the laser car's) `Enemy.id`. */
   id: number;
   x0: number;
   y0: number;
@@ -398,6 +399,12 @@ export interface LaserLane {
   tile: number;
   /** Raked out or dropped (the tower destroyed or stunned, or the battle over): gone next step. */
   done?: true;
+  /**
+   * Laid by a train's laser car (SPEC §T6): drawn at the car's scale (render/views/laserLanes.ts),
+   * its emitter end following the car, and dropped with no beam if the car leaves the frame, is
+   * abandoned, or goes into a tunnel; never `left` to fire on its own.
+   */
+  car?: true;
   /**
    * Its tower, once the frame has left it behind and it is cleared off the field with this lane laid
    * (SPEC §7.11: a lane once laid is fired): the lane is stepped through it from then on (`stepLeftLanes`).
@@ -525,8 +532,7 @@ export interface Drone {
   cooldown?: number;
   /** Sentinels: seconds out with nothing to shoot. */
   idle?: number;
-  /** Hunters: bursts left in its magazine, and the unit it's after. */
-  bursts?: number;
+  /** Hunters: the unit it's after. */
   targetId?: number | null;
 }
 

@@ -22,6 +22,7 @@ import { objectiveNode } from '../../src/sim/sectorMap';
 import { RUN_SAVE_VERSION } from '../../src/save/runSave';
 import type { Enemy } from '../../src/sim/entities';
 import { createWorld, START_X, stepWorld, threatBehind, type World, type WorldOptions } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const TS = TERRAIN_GEN.tileSize;
@@ -43,7 +44,7 @@ function pursuit({ hull = 'class2', addons = [], monolith, open = 1600, mobile, 
   const w = createWorld({ ...OPTS, behemoth: newRun(1, hull, addons).behemoth, objective: { mode: 'pursuit', strength: 'normal', monolith: { battery: 0, bays: 0, rocket: 0, ...monolith }, ...(mobile === false ? { mobile } : {}) }, ...opts });
   w.encounter.posts = [];
   w.encounter.alert.next = 1e9;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   if (open > 0) lay(w, 'ground', -200, open);
   return w;
 }
@@ -489,7 +490,7 @@ describe('the mobile command post in a Pursuit (Dec 22)', () => {
       });
     }
     // The run save is untouched: nothing new is drawn or kept.
-    expect(RUN_SAVE_VERSION).toBe(18);
+    expect(RUN_SAVE_VERSION).toBe(19);
   });
 
   it('waits where the static post would stand, behind the same garrison, known from the start, and is parked when the frame reaches it', () => {
@@ -700,7 +701,7 @@ describe('the frame', () => {
     const alone = createWorld({ ...OPTS, behemoth: newRun(1).behemoth });
     alone.encounter.posts = [];
     alone.encounter.alert.next = 1e9;
-    alone.behemoth.autoEnabled.fill(false);
+    hush(alone);
     lay(alone, 'ground', -200, 1600);
     for (let i = 0; i < 60 * 6; i++) {
       run(chased, 1 / 60, { throttle: 1 });

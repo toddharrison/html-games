@@ -392,6 +392,8 @@ export const TRAIN_ART = {
   caboose: { w: 40, h: 20 },
   /** A shield car's arm and plate (`ENEMIES.trainShieldCar.shield`: reach 22, width 46), drawn as its turret. */
   shieldArm: { w: 29, h: 48, pivotX: 4 },
+  /** A laser car's emitter, lens to +x from `pivotX`: the lens is the beam's muzzle (`WEAPONS.carLaser.muzzle`, `w - pivotX`). */
+  laserEmitter: { w: 19, h: 10, pivotX: 6 },
   /** An engine's flame projectors (`ENEMIES.trainEngine.turrets`). */
   flamer: { w: 10, h: 7, pivotX: 3 },
   /** A sandbagged nest for a squad on a car's roof: square, this many pixels a side. */
@@ -781,6 +783,7 @@ export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
     ],
   },
   trainMissileCar: { body: 'train_missile', turret: { key: 'train_rack', pivotX: TRAIN_ART.rack.pivotX, w: TRAIN_ART.rack.w }, wreck: null, hulk: 'train_missile_hulk' },
+  trainLaserCar: { body: 'train_laser', turret: { key: 'train_laser_emitter', pivotX: TRAIN_ART.laserEmitter.pivotX, w: TRAIN_ART.laserEmitter.w }, wreck: null, hulk: 'train_laser_hulk' },
   trainTroopCar: { body: 'train_troop', turret: null, wreck: null, hulk: 'train_troop_hulk' },
   trainMineCar: { body: 'train_mines', turret: null, wreck: null, hulk: 'train_mines_hulk' },
   trainAmmoCar: { body: 'train_ammo', turret: null, wreck: null, hulk: 'train_ammo_hulk' },

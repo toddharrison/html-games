@@ -9,13 +9,14 @@ import type { Enemy } from '../../src/sim/entities';
 import { SIM_DT } from '../../src/sim/loop';
 import { missileLockTarget, spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 
 function world(): World {
   const w = createWorld(OPTS);
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 
@@ -131,7 +132,7 @@ describe('concealment', () => {
   it('autos ignore hidden units and missiles cannot lock on to them', () => {
     const w = world();
     const b = w.behemoth;
-    b.autoEnabled[0] = true; // AP guns
+    hush(w, { weapons: ['apGuns'] });
     // Hidden squad: in forest, inside AP reach but outside a shrunken reveal radius.
     b.sensors.hp = 0;
     const spot = forestSpot(w, 60);

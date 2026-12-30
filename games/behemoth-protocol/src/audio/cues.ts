@@ -181,6 +181,8 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   towerGuns: { sound: 'autocannon', size: 0.4 },
   // A heavy laser tower fires no rounds (its beam is the `laserBeam` cue); this is what it would sound like.
   towerLaser: { sound: 'laserBeam', size: 1 },
+  // A train's laser car: the tower's beam, the same (its rake's seconds size the cue).
+  carLaser: { sound: 'laserBeam', size: 1 },
   hoverGun: { sound: 'autocannon', size: 0.3 },
   truckGun: { sound: 'autocannon', size: 0.35 },
   // Big guns well off: a deep boom per gun, the volley rippling along the battery.

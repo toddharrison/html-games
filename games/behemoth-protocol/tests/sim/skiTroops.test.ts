@@ -9,6 +9,7 @@ import { encounterMix } from '../../src/sim/encounter';
 import type { SimEvent } from '../../src/sim/events';
 import { evasionSpread, trackable } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const DEF = ENEMIES.skiTroops;
 
@@ -129,7 +130,7 @@ describe('ski troops', () => {
     let crushed = 0;
     for (let seed = 1; seed <= 8; seed++) {
       const w = world(seed);
-      w.behemoth.autoEnabled.fill(false);
+      hush(w);
       const b = w.behemoth;
       const e = spawnEnemy(w, 'skiTroops', b.x + 140, b.y + (seed % 2 ? 60 : -60));
       for (const ev of steps(w, 60 * 20)) if (ev.type === 'enemyDestroyed' && ev.cause === 'crushed') crushed++;

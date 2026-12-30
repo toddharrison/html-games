@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ADDONS } from '../../src/content/addons';
 import { ARMOR_ARCS, CHASSIS, type ChassisId } from '../../src/content/chassis';
-import { moduleLoads, moduleMagazines } from '../../src/content/trailer';
+import { moduleLoads } from '../../src/content/trailer';
 import { demoCommand } from '../../src/input/demoBot';
 import type { BehemothState } from '../../src/sim/behemoth';
 import { endlessWorldOptions } from '../../src/sim/endless';
@@ -66,7 +66,7 @@ describe('repaired and rearmed', () => {
     }
     // What the fit holds, on the hulls that take it.
     expect(worn('dreadnought').behemoth.hardpoints.filter((h) => h.ammo !== null).length).toBeGreaterThan(0);
-    expect(worn('dreadnought').behemoth.trailer?.bays.map((bay) => [bay?.module, bay?.loads, bay?.magazines])).toEqual([['ammoBunker', 0, undefined], ['droneBay', 0, undefined], ['hunterBay', 0, 0], ['missilePod', null, undefined]]);
+    expect(worn('dreadnought').behemoth.trailer?.bays.map((bay) => [bay?.module, bay?.loads])).toEqual([['ammoBunker', 0], ['droneBay', 0], ['hunterBay', 0], ['missilePod', null]]);
     expect(worn('carrier').behemoth.deck?.map((bay) => bay?.module)).toEqual(['droneBay', 'hunterBay', 'sentinelBay']);
     expect(worn('strider').behemoth.deck?.map((bay) => bay?.module)).toEqual(['droneBay']);
     expect(worn('strider').behemoth.drive?.length).toBe(3);
@@ -109,13 +109,12 @@ describe('repaired and rearmed', () => {
       const b = w.behemoth;
       for (const p of parts(b)) expect(p.hp).toBe(p.max);
       expect(parts(b).every((p) => p.max > 0)).toBe(true);
-      // Racks, bunkers, drones, and a hunter bay's store: what a new machine of this fit has.
+      // Racks, bunkers, and drones: what a new machine of this fit has.
       const fresh = restoreBehemoth(practiceBehemoth(full(hull)), b.x, b.y);
       expect(b.hardpoints.map((h) => [h.slot.id, h.weapon?.id ?? null, h.ammo, h.binding, h.shell])).toEqual(fresh.hardpoints.map((h) => [h.slot.id, h.weapon?.id ?? null, h.ammo, h.binding, h.shell]));
       for (const bay of [...(b.trailer?.bays ?? []), ...b.deck]) {
         if (!bay) continue;
         if (moduleLoads(bay.def) !== null) expect(bay.loads, bay.def.id).toBe(moduleLoads(bay.def));
-        if (moduleMagazines(bay.def) !== null) expect(bay.magazines, bay.def.id).toBe(moduleMagazines(bay.def));
       }
       expect(b.addons.map((a) => a.def.id)).toEqual(s.behemoth.addons.map((a) => a.id));
       expect(b.upgrades).toEqual({ grades: s.behemoth.grades, mods: s.behemoth.mods });

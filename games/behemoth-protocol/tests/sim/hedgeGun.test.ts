@@ -12,6 +12,7 @@ import { angleDiff } from '../../src/sim/math';
 import { completeBattle, newRun, type RunState } from '../../src/sim/run';
 import { hedgeSpot, mobileMix } from '../../src/sim/spawner';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const DEF = ENEMIES.hedgeGun;
@@ -19,7 +20,7 @@ const DEF = ENEMIES.hedgeGun;
 function world(sighted: RunState['sighted'] = []): World {
   const w = createWorld({ ...OPTS, sighted });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   paint(w, 'ground');
   return w;
 }

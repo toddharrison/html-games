@@ -11,7 +11,7 @@ import { put, toQuery } from '../../src/dev/scenario';
 const OPTS = { seed: 4, frameWidth: 324, fieldRows: 36 };
 
 /** A player leaning on everything: braking, hard right, both triggers, aiming behind. */
-const PLAYER: PlayerCommand = { ...IDLE_COMMAND, throttle: -1, steer: 1, aimX: 0, aimY: 0, fireMain: true, fireSecondary: true, fireMissile: true, toggleAuto: 2, selfDestruct: true, jettison: true };
+const PLAYER: PlayerCommand = { ...IDLE_COMMAND, throttle: -1, steer: 1, aimX: 0, aimY: 0, fireMain: true, fireSecondary: true, fireMissile: true, fireKey1: true, fireKey2: true, fireKey3: true, selfDestruct: true, jettison: true };
 
 afterEach(() => {
   startBot(null, 1);

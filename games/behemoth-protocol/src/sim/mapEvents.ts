@@ -4,8 +4,7 @@ import { MAP_EVENTS, type EventEffect, type EventNeed, type EventOption, type Ev
 import { moduleLoads, TRAILER_MODULES } from '../content/trailer';
 import { DEPOT, EVENTS } from '../content/tuning';
 import { trackMax, TRACKS } from '../content/upgrades';
-import { weaponAt } from '../content/weaponGens';
-import { coreMax, fittedChassis, modRoom, ownDrive, raiseMod, setDriveHp } from './depot';
+import { coreMax, fittedChassis, fullAmmo, modRoom, ownDrive, raiseMod, setDriveHp } from './depot';
 import { Rng, hashSeed } from './rng';
 import { salvageGain, salvageScale, type BehemothSnapshot, type RunState } from './run';
 import { salvageWorth } from './salvage';
@@ -70,13 +69,13 @@ export function partShare(s: BehemothSnapshot, part: EventPart): number {
   return max > 0 ? Math.max(0, Math.min(1, hp / max)) : 1;
 }
 
-/** Share of a full load (a weapon's at its generation) the munitions weapons and ammo bunkers (on the trailer or in a deck bay) hold; null when the Behemoth carries none. */
+/** Share of a full load (`fullAmmo`) the munitions weapons and ammo bunkers (on the trailer or in a deck bay) hold; null when the Behemoth carries none. */
 export function munitionsShare(s: BehemothSnapshot): number | null {
   let have = 0;
   let full = 0;
   for (const h of s.hardpoints) {
-    const cap = h.weapon ? weaponAt(h.weapon, h.gen).ammo : undefined;
-    if (cap === undefined || h.ammo === null) continue;
+    const cap = fullAmmo(s, h.slot);
+    if (cap === null || h.ammo === null) continue;
     have += h.ammo;
     full += cap;
   }
@@ -231,11 +230,11 @@ export function changePart(s: BehemothSnapshot, part: EventPart, share: number):
   }
 }
 
-/** Every munitions weapon (to its rounds at its generation) and ammo bunker (on the trailer or in a deck bay) full; drones aren't ammo. */
+/** Every munitions weapon (to its full load, `fullAmmo`) and ammo bunker (on the trailer or in a deck bay) full; drones aren't ammo. */
 export function rearmAll(s: BehemothSnapshot): void {
   for (const h of s.hardpoints) {
-    const full = h.weapon ? weaponAt(h.weapon, h.gen).ammo : undefined;
-    if (full !== undefined && h.ammo !== null) h.ammo = full;
+    const full = fullAmmo(s, h.slot);
+    if (full !== null && h.ammo !== null) h.ammo = full;
   }
   for (const bay of [...(s.trailer?.bays ?? []), ...(s.deck ?? [])]) {
     const def = bay && TRAILER_MODULES[bay.module];

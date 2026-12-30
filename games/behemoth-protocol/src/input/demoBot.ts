@@ -1,8 +1,8 @@
 import { BOT_STYLES, DEFAULT_BOT_STYLE, type BotFighting, type BotStyleId } from '../content/botStyles';
 import type { ArmorArc } from '../content/chassis';
 import { SCRAMBLER, TERRAIN_GEN } from '../content/tuning';
-import type { WeaponDef } from '../content/weapons';
-import { autoGroupFor, autoReach, baySites, firingBinding, hitched, hullToWorld, hullWidth, IDLE_COMMAND, mountPosition, mountWorldAngle, ringOf, ringOnAuto, turretTraverseScale, type BehemothState, type HardpointState, type PlayerCommand } from '../sim/behemoth';
+import { isFireKey, type Binding, type FireKey, type WeaponDef } from '../content/weapons';
+import { autoReach, baySites, defaultBindingFor, firingBinding, hitched, hullToWorld, hullWidth, IDLE_COMMAND, mountPosition, mountWorldAngle, ringOf, ringOnAuto, turretTraverseScale, type BehemothState, type HardpointState, type PlayerCommand } from '../sim/behemoth';
 import { aloft, onHull, type Enemy } from '../sim/entities';
 import { frameRight } from '../sim/frame';
 import { angleDiff } from '../sim/math';
@@ -182,16 +182,38 @@ export function botCommand(w: World, style: BotStyleId): PlayerCommand {
   const size = target ? target.def.radius : TERRAIN_GEN.tileSize / 2;
   // Answering the switch: the opposite surge or brake and steer, so the hull does what it means.
   const flip = answered(w);
+  const fire = {
+    lmb: (target !== null || plan.clear !== null) && laid(b, 'lmb', aim, size),
+    rmb: fireSecondary && laid(b, 'rmb', aim, size),
+    space: target !== null && (target.objective || unitThreat(target) >= BOT.missileThreat) && !bfrOnUs(b, aim),
+  };
+  // A fire key is held while the trigger any weapon on it defaults to would be.
+  const onKey = (key: FireKey) => b.hardpoints.some((h) => h.weapon && firingBinding(b, h) === key && fire[botBinding(b, h) as keyof typeof fire]);
   return {
     ...IDLE_COMMAND,
     throttle: flip ? ((0 - throttle) as typeof throttle) : throttle,
     steer: flip ? ((0 - steer) as typeof steer) : steer,
     aimX: aim.x,
     aimY: aim.y,
-    fireMain: (target !== null || plan.clear !== null) && laid(b, 'lmb', aim, size),
-    fireSecondary: fireSecondary && laid(b, 'rmb', aim, size),
-    fireMissile: target !== null && (target.objective || unitThreat(target) >= BOT.missileThreat) && !bfrOnUs(b, aim),
+    fireMain: fire.lmb,
+    fireSecondary: fire.rmb,
+    fireMissile: fire.space,
+    fireKey1: onKey('key1'),
+    fireKey2: onKey('key2'),
+    fireKey3: onKey('key3'),
   };
+}
+
+/**
+ * What the bot takes a mount to be fired by: what fires it (`firingBinding`), except that a weapon on
+ * a fire key is fired as on the trigger it defaults to, and one whose default is Auto as on RMB. The
+ * bot never binds a key itself, so on a stock fit this is what fires it.
+ */
+function botBinding(b: BehemothState, h: HardpointState): Binding {
+  const binding = firingBinding(b, h);
+  if (!h.weapon || !isFireKey(binding)) return binding;
+  const own = defaultBindingFor(h.weapon, h.slot);
+  return own === 'auto' ? 'rmb' : own;
 }
 
 /**
@@ -251,7 +273,7 @@ export function answering(w: World): boolean {
 function laid(b: BehemothState, trigger: 'lmb' | 'rmb', aim: { x: number; y: number }, radius: number): boolean {
   for (const h of b.hardpoints) {
     const ring = ringOf(b, h);
-    if (!ring || !armed(h) || firingBinding(b, h) !== trigger) continue;
+    if (!ring || !armed(h) || botBinding(b, h) !== trigger) continue;
     const kind = h.weapon.projectile.kind;
     if (kind === 'missile' || kind === 'pulse' || kind === 'intercept') continue;
     // A ring whose main slot is gone is stuck where it is: waiting for it would silence the trigger's other guns.
@@ -273,7 +295,7 @@ function bfrOnUs(b: BehemothState, aim: { x: number; y: number }): boolean {
   if (!t) return false;
   for (const h of b.hardpoints) {
     const spec = h.weapon?.projectile;
-    if (spec?.kind !== 'shell' || !spec.hitsOwn || h.integrity.hp <= 0 || h.ammo === 0 || h.ignition || firingBinding(b, h) !== 'space') continue;
+    if (spec?.kind !== 'shell' || !spec.hitsOwn || h.integrity.hp <= 0 || h.ammo === 0 || h.ignition || botBinding(b, h) !== 'space') continue;
     const p = mountPosition(b, h);
     const d = Math.hypot(aim.x - p.x, aim.y - p.y);
     const k = Math.min(Math.max(d, spec.minRange), spec.maxRange) / Math.max(1e-6, d);
@@ -365,7 +387,7 @@ function shoots(h: HardpointState): boolean {
 
 /** A working gun the cursor fires (a trigger, not Auto). */
 function onTrigger(b: BehemothState, h: HardpointState): h is HardpointState & { weapon: WeaponDef } {
-  return armed(h) && firingBinding(b, h) !== 'auto';
+  return armed(h) && botBinding(b, h) !== 'auto';
 }
 
 /** How far a gun's rounds reach; 0 for what isn't aimed at a point (missiles home, a pulse goes all round, point defense). */
@@ -388,7 +410,7 @@ function inArc(b: BehemothState, h: HardpointState, a: number): boolean {
 }
 
 /**
- * Whether a turret on Auto fights `e` (SPEC §5.5 "The Dreadnought"): one switched on, its gun working
+ * Whether a turret on Auto fights `e` (SPEC §5.5 "The Dreadnought"): one whose gun is working
  * and in reach, has its pivot nearer `e` than every turret the cursor aims does.
  */
 function leftToAuto(b: BehemothState, e: Enemy): boolean {
@@ -400,7 +422,7 @@ function leftToAuto(b: BehemothState, e: Enemy): boolean {
     const p = hullToWorld(b, t.def.pivot);
     const d = Math.hypot(e.x - p.x, e.y - p.y);
     if (!ringOnAuto(b, t)) cursor = Math.min(cursor, d);
-    else if (b.autoEnabled[autoGroupFor(b, main) - 1] && d - e.def.radius <= gunReach(main.weapon) * autoReach(b)) auto = Math.min(auto, d);
+    else if (d - e.def.radius <= gunReach(main.weapon) * autoReach(b)) auto = Math.min(auto, d);
   }
   return auto < cursor;
 }
@@ -546,7 +568,7 @@ const NO_NEEDS = { instant: false, led: false, due: false };
 function aimNeeds(b: BehemothState, trigger: 'lmb' | 'rmb'): { instant: boolean; led: boolean; due: boolean } {
   const needs = { ...NO_NEEDS };
   for (const h of b.hardpoints) {
-    if (!h.weapon || h.integrity.hp <= 0 || h.ammo === 0 || firingBinding(b, h) !== trigger) continue;
+    if (!h.weapon || h.integrity.hp <= 0 || h.ammo === 0 || botBinding(b, h) !== trigger) continue;
     const spec = h.weapon.projectile;
     // Point defense and the EMP aren't aimed with the cursor; a missile homes.
     if (spec.kind === 'intercept' || spec.kind === 'pulse' || spec.kind === 'missile') continue;

@@ -2,7 +2,6 @@ import { enemyGenOf, enemyWeaponAt } from '../content/enemyGens';
 import { DEGRADE, ENEMY, EVASION, FIRE_CONTROL, LAY_DEG_PER_SEC, RIPPLE_GAP } from '../content/tuning';
 import { WEAPONS, type BeamSpec, type InterceptSpec, type MissileSpec, type PulseSpec, type RoundSpec, type ShellSpec, type WeaponDef } from '../content/weapons';
 import {
-  autoGroupFor,
   autoReach,
   degraded,
   fireControlSpread,
@@ -21,6 +20,7 @@ import {
   type BehemothState,
   type HardpointState,
   type PlayerCommand,
+  TRIGGERS,
   type Trigger,
   type TurretState,
 } from './behemoth';
@@ -146,9 +146,6 @@ export function missileLockTarget(w: World, x: number, y: number, radius: number
 
 export function stepWeapons(w: World, cmd: PlayerCommand, dt: number): void {
   const b = w.behemoth;
-  if (cmd.toggleAuto !== null && cmd.toggleAuto >= 1 && cmd.toggleAuto <= 4) {
-    b.autoEnabled[cmd.toggleAuto - 1] = !b.autoEnabled[cmd.toggleAuto - 1];
-  }
   stepPower(b, dt);
   for (const r of Object.values(b.ripple)) r.gap = Math.max(0, r.gap - dt);
   // Weapons keep firing while Immobilized (the last stand) but go dead once the reactor is going.
@@ -185,7 +182,6 @@ export function stepWeapons(w: World, cmd: PlayerCommand, dt: number): void {
     const binding = firingBinding(b, h);
     const spec = weapon.projectile;
     if (binding === 'auto') {
-      if (!b.autoEnabled[autoGroupFor(b, h) - 1]) continue;
       const ring = h.slot.ring !== undefined ? rings.get(h.slot.ring) : undefined;
       if (ring) stepRingGun(w, h, weapon, ring, dt);
       else if (spec.kind === 'intercept') stepPointDefense(w, h, weapon, spec, dt);
@@ -209,10 +205,22 @@ export function stepWeapons(w: World, cmd: PlayerCommand, dt: number): void {
   }
 }
 
-const TRIGGERS: readonly Trigger[] = ['lmb', 'rmb', 'space'];
-
+/** Whether the command holds a trigger. */
 function held(cmd: PlayerCommand, trigger: Trigger): boolean {
-  return trigger === 'lmb' ? cmd.fireMain : trigger === 'rmb' ? cmd.fireSecondary : cmd.fireMissile;
+  switch (trigger) {
+    case 'lmb':
+      return cmd.fireMain;
+    case 'rmb':
+      return cmd.fireSecondary;
+    case 'space':
+      return cmd.fireMissile;
+    case 'key1':
+      return cmd.fireKey1;
+    case 'key2':
+      return cmd.fireKey2;
+    case 'key3':
+      return cmd.fireKey3;
+  }
 }
 
 /**
@@ -608,16 +616,15 @@ interface RingAim {
 /**
  * Turn a ring on Auto (SPEC §5.5 "The Dreadnought") at its own rate: to the target its main gun
  * would engage as an auto gun (`autoGunTarget`: in reach, in line of fire, not hidden, reach
- * shrunk by sensor damage), leading it. With nothing to shoot, its group toggled off, or the
- * weapons dead, back to face its own end of the hull.
+ * shrunk by sensor damage), leading it. With nothing to shoot, or the weapons dead, back to face
+ * its own end of the hull.
  */
 function aimRing(w: World, t: TurretState, armed: boolean, dt: number): RingAim {
   const b = w.behemoth;
   const main = b.hardpoints.find((h) => h.slot.id === t.def.slot)!;
   const weapon = main.weapon!;
   const spec = weapon.projectile;
-  const on = armed && b.autoEnabled[autoGroupFor(b, main) - 1];
-  const target = on && spec.kind !== 'intercept' && spec.kind !== 'pulse' ? autoGunTarget(w, main, spec) : null;
+  const target = armed && spec.kind !== 'intercept' && spec.kind !== 'pulse' ? autoGunTarget(w, main, spec) : null;
   if (!target) {
     turnRing(b, t, ringRest(t), dt);
     return { target: null, x: 0, y: 0, bears: false };

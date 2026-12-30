@@ -18,8 +18,8 @@ import { bootTextures, hashOf } from './boot';
 // The boot's painters and the pilot are Phaser code; nothing here draws.
 vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
 
-/** The boot's textures (and their copies for the screens outside the battle): 828 of them, with 1221 frames counting each one's `__BASE`. */
-const BOOT = '9f38aac9';
+/** The boot's textures (and their copies for the screens outside the battle): 834 of them, with 1227 frames counting each one's `__BASE` (828 and 1221, '9f38aac9', before the laser car's three pictures, Dec 29, 2026). */
+const BOOT = 'ad301193';
 
 /** Both terrain sheets of every biome and look. */
 const SHEETS: Record<string, string> = {
@@ -68,7 +68,7 @@ describe('the boot and the terrain sheets, laid out as before', { timeout: 60_00
   it('every boot texture has the key, size, frames, and rectangles it had', () => {
     const boot = [...made.values()].filter((tex) => !sheet(tex.key));
     const lines = boot.flatMap(layout);
-    expect([boot.length, lines.length - boot.length]).toEqual([828, 1221]);
+    expect([boot.length, lines.length - boot.length]).toEqual([834, 1227]);
     expect(hashOf(lines.sort().join('\n'))).toBe(BOOT);
   });
 

@@ -106,7 +106,7 @@ export function drawWeapon(pen: Pen, weapon: WeaponDef, b: Box, level: Level, ti
 }
 
 /**
- * A trailer module in its bay (front to the right); returns the bay's shape. `left`: the share of its rounds or magazines
+ * A trailer module in its bay (front to the right); returns the bay's shape. `left`: the share of its rounds
  * still aboard; `drones`: drones in the bay, for a drone bay.
  */
 export function drawModule(pen: Pen, def: ModuleDef, b: Box, level: Level, left: number, drones: number, time: number): Mask {
@@ -190,12 +190,25 @@ export function drawModule(pen: Pen, def: ModuleDef, b: Box, level: Level, left:
       pen.rect(mx, y + h - 7, 1, 4, t.mid);
       break;
     case 'hunters': {
-      // Hunters: a gun ahead of each drone, and the magazine store, a round per two magazines left.
-      deck(PAL.enemy, (cx) => pen.rect(cx + 2, y + 7, 3, 1, t.line));
-      pen.rect(x + 2, y + h - 6, w - 4, 4, t.fill);
-      const full = Math.ceil(def.magazines / 2);
-      const shown = Math.ceil((left * def.magazines) / 2);
-      for (let i = 0; i < full; i++) pen.rect(x + 3 + i * 3, y + h - 5, 2, 2, i < shown ? t.line : t.mid);
+      // Hunters: a launch deck with every drone the bay flies parked on it, three to a row (the last
+      // row's in the middle), each small with its gun ahead; a lost one leaves a dim pad.
+      pen.rect(x + 2, y + 3, w - 4, 1, t.mid);
+      const rows = Math.ceil(def.drones / 3);
+      for (let i = 0; i < def.drones; i++) {
+        const row = Math.floor(i / 3);
+        const inRow = row < rows - 1 ? 3 : def.drones - row * 3;
+        // Five apart in a full row, six in a short one (whole pixels either way).
+        const cx = mx + ((i % 3) - (inRow - 1) / 2) * (inRow === 3 ? 5 : 6);
+        const ry = y + 5 + row * 4;
+        if (i >= drones) {
+          pen.rect(cx - 2, ry + 1, 4, 1, t.mid);
+          continue;
+        }
+        pen.rect(cx - 2, ry, 4, 1, t.line);
+        pen.rect(cx - 1, ry + 1, 3, 1, t.line);
+        pen.rect(cx, ry + 1, 1, 1, PAL.enemy);
+        pen.rect(cx + 2, ry + 1, 1, 1, t.line);
+      }
       break;
     }
   }

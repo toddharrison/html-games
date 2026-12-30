@@ -9,12 +9,13 @@ import { SIM_DT } from '../../src/sim/loop';
 import { angleDiff } from '../../src/sim/math';
 import { newRun, restoreBehemoth, type RunState } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** A quiet battle (no spawns, autos off) with these mounts fitted. */
 function battle(addons: Parameters<typeof newRun>[2], extra: Parameters<typeof newRun>[3]): World {
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 16, behemoth: newRun(1, 'class2', addons, extra).behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

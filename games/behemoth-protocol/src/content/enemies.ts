@@ -55,6 +55,7 @@ export type EnemyId =
   | 'trainHowitzerCar'
   | 'trainRocketCar'
   | 'trainMissileCar'
+  | 'trainLaserCar'
   | 'trainTroopCar'
   | 'trainMineCar'
   | 'trainAmmoCar'
@@ -421,6 +422,11 @@ export interface CommandDef {
  * off screen, since the lane across the screen is the warning. It is never drawn from a mix: a post
  * buys one at its weight in the battle's mix (a chance, as the mobile radar's), and it is put down
  * once the hull is within its reach.
+ *
+ * A train's laser car (SPEC §T6, `trainLaserCar`) carries the same block at a car's scale, and keeps
+ * the train's rules: it lays and fires only from inside the frame, holds its fire abandoned or in a
+ * tunnel, and a lane it laid goes with no beam if the car leaves the frame, is stunned, abandoned,
+ * or destroyed first. Its beam comes from the car where the car is (`sim/laser.ts`).
  */
 export interface LaserDef {
   beam: number;
@@ -1982,6 +1988,27 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
       { weapon: 'emplacementGun', pivot: { x: 12, y: 0 }, turretDegPerSec: 40, fireRange: 270, aimTime: 0.9, target: 'behemoth' },
       { weapon: 'trainAutocannon', pivot: { x: -12, y: 0 }, turretDegPerSec: 150, fireRange: 220, aimTime: 0.5, target: 'behemoth' },
     ],
+  },
+  trainLaserCar: {
+    // A beam turret on a flatcar (§T6, Dec 29, 2026): the heavy laser tower's weapon at a car's
+    // scale (`laser`, sim/laser.ts). It lays a harmless targeting laser through where the hull will
+    // be, and 2 s later its beam strikes the ground and rakes outward along the lane. Only from
+    // inside the frame, as every car but the railway gun.
+    ...trainVehicle(),
+    id: 'trainLaserCar',
+    name: 'Laser car',
+    // As thin as the howitzer car.
+    hp: 130,
+    turretDegPerSec: 45,
+    weapon: 'carLaser',
+    fireRange: 300,
+    // The targeting laser's warning before the beam: the tower's 2 s (the director, Dec 29, 2026: at
+    // 1.5 s a lane from a car beside the hull could not be got out of).
+    aimTime: 2,
+    salvage: 20,
+    // The rake: 150 out from the strike point in half a second (the tower's pace, 300 a second, over
+    // half its run); its lane 8 wide, narrower than the tower's 10 and a fifth of a Class II's 40.
+    laser: { beam: 0.5, rake: 150, half: 4 },
   },
   trainMissileCar: {
     // A rack of the missile launcher's homing missiles, fired in pairs (§T6).

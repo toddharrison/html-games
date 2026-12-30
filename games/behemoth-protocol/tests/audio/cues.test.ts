@@ -40,6 +40,7 @@ import type { SimEvent } from '../../src/sim/events';
 import { destroyMonolith } from '../../src/sim/monolith';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from '../sim/hush';
 
 const c = CHASSIS.class2;
 const make = () =>
@@ -600,7 +601,7 @@ describe('an armored train (SPEC §7.3)', () => {
     w.encounter.alert.next = 1e9;
     w.enemies = w.enemies.filter((e) => e.train);
     w.behemoth.invulnerable = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     // No attack train yet: nothing to whistle.
     expect(trainSound(w, ears(w))!.raider).toBeNull();
     for (let t = 0; t < 120 && !w.train!.pieces.some((p) => p.raid); t += 0.1) run(w, 0.1);

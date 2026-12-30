@@ -10,6 +10,7 @@ import type { Enemy } from '../../src/sim/entities';
 import { coverProtection, damageEnemy, shotSpec } from '../../src/sim/projectiles';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** Infantry cover (SPEC §4.5): forests protect a little, garrisoned buildings a lot. */
 
@@ -18,7 +19,7 @@ const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 function world(): World {
   const w = createWorld(OPTS);
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

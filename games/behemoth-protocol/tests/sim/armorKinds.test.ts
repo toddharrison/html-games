@@ -13,6 +13,7 @@ import { newRun } from '../../src/sim/run';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { armorBenchReport, runArmorBench } from '../../src/dev/bench';
+import { hush } from './hush';
 
 /**
  * Kinds of armor in a battle (SPEC §5.7, section 2): a kind takes its figure off the armor's points
@@ -29,7 +30,7 @@ function world(kind: Fit = null, gen: Gen = 1): World {
   const run = newRun(1, 'class2', [], {}, [], { grades: {}, mods: {}, ...(gen > 1 || kind ? { armorFit: { gen, ...(kind ? { kind } : {}) } } : {}) });
   const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21, behemoth: run.behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

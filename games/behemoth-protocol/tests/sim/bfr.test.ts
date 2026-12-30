@@ -4,12 +4,13 @@ import type { MaterialId } from '../../src/content/terrain';
 import type { ModuleId } from '../../src/content/trailer';
 import { WEAPONS, type ShellSpec } from '../../src/content/weapons';
 import { allowedBindings, IDLE_COMMAND, mountPosition, type HardpointState, type PlayerCommand } from '../../src/sim/behemoth';
-import { devDrones } from '../../src/sim/dev';
+import { launchDrones } from '../../src/sim/drones';
 import { spawnEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import type { SimEvent } from '../../src/sim/events';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const SPEC = WEAPONS.bfr.projectile as ShellSpec;
 const ROWS = 21;
@@ -18,7 +19,7 @@ const ROWS = 21;
 function battle(bays: (ModuleId | null)[] = ['bfrCradle']): World {
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: ROWS, behemoth: newRun(1, 'class2', ['trailer'], {}, bays).behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (const h of w.behemoth.hardpoints) if (h.weapon?.id === 'missileRack') h.weapon = null;
   for (let c = 0; c < 90; c++) for (let r = 0; r < ROWS; r++) paint(w, c, r, 'ground');
   return w;
@@ -149,7 +150,8 @@ describe('the BFR', () => {
   it('hurts the hull and the trailer when they are inside it, on the armor facing it, and loses every drone in it', () => {
     const w = battle(['bfrCradle', 'sentinelBay']);
     const b = w.behemoth;
-    devDrones(w, 'sentinels', 'launch');
+    hush(w, { weapons: ['pdLaser'], drones: true });
+    launchDrones(w, 'sentinels');
     run(w, 60, { x: b.x + 200, y: b.y }, () => false);
     expect(w.drones.length).toBe(2);
     const armor = Object.values(b.armor).reduce((s, z) => s + z.hp, 0);

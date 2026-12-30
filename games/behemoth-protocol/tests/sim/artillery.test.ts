@@ -11,6 +11,7 @@ import { frameRight } from '../../src/sim/frame';
 import { SIM_DT } from '../../src/sim/loop';
 import { edgeSpot, mobileMix } from '../../src/sim/spawner';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const GUNS = WEAPONS.batteryShells;
@@ -20,7 +21,7 @@ const BAR = GUNS.barrage!;
 function world(seed = 1): World {
   const w = createWorld({ ...OPTS, seed });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   openGround(w, 120);
   return w;
 }

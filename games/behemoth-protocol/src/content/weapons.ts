@@ -276,6 +276,7 @@ export type WeaponId =
   | 'bunkerRockets'
   | 'towerGuns'
   | 'towerLaser'
+  | 'carLaser'
   | 'hoverGun'
   | 'truckGun'
   | 'convoyPd'
@@ -366,8 +367,6 @@ export interface WeaponDef {
    * the aim before the first, the salvo's interval before each one after. Missing = one barrel, on the line.
    */
   barrels?: readonly number[];
-  /** Auto weapons: the toggle group (keys 1–4) this weapon belongs to. */
-  autoGroup?: 1 | 2 | 3 | 4;
   /**
    * Main guns that take a choice of shell (SPEC §6.2): what each one fires. The first listed is
    * the default and must be `projectile` itself. Missing = no choice.
@@ -416,9 +415,18 @@ export function forgetLoadedShells(): void {
   loaded.clear();
 }
 
-/** What fires a hardpoint (SPEC §5.2): one of the three triggers, or Auto (picks its own targets). */
-export type Binding = 'lmb' | 'rmb' | 'space' | 'auto';
-export const BINDINGS: readonly Binding[] = ['lmb', 'rmb', 'space', 'auto'];
+/** The fire keys 1, 2, and 3 (SPEC §4.3, §5.6): held to fire, as Space is; a fire control offers them in this order. */
+export type FireKey = 'key1' | 'key2' | 'key3';
+export const FIRE_KEYS: readonly FireKey[] = ['key1', 'key2', 'key3'];
+
+/** What fires a hardpoint (SPEC §5.2): one of the three triggers, a fire key, or Auto (picks its own targets). */
+export type Binding = 'lmb' | 'rmb' | 'space' | FireKey | 'auto';
+export const BINDINGS: readonly Binding[] = ['lmb', 'rmb', 'space', ...FIRE_KEYS, 'auto'];
+
+/** Whether a binding is one of the fire keys. */
+export function isFireKey(binding: Binding): binding is FireKey {
+  return (FIRE_KEYS as readonly Binding[]).includes(binding);
+}
 
 /** A weapon's binding out of the box: main guns LMB, secondaries RMB, missiles Space, the rest Auto. */
 export function defaultBinding(weapon: WeaponDef): Binding {
@@ -813,7 +821,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 2,
     muzzle: 6,
     traverseDegPerSec: 120,
-    autoGroup: 3,
     ammo: 40,
     projectile: {
       kind: 'shell',
@@ -842,7 +849,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 0.14,
     muzzle: 4,
     traverseDegPerSec: 300,
-    autoGroup: 1,
     projectile: {
       kind: 'bullet',
       speed: 300,
@@ -868,7 +874,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 0.3,
     muzzle: 2,
     traverseDegPerSec: 720,
-    autoGroup: 2,
     power: 4.4,
     // A soldier in the air (SPEC §7.7): its missile odds, 5 a hit (about 14 a second).
     projectile: { kind: 'intercept', range: 85, chance: { shell: 0.4, missile: 0.85 }, air: { chance: 0.85, damage: 5 } },
@@ -886,7 +891,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 0.2,
     muzzle: 4,
     traverseDegPerSec: 540,
-    autoGroup: 2,
     // No power cost, but less reliable than the laser (SPEC §6). A soldier in the air: its missile odds, 3 a hit (about 9 a second).
     projectile: { kind: 'intercept', range: 70, chance: { shell: 0.25, missile: 0.6 }, air: { chance: 0.6, damage: 3 } },
   },
@@ -904,7 +908,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 0.4,
     muzzle: 4,
     traverseDegPerSec: 360,
-    autoGroup: 1,
     power: 1.65,
     projectile: { kind: 'beam', damage: 4, tileDamage: 2, range: 110, spread: 0.01, ignites: 0.02, vs: { infantry: 1.4, heavy: 0.3 } },
   },
@@ -1023,7 +1026,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 7,
     muzzle: 0,
     traverseDegPerSec: 0,
-    autoGroup: 4,
     // Half a stock capacitor: firing it leaves little for the lasers.
     power: 30,
     projectile: { kind: 'pulse', radius: 130, stun: 3.5, stunVs: { heavy: 0.6 } },
@@ -1042,7 +1044,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 0.1,
     muzzle: 11,
     traverseDegPerSec: 200,
-    autoGroup: 1,
     ammo: 250,
     // Weapon balance (Dec 2026): reach 90 and 1.6 a lick before. It rarely reached anything:
     // troops with rockets stand off at 130.
@@ -1190,7 +1191,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 0.7,
     muzzle: 3,
     traverseDegPerSec: 360,
-    autoGroup: 1,
     power: 3,
     // Weapon balance (Dec 2026): reach 90 before, inside the infantry's rockets.
     projectile: { kind: 'arc', damage: 6, tileDamage: 2, range: 115, spread: 0.01, jumps: 2, jumpRange: 45, falloff: 0.7, vs: { infantry: 1.4, heavy: 0.3 } },
@@ -1529,6 +1529,24 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     // cuts one down, and holes a wall (200) or a bunker (360). `range`: the tower's `fireRange`.
     projectile: { kind: 'beam', damage: 40, tileDamage: 120, range: 900, spread: 0 },
   },
+  carLaser: {
+    // A train's laser car's beam projector (SPEC §T6; `EnemyDef.laser` on `trainLaserCar` says how it
+    // lays and fires): the tower's beam at a car's scale, raking out along a fixed lane.
+    id: 'carLaser',
+    name: 'Laser car',
+    short: 'Lsr car',
+    role: 'auto',
+    category: 'energy',
+    damageKind: 'heat',
+    // From the beam's end to the next lane (the usual jitter on it).
+    reload: 7,
+    // The emitter's lens (`TRAIN_ART.laserEmitter` in render/oldPictures/placeholder.ts).
+    muzzle: 13,
+    traverseDegPerSec: 45,
+    // `damage` on each thing the rake crosses, once (the tower's is 40); `tileDamage` on each
+    // standing structure: the tower's, so it cuts a house down as the tower does. `range`: the car's `fireRange`.
+    projectile: { kind: 'beam', damage: 22, tileDamage: 120, range: 300, spread: 0 },
+  },
   hoverGun: {
     id: 'hoverGun',
     name: 'Hovercraft gun',
@@ -1608,8 +1626,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   // The combat drones' guns (SPEC §5.5 "Drone bays", §15 "Combat drones and ECM (Dec 7)"): fired by
   // the drones (`sim/drones.ts`), not from a hardpoint, so they have no size and are never sold. The
-  // drone bay names its gun (`SentinelBayModule.gun`, `HunterBayModule.gun`); the gun's `autoGroup`
-  // is the key that sends its drones home.
+  // drone bay names its gun (`SentinelBayModule.gun`, `HunterBayModule.gun`).
   sentinelLaser: {
     // A sentinel's point-defense laser: the spider walker's odds, a shot every 0.8 s, 1 power a shot.
     id: 'sentinelLaser',
@@ -1621,7 +1638,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 0.8,
     muzzle: 0,
     traverseDegPerSec: 720,
-    autoGroup: 2,
     power: 1,
     projectile: { kind: 'intercept', range: 60, chance: { shell: 0.35, missile: 0.6 } },
   },
@@ -1637,7 +1653,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 0.5,
     muzzle: 3,
     traverseDegPerSec: 720,
-    autoGroup: 3,
     projectile: {
       kind: 'bullet',
       speed: 320,

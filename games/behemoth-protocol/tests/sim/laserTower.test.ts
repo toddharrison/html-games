@@ -20,6 +20,7 @@ import { newRun } from '../../src/sim/run';
 import { drawUnit } from '../../src/sim/spawner';
 import { Rng } from '../../src/sim/rng';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { frameWidth: 324, fieldRows: 21 };
 const DEF = ENEMIES.laserTower;
@@ -30,7 +31,7 @@ const BEAM = WEAPONS.towerLaser.projectile as BeamSpec;
 function world(seed = 1, trailer = false): World {
   const w = createWorld({ ...OPTS, seed, ...(trailer ? { behemoth: newRun(seed, 'class2', ['trailer'], {}, ['droneBay']).behemoth } : {}) });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   w.terrain.ensure(0, 3200);
   for (let c = 0; c < 200; c++) for (let r = 0; r < w.terrain.rows; r++) lay(w, c, r, 'ground');
   return w;

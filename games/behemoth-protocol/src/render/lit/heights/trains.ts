@@ -28,7 +28,8 @@ export const trainBox = { sideEdge: 4.8, side: 5.2, roof: 7.2, troopRoof: 7.4, a
  * the autocannon car's lockers and its mount's pad, the howitzer car's well (its lip, its floor) and
  * racked shells, the rocket car's turntable, the missile car's tube racks (ribs over their bed) and
  * turntable, the mine flinger's hopper (its coaming, its floor, the mines in it, its arm and the
- * arm's pivot, the crate of mines at the tail), the shield car's counterweight and slewing ring.
+ * arm's pivot, the crate of mines at the tail), the shield car's counterweight and slewing ring
+ * (the laser car's capacitor banks stand as the counterweight, its turntable as the slewing ring).
  * The howitzer's gun (render/lit/emplacements.ts) stands on the well: its lowest is 5.4.
  */
 export const trainDeck = {
@@ -101,7 +102,7 @@ export const trainEngine = {
   slit: 7,
 } as const;
 
-/** The cars' turrets and mounts (over the ground, on the roof or ring each is drawn on), for each the gun turret's, the rack's, the big gun's, the autocannon mount's, the rocket rack's, the shield arm's, the engine's flamer's. */
+/** The cars' turrets and mounts (over the ground, on the roof or ring each is drawn on), for each the gun turret's, the rack's, the big gun's, the autocannon mount's, the rocket rack's, the shield arm's, the engine's flamer's, the laser car's emitter's (its housing's edge and top, its cooling fins, its drum's rim and crown, its lens cap's ring and glass). */
 export const trainTurrets = {
   gunFoot: 6,
   gunTop: 7.6,
@@ -131,6 +132,13 @@ export const trainTurrets = {
   flamerEdge: 11,
   flamer: 11.4,
   nozzle: 11.2,
+  laserFoot: 6.6,
+  laserHousing: 7.2,
+  laserFin: 7.6,
+  laserDrumFoot: 6.8,
+  laserDrum: 8,
+  laserRing: 7.4,
+  laserLens: 7.1,
 } as const;
 
 /** A sandbagged nest on a car's roof, standing on nothing (the view lifts it by `trainRide`): its outer rim, the gap between bags, a bag, the floor inside. */

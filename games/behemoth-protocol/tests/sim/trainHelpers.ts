@@ -7,6 +7,7 @@ import type { Enemy } from '../../src/sim/entities';
 import type { SimEvent } from '../../src/sim/events';
 import type { TrainState } from '../../src/sim/train';
 import { createWorld, stepWorld, type World, type WorldOptions } from '../../src/sim/world';
+import { hush } from './hush';
 
 /**
  * What the train test files share (train, trainCars, trainCloseQuarters, attackTrains): a battle
@@ -34,7 +35,7 @@ export function quietBattle(mode: 'intercept' | 'gauntlet', layout?: TrainCarId[
   w.encounter.alert.next = 1e9;
   w.enemies = w.enemies.filter((e) => e.train);
   w.behemoth.invulnerable = invulnerable;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   if (!raids) w.train!.raid = null;
   return w;
 }

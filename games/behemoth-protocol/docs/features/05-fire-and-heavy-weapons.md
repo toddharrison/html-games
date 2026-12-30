@@ -43,7 +43,7 @@ User report (Dec 7, 2026): the shot "looks kind of like a laser" and "looks disj
 ## Arc projector and tesla coil
 `M3` · `341df36` · `playtest: approved` · SPEC §6, §15 "Heavy weapons (M3)", §16 Q35
 From the L-weapon brainstorm (user's pick), with the tesla coil as its S sibling (user request). A bolt along the barrel to the first unit or cover in its path (units count within 4 of the line), then leaps to the nearest unit not yet struck within `jumpRange` that it has a clear line to, up to `jumps` times, keeping `falloff` each leap. Cover takes the bolt and ends it.
-- Content: `arcProjector` (L LMB, 115 t, power 18, reload 1.5; 28, reach 240, 4 leaps of 70, falloff 0.75), `teslaCoil` (S Auto group 1, 16 t, power 3, reload 0.7; 6, reach 90, 2 leaps of 45), `ArcSpec` (kind `arc`), `DEPOT_WEAPONS` (190, 90).
+- Content: `arcProjector` (L LMB, 115 t, power 18, reload 1.5; 28, reach 240, 4 leaps of 70, falloff 0.75), `teslaCoil` (S Auto, 16 t, power 3, reload 0.7; 6, reach 90, 2 leaps of 45), `ArcSpec` (kind `arc`), `DEPOT_WEAPONS` (190, 90).
 - Sim: `sim/arc.ts` `shootArc`, `nextLeap`; `arc` event with the points it went through.
 - Render/audio: a jagged bolt per leap, redrawn once at 60 ms to flicker, crackles at each strike (`PinnedLines.bolt`, its first leg on the barrel: §5 "Bolts and point-defense lines pinned"; `Effects.lightning`, fixed in the world, until Dec 7, 2026), `bh_barrel_arc`, `wpn_teslaCoil`, `arc` sound (crackle, snap, thunder).
 

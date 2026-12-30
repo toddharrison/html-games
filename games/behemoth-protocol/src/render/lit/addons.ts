@@ -322,12 +322,20 @@ const MODULES: [id: string, draw: () => LitPicture, seed: number, holes: number]
     58,
     0.15,
   ],
-  // Rounds racked along the back of the deck.
+  // Five pads, two, one, and two, a hunter parked on each with its light red: one for every drone the
+  // bay flies (a hangar's sixth waits under the deck). No rack of rounds: they carry none (Dec 29, 2026).
   [
     'hunterBay',
     () =>
-      droneDeck(PAL.bad, (p) => {
-        for (let y = 3; y < p.h - 3; y += 2) p.px(2, y, PAL.amber, T.module - S.well + 0.3);
+      module((p) => {
+        const deck = T.module - S.well;
+        housing(p);
+        p.rect(2, 2, p.w - 4, p.h - 4, PAL.steelDark, deck);
+        for (const [x, y] of [[2, 2], [6, 2], [4, 5], [2, 8], [6, 8]] as const) {
+          p.rect(x, y, 3, 2, STEEL, deck + T.load);
+          p.px(x + 1, y, PAL.bad, deck + T.load + 0.2);
+        }
+        round(p);
       }),
     59,
     0.15,

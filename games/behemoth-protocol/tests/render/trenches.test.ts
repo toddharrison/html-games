@@ -20,6 +20,7 @@ import type { Enemy } from '../../src/sim/entities';
 import { LINK } from '../../src/sim/terrain';
 import { digTrench, inTrench } from '../../src/sim/trenches';
 import { createWorld, type World } from '../../src/sim/world';
+import { hush } from '../sim/hush';
 
 /**
  * The trench and troops in it, drawn (SPEC §4.5 "Trenches"): each trench tile's piece worked out
@@ -48,7 +49,7 @@ const K = HEIGHTS.trench;
 function field(seed = 3): World {
   const w = createWorld({ seed, frameWidth: 324, fieldRows: ROWS });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   w.enemies = [];
   w.terrain.ensure(0, 40 * T * TERRAIN_GEN.chunkCols);
   for (let c = 0; c < 4 * TERRAIN_GEN.chunkCols; c++) for (let r = 0; r < ROWS; r++) Object.assign(w.terrain.tile(c, r)!, { mat: 'ground', state: 'intact', hp: 1, art: undefined, links: undefined, under: undefined, sunk: undefined });

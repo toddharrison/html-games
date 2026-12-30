@@ -40,7 +40,7 @@ The spec is split into files by topic in [spec/](spec/), so a session reads only
 | 15 | [spec/15-decisions-world.md](spec/15-decisions-world.md) | Decisions: the battlefield (rivers, biomes, looks, settlements, cities, conditions, lightning) |
 | 15 | [spec/15-decisions-run.md](spec/15-decisions-run.md) | Decisions: the run (run loop, depot, sector map, encounters, callsigns, modes, Directives, discoveries) |
 | 15 | [spec/15-decisions-sound.md](spec/15-decisions-sound.md) | Decisions: sound and music |
-| 16 | [spec/16-questions.md](spec/16-questions.md) | Open questions, numbered (next: Q109) |
+| 16 | [spec/16-questions.md](spec/16-questions.md) | Open questions, numbered (next: Q110) |
 | 17 | [spec/17-ideas.md](spec/17-ideas.md) | Ideas to discuss, not planned |
 
 ### The river (§W, a draft apart from the chapters; sections 1 to 4 built: its ground, the boats, the fallen bridge, river battles on the map, the land side and the far bank's guns)

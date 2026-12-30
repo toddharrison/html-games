@@ -31,6 +31,7 @@ import { newRun } from '../../src/sim/run';
 import { feet } from '../../src/sim/strider';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** The Strider (SPEC §5.5): four legs on the tread rules; it steps over nearly everything, crushes only under a foot, and fires over low cover. */
 
@@ -170,7 +171,7 @@ describe('the Strider (SPEC §5.5)', () => {
     for (const id of ['lightTank', 'heavyTank'] as const) {
       const w = world();
       const b = w.behemoth;
-      b.autoEnabled.fill(false);
+      hush(w);
       const e = parked(w, id, b.x + 60, b.y);
       const before = { legs: legHp(b), armor: armor(b) };
       const log = steps(w, 60 * 5);
@@ -182,7 +183,7 @@ describe('the Strider (SPEC §5.5)', () => {
     }
     // The Class II runs down the light tank and plows the heavy one.
     const c2 = world('class2');
-    c2.behemoth.autoEnabled.fill(false);
+    hush(c2);
     const tank = parked(c2, 'heavyTank', c2.behemoth.x + 60, c2.behemoth.y);
     const log = steps(c2, 60 * 5);
     expect(tank.alive).toBe(false);
@@ -192,7 +193,7 @@ describe('the Strider (SPEC §5.5)', () => {
   it('crushes troops and a light vehicle under a foot, for nothing; the same between its feet go untouched', () => {
     const w = world();
     const b = w.behemoth;
-    b.autoEnabled.fill(false);
+    hush(w);
     const foot = STRIDER.drive.sets[0]!.anchors[0]!;
     const under = [parked(w, 'infantry', b.x + 60, b.y + foot.y), parked(w, 'lightTank', b.x + 110, b.y + foot.y)];
     const between = [parked(w, 'infantry', b.x + 60, b.y), parked(w, 'lightTank', b.x + 110, b.y)];
@@ -272,7 +273,7 @@ describe('the Strider (SPEC §5.5)', () => {
     const w = world();
     const b = w.behemoth;
     // Its autos hold fire: the ram alone is what's measured.
-    b.autoEnabled = [false, false, false, false];
+    hush(w);
     const e = parked(w, 'siegeTank', b.x + 70, b.y);
     let impact = 0;
     const log: SimEvent[] = [];

@@ -16,6 +16,7 @@ import { holdJump } from '../../src/sim/jumpTroops';
 import { UNIT_KINDS } from '../../src/sim/unitKinds';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { viewAngle } from '../../src/viewTransform';
+import { hush } from '../sim/hush';
 
 vi.mock('phaser', () => ({
   default: {
@@ -78,7 +79,7 @@ const asImage = (o: Noted) => o as never;
 function field(): World {
   const w = createWorld({ seed: 3, frameWidth: 324, fieldRows: 21 });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   w.enemies = [];
   return w;
 }

@@ -16,6 +16,7 @@ import { liveThreat } from '../../src/sim/spawner';
 import { tailX } from '../../src/sim/ai/steer';
 import { inFrame } from '../../src/sim/frame';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const STEPS = 60;
@@ -37,7 +38,7 @@ function flatten(w: World): void {
 function quiet(hull: ChassisId = 'class2', seed = 1): World {
   const w = createWorld({ ...OPTS, seed, behemoth: newRun(seed, hull).behemoth, battleLength: 1e6 });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   setInvulnerable(w, true);
   flatten(w);
   return w;
@@ -334,7 +335,7 @@ describe('where it comes', () => {
   it('the endless run: a supply line empties the count and undoes the escalation; a tank on the field stays', () => {
     const w = createWorld(endlessWorldOptions(1, 'class2', 324, 21, { condition: null }));
     w.encounter.off = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     setInvulnerable(w, true);
     const e = brought(w);
     w.chaser.kills = 2;
@@ -431,7 +432,7 @@ describe('firing from below the frame', () => {
   it('below the frame it still keeps its guns\' rules: at night, in range but past its sight, it holds its fire', () => {
     const w = createWorld({ ...OPTS, behemoth: newRun(1, 'class2').behemoth, battleLength: 1e6, condition: 'night' });
     w.encounter.off = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     setInvulnerable(w, true);
     flatten(w);
     const e = tankOf(w, 'siegeTank');

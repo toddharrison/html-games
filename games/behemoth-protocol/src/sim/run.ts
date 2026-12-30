@@ -11,7 +11,7 @@ import type { DoctrineId } from '../content/doctrines';
 import type { EnemyId } from '../content/enemies';
 import type { EventReport } from './mapEvents';
 import { battleForces, type Forces } from './encounter';
-import { moduleLoads, moduleMagazines, type ModuleId } from '../content/trailer';
+import { moduleLoads, type ModuleId } from '../content/trailer';
 import { DEPOT, DIRECTIVE, RUN, SECTOR_MAP } from '../content/tuning';
 import { NO_UPGRADES, type ArmorFit, type Gen, type Grades, type Mods, type Upgrades } from '../content/upgrades';
 import { firstGen, genOf, weaponAt } from '../content/weaponGens';
@@ -77,8 +77,6 @@ export interface BaySnapshot {
   hp: number | null;
   /** Bunkers: full loads left; drone bays: drones left; null for other modules. */
   loads: number | null;
-  /** Hunter bays: magazines left in the store; missing for other modules (and in older saves). */
-  magazines?: number;
 }
 
 /** The trailer's own parts (its frame integrity is its add-on's `hp`). */
@@ -312,19 +310,16 @@ function snapshotBay(bay: BayState | null): BaySnapshot | null {
       module: bay.def.id,
       hp: bay.def.kind === 'pod' ? null : bay.integrity.hp,
       loads: moduleLoads(bay.def) === null ? null : bay.loads,
-      ...(moduleMagazines(bay.def) === null ? {} : { magazines: bay.magazines }),
     }
   );
 }
 
-/** A module's damage, drones or loads, and magazines from its snapshot (a pod's integrity is its hardpoint's). */
+/** A module's damage, and its drones or loads, from its snapshot (a pod's integrity is its hardpoint's). */
 function restoreBay(bay: BayState | null, saved: BaySnapshot | null | undefined, set: (i: { hp: number; max: number }, hp: number) => void): void {
   if (!bay || !saved) return;
   if (saved.hp !== null && bay.def.kind !== 'pod') set(bay.integrity, saved.hp);
   const full = moduleLoads(bay.def);
   if (saved.loads !== null && full !== null) bay.loads = Math.max(0, Math.min(full, saved.loads));
-  const mags = moduleMagazines(bay.def);
-  if (saved.magazines !== undefined && mags !== null) bay.magazines = Math.max(0, Math.min(mags, saved.magazines));
 }
 
 /** A fresh battle-ready Behemoth with the snapshot's damage, weapons, and ammo. */
@@ -356,6 +351,7 @@ export function restoreBehemoth(s: BehemothSnapshot, x: number, y: number): Behe
     const saved = s.hardpoints.find((sh) => sh.slot === h.slot.id);
     if (!saved) continue;
     set(h.integrity, saved.hp);
+    // A fresh hull is full (`fullLoad`): the saved count, cut to that room if it is over it.
     if (h.ammo !== null && saved.ammo !== null) h.ammo = Math.max(0, Math.min(h.ammo, saved.ammo));
     loadShell(h, saved.shell);
     // A binding the slot doesn't allow, or one past the fire-control channels, stays at the default.

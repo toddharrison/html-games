@@ -22,11 +22,13 @@ import {
   type PlayerCommand,
 } from '../../src/sim/behemoth';
 import { applyAction, openDepot, quote, type DepotAction } from '../../src/sim/depot';
-import { devDrones, devMissileSalvo, devSpawn } from '../../src/sim/dev';
+import { devMissileSalvo, devSpawn } from '../../src/sim/dev';
+import { launchDrones } from '../../src/sim/drones';
 import { practiceRun } from '../../src/sim/practice';
 import { newRun, restoreBehemoth, snapshotBehemoth, type RunState } from '../../src/sim/run';
 import { wreckTrailer } from '../../src/sim/trailer';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** Deck bays (SPEC §5.5 "Deck bays"), on the Carrier's and the Strider's placeholders. */
 
@@ -38,14 +40,13 @@ function run(chassis: ChassisId, deck?: (ModuleId | null)[], bays: (ModuleId | n
   return newRun(1, chassis, addons, weapons, bays, undefined, undefined, undefined, undefined, deck);
 }
 
-/** A battle with nothing arriving and every auto group off but the drones' keys (2, 3). */
+/** A battle with nothing arriving and nothing of the hull's at work but its drones (`hush`). */
 function world(r: RunState): World {
   const w = createWorld({ ...OPTS, behemoth: r.behemoth });
   w.encounter.off = true;
   w.enemies.length = 0;
   w.dev.frozen = true;
-  w.behemoth.autoEnabled.fill(false);
-  w.behemoth.autoEnabled[1] = w.behemoth.autoEnabled[2] = true;
+  hush(w, { drones: true });
   for (const h of w.behemoth.hardpoints) if (h.weapon?.projectile.kind === 'intercept') h.weapon = null;
   return w;
 }
@@ -63,7 +64,8 @@ describe('deck bays on the placeholders', () => {
   it('the Carrier has three, with hangars, starting with a repair, a sentinel, and a hunter bay; the Strider one, empty', () => {
     const carrier = run('carrier').behemoth;
     expect(carrier.deck!.map((b) => b?.module)).toEqual(['droneBay', 'sentinelBay', 'hunterBay']);
-    expect(carrier.deck!.map((b) => b?.loads)).toEqual([3, 3, 3]);
+    // One drone more than a trailer's bay flies: three repair drones, three sentinels, six hunters.
+    expect(carrier.deck!.map((b) => b?.loads)).toEqual([3, 3, 6]);
     expect(run('strider').behemoth.deck).toEqual([null]);
     expect(run('class2').behemoth.deck).toBeUndefined();
   });
@@ -105,11 +107,11 @@ describe('drones from a deck bay', () => {
     steps(strider, 1);
     expect(strider.drones).toHaveLength(2);
 
-    // Called home, they land on the pad and are docked again.
+    // With nothing left to shoot they go home after their idle time, land on the pad, and are docked again.
     carrier.projectiles.length = 0;
-    devDrones(carrier, 'sentinels', 'recall');
+    const idle = TRAILER_MODULES.sentinelBay.kind === 'sentinels' ? TRAILER_MODULES.sentinelBay.idle : 0;
     let landed = false;
-    for (let i = 0; i < 60 * 5 && !landed; i++) {
+    for (let i = 0; i < 60 * (idle + 5) && !landed; i++) {
       const before = deckDrones(carrier, 1).map((d) => ({ x: d.x, y: d.y }));
       steps(carrier, 1);
       if (deckDrones(carrier, 1).length === 0) {
@@ -123,14 +125,14 @@ describe('drones from a deck bay', () => {
     expect(carrier.behemoth.deck[1]!.loads).toBe(3);
   });
 
-  it('hunters go out three at a time from a hangar', () => {
+  it('hunters go out six at a time from a hangar', () => {
     const w = world(run('carrier', [null, null, 'hunterBay']));
     const e = devSpawn(w, 'lightTank', 'near')!;
     e.x = w.behemoth.x + 120;
     e.y = w.behemoth.y + 40;
     e.hidden = false;
     steps(w, 1);
-    expect(deckDrones(w, 2)).toHaveLength(3);
+    expect(deckDrones(w, 2)).toHaveLength(6);
     expect(w.drones.every((d) => d.task === 'hunt')).toBe(true);
   });
 
@@ -147,7 +149,7 @@ describe('drones from a deck bay', () => {
 
   it('a wrecked deck module loses its drones', () => {
     const w = world(run('carrier'));
-    devDrones(w, 'sentinels', 'launch');
+    launchDrones(w, 'sentinels');
     expect(deckDrones(w, 1).length).toBeGreaterThan(0);
     damageComponent(w.behemoth, 'deck1', 999, w.events, 'none');
     steps(w, 1);
@@ -243,10 +245,10 @@ describe('deck bays at the depot', () => {
     const after = applyAction(r, { kind: 'installModule', stock: 0, bay: 'deck1' });
     expect(after.behemoth.deck![1]!.module).toBe('missilePod');
     expect(after.behemoth.hardpoints.find((h) => h.slot === 'deck1')).toMatchObject({ weapon: 'podMissiles', ammo: WEAPONS.podMissiles.ammo });
-    // Swapped again for a hunter bay: the pod's hardpoint goes, and the hangar's three drones come.
+    // Swapped again for a hunter bay: the pod's hardpoint goes, and the hangar's six drones come (one over its five).
     const again = applyAction({ ...after, depot: { ...after.depot!, modules: [{ module: 'hunterBay', sold: false }] } }, { kind: 'installModule', stock: 0, bay: 'deck1' });
     expect(again.behemoth.hardpoints.find((h) => h.slot === 'deck1')).toBeUndefined();
-    expect(again.behemoth.deck![1]).toMatchObject({ module: 'hunterBay', loads: 3, magazines: H.magazines });
+    expect(again.behemoth.deck![1]).toEqual({ module: 'hunterBay', hp: H.hp, loads: H.drones + 1 });
   });
 
   it('empty as a trailer bay, and refuse what a trailer bay refuses', () => {
@@ -276,11 +278,9 @@ describe('deck bays at the depot', () => {
     expect(applyAction(r, repair('deck1')).behemoth.deck![1]!.hp).toBe(TRAILER_MODULES.sentinelBay.hp);
 
     s.deck![2]!.loads = 1;
-    s.deck![2]!.magazines = 4;
     const rearm = quote(r, { kind: 'rearm', slot: 'deck2' });
-    const price = DEPOT_MODULES.hunterBay;
-    expect(rearm).toEqual({ ok: true, salvage: DEPOT.rearmBase + Math.ceil(2 * price.loadPrice! + (H.magazines - 4) * price.roundPrice!), actions: 1 });
-    expect(applyAction(r, { kind: 'rearm', slot: 'deck2' }).behemoth.deck![2]).toMatchObject({ loads: 3, magazines: H.magazines });
+    expect(rearm).toEqual({ ok: true, salvage: DEPOT.rearmBase + 5 * DEPOT_MODULES.hunterBay.loadPrice!, actions: 1 });
+    expect(applyAction(r, { kind: 'rearm', slot: 'deck2' }).behemoth.deck![2]).toMatchObject({ loads: 6 });
 
     s.deck![0]!.loads = 0;
     expect(quote(r, { kind: 'rearm', slot: 'deck0' })).toEqual({ ok: true, salvage: DEPOT.rearmBase + 3 * DEPOT_MODULES.droneBay.loadPrice!, actions: 1 });
@@ -296,14 +296,13 @@ describe('deck bays at the depot', () => {
 });
 
 describe('the run save', () => {
-  it('round trips deck modules: damage, drones lost, hunter magazines spent', () => {
+  it('round trips deck modules: damage, drones lost', () => {
     const r = run('carrier', ['droneBay', 'missilePod', 'hunterBay']);
     const w = world(r);
     const b = w.behemoth;
     b.deck[0]!.integrity.hp = 12;
     b.deck[0]!.loads = 1;
     b.deck[2]!.loads = 2;
-    b.deck[2]!.magazines = 3;
     const pod = b.hardpoints.find((h) => h.slot.id === 'deck1')!;
     pod.integrity.hp = 20;
     pod.ammo = 1;
@@ -312,7 +311,7 @@ describe('the run save', () => {
     expect(loaded).toEqual(saved);
     const back = restoreBehemoth(loaded.behemoth, 0, 0);
     expect(back.deck[0]).toMatchObject({ loads: 1, integrity: { hp: 12 } });
-    expect(back.deck[2]).toMatchObject({ loads: 2, magazines: 3 });
+    expect(back.deck[2]).toMatchObject({ loads: 2 });
     expect(back.deck[1]!.integrity).toBe(back.hardpoints.find((h) => h.slot.id === 'deck1')!.integrity);
     expect(back.hardpoints.find((h) => h.slot.id === 'deck1')).toMatchObject({ ammo: 1, integrity: { hp: 20 } });
   });

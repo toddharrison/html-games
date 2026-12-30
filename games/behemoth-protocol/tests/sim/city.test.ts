@@ -7,6 +7,7 @@ import type { SimEvent } from '../../src/sim/events';
 import { tileFrame } from '../../src/render/views/tileFrames';
 import { chunkRiver, LINK, riverCenter, Terrain, type TerrainRecipe } from '../../src/sim/terrain';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /**
  * The city (the urban approach; user's playtest, Nov 2026): "city maps should be all city, with a
@@ -547,7 +548,7 @@ describe('civilian traffic', () => {
   function world(seed = 3, biome: TerrainRecipe['biome'] = 'temperate'): World {
     const w = createWorld({ seed, frameWidth: 480, fieldRows: FIELD, recipe: urban(biome) });
     w.encounter.off = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     w.behemoth.invulnerable = true;
     return w;
   }

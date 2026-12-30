@@ -34,7 +34,7 @@ Offline audio rendering · Sound benchmark
 Sound check, and where the music's cost is
 
 ## [1. Project and dev tools: the autopilot bench, the sim bot, the autopilot under a scrambler, the autopilot playtest](features/01-autopilot.md)
-Autopilot bench · Sim bot · The autopilot under a scrambler · Autopilot playtest
+Autopilot bench · Sim bot · The autopilot under a scrambler · The autopilot and the fire keys · Autopilot playtest
 
 ## [1. Project and dev tools: the page profile, the performance report](features/01-performance.md)
 Page profile · The performance report
@@ -67,13 +67,13 @@ The river battle's ground (a river the whole length of the field) · The desert'
 Crush and plow · Trees and hedges cost nothing; rubble is easier on the treads · Trailer crush · The trailer meets rock, trains, bridges, and ice · Deflect off rock · Meeting the armored train · Ground box · Turned hit box
 
 ## [5. Weapons and firing: turrets, shells, energy weapons, bindings, the gamepad, the swarm pod, the EMP, the titan, the flamethrower](features/05-weapons.md)
-Turret and main gun · Ammo counts shots · Weapon roles and loadout · Projectile kinds · Main-gun shell types · Depot weapons and lobbed shells · Energy weapons · Turret rings as data · Ripple fire · Bindings and fire control · Gamepad · Swarm missile pod · EMP emitter · EMP kills mines; a longer reach · Titan cannon · Flamethrower · Weapon generations
+Turret and main gun · Ammo counts shots · Weapon roles and loadout · Projectile kinds · Main-gun shell types · Depot weapons and lobbed shells · Energy weapons · Turret rings as data · Ripple fire · Bindings and fire control · Fire keys 1 to 3 · Gamepad · Swarm missile pod · EMP emitter · EMP kills mines; a longer reach · Titan cannon · Flamethrower · Weapon generations
 
 ## [5. Weapons and firing: fire, incendiary shells, rail and coil guns, arc weapons, missiles, rocket artillery, reloads, the balance pass](features/05-fire-and-heavy-weapons.md)
 Fire: what burns, spreads, and smokes · Incendiary shells · Railgun and coilgun · The railgun's wake · Arc projector and tesla coil · Ballistic missile launcher and missile erector · BFR cradle · Rocket artillery · Thermobaric launcher · Lasers pinned to their barrels · Bolts and point-defense lines pinned · Reloads land on their tick · Weapon balance pass
 
 ## [6. Damage, power, and the reactor](features/06-damage.md)
-Component damage model · Split front armor · Power · Reactor detonation and self-destruct · Ammo magazine and cook-off · Kinds of damage and what the armor took · Kinds of armor in a battle · A hit the armor bore flashes duller
+Component damage model · Split front armor · Power · Reactor detonation and self-destruct · Ammo magazine and cook-off · A better magazine holds more · Kinds of damage and what the armor took · Kinds of armor in a battle · A hit the armor bore flashes duller
 
 ## [7. Enemies and AI: the roster, behaviors and navigation, the Chase convoy, the hovercraft, the Hedgehog and the Scorcher](features/07-enemies.md)
 Light tank (skirmisher) · Fairness pass · Enemy roster to 4 and the spawner · Behaviors as data and shared navigation · Smarter Chase convoy and escort roles · Chase convoy, harder: hovercraft escorts that dodge, gun trucks, bridges · Hovercraft raider · The enemy's troops and fixed positions as lit pictures (dynamic light, stage 2) · The enemy's vehicles as lit pictures, with headlights by night (dynamic light, stage 2) · The Hedgehog · The Scorcher · The Hedgehog and the Scorcher, drawn
@@ -124,7 +124,7 @@ Field trials · A warning before a passed trial's weapon goes back
 No extraction · No extraction scores salvage · Survivors in No extraction · No extraction ramps five times faster
 
 ## [9. Run loop and saves: the armored train, its cars, the railway gun, the rework](features/09-train.md)
-Armored train (the Intercept mode) · Armored train: armed cars and building a train · Armored train: the railway gun · Armored train rework: longer, faster, wrecks and pileups, more guns · The armored trains under the light
+Armored train (the Intercept mode) · Armored train: armed cars and building a train · Armored train: the railway gun · Armored train rework: longer, faster, wrecks and pileups, more guns · Armored train: the laser car · The armored trains under the light
 
 ## [9. Run loop and saves: trains at close quarters, the blue flame, attack trains, the Gauntlet](features/09-train-attack.md)
 Trains at close quarters: engine flamethrowers, troops on car roofs, ambush cars, plowing wrecks, an engine against the hull · Blue flame: the fire that burns the hull · Attack trains, the Gauntlet mode, bigger wrecks, a shield car · Attack trains: twice the hull's speed, then staying with it; mostly one at a time, now and then a pair
@@ -145,7 +145,7 @@ Sector map · Events · Events reworked: after battles only, nothing useless, up
 Depot · Trading actions in · Buying an action · Scrolling For sale list · Fitted weapons greyed out · Resale · Partial repair · Component upgrades (grades and mods) · A weapon of every size, and generations by sector · Outboard tread upgrades and the Auto link · Ram plow in the depot profile · The depot's profile: the exploded view · Depot actions by area, and Rearm all · The panel fits the smallest screen · Playtest bots at the map, the depot, and events · The armor's grade · Kinds of armor · Kinds of armor in the depot's profile
 
 ## [11. Add-ons, trailer, and drones](features/11-addons.md)
-Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Combat drones: losses, blasts, and levers · ECM suite · Deck bays · Add-ons, the trailer, and drones under the light · Amphibious kit
+Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Hunters: five to a bay, and no ammunition · Combat drones: losses, blasts, and levers · ECM suite · Deck bays · Add-ons, the trailer, and drones under the light · Amphibious kit
 
 ## [12. Rendering, HUD, and effects: the placeholder art, text, tile sheets, juice, pickups, smooth rendering, status visuals, damage, flames and smoke, the EMP pulse, the cursor](features/12-art-and-effects.md)
 Placeholder art and font · Text that can't leave its box · Biome tile sheets · Juice · Salvage pickups · Smooth rendering · Status visuals · Wrecked treads look broken · Damage particles pass · Flames and smoke (the flame layer) · EMP pulse on the ground · Mouse cursor outside battle

@@ -1,11 +1,11 @@
 import { ADDONS, hasIntegrity, trailerOf, type AddonDef, type AddonId, type TrailerAddon } from '../content/addons';
 import { ARMOR_ARCS, CHASSIS, HARDPOINT_SIZES, type ChassisDef, type CoreComponent, type DriveSetDef, type HardpointSlotDef } from '../content/chassis';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_TRACKS, DEPOT_WEAPONS } from '../content/depot';
-import { moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
+import { moduleLoads, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
 import { ARMOR_KIND, DEPOT } from '../content/tuning';
 import { ARMOR_GRADES, ARMOR_KINDS, ARMOR_PARTS, armorArcsOf, trackLimit, trackMax, TRACKS, type ArmorFit, type ArmorKind, type Gen, type PartKind, type TrackId, type UpgradeGen } from '../content/upgrades';
 import { weaponAt, weaponPrice } from '../content/weaponGens';
-import { shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
+import { isFireKey, shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
 import {
   allowedBindings,
   bayId,
@@ -15,7 +15,9 @@ import {
   deckIndex,
   defaultBindingFor,
   feltLoad,
+  fireKeysOf,
   fitModule,
+  fullLoad,
   hardpointSlots,
   liftOf,
   loadMass,
@@ -102,7 +104,7 @@ export type DepotAction =
   | { kind: 'repair'; component: CoreComponent | string }
   /** Re-plate all four armor zones (partway, if that's all the salvage covers). */
   | { kind: 'repairArmor' }
-  /** Refill a munitions weapon's ammo (or, by its bay id, a bunker's loads, a drone bay's drones, a hunter bay's drones and magazines). */
+  /** Refill a munitions weapon's ammo (or, by its bay id, a bunker's loads, a drone bay's drones). */
   | { kind: 'rearm'; slot: string }
   /** Every rearm there is to do (`spentIds`), in one action, for the sum of their prices. */
   | { kind: 'rearmAll' }
@@ -530,17 +532,26 @@ export function armorMissing(s: BehemothSnapshot): number {
 }
 
 /**
- * Rounds a munitions weapon is short of a full load (or, by its bay id, loads a bunker is short or
- * drones a drone bay has lost, and a hunter bay's magazines spent with them); null for weapons and
- * modules without ammo.
+ * A weapon's full load on a slot of the saved hull (`fullLoad`: its generation's rounds, more where
+ * the magazine's grade feeds it); null for an empty slot or a weapon with no ammo.
+ */
+export function fullAmmo(s: BehemothSnapshot, slot: string): number | null {
+  const h = hardpoint(s, slot);
+  const def = slotDef(s, slot);
+  return h?.weapon && def ? fullLoad(fittedChassis(s), def, weaponAt(h.weapon, h.gen)) : null;
+}
+
+/**
+ * Rounds a munitions weapon is short of a full load (`fullAmmo`) (or, by its bay id, loads a bunker
+ * is short or drones a drone bay has lost); null for weapons and modules without ammo.
  */
 export function ammoMissing(s: BehemothSnapshot, slot: string): number | null {
   const bay = bayPart(s, slot);
   const stock = bay && moduleLoads(bayModule(s, slot)!);
-  if (bay && stock != null) return Math.max(0, stock - (bay.loads ?? 0)) + magazinesMissing(bay);
+  if (bay && stock != null) return Math.max(0, stock - (bay.loads ?? 0));
   const h = hardpoint(s, slot);
-  const full = h?.weapon ? weaponAt(h.weapon, h.gen).ammo : undefined;
-  if (!h || full === undefined || h.ammo === null) return null;
+  const full = fullAmmo(s, slot);
+  if (!h || full === null || h.ammo === null) return null;
   return Math.max(0, full - h.ammo);
 }
 
@@ -604,12 +615,6 @@ export function firesWithTurret(s: BehemothSnapshot, slot: string): boolean {
   return ring !== undefined && ring.slot !== slot && bindingOf(s, ring.slot) === 'auto';
 }
 
-/** Magazines a hunter bay's store is short (0 for other modules; a bay saved without a count is full). */
-export function magazinesMissing(bay: BaySnapshot): number {
-  const full = moduleMagazines(TRAILER_MODULES[bay.module]);
-  return full === null ? 0 : Math.max(0, full - (bay.magazines ?? full));
-}
-
 /** Everything with something to rearm, by slot or bay id (each a `rearm` of its own; `rearmAll` does them all). */
 export function spentIds(s: BehemothSnapshot): string[] {
   const bays = [...(s.trailer?.bays.map((_, i) => bayId(i)) ?? []), ...(s.deck?.map((_, k) => deckId(k)) ?? [])];
@@ -620,12 +625,8 @@ export function spentIds(s: BehemothSnapshot): string[] {
 function rearmPrice(s: BehemothSnapshot, slot: string): number {
   const missing = ammoMissing(s, slot)!;
   const bay = bayPart(s, slot);
-  if (bay && !hardpoint(s, slot)) {
-    // A bunker's loads or a drone bay's drones, and a hunter bay's magazines with its drones.
-    const price = DEPOT_MODULES[bay.module];
-    const mags = magazinesMissing(bay);
-    return DEPOT.rearmBase + Math.ceil((missing - mags) * (price.loadPrice ?? 0) + mags * (price.roundPrice ?? 0));
-  }
+  // A bunker's loads or a drone bay's drones.
+  if (bay && !hardpoint(s, slot)) return DEPOT.rearmBase + Math.ceil(missing * (DEPOT_MODULES[bay.module].loadPrice ?? 0));
   return DEPOT.rearmBase + Math.ceil(missing * roundPrice(hardpoint(s, slot)!.weapon!));
 }
 
@@ -635,12 +636,9 @@ function rearm(s: BehemothSnapshot, slot: string): void {
   const full = bay && moduleLoads(bayModule(s, slot)!);
   if (bay && full != null) {
     bay.loads = full;
-    const magazines = moduleMagazines(TRAILER_MODULES[bay.module]);
-    if (magazines !== null) bay.magazines = magazines;
     return;
   }
-  const h = hardpoint(s, slot)!;
-  h.ammo = weaponAt(h.weapon!, h.gen).ammo ?? null;
+  hardpoint(s, slot)!.ammo = fullAmmo(s, slot);
 }
 
 /** Salvage per round when rearming a weapon (a pod's comes from its module). */
@@ -756,6 +754,8 @@ export function quote(run: RunState, action: DepotAction): Quote {
       if (!h?.weapon || !def) return no('Empty');
       const w = WEAPONS[h.weapon];
       if (!allowedBindings(w, def).includes(action.binding)) return no('Not allowed');
+      // Only the keys the fitted fire control offers (SPEC §5.6).
+      if (isFireKey(action.binding) && !fireKeysOf(fittedChassis(s)).includes(action.binding)) return no('No fire key');
       if (bindingOf(s, action.slot) === action.binding) return no('Set');
       const ch = channelsOf(s);
       if (ch.used + channelCost(w, def, action.binding) > ch.max) return no('No channel');
@@ -1012,8 +1012,7 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       const id = bayKey(action.bay);
       const def = fitModule(c, id, item.module);
       clearBay(s, id);
-      const magazines = moduleMagazines(def);
-      setBay(s, id, { module: def.id, hp: def.kind === 'pod' ? null : def.hp, loads: moduleLoads(def), ...(magazines === null ? {} : { magazines }) });
+      setBay(s, id, { module: def.id, hp: def.kind === 'pod' ? null : def.hp, loads: moduleLoads(def) });
       // A pod arrives with its launcher loaded.
       if (def.kind === 'pod') s.hardpoints.push({ slot: id, weapon: def.weapon, hp: def.hp, ammo: WEAPONS[def.weapon].ammo ?? null, binding: null, shell: null });
       break;
@@ -1070,8 +1069,10 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       const item = depot.grades[action.stock]!;
       item.sold = true;
       // The new part arrives whole; the old one's mods went with it. Add-on tread sets run the
-      // treads' grade too: each keeps the share of integrity it had.
+      // treads' grade too: each keeps the share of integrity it had. A magazine's new room arrives
+      // full: every weapon it feeds keeps its rounds and takes on the difference.
       const sets = s.addons.filter((a) => ADDONS[a.id].kind === 'treads' && a.hp !== null).map((a) => ({ a, before: addonDef(s, a.id) }));
+      const room = s.hardpoints.map((h) => fullAmmo(s, h.slot));
       s.grades[item.component] = item.gen;
       delete s.mods[item.component];
       s[item.component] = coreMax(fittedChassis(s), item.component);
@@ -1081,6 +1082,10 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
         const after = addonDef(s, a.id);
         if (before.kind === 'treads' && after.kind === 'treads' && before.hp > 0) a.hp = (a.hp! * after.hp) / before.hp;
       }
+      s.hardpoints.forEach((h, i) => {
+        const now = fullAmmo(s, h.slot);
+        if (h.ammo !== null && now !== null) h.ammo = Math.min(now, h.ammo + now - (room[i] ?? now));
+      });
       break;
     }
     case 'mod':
@@ -1102,7 +1107,7 @@ function fitWeapon(s: BehemothSnapshot, slot: string, weapon: WeaponId, gen?: Ge
   if (gen !== undefined && gen > 1) h.gen = gen;
   else delete h.gen;
   h.hp = def.hp;
-  h.ammo = w.ammo ?? null;
+  h.ammo = fullAmmo(s, slot);
   h.binding = null;
   h.shell = null;
   if (keep && allowedBindings(w, def).includes('auto')) {

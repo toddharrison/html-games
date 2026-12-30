@@ -7,6 +7,7 @@ import { destroyEnemy } from '../../src/sim/enemies';
 import { Terrain } from '../../src/sim/terrain';
 import { digTrench } from '../../src/sim/trenches';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /**
  * A span fallen onto a dry bed (a wadi) or bank ice lies there for the rest of the battle (`Tile.sunk`,
@@ -26,7 +27,7 @@ function quiet(w: World): World {
   w.encounter.off = true;
   w.enemies = w.enemies.filter((e) => e.train);
   w.behemoth.invulnerable = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

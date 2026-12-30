@@ -81,10 +81,19 @@ describe('the builder model writes and reads bindings', () => {
     expect(p.get('bindings')).toBe('prow:auto,turret:rmb');
     const rows = slotRows(p);
     const row = (id: string) => rows.find((r) => r.id === id)!;
-    expect(row('prow')).toMatchObject({ binding: 'auto', asked: 'auto', stockBinding: 'rmb', bindings: ['lmb', 'rmb', 'space', 'auto'] });
-    expect(row('turret')).toMatchObject({ binding: 'rmb', asked: 'rmb', stockBinding: 'lmb', bindings: ['lmb', 'rmb', 'space'] });
+    expect(row('prow')).toMatchObject({ binding: 'auto', asked: 'auto', stockBinding: 'rmb', bindings: ['lmb', 'rmb', 'space', 'key1', 'key2', 'key3', 'auto'] });
+    expect(row('turret')).toMatchObject({ binding: 'rmb', asked: 'rmb', stockBinding: 'lmb', bindings: ['lmb', 'rmb', 'space', 'key1', 'key2', 'key3'] });
     expect(row('flankL')).toMatchObject({ binding: 'auto', asked: null, stockBinding: 'auto' });
     expect(row('pd').bindings).toEqual(['auto']);
+  });
+
+  it('writes and reads a fire key, offered or not (one not offered falls back in battle)', () => {
+    const p = new URLSearchParams();
+    writeLoadout(p, { addons: [], trailer: null, weapons: {}, shells: {}, bindings: { prow: 'key1', turret: 'key3' } });
+    expect(p.get('bindings')).toBe('prow:key1,turret:key3');
+    const rows = slotRows(p);
+    expect(rows.find((r) => r.id === 'prow')).toMatchObject({ binding: 'key1', asked: 'key1' });
+    expect(rows.find((r) => r.id === 'turret')).toMatchObject({ binding: 'key3', asked: 'key3' });
   });
 
   it("drops a binding the slot's new weapon doesn't allow, and one on an emptied slot", () => {

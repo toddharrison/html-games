@@ -21,6 +21,7 @@ import { spawnPool } from '../../src/sim/pools';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { viewX, viewY } from '../../src/viewTransform';
+import { hush } from '../sim/hush';
 
 /** What burns, as light (SPEC §11.5 "The lights"; render/light/fires.ts, `BattleLight.light`): fire and plasma, gathered, bounded, steady. */
 
@@ -60,7 +61,7 @@ async function at(quality: 'full' | 'low' | 'off'): Promise<void> {
 function battle(seed = 1, condition?: 'night'): World {
   const w = createWorld({ frameWidth: 324, fieldRows: 21, seed, behemoth: newRun(seed, 'class2').behemoth, ...(condition ? { condition } : {}) });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

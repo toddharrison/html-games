@@ -20,6 +20,7 @@ import { SIM_DT } from '../../src/sim/loop';
 import { Rng } from '../../src/sim/rng';
 import { newRun, restoreBehemoth, snapshotBehemoth, type RunState } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush, wake } from './hush';
 
 const class2 = CHASSIS.class2;
 const slot = (id: string) => class2.hardpoints.find((s) => s.id === id) ?? class2.addonMounts[id as 'coax']!.hardpoint!;
@@ -28,7 +29,7 @@ const slot = (id: string) => class2.hardpoints.find((s) => s.id === id) ?? class
 function battle(run: RunState = newRun(1)): World {
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 16, behemoth: run.behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 
@@ -69,10 +70,10 @@ describe('allowed and default bindings', () => {
   });
 
   it('L guns and coax weapons are never Auto; point defense is Auto only', () => {
-    expect(allowedBindings(WEAPONS.heavyCannon, slot('turret'))).toEqual(['lmb', 'rmb', 'space']);
-    expect(allowedBindings(WEAPONS.flakCannon, slot('coax'))).toEqual(['lmb', 'rmb', 'space']);
+    expect(allowedBindings(WEAPONS.heavyCannon, slot('turret'))).toEqual(['lmb', 'rmb', 'space', 'key1', 'key2', 'key3']);
+    expect(allowedBindings(WEAPONS.flakCannon, slot('coax'))).toEqual(['lmb', 'rmb', 'space', 'key1', 'key2', 'key3']);
     expect(allowedBindings(WEAPONS.pdLaser, slot('pd'))).toEqual(['auto']);
-    expect(allowedBindings(WEAPONS.missileRack, slot('spine'))).toEqual(['lmb', 'rmb', 'space', 'auto']);
+    expect(allowedBindings(WEAPONS.missileRack, slot('spine'))).toEqual(['lmb', 'rmb', 'space', 'key1', 'key2', 'key3', 'auto']);
     // An auto weapon on the coax goes on RMB.
     expect(defaultBindingFor(WEAPONS.mortar, slot('coax'))).toBe('rmb');
   });
@@ -95,7 +96,7 @@ describe('allowed and default bindings', () => {
       ['skimmer', 'turret', 'heavyCannon'],
     ];
     for (const [hull, id, weapon] of refused) expect(allowedBindings(WEAPONS[weapon], of(hull, id)), `${hull} ${id}`).not.toContain('auto');
-    for (const id of ['turret', 'aftTurret']) expect(allowedBindings(WEAPONS.heavyCannon, of('dreadnought', id))).toEqual(['lmb', 'rmb', 'space', 'auto']);
+    for (const id of ['turret', 'aftTurret']) expect(allowedBindings(WEAPONS.heavyCannon, of('dreadnought', id))).toEqual(['lmb', 'rmb', 'space', 'key1', 'key2', 'key3', 'auto']);
     // And at the depot, the refusal it always gave.
     expect(quote(atDepot(newRun(3, 'lance')), { kind: 'bind', slot: 'casemate', binding: 'auto' })).toEqual({ ok: false, reason: 'Not allowed' });
     expect(quote(atDepot(newRun(3, 'carrier')), { kind: 'bind', slot: 'island', binding: 'auto' })).toEqual({ ok: false, reason: 'Not allowed' });
@@ -116,7 +117,7 @@ describe('firing by binding', () => {
   it('auto guns put on a trigger fire at the cursor only while it is held', () => {
     const w = battle();
     const b = w.behemoth;
-    b.autoEnabled.fill(true);
+    wake(w);
     hp(w, 'flankL').binding = 'rmb';
     // On the right: only the right flank's AP guns can reach it.
     dummy(w, b.x, b.y + 50);
@@ -127,13 +128,12 @@ describe('firing by binding', () => {
     expect(shots(w, 1, { ...aim, fireSecondary: true }).flankL).toBeGreaterThan(0);
   });
 
-  it('a secondary on Auto engages on its own, in toggle group 4', () => {
+  it('a secondary on Auto engages on its own', () => {
     const w = battle();
     const b = w.behemoth;
+    // Put on Auto after `quiet`, so it fires.
     hp(w, 'prow').binding = 'auto';
     dummy(w, b.x + 120, b.y);
-    expect(shots(w, 1).prow).toBeUndefined();
-    b.autoEnabled[FIRE_CONTROL.group - 1] = true;
     expect(shots(w, 2).prow).toBeGreaterThan(3);
   });
 
@@ -142,7 +142,6 @@ describe('firing by binding', () => {
     const b = w.behemoth;
     const rack = hp(w, 'spine');
     rack.binding = 'auto';
-    b.autoEnabled[FIRE_CONTROL.group - 1] = true;
     expect(shots(w, 1).spine).toBeUndefined();
     const e = dummy(w, b.x + 160, b.y + 30);
     expect(shots(w, 1).spine).toBe(WEAPONS.missileRack.salvo!.count);
@@ -187,7 +186,7 @@ describe('fire control', () => {
     const w = battle();
     const b = w.behemoth;
     hp(w, 'prow').binding = 'auto';
-    b.autoEnabled.fill(true);
+    wake(w);
     const e = dummy(w, b.x + 110, b.y);
     const seen = new Set<number>();
     let rounds = 0;
@@ -220,7 +219,7 @@ describe('fire control', () => {
   it('destroyed: player-bound autos fall back to their trigger; built-in autos keep firing', () => {
     const w = battle();
     const b = w.behemoth;
-    b.autoEnabled.fill(true);
+    wake(w);
     hp(w, 'prow').binding = 'auto';
     b.fireControl.hp = 0;
     expect(firingBinding(b, hp(w, 'prow'))).toBe('rmb');

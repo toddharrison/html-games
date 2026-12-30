@@ -28,6 +28,7 @@ import { mobileMix } from '../../src/sim/spawner';
 import { blast } from '../../src/sim/trailer';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush, wake } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const DEF = ENEMIES.sappers;
@@ -43,7 +44,7 @@ function world(chassis: ChassisId = 'class2', bays: (ModuleId | null)[] = [], re
   const w = createWorld({ ...OPTS, behemoth: newRun(1, chassis, bays.length > 0 ? ['trailer'] : [], {}, bays, upgrades).behemoth });
   w.encounter.off = true;
   w.enemies.length = 0;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 200; c++) {
     for (let r = 0; r < w.terrain.rows; r++) {
       const t = w.terrain.tile(c, r);
@@ -209,7 +210,7 @@ describe('sappers: boarding', () => {
 
   it('a climbing team can’t be hurt: with the hull’s guns firing at it, it gets aboard', () => {
     const w = slow(world());
-    w.behemoth.autoEnabled.fill(true);
+    wake(w);
     devSappers(w, 'climb');
     const e = last(w);
     damageEnemy(w, e, SHELL, 100, 'top');
@@ -289,7 +290,7 @@ describe('sappers: boarding', () => {
 describe('sappers: aboard', () => {
   it.each(['aboard', 'climb'] as const)('are out of reach of every weapon, blast, fire, and tread, and of their own side’s fire: %s', (state) => {
     const w = slow(world());
-    w.behemoth.autoEnabled.fill(true);
+    wake(w);
     devSappers(w, state, 'reactor');
     const e = last(w);
     w.dev.frozen = true;
@@ -337,7 +338,7 @@ describe('sappers: aboard', () => {
     const w = slow(world('class2', ['hunterBay']));
     w.dev.frozen = true;
     // (The drones fly on the hull's Auto keys.)
-    w.behemoth.autoEnabled.fill(true);
+    wake(w);
     // Prey on the ground, out where the hunters already are.
     const squad = spawnEnemy(w, 'infantry', w.behemoth.x + 90, w.behemoth.y + 60);
     squad.hp = 1e6;
@@ -346,8 +347,12 @@ describe('sappers: aboard', () => {
     expect(w.drones.every((d) => d.targetId === squad.id)).toBe(true);
     devSappers(w, 'aboard', 'reactor');
     const e = last(w);
+    // Held whole while they turn on it: five hunters (Dec 29, 2026) can finish a team in the two steps.
+    const whole = e.hp;
+    e.hp = 1e6;
     steps(w, 2, BRAKE);
     expect(w.drones.every((d) => d.targetId === e.id)).toBe(true);
+    e.hp = whole;
     const armor = arcs(w);
     const drones = w.drones.map((d) => d.hp);
     const log = until(w, () => !e.alive, 60 * 20, BRAKE);
@@ -364,7 +369,7 @@ describe('sappers: aboard', () => {
 
   it('a hunter drone leaves a climbing team be: it neither goes for it nor hurts it with a round, and takes it once it is aboard', () => {
     const w = slow(world('class2', ['hunterBay']));
-    w.behemoth.autoEnabled.fill(true);
+    wake(w);
     const squad = spawnEnemy(w, 'infantry', w.behemoth.x + 90, w.behemoth.y + 60);
     squad.hp = 1e6;
     steps(w, 30, BRAKE);
@@ -442,7 +447,7 @@ describe('sappers: aboard', () => {
 
   it('the autopilot never aims at a team aboard', () => {
     const w = slow(world());
-    w.behemoth.autoEnabled.fill(true);
+    wake(w);
     w.dev.frozen = true;
     devSappers(w, 'aboard', 'reactor');
     const e = last(w);
@@ -633,7 +638,7 @@ describe('sappers: the charge on the ground', () => {
 describe('sappers: waiting in cover', () => {
   it('hide in a wood as infantry do: unseen and not shot at, holding still', () => {
     const w = world();
-    w.behemoth.autoEnabled.fill(true);
+    wake(w);
     wood(w, [280, 340], [48, 96]);
     const e = team(w, 310, 70);
     const squad = spawnEnemy(w, 'infantry', e.x, e.y);
@@ -652,7 +657,7 @@ describe('sappers: waiting in cover', () => {
     // Too far ahead of a fast hull to run for it yet, and well inside the sensors' reach of a squad.
     const w = world('class2', ['hunterBay']);
     steps(w, 60);
-    w.behemoth.autoEnabled.fill(true);
+    wake(w);
     wood(w, [40, 200], [32, 64]);
     const e = team(w, 60, 48);
     const squad = spawnEnemy(w, 'infantry', e.x + 16, e.y);
@@ -1095,8 +1100,8 @@ describe('sappers: the dev lever and the whole battle', () => {
       const w = createWorld({ ...OPTS, seed, mix: { sappers: 2, infantry: 2, lightTank: 1 }, threat: 9, behemoth: newRun(seed, 'class2', ['trailer'], {}, ['hunterBay']).behemoth });
       const seen = new Set<string>();
       for (let i = 0; i < 60 * 90 && !w.behemoth.destroyed; i++) {
-        if (i === 0) w.behemoth.autoEnabled.fill(false);
-        if (i === 60 * 45) w.behemoth.autoEnabled.fill(true);
+        if (i === 0) hush(w);
+        if (i === 60 * 45) wake(w);
         const leg = Math.floor(i / 300) % 4;
         stepWorld(w, { ...IDLE_COMMAND, throttle: leg === 3 ? 1 : -1, steer: i % 600 < 40 ? 1 : i % 600 > 560 ? -1 : 0, aimX: w.behemoth.x + 150, aimY: w.behemoth.y + Math.sin(i / 50) * 80, fireMain: i % 90 < 5 });
         for (const ev of w.events) if (ev.type === 'boarded' || ev.type === 'chargeBlast' || ev.type === 'chargeLaid' || ev.type === 'chargeFired' || ev.type === 'sapperClimb') seen.add(ev.type);

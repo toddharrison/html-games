@@ -7,13 +7,14 @@ import { IDLE_COMMAND } from '../../src/sim/behemoth';
 import { spawnEnemy } from '../../src/sim/enemies';
 import { endlessWorldOptions } from '../../src/sim/endless';
 import { createWorld, stepWorld, type World, type WorldOptions } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 
 function world(discovered?: EnemyId[]): World {
   const w = createWorld({ ...OPTS, ...(discovered ? { discovered } : {}) });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 
@@ -75,7 +76,7 @@ describe('the enemy’s generations, first seen (SPEC §8.2a)', () => {
   function quiet(opts: Partial<WorldOptions>): World {
     const w = createWorld({ ...OPTS, ...opts });
     w.encounter.off = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     return w;
   }
   const called = (w: World) => w.events.flatMap((ev) => (ev.type === 'genSighted' ? [ev.gen] : []));

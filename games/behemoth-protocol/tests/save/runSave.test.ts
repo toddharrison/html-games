@@ -69,7 +69,7 @@ describe('run save', () => {
     const report = { battle: 1, kills: 4, salvage: 30, bonus: 20, time: 61 };
     const before = { ...newRun(9), battle: 1, lastBattle: report };
     // A save as written before this build: no `armorTaken` on the report, at the same version.
-    expect(RUN_SAVE_VERSION).toBe(18);
+    expect(RUN_SAVE_VERSION).toBe(19);
     expect(parseRun(serializeRun(before))!.lastBattle).not.toHaveProperty('armorTaken');
     const run = { ...before, lastBattle: { ...report, armorTaken: { kinetic: 88.25, blast: 31, heat: 0, none: 11.5 } } };
     expect(parseRun(serializeRun(run))).toEqual(run);
@@ -105,15 +105,14 @@ describe('run save', () => {
     const run = { ...newRun(9, 'class2', ['ecmSuite', 'superTrailer'], {}, ['sentinelBay', 'hunterBay', 'bfrCradle', 'droneBay']), next: 'depot' as const };
     const bays = run.behemoth.trailer!.bays;
     bays[0]!.loads = 1;
-    bays[1]!.loads = 0;
-    bays[1]!.magazines = 3;
+    bays[1]!.loads = 3;
     run.behemoth.hardpoints.find((h) => h.slot === 'bay2')!.ammo = 0;
     run.behemoth.addons.find((a) => a.id === 'ecmSuite')!.hp = 12;
     const loaded = parseRun(serializeRun(run))!;
     expect(loaded).toEqual(run);
     // And the battle gets them as saved.
     const b = restoreBehemoth(loaded.behemoth, 0, 0);
-    expect(b.trailer!.bays.map((bay) => bay && [bay.loads, bay.magazines])).toEqual([[1, 0], [0, 3], [0, 0], [2, 0]]);
+    expect(b.trailer!.bays.map((bay) => bay && bay.loads)).toEqual([1, 3, 0, 2]);
     expect(b.hardpoints.find((h) => h.slot.id === 'bay2')!.ammo).toBe(0);
     expect(b.addons.find((a) => a.def.id === 'ecmSuite')!.integrity!.hp).toBe(12);
   });
@@ -143,19 +142,58 @@ describe('run save', () => {
     expect(restoreBehemoth(parseRun(serializeRun(fresh))!.behemoth, 0, 0).hardpoints.find((h) => h.slot.id === 'aftTurret')!.binding).toBe('auto');
   });
 
-  it('a hunter bay saved without its magazine count comes back with a full store', () => {
-    const run = newRun(9, 'class2', ['trailer'], {}, ['hunterBay', null]);
-    delete run.behemoth.trailer!.bays[0]!.magazines;
-    const loaded = parseRun(serializeRun(run))!;
-    expect(restoreBehemoth(loaded.behemoth, 0, 0).trailer!.bays[0]!.magazines).toBe(40);
+  describe('a hunter bay saved at version 18 (0.38), with two drones and a store of magazines (six on a Carrier deck: three)', () => {
+    /** As 0.38 wrote a hunter bay: its drones left, and its store. */
+    const old = (loads: number, magazines = 17) => ({ module: 'hunterBay', hp: 35, loads, magazines });
+    const towing = (...loads: number[]) => {
+      const run = { ...newRun(9, 'class2', ['superTrailer'], {}, ['hunterBay', 'hunterBay', 'hunterBay', 'ammoBunker']), battle: 1, next: 'map' as const };
+      const file = JSON.parse(serializeRun(run));
+      file.version = 18;
+      file.run.behemoth.trailer.bays = [...loads.map((n) => old(n)), { module: 'ammoBunker', hp: 40, loads: 1 }];
+      return JSON.stringify(file);
+    };
+
+    it('the run save is version 19', () => {
+      expect(RUN_SAVE_VERSION).toBe(19);
+    });
+
+    it('on a trailer keeps its share of five: 2 of 2 is 5, 1 of 2 is 3, none is none; the store is read and dropped', () => {
+      const loaded = parseRun(towing(2, 1, 0))!;
+      expect(loaded.behemoth.trailer!.bays).toEqual([
+        { module: 'hunterBay', hp: 35, loads: 5 },
+        { module: 'hunterBay', hp: 35, loads: 3 },
+        { module: 'hunterBay', hp: 35, loads: 0 },
+        { module: 'ammoBunker', hp: 40, loads: 1 },
+      ]);
+      expect(restoreBehemoth(loaded.behemoth, 0, 0).trailer!.bays.map((bay) => bay?.loads)).toEqual([5, 3, 0, 1]);
+      // Written again, it is read as it is.
+      expect(parseRun(serializeRun(loaded))).toEqual(loaded);
+    });
+
+    it("in a Carrier's hangar keeps its share of six: 3 of 3 is 6, 2 of 3 is 4, 1 of 3 is 2; a deck bay with no hangar (the Strider's) its share of five", () => {
+      const carrier = (loads: number) => {
+        const run = { ...newRun(9, 'carrier'), battle: 1, next: 'map' as const };
+        const file = JSON.parse(serializeRun(run));
+        file.version = 18;
+        file.run.behemoth.deck[2] = old(loads);
+        return parseRun(JSON.stringify(file))!.behemoth.deck![2];
+      };
+      expect([3, 2, 1, 0].map((n) => carrier(n)?.loads)).toEqual([6, 4, 2, 0]);
+      expect(carrier(3)).toEqual({ module: 'hunterBay', hp: 35, loads: 6 });
+      const strider = { ...newRun(9, 'strider'), battle: 1, next: 'map' as const };
+      const file = JSON.parse(serializeRun(strider));
+      file.version = 18;
+      file.run.behemoth.deck[0] = old(1);
+      expect(parseRun(JSON.stringify(file))!.behemoth.deck![0]).toEqual({ module: 'hunterBay', hp: 35, loads: 3 });
+    });
   });
 
-  it('loads a Skimmer run saved with the ballistic missile launcher in its turret (its start until Dec 26, 2026) with the launcher, at version 18', () => {
+  it('loads a Skimmer run saved with the ballistic missile launcher in its turret (its start until Dec 26, 2026) with the launcher, at the current version', () => {
     // As the game wrote a stock Skimmer's run before the siege howitzer: the launcher, a few missiles fired.
     const old = { ...newRun(5, 'skimmer', [], { turret: 'ballisticMissile' }), battle: 2, next: 'map' as const };
     old.behemoth.hardpoints.find((h) => h.slot === 'turret')!.ammo = 3;
     const text = serializeRun(old);
-    expect(JSON.parse(text).version).toBe(18);
+    expect(JSON.parse(text).version).toBe(19);
     const loaded = parseRun(text)!;
     expect(loaded).toEqual(old);
     const turret = restoreBehemoth(loaded.behemoth, 0, 0).hardpoints.find((h) => h.slot.id === 'turret')!;
@@ -179,9 +217,9 @@ describe('run save', () => {
       return [b.treads, ...b.drive].map((i) => [i.hp, i.max]);
     };
 
-    it('writes the figure a section has now beside the run, at version 18', () => {
+    it('writes the figure a section has now beside the run, at the current version', () => {
       const file = JSON.parse(serializeRun(newRun(5, 'skimmer')));
-      expect(file.version).toBe(18);
+      expect(file.version).toBe(19);
       expect(file.skirts).toBe(37.5);
     });
 
@@ -232,15 +270,16 @@ describe('run save', () => {
     }
   });
 
-  it("migrates a version 17 save: a hunter bay's store keeps its share of four times the size, on a trailer and in a deck bay", () => {
+  it("migrates a version 17 save's hunter bay on through 18: its share of the drones, its store dropped, on a trailer and in a deck bay", () => {
     const towed = { ...newRun(9, 'class2', ['trailer'], {}, ['hunterBay', null]), battle: 1, next: 'map' as const };
-    towed.behemoth.trailer!.bays[0]!.magazines = 3;
-    expect(parseRun(JSON.stringify({ version: 17, run: towed }))!.behemoth.trailer!.bays[0]!.magazines).toBe(12);
+    const file = (run: typeof towed, bay: (b: Record<string, unknown>) => void) => {
+      const f = JSON.parse(JSON.stringify({ version: 17, run }));
+      bay(f.run.behemoth.trailer?.bays[0] ?? f.run.behemoth.deck[0]);
+      return JSON.stringify(f);
+    };
+    expect(parseRun(file(towed, (b) => Object.assign(b, { loads: 1, magazines: 3 })))!.behemoth.trailer!.bays[0]).toEqual({ module: 'hunterBay', hp: 35, loads: 3 });
     const decked = { ...newRun(9, 'carrier', [], {}, [], undefined, undefined, undefined, undefined, ['hunterBay']), battle: 1, next: 'map' as const };
-    decked.behemoth.deck![0]!.magazines = 10;
-    expect(parseRun(JSON.stringify({ version: 17, run: decked }))!.behemoth.deck![0]!.magazines).toBe(40);
-    // A save written now is read as it is.
-    expect(parseRun(serializeRun(towed))!.behemoth.trailer!.bays[0]!.magazines).toBe(3);
+    expect(parseRun(file(decked, (b) => Object.assign(b, { loads: 3, magazines: 10 })))!.behemoth.deck![0]).toEqual({ module: 'hunterBay', hp: 35, loads: 6 });
   });
 
   it('migrates a version 17 save: a Lance keeps the pulse lasers on its shoulders, which are M mounts now', () => {
@@ -376,7 +415,7 @@ describe("the armor's grade in the run save (Dec 27, 2026)", () => {
     return { ...run, depot };
   };
 
-  it('a v18 file from before it loads with Gen 1 armor and no armor for sale, and the version stays 18', () => {
+  it('a v18 file from before it loads with Gen 1 armor and no armor for sale, written again at the current version (19 since the hunters)', () => {
     const text = JSON.stringify({ version: 18, run: before(), skirts: 37.5 });
     expect(text).not.toContain('armorFit');
     expect(text).not.toContain('armorOffer');
@@ -385,8 +424,8 @@ describe("the armor's grade in the run save (Dec 27, 2026)", () => {
     expect(loaded.behemoth.armorFit).toBeUndefined();
     expect(loaded.depot!.armorOffer).toBeUndefined();
     expect(restoreBehemoth(loaded.behemoth, 0, 0).armor.rear.max).toBe(CHASSIS.class2.armor.rear);
-    expect(RUN_SAVE_VERSION).toBe(18);
-    expect(JSON.parse(serializeRun(loaded)).version).toBe(18);
+    expect(RUN_SAVE_VERSION).toBe(19);
+    expect(JSON.parse(serializeRun(loaded)).version).toBe(19);
   });
 
   it('an older version, through the migrations, loads with Gen 1 armor', () => {
@@ -496,7 +535,7 @@ describe("weapons' generations in the run save (Dec 27, 2026)", () => {
   };
   const slot = (run: { behemoth: { hardpoints: { slot: string }[] } }, id: string) => run.behemoth.hardpoints.find((h) => h.slot === id)! as { slot: string; gen?: number; weapon: string | null };
 
-  it('a v18 file from before loads with every weapon at its first generation and none on any stock item, the version still 18', () => {
+  it('a v18 file from before loads with every weapon at its first generation and none on any stock item, written again at the current version', () => {
     const old = before();
     expect([...old.behemoth.hardpoints, ...old.depot.stock].some((x) => 'gen' in x)).toBe(false);
     const text = JSON.stringify({ version: 18, run: old, skirts: 37.5 });
@@ -505,7 +544,7 @@ describe("weapons' generations in the run save (Dec 27, 2026)", () => {
     expect(loaded.behemoth.hardpoints.some((h) => 'gen' in h)).toBe(false);
     expect(loaded.depot!.stock.some((i) => 'gen' in i)).toBe(false);
     expect(restoreBehemoth(loaded.behemoth, 0, 0).hardpoints.find((h) => h.slot.id === 'turret')!.weapon).toBe(WEAPONS.heavyCannon);
-    expect(JSON.parse(serializeRun(loaded)).version).toBe(18);
+    expect(JSON.parse(serializeRun(loaded)).version).toBe(19);
   });
 
   it('round-trips generations fitted, held for a loan, and in the stock', () => {

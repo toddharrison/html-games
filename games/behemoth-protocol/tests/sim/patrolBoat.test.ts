@@ -19,6 +19,7 @@ import { toBox } from '../../src/sim/math';
 import { newRun } from '../../src/sim/run';
 import { feet } from '../../src/sim/strider';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /**
  * The patrol boat (SPEC §W4; content/enemies.ts, `patrol` in sim/ai/patrol.ts, the boat kind in
@@ -39,7 +40,7 @@ const HULLS = Object.keys(CHASSIS) as ChassisId[];
 function river(seed: number, biome: BiomeId, hull: ChassisId = 'class2', trailer = false, guns: Record<string, WeaponId> = {}): World {
   const w = createWorld({ seed, frameWidth: 324, fieldRows: ROWS, recipe: { biome, approach: null }, river: 'on', behemoth: newRun(seed, hull, trailer ? ['trailer'] : [], guns).behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   w.behemoth.invulnerable = true;
   return w;
 }
@@ -308,7 +309,7 @@ describe('the patrol boat fires on the flank that faces the water, and astern at
 function field(hull: ChassisId = 'class2'): World {
   const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: ROWS, behemoth: newRun(1, hull).behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   w.terrain.ensure(0, 120 * TS);
   for (let c = 0; c < 80; c++) for (let r = 0; r < ROWS; r++) set(w, c, r, 'ground');
   return w;

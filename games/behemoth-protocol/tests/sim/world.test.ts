@@ -5,6 +5,7 @@ import { spawnEnemy } from '../../src/sim/enemies';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { WEAPONS, type ShellSpec } from '../../src/content/weapons';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 480, fieldRows: 16 };
 
@@ -16,7 +17,7 @@ function setTile(w: World, col: number, row: number, mat: MaterialId) {
 }
 
 /** No defenders or alert waves to interfere. */
-function quiet(w: World) {
+function noDefenders(w: World) {
   w.encounter.off = true;
   return w;
 }
@@ -38,7 +39,9 @@ describe('world determinism', () => {
         fireMain: i % 90 < 5,
         fireSecondary: i % 200 < 30,
         fireMissile: i % 600 === 300,
-        toggleAuto: i === 1000 ? 1 : null,
+        fireKey1: i % 300 < 20,
+        fireKey2: false,
+        fireKey3: false,
         selfDestruct: false,
         jettison: false,
       });
@@ -58,7 +61,7 @@ describe('world determinism', () => {
 
 describe('collisions', () => {
   it('plowing through a building dips speed, damages front armor and treads, and flattens it', () => {
-    const w = quiet(createWorld(OPTS));
+    const w = noDefenders(createWorld(OPTS));
     const b = w.behemoth;
     const fp = footprint(b);
     const col = Math.floor(fp.x1 / 16) + 1;
@@ -81,7 +84,7 @@ describe('collisions', () => {
   });
 
   it('crushing forest costs no speed', () => {
-    const w = quiet(createWorld(OPTS));
+    const w = noDefenders(createWorld(OPTS));
     const b = w.behemoth;
     const col = Math.floor(footprint(b).x1 / 16) + 1;
     const row = Math.floor(b.y / 16);
@@ -97,7 +100,7 @@ describe('collisions', () => {
   });
 
   it('drives over light tanks and crushes them', () => {
-    const w = quiet(createWorld(OPTS));
+    const w = noDefenders(createWorld(OPTS));
     const b = w.behemoth;
     const e = spawnEnemy(w, 'lightTank', b.x + 10, b.y);
     steps(w, 1);
@@ -109,7 +112,7 @@ describe('collisions', () => {
 
 describe('combat', () => {
   it('main gun fires, reloads, and the shell bursts at the aim point', () => {
-    const w = quiet(createWorld(OPTS));
+    const w = noDefenders(createWorld(OPTS));
     const b = w.behemoth;
     // Let the turret settle on a target dead ahead.
     steps(w, 30);
@@ -125,7 +128,7 @@ describe('combat', () => {
   });
 
   it('a shell kills a light tank it hits', () => {
-    const w = quiet(createWorld(OPTS));
+    const w = noDefenders(createWorld(OPTS));
     const b = w.behemoth;
     steps(w, 30);
     const e = spawnEnemy(w, 'lightTank', b.x + 120, b.y);
@@ -136,7 +139,7 @@ describe('combat', () => {
   });
 
   it('shells clear forest at the aim point', () => {
-    const w = quiet(createWorld(OPTS));
+    const w = noDefenders(createWorld(OPTS));
     const b = w.behemoth;
     const col = Math.floor((b.x + 140) / 16);
     const row = Math.floor(b.y / 16);
@@ -148,9 +151,9 @@ describe('combat', () => {
   });
 
   it('enemy shells damage the armor arc facing the shooter', () => {
-    const w = quiet(createWorld(OPTS));
+    const w = noDefenders(createWorld(OPTS));
     const b = w.behemoth;
-    b.autoEnabled.fill(false); // keep point defense out of it
+    hush(w); // keep point defense out of it
     // Shot coming from above (-y), moving +y: strikes the left arc.
     spawnProjectile(w, 'enemy', { ...WEAPONS.lightTankGun, projectile: { ...(WEAPONS.lightTankGun.projectile as ShellSpec), spread: 0 } }, b.x, b.y - 60, Math.PI / 2, { fuse: 200 });
     steps(w, 30);
@@ -161,9 +164,9 @@ describe('combat', () => {
 
   it('an enemy shell from straight ahead lands on the front half on its side of the centerline', () => {
     const shoot = (dy: number) => {
-      const w = quiet(createWorld(OPTS));
+      const w = noDefenders(createWorld(OPTS));
       const b = w.behemoth;
-      b.autoEnabled.fill(false);
+      hush(w);
       const spec = { ...WEAPONS.lightTankGun, projectile: { ...(WEAPONS.lightTankGun.projectile as ShellSpec), spread: 0 } };
       spawnProjectile(w, 'enemy', spec, b.x + 80, b.y + dy, Math.PI, { fuse: 200 });
       steps(w, 30);
@@ -187,7 +190,7 @@ describe('combat', () => {
 
 describe('reactor detonation', () => {
   it('the fuse burns down, then the blast vaporizes nearby units and levels terrain', () => {
-    const w = quiet(createWorld(OPTS));
+    const w = noDefenders(createWorld(OPTS));
     const b = w.behemoth;
     const near = spawnEnemy(w, 'lightTank', b.x + 20, b.y - 60);
     const far = spawnEnemy(w, 'lightTank', b.x + 400, b.y);
@@ -227,7 +230,7 @@ describe('reactor detonation', () => {
   });
 
   it('holding self-destruct while Immobilized detonates', () => {
-    const w = quiet(createWorld(OPTS));
+    const w = noDefenders(createWorld(OPTS));
     const b = w.behemoth;
     damageComponent(b, 'treads', 1e6, w.events, 'none');
     steps(w, 60 * 4, { selfDestruct: true });

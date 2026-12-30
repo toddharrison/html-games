@@ -13,6 +13,7 @@ import { spawnEnemy } from '../../src/sim/enemies';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { viewX, viewY } from '../../src/viewTransform';
+import { hush } from '../sim/hush';
 
 /**
  * The lit buildings' light (SPEC §11.5 "The lights" *Lit buildings*; docs/features/12-lit-buildings.md
@@ -67,7 +68,7 @@ function battleLight(w: World, time: BattleLight['time'] = 'night'): BattleLight
 function city(condition: 'night' | 'storm' | null = 'night'): World {
   const w = createWorld({ frameWidth: 480, fieldRows: 21, seed: 5, behemoth: newRun(5, 'class2').behemoth, recipe: { biome: 'temperate', approach: 'urban' }, ...(condition ? { condition } : {}) });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   const b = w.behemoth;
   for (let i = 0; i < 2; i++) spawnEnemy(w, 'lightTank', b.x + 140, b.y - 30 + 60 * i);
   return w;

@@ -9,13 +9,14 @@ import { SIM_DT } from '../../src/sim/loop';
 import { spawnPool } from '../../src/sim/pools';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** A quiet battle (no spawns, autos off) on bare ground, with these weapons fitted. */
 function battle(fit: Record<string, WeaponId> = {}, bays?: Parameters<typeof newRun>[4]): World {
   const run = bays ? newRun(1, 'class2', ['trailer'], {}, bays) : newRun(1);
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 16, behemoth: run.behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 80; c++) {
     for (let r = 0; r < 16; r++) {
       const t = w.terrain.tile(c, r);
@@ -127,7 +128,7 @@ describe('lasers', () => {
   it('a pulse laser on Auto picks off infantry by itself', () => {
     const w = battle({ flankL: 'pulseLaser' });
     const b = w.behemoth;
-    b.autoEnabled[0] = true;
+    hush(w, { weapons: ['pulseLaser'] });
     const inf = dummy(w, b.x + 30, b.y - 50, 'infantry', 50);
     steps(w, 120);
     expect(beams(w).length).toBeGreaterThan(0);

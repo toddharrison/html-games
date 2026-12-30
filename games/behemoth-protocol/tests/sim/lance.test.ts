@@ -14,6 +14,7 @@ import { SIM_DT } from '../../src/sim/loop';
 import { angleDiff } from '../../src/sim/math';
 import { newRun, restoreBehemoth, type RunState } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /**
  * The Lance (SPEC §5.5): no turret, seven forward guns that each swing to the cursor only inside
@@ -29,7 +30,7 @@ const deg = (d: number) => (d * Math.PI) / 180;
 function battle(weapons: Record<string, WeaponId> = {}, addons: AddonId[] = []): World {
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 16, behemoth: newRun(1, 'lance', addons, weapons).behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

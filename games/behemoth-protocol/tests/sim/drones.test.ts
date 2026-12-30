@@ -11,6 +11,7 @@ import { newRun, restoreBehemoth, snapshotBehemoth, type RunState } from '../../
 import { trailerBlast } from '../../src/sim/trailer';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const D = TRAILER_MODULES.droneBay as DroneBayModule;
 const OPTS = { seed: 1, frameWidth: 480, fieldRows: 21 };
@@ -18,7 +19,7 @@ const OPTS = { seed: 1, frameWidth: 480, fieldRows: 21 };
 function world(bays: (ModuleId | null)[] = ['droneBay'], addons: AddonId[] = ['trailer']): World {
   const w = createWorld({ ...OPTS, behemoth: newRun(1, 'class2', addons, {}, bays).behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

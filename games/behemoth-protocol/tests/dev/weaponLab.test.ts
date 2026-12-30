@@ -46,6 +46,19 @@ describe('weapon lab', () => {
     expect(r.dealt.infantry + r.dealt.light + r.dealt.heavy).toBeGreaterThan(0);
   }, 20000);
 
+  it("the hunter bay's row still counts its hunters' damage, kills, and drones lost, with no store of magazines (Dec 29, 2026)", () => {
+    const c = labConfigs().find((x) => x.label === 'bay:hunterBay')!;
+    expect(c.bays).toEqual(['hunterBay']);
+    // Several scenarios, so a battle the hunters sit out can't hide the count.
+    const rs = [0, 1, 2].map((i) => runBattle(c, labScenario(i), 40));
+    expect(rs.reduce((n, r) => n + r.drones.dealt, 0)).toBeGreaterThan(0);
+    for (const r of rs) {
+      expect(r.drones.kills).toBeGreaterThanOrEqual(0);
+      expect(r.drones.lost).toBeGreaterThanOrEqual(0);
+      expect(r.drones.lost).toBeLessThanOrEqual(5);
+    }
+  }, 60000);
+
   it('the gallery puts the group on screen and shoots it with the weapon alone', () => {
     const r = runGallery({ label: 'spine:autocannon', slot: 'spine', weapon: 'autocannon' }, 'lightTank', 2, 1, 15);
     expect(r.count).toBe(2);

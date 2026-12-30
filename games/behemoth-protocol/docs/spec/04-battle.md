@@ -71,7 +71,7 @@ The player fires **three triggers**; every weapon is bound to one of them or to 
 | **LMB** (hold) | Weapons bound to LMB (by default the main guns; two or more L guns on one trigger ripple, §5.2) |
 | **RMB** (hold) | Weapons bound to RMB (by default the secondaries, which fire at the cursor) |
 | **Space** | Weapons bound to Space (by default the missiles: lock on to the target under the cursor and fire a salvo) |
-| 1–4 | Toggle auto-weapon groups on/off (to save power or ammo, or hold fire). Built-in autos have their own group (1 anti-personnel, 2 point defense, 3 mortars); weapons the player puts on Auto are group 4. |
+| **1**, **2**, **3** (hold) | The **fire keys** (§5.2): weapons bound to that key, on a hull whose fire control gives it (a better grade, the Auto link). Until Dec 29, 2026 keys 1–4 switched auto-weapon groups on and off; the user dropped it ("never used it"), and every auto now fires whenever it has a target. |
 | X (hold) | **Final protocol**: self-destruct. Only available when Immobilized or with the reactor critical (§5.1). |
 | Q (hold) | **Jettison** the trailer (§5.5): it drops into the track as a mine. |
 | Esc | Pause (also pauses automatically when the tab loses focus) |
@@ -84,7 +84,7 @@ The player fires **three triggers**; every weapon is bound to one of them or to 
 | Left stick | Up surge, down brake, left/right steer (digital, like the keys: the hull's eased steering does the smoothing) |
 | Right stick | Moves the reticle over the battlefield (it stays where you leave it; small tilts aim finely). **R3** puts it back ahead of the hull |
 | **RT** / **LT** / **RB** (hold) | The LMB / RMB / Space triggers |
-| D-pad | Toggle auto groups 1–4, clockwise from up |
+| D-pad up / right / down (hold) | Fire keys 1 / 2 / 3 |
 | X (hold) | Final protocol |
 | LB (hold) | Jettison the trailer |
 | Start / Back | Pause / mute |

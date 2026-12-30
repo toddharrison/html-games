@@ -22,6 +22,7 @@ import { newRun } from '../../src/sim/run';
 import { LINK } from '../../src/sim/terrain';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { viewX, viewY } from '../../src/viewTransform';
+import { hush } from '../sim/hush';
 
 /**
  * The lamps by kind (SPEC §11.5 "The lights", "Stage 3's calls"; docs/features/12-lamps.md "The
@@ -71,7 +72,7 @@ async function at(quality: 'full' | 'low' | 'off'): Promise<void> {
 function battle(condition?: 'night' | 'storm', seed = 1, opts: object = {}): World {
   const w = createWorld({ frameWidth: 324, fieldRows: 21, seed, behemoth: newRun(seed, 'class2').behemoth, ...(condition ? { condition } : {}), ...opts });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 
@@ -637,7 +638,7 @@ describe('at low, at off, and twice', () => {
 function town(): World {
   const w = createWorld({ frameWidth: 480, fieldRows: 21, seed: 5, behemoth: newRun(5, 'class2').behemoth, recipe: { biome: 'temperate', approach: 'urban' }, condition: 'night' });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   const b = w.behemoth;
   for (let i = 0; i < 2; i++) spawnEnemy(w, 'lightTank', b.x + 140, b.y - 30 + 60 * i);
   return w;

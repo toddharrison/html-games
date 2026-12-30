@@ -4,7 +4,7 @@ Part of the armored train spec (§T); the index is [SPEC.md](../SPEC.md).
 
 *(user: guns, troops, mine flingers, missile launchers, etc.)*
 
-Cars are a content table (`content/trainCars.ts`). All eight are built, all heavy-class vehicles (sizes per §T4).
+Cars are a content table (`content/trainCars.ts`). All eight are built, all heavy-class vehicles (sizes per §T4); the laser car is the ninth (Dec 29, 2026).
 
 | Vehicle | HP | What it does | Counter | Cost | Salvage |
 |---|---|---|---|---|---|
@@ -15,6 +15,7 @@ Cars are a content table (`content/trainCars.ts`). All eight are built, all heav
 | **Howitzer car** *(rework)* | 130 | The field battery's area fire from a car in view: it marks a zone (radius 26) where the hull will be and drops two rounds (14 each) on it 2.6 s later, every 8 s. Can't lay its gun inside 90. | Steer out of the ring; or hug the train. | 2.5 | 20 |
 | **Rocket car** *(rework)* | 120 | A ripple of 6 unguided rockets (4 each, a small blast) every 6 s, range 250, wild. | Distance: they spread. | 2 | 18 |
 | **Missile car** | 130 | A rack firing the missile launcher unit's homing missiles in pairs. | Point defense; destroy it before it reloads. | 2 | 20 |
+| **Laser car** *(Dec 29, 2026)* | 130 | A beam turret, all round: the heavy laser tower's weapon (§7.11) at a car's scale. It lays a harmless targeting laser along a lane through where the hull will be, and 2 s later the beam strikes the ground and rakes outward along it (a run of 150 in 0.5 s), 22 heat to the hull, the trailer, and drones it crosses; it burns the ground as the tower's does. Range 300, from inside the frame only; reload 7 s. | Steer or change speed out of the lane; ablative armor (§5.7) halves it; it's thin. | 2.5 | 20 |
 | **Troop car** | 140 | Riflemen with AT rockets fire from slits on both sides at the **treads**, short range (110). When the car is destroyed or abandoned, 2 infantry squads jump out beside it. | The service road runs just outside its reach. Punishes hugging the train. | 1.5 | 15 |
 | **Mine flinger** | 120 | Every 6 s lobs a mine onto the Behemoth's line about 3 s ahead of it. The mine lands in plain sight, armed after 0.5 s, on open ground or the service road. At most 5 of its mines live at once. | Steer round them, shoot them, or destroy the car. | 1.5 | 15 |
 | **Ammo car** | 70 | Unarmed. Destroyed, it explodes (radius 60, damage 90) on the cars next to it and on the Behemoth if it's close; the blast often wrecks a neighbor too. | It's the counter to its neighbors. Don't be beside it. | — | 8 |
@@ -30,14 +31,16 @@ Cars are a content table (`content/trainCars.ts`). All eight are built, all heav
 
 A normal train carries about **7 armed cars of 24 on a run's first Intercept and 11–12 on its last** (it was 4–7 of 12). I tried a budget that armed half to nearly all of the cars; a stock Behemoth under the autopilot didn't survive it (§T18 Q17).
 
-Doctrine weights (gun / twin gun / autocannon / howitzer / rocket / missile / troop / mine flinger): combined arms 1 / 0.6 / 1 / 1 / 1 / 1 / 1 / 1; armored fist 2 / 1.5 / 1 / 0.5 / 0.5 / 1 / 1 / 0.5; long guns 1 / 0.5 / 0.5 / 2 / 1.5 / 2 / 0.5 / 1; entrenched 1 / 0.5 / 1.5 / 1 / 0.5 / 0.5 / 2 / 2; mobile raiders 1 / 0.5 / 1.5 / 1 / 1.5 / 1 / 1 / 1.5 and one extra hovercraft escort.
+Doctrine weights (gun / twin gun / autocannon / howitzer / rocket / missile / troop / mine flinger): combined arms 1 / 0.6 / 1 / 1 / 1 / 1 / 1 / 1; armored fist 2 / 1.5 / 1 / 0.5 / 0.5 / 1 / 1 / 0.5; long guns 1 / 0.5 / 0.5 / 2 / 1.5 / 2 / 0.5 / 1; entrenched 1 / 0.5 / 1.5 / 1 / 0.5 / 0.5 / 2 / 2; mobile raiders 1 / 0.5 / 1.5 / 1 / 1.5 / 1 / 1 / 1.5 and one extra hovercraft escort. The laser car's: combined arms 1, armored fist 0.5, long guns 1.5, entrenched 1, mobile raiders 0.5.
+
+**The laser car** (the user, Dec 29, 2026: "add a laser train car"; everything past those words is mine and provisional, §16 Q109). It keeps the tower's bargain: the danger is shown before it hurts and can be dodged. Reloaded, with the hull in reach and in its sight, it turns its emitter to where the hull will be, led by the hull's speed and heading, and lays the targeting laser; the lane is fixed in the world from then, though the car rolls on, and the beam is drawn from the car where it is as it fires. The middle of the rake's run is where a hull holding its course will be, as the tower's is, and the lane is narrower than the Class II. It fires over what stands on the ground, as the tower does, and spares its own train and whatever the tower's rake spares; a unit it kills is no kill of the player's. Unlike the tower it never fires from beyond the frame, and **a lane doesn't outlive the car**: destroyed, abandoned (§T8), or stunned by the EMP, its lane goes at once. It gives heat a steadier source than the tower (§5.7). **The warning is 2 s, the tower's** (Dec 29, 2026): it was built at 1.5 s and measured, and a stock Class II at cruise could clear the lane only from a car ahead and to its side. At 2 s, steering clears a lane from a car ahead, ahead and aside, or behind and aside; a car abeam still lands its hit whatever the hull does, so beside the train the answers are to kill it first or to wear ablative armor.
 
 *As built* (`buildTrain` in `sim/trainCars.ts`, `TRAIN_LAYOUT` and `TRAIN_DOCTRINE` in `content/trainCars.ts`):
 
 - **Gun car:** the fortress gun (`emplacementGun`: 18 a shot, range 270, reload 4.2) at 40°/s. **Twin gun car:** two of them as `EnemyDef.turrets`, 9 units fore and aft of its center, no main gun. **Autocannon car:** `trainAutocannon`. **Howitzer car:** `trainHowitzer` (`barrage`, so it marks its zone like the field battery; it fires only from inside the frame). **Rocket car:** `trainRockets`. **Missile car:** the missile launcher's missiles in pairs (`trainMissiles`, reload 6.5, range 300). **Troop car:** the infantry's tread rockets two at a time (`troopRockets`, reload 3.4); it opens fire at 110. Its 2 squads jump out (one each side) when it's destroyed by any means, a pileup included, or abandoned, once. **Mine flinger:** throws only while it's in the frame and not abandoned; the mine flies 1.2 s, lies in plain sight 0.5 s, then is a live (seen) mine tile, the kind the treads set off; it needs open ground or road within 260, or tries again 0.5 s later.
 - An abandoned car's guns fall silent (§T8) and its flinger stops.
 - On a train armed end to end (no boxcar left), an ammo car takes an armed car's place beside another.
-- Practice: `?mode=intercept&train=engine,railgun,gun,twin,auto,howitzer,rockets,missile,troop,mines,ammo,box` (short names); `&doctrine=` for a built train.
+- Practice: `?mode=intercept&train=engine,railgun,gun,twin,auto,howitzer,rockets,missile,laser,troop,mines,ammo,box` (short names); `&doctrine=` for a built train.
 
 **Later cars** (not in the first build; §T19): flak car, hangar car, observation car, shield car, flatbed with a tank.
 

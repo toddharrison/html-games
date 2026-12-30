@@ -6,10 +6,11 @@ import type { BeamSpec } from '../content/weapons';
 import { applyHit, hitArc, hitched, hullBox } from './behemoth';
 import { enemyCanSee } from './conditions';
 import { damageDrone } from './drones';
-import { spawnEnemy } from './enemies';
+import { holdsFire, spawnEnemy } from './enemies';
 import { bankAt, keptAshore } from './banks';
 import type { Enemy, LaserLane } from './entities';
 import { fireKey, igniteTile } from './fire';
+import { inFrame } from './frame';
 import { angleDiff, clamp, orientedBox, rotateToward, toBox, type Box } from './math';
 import { damageEnemy } from './projectiles';
 import { Rng, hashSeed } from './rng';
@@ -35,6 +36,13 @@ import type { World } from './world';
  * never count toward or against an objective; and what nothing of the enemy's touches (a bomb truck,
  * a shut trapdoor, a team on the hull, a soldier in the air). A unit it kills is no kill of the
  * player's: uncounted and unpaid (`destroyEnemy`'s `laser` cause).
+ *
+ * A train's laser car (SPEC §T6) is the same weapon at a car's scale, on the same `laser` block, and
+ * keeps the train's rules (`Enemy.train` tells it): it lays and fires only from inside the frame, and
+ * holds its fire abandoned, in a tunnel, or under a deck, as the common aim does (`holdsFire`); its
+ * emitter moves with the car, so the targeting laser and the beam come from where the car is now
+ * (`follow`); and a lane it laid goes, with no beam, as soon as any of those stops it, as when the
+ * car is destroyed or stunned (no lane outlives its car: "a lane once laid is fired" is the tower's).
  */
 
 /**
@@ -43,14 +51,38 @@ import type { World } from './world';
  */
 export function stepLaserTower(w: World, e: Enemy, dt: number, pace: number): void {
   const lane = w.lanes.find((l) => l.id === e.id && !l.done);
+  if (e.train && holdsFire(e)) return dropLane(e, lane);
   const turn = ((e.def.turretDegPerSec * Math.PI) / 180) * dt;
   e.cooldown -= dt * pace;
+  // A laser car, as every car but the railway gun, acts only from inside the frame (the common aim's rule, `aimGun`).
+  if (e.train && !(inFrame(w.frame, e) && e.y >= 0 && e.y <= w.terrain.height)) return dropLane(e, lane);
   if (!lane) {
     e.windup = 0;
     if (w.extractedAt === null) layLane(w, e, turn);
     return;
   }
+  if (lane.car) follow(e, lane);
   stepLane(w, e, lane, dt);
+}
+
+/** A laser car stopped from firing: the lane it laid goes with no beam (gone from the world's list at the step's end). */
+function dropLane(e: Enemy, lane: LaserLane | undefined): void {
+  if (lane) lane.done = true;
+  e.windup = 0;
+}
+
+/**
+ * A laser car's emitter rides with its car: the lane's emitter end is put where the car is now, turned
+ * on the strike point while the targeting laser is up and on the rake's head once the beam burns, so
+ * both are drawn from the car (and a hit comes from its side); the strike point and the rake stay put.
+ */
+function follow(e: Enemy, lane: LaserLane): void {
+  const k = lane.d / (Math.hypot(lane.x1 - lane.sx, lane.y1 - lane.sy) || 1);
+  const at = Math.atan2(lane.sy + (lane.y1 - lane.sy) * k - e.y, lane.sx + (lane.x1 - lane.sx) * k - e.x);
+  const muzzle = e.weapon?.muzzle ?? 0;
+  lane.x0 = e.x + Math.cos(at) * muzzle;
+  lane.y0 = e.y + Math.sin(at) * muzzle;
+  e.turret = at;
 }
 
 /**
@@ -144,6 +176,7 @@ function layLane(w: World, e: Enemy, turn: number): void {
     d: 0,
     struck: [],
     tile: -1,
+    ...(e.train && { car: true as const }),
   };
   w.lanes.push(lane);
   e.windup = aim;

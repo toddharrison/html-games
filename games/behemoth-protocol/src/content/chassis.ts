@@ -121,8 +121,8 @@ export interface DeckBayDef {
   at: { x: number; y: number };
   /** Weight of its module being struck by damage that gets through each armor arc (missing = 0), as a hardpoint's. */
   exposure: Partial<Record<ArmorArc, number>>;
-  /** A hangar under it: a drone module here flies this many drones in place of its own count. */
-  hangar?: { drones: number };
+  /** A hangar under it: a drone module here flies this many drones more than its own count. */
+  hangar?: { extra: number };
   /** The module it holds at the start of a run; missing = empty. */
   start?: ModuleId;
 }
@@ -241,18 +241,19 @@ export interface ChassisDef {
   sensorReach?: number;
   /**
    * Fire control (SPEC §5.2): its integrity, how many weapons the player can put on Auto that
-   * aren't Auto by default (each takes a channel), and a multiplier on auto-fire spread (higher
-   * grades, SPEC §5.6; missing = 1).
+   * aren't Auto by default (each takes a channel), a multiplier on auto-fire spread (higher
+   * grades, SPEC §5.6; missing = 1), and how many of the fire keys 1 to 3 it offers (its grade and
+   * the Auto link, `fitChassis`; missing = none).
    */
-  fireControl: { hp: number; channels: number; spread?: number };
+  fireControl: { hp: number; channels: number; spread?: number; keys?: number };
   reactor: ReactorDef;
   /**
    * The ammo magazine (SPEC §5.1): its integrity, and how a cook-off's inside share is spread over
    * the parts next to it (weights by component: core ids, `treads` for every set, or hardpoint
-   * slot ids; a missing or wrecked one is skipped). `cookOff` scales the blast (higher grades,
-   * SPEC §5.6; missing = 1).
+   * slot ids; a missing or wrecked one is skipped). `cookOff` scales the blast, and `ammo` the rounds
+   * of every weapon it feeds (`fullLoad`) (higher grades, SPEC §5.6; missing = 1).
    */
-  magazine: { hp: number; neighbors: Record<string, number>; cookOff?: number };
+  magazine: { hp: number; neighbors: Record<string, number>; cookOff?: number; ammo?: number };
   armor: Record<ArmorArc, number>;
   /**
    * Weight of each core component being struck by damage that gets through each armor arc.

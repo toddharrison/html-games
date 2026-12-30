@@ -14,12 +14,13 @@ import { fireBeam } from '../../src/sim/projectiles';
 import { newRun } from '../../src/sim/run';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** A quiet battle (no spawns, autos off) on bare ground, with these weapons fitted. */
 function battle(fit: Record<string, WeaponId> = {}, opts: Partial<Parameters<typeof createWorld>[0]> = {}): World {
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 16, behemoth: newRun(1).behemoth, ...opts });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 80; c++) {
     for (let r = 0; r < 16; r++) {
       const t = w.terrain.tile(c, r);

@@ -10,13 +10,14 @@ import { damageMultiplier } from '../../src/sim/projectiles';
 import { Rng } from '../../src/sim/rng';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 
 function world(seed = 1): World {
   const w = createWorld({ ...OPTS, seed });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 
@@ -75,7 +76,7 @@ describe('damage vs target class', () => {
   it('AP guns pick a squad over a closer tank', () => {
     const w = world();
     const b = w.behemoth;
-    b.autoEnabled[0] = true;
+    hush(w, { weapons: ['apGuns'] });
     // The tank is closer to the left flank mount, but off the line of fire to the squad.
     const tank = parked(w, 'lightTank', b.x + 20, b.y - 40, { fire: false, hp: 1000 });
     const inf = parked(w, 'infantry', b.x - 10, b.y - 62, { fire: false, hp: 1000 });
@@ -152,7 +153,7 @@ describe('missile launcher', () => {
   it('point defense picks its missiles off', () => {
     const w = world();
     const b = w.behemoth;
-    b.autoEnabled[1] = true;
+    hush(w, { weapons: ['pdLaser'] });
     parked(w, 'missileLauncher', b.x + 160, b.y + 60);
     const armor = () => Object.values(b.armor).reduce((s, a) => s + a.hp, 0);
     const before = armor();

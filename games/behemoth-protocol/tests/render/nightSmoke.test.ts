@@ -21,6 +21,7 @@ import { spawnPool } from '../../src/sim/pools';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { distance, grounds, groundAt, lightOn, luma, MOON, nightLights, NOON, smokeAt, standInImageData, unitAt, UNITS, type Colour } from './nightMeasure';
+import { hush } from '../sim/hush';
 
 /**
  * Night and smoke made of light (SPEC §11.5 "Night", "Smoke"; stage 3, section 5): the moon and the least light by
@@ -119,7 +120,7 @@ const LAYOUT = battleLayout(RESOLUTION, TILE);
 function battle(condition?: 'night'): World {
   const w = createWorld({ frameWidth: 324, fieldRows: 21, seed: 1, behemoth: newRun(1, 'class2').behemoth, ...(condition ? { condition } : {}) });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

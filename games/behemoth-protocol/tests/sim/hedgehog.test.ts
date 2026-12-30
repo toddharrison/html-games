@@ -16,6 +16,7 @@ import { damageEnemy, roundSpec } from '../../src/sim/projectiles';
 import { newRun } from '../../src/sim/run';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** The Hedgehog (SPEC §7): slow, tough, the same on every face, eight small guns each covering its own part of the circle. */
 
@@ -26,7 +27,7 @@ const HULLS = Object.keys(CHASSIS) as ChassisId[];
 function world(chassis: ChassisId = 'class2', drones = false): World {
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 21, behemoth: (drones ? newRun(1, chassis, ['trailer'], {}, ['sentinelBay']) : newRun(1, chassis)).behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (const site of baySites(w.behemoth)) if (site.bay) site.bay.loads = 0;
   for (let c = 0; c < 160; c++) {
     for (let r = 0; r < w.terrain.rows; r++) {

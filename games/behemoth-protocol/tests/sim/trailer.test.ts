@@ -30,6 +30,7 @@ import { newRun, restoreBehemoth, snapshotBehemoth, type RunState } from '../../
 import { trailerBlast } from '../../src/sim/trailer';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const c = CHASSIS.class2;
 const T = ADDONS.trailer as TrailerAddon;
@@ -43,7 +44,7 @@ function make(bays: (ModuleId | null)[] = [], addons: ('trailer' | 'outerTreads'
 function world(bays: (ModuleId | null)[] = []): World {
   const w = createWorld({ ...OPTS, behemoth: newRun(1, 'class2', ['trailer'], {}, bays).behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

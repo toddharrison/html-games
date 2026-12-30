@@ -9,6 +9,7 @@ import type { Enemy } from '../../src/sim/entities';
 import type { SimEvent } from '../../src/sim/events';
 import { damageEnemy } from '../../src/sim/projectiles';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const DEF = ENEMIES.weaponsTeam;
@@ -16,7 +17,7 @@ const DEF = ENEMIES.weaponsTeam;
 function world(): World {
   const w = createWorld(OPTS);
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 120; c++) {
     for (let r = 0; r < w.terrain.rows; r++) {
       const t = w.terrain.tile(c, r);

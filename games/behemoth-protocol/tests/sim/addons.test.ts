@@ -34,6 +34,7 @@ import { Rng } from '../../src/sim/rng';
 import { newRun, restoreBehemoth, snapshotBehemoth, type RunState } from '../../src/sim/run';
 import { spawnEnemy } from '../../src/sim/enemies';
 import { createWorld, stepWorld } from '../../src/sim/world';
+import { hush } from './hush';
 
 const c = CHASSIS.class2;
 
@@ -236,7 +237,7 @@ describe('sponson weapons in battle', () => {
     const run = newRun(1, 'class2', ['sponsonL'], { sponsonL: 'autocannon' });
     const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 16, behemoth: run.behemoth });
     w.encounter.off = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     const b = w.behemoth;
     const e = spawnEnemy(w, 'lightTank', b.x + 20, b.y - 70);
     e.def = { ...e.def, maxSpeed: 0, accel: 0, fireRange: 0, hp: 1000 };
@@ -273,7 +274,7 @@ describe('dorsal turret ring', () => {
     const run = newRun(1, 'class2', ['dorsalRing'], { dorsalRing: 'heavyCannon' });
     const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 16, behemoth: run.behemoth });
     w.encounter.off = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     const b = w.behemoth;
     const shots = new Map<string, { x: number }>();
     for (let i = 0; i < 240; i++) {

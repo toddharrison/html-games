@@ -21,6 +21,7 @@ import { controlsSwitched, drivenCommand, scramblerLocks } from '../../src/sim/s
 import { cheapest, drawUnit } from '../../src/sim/spawner';
 import { Rng } from '../../src/sim/rng';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { frameWidth: 324, fieldRows: 21 };
 const DEF = ENEMIES.scrambler;
@@ -38,7 +39,7 @@ function world(seed = 1, hull: ChassisId = 'class2'): World {
   b.reactor.hp = b.reactor.max = 1e9;
   b.treads.hp = b.treads.max = 1e9;
   for (const z of Object.values(b.armor)) z.hp = z.max = 1e9;
-  b.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 200; c++) {
     for (let r = 0; r < w.terrain.rows; r++) {
       const t = w.terrain.tile(c, r);
@@ -279,9 +280,9 @@ describe('the switch', () => {
     expect(left).toEqual(drive({ steer: 1 }, false));
   });
 
-  it('the aim, the triggers, the auto toggle, jettison, and the final protocol untouched; two holding switch once', () => {
+  it('the aim, the triggers, the fire keys, jettison, and the final protocol untouched; two holding switch once', () => {
     const { w } = held();
-    const cmd: PlayerCommand = { throttle: 1, steer: -1, aimX: 123, aimY: 45, fireMain: true, fireSecondary: true, fireMissile: true, toggleAuto: 3, selfDestruct: true, jettison: true };
+    const cmd: PlayerCommand = { throttle: 1, steer: -1, aimX: 123, aimY: 45, fireMain: true, fireSecondary: true, fireMissile: true, fireKey1: true, fireKey2: false, fireKey3: true, selfDestruct: true, jettison: true };
     expect(drivenCommand(w, cmd)).toEqual({ ...cmd, throttle: -1, steer: 1 });
     expect(drivenCommand(w, { ...cmd, throttle: 0, steer: 0 })).toEqual({ ...cmd, throttle: 0, steer: 0 });
     expect(Object.is(drivenCommand(w, { ...cmd, throttle: 0 }).throttle, 0)).toBe(true);

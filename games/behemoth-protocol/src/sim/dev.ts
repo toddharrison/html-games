@@ -6,10 +6,9 @@ import type { ArmorKind, Gen } from '../content/upgrades';
 import { CHASER, CONDITION, FIRE, SPAWNER, TERRAIN_GEN, TRENCH } from '../content/tuning';
 import { WEAPONS, type ShellSpec } from '../content/weapons';
 import { firstGen, genOf, weaponName } from '../content/weaponGens';
-import { baySites, hullBox, hullToWorld, mapArcs, mountPosition, mountWorldAngle, towedFootprint, type ComponentId, type Integrity } from './behemoth';
+import { baySites, fullLoad, hullBox, hullToWorld, mapArcs, mountPosition, mountWorldAngle, towedFootprint, type ComponentId, type Integrity } from './behemoth';
 import { warn } from './chaser';
 import { createCondition } from './conditions';
-import { launchDrones } from './drones';
 import { ashore, landNear } from './banks';
 import { waterNear } from './boat';
 import { arrival } from './encounter';
@@ -114,8 +113,8 @@ export function devRepair(w: World): void {
 export function devRearm(w: World): void {
   const b = w.behemoth;
   for (const h of b.hardpoints) {
-    const full = h.weapon?.ammo;
-    if (h.ammo !== null && full !== undefined) h.ammo = Math.max(h.ammo, full);
+    const full = h.weapon ? fullLoad(b.chassis, h.slot, h.weapon) : null;
+    if (h.ammo !== null && full !== null) h.ammo = Math.max(h.ammo, full);
   }
   b.power.stored = b.power.max;
 }
@@ -365,18 +364,6 @@ export function devMissileSalvo(w: World, count: number, side: WaveSide = 'ahead
     spawnProjectile(w, 'enemy', WEAPONS.launcherMissiles, x, y, Math.atan2(b.y - y, b.x - x));
   }
   return count;
-}
-
-/**
- * A combat drone bay's key (its gun's auto group) on with every docked drone put out now (from every
- * bay of the kind, in a deck bay or the trailer in tow), or off, which sends them home and keeps
- * them there. Returns how many went out (0 for a recall).
- */
-export function devDrones(w: World, kind: 'sentinels' | 'hunters', order: 'launch' | 'recall'): number {
-  const bay = baySites(w.behemoth).find((x) => x.live && x.bay?.def.kind === kind)?.bay;
-  if (!bay || (bay.def.kind !== 'sentinels' && bay.def.kind !== 'hunters')) return 0;
-  w.behemoth.autoEnabled[(WEAPONS[bay.def.gun].autoGroup ?? 1) - 1] = order === 'launch';
-  return order === 'launch' ? launchDrones(w, kind) : 0;
 }
 
 /**

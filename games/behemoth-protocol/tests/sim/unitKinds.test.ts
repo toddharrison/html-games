@@ -22,6 +22,7 @@ import { startTrial } from '../../src/sim/trials';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { anyKind, kindsOf, NOT_A_KIND, UNIT_KINDS, type KindHooks, type RoundHooks, type UnitKind } from '../../src/sim/unitKinds';
 import { createWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /**
  * The unit kinds' table (sim/unitKinds.ts): it and the not-a-kind list cover the unit definition's
@@ -64,7 +65,7 @@ const UNIT = Object.fromEntries(ORDER.map((k) => [k, Object.values(ENEMIES).find
 function field(): World {
   const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21 });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 120; c++) {
     for (let r = 0; r < w.terrain.rows; r++) {
       const t = w.terrain.tile(c, r);

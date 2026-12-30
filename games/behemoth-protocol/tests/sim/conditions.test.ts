@@ -11,6 +11,7 @@ import { battleCondition, enterMapNode, newRun } from '../../src/sim/run';
 import { generateMap, reachable } from '../../src/sim/sectorMap';
 import { missileLockTarget, spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World, type WorldOptions } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 
@@ -23,7 +24,7 @@ function world(opts: Partial<WorldOptions> = {}): World {
   b.reactor.hp = b.reactor.max = 1e9;
   b.treads.hp = b.treads.max = 1e9;
   for (const z of Object.values(b.armor)) z.hp = z.max = 1e9;
-  b.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

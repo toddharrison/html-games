@@ -22,6 +22,7 @@ import { circleIntersectsBox, toBox } from '../../src/sim/math';
 import { newRun } from '../../src/sim/run';
 import { feet } from '../../src/sim/strider';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /**
  * The gunboat (SPEC §W4; content/enemies.ts, `holdStretch` in sim/ai/holdStretch.ts, the boat kind
@@ -114,12 +115,12 @@ interface Played {
  * gunboat made anywhere but on deep water out of view in a stretch the hull has not reached and
  * that holds no other; on one ever off the water, a tile up the river from the furthest it has been,
  * or up the river from the head of the stretch it was made in; and on one with a patrol boat's
- * memory. `quiet`: the hull's own guns and point defence are off, so every shell fired lands.
+ * memory. `hushed`: the hull's own guns and point defence are off, so every shell fired lands.
  */
-function play(seed: number, biome: BiomeId, extra: Partial<Parameters<typeof createWorld>[0]> = {}, quiet = false): Played {
+function play(seed: number, biome: BiomeId, extra: Partial<Parameters<typeof createWorld>[0]> = {}, hushed = false): Played {
   const name = `${biome} seed ${seed}`;
   const w = river(seed, biome, extra);
-  if (quiet) w.behemoth.autoEnabled.fill(false);
+  if (hushed) hush(w);
   const t = w.terrain;
   const lives = new Map<number, Life & { e: Enemy }>();
   const hits = { side: 0, front: 0, rear: 0, far: 0 };
@@ -387,7 +388,7 @@ describe('the gunboat is met ahead and left behind', () => {
   it('it holds its fire, its gun on the hull, until it bears on the flank; then fires from there on', () => {
     const w = river(2, 'temperate');
     w.encounter.off = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     const b = w.behemoth;
     const t = w.terrain;
     t.ensure(0, 60 * TS * TS);
@@ -422,7 +423,7 @@ describe('the gunboat is met ahead and left behind', () => {
       const name = biome;
       const w = river(3, biome, { mix: { lightTank: 1 } });
       w.encounter.off = true;
-      w.behemoth.autoEnabled.fill(false);
+      hush(w);
       const b = w.behemoth;
       const t = w.terrain;
       t.ensure(0, 80 * TS * TS);
@@ -474,7 +475,7 @@ describe('the gunboat on the shallows: half its speed over a ford or a shoal, it
   function crossing(hull: ChassisId) {
     const w = river(1, 'temperate', { behemoth: newRun(1, hull).behemoth });
     w.encounter.off = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     const b = w.behemoth;
     const t = w.terrain;
     t.ensure(0, 120 * TS * TS);
@@ -546,7 +547,7 @@ describe('a fallen road bridge holds a gunboat following the hull while its wrec
         const name = `${biome} seed ${seed}`;
         const w = river(seed, biome);
         w.encounter.off = true;
-        w.behemoth.autoEnabled.fill(false);
+        hush(w);
         const b = w.behemoth;
         const t = w.terrain;
         const k = t.waterway()!.crossovers[0]!;
@@ -609,7 +610,7 @@ function devSpawnAt(w: World, column: number): Enemy {
 function field(hull: ChassisId = 'class2'): World {
   const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: ROWS, behemoth: newRun(1, hull).behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   w.terrain.ensure(0, 120 * TS);
   for (let c = 0; c < 80; c++) for (let r = 0; r < ROWS; r++) set(w, c, r, 'ground');
   return w;
@@ -718,7 +719,7 @@ describe('a hull that wades out to a gunboat meets it as it meets a heavy tank: 
         const name = `${biome} seed ${seed}`;
         const w = river(seed, biome);
         w.encounter.off = true;
-        w.behemoth.autoEnabled.fill(false);
+        hush(w);
         const b = w.behemoth;
         const t = w.terrain;
         t.ensure(0, 60 * TS * TS);

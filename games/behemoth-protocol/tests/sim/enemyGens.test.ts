@@ -20,6 +20,7 @@ import { newRun, type RunState } from '../../src/sim/run';
 import { enemyGens, liveThreat, rollGen } from '../../src/sim/spawner';
 import { stepEnemyPointDefense } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World, type WorldOptions } from '../../src/sim/world';
+import { hush } from './hush';
 
 /**
  * Enemy generations (SPEC §8.2a): a unit at a generation (`enemyAt`, `enemyWeaponAt`), the roll as a
@@ -34,7 +35,7 @@ const GENS: Gen[] = [1, 2, 3];
 function quiet(opts: WorldOptions): World {
   const w = createWorld(opts);
   setInvulnerable(w, true);
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

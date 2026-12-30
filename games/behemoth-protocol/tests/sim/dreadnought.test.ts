@@ -25,6 +25,7 @@ import { SIM_DT } from '../../src/sim/loop';
 import { angleDiff } from '../../src/sim/math';
 import { newRun, restoreBehemoth, type RunState } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** The Dreadnought (SPEC §5.5): two rings, broadside batteries, three channels, four tread sets, and the obstacle table shifted. */
 
@@ -36,7 +37,7 @@ const TS = TERRAIN_GEN.tileSize;
 function battle(run: RunState = newRun(1, 'dreadnought')): World {
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 21, behemoth: run.behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

@@ -16,7 +16,7 @@ import { devSpawn } from '../sim/dev';
 import { SIM_DT } from '../sim/loop';
 import { practiceRun } from '../sim/practice';
 import { hashSeed } from '../sim/rng';
-import { treadIntegrity } from '../sim/behemoth';
+import { fullLoad, treadIntegrity } from '../sim/behemoth';
 import type { Projectile } from '../sim/entities';
 import type { TerrainRecipe } from '../sim/terrain';
 import { createWorld, stepWorld, type World } from '../sim/world';
@@ -347,7 +347,7 @@ function battle(c: LabConfig, s: LabScenario, seconds: number): BattleResult {
     steps++;
   }
   const h = c.slot ? w.behemoth.hardpoints.find((hp) => hp.slot.id === c.slot) : undefined;
-  const full = c.weapon ? WEAPONS[c.weapon].ammo : undefined;
+  const full = h?.weapon ? fullLoad(w.behemoth.chassis, h.slot, h.weapon) : null;
   return {
     label: c.label,
     scenario: s,

@@ -284,7 +284,7 @@ describe('sightings', () => {
     expect(isSeen(pageRecord(), 'lightTank')).toBe(true);
   });
 
-  it('Trainspotter: every car kind met across several trains, 15 of 15; not at 14', async () => {
+  it('Trainspotter: every car kind met across several trains, 16 of 16; not at 15', async () => {
     const { BattleRecord, pageRecord } = await open();
     const meet = (layout: TrainCarId[], seed: number) => {
       const w = quietBattle('intercept', layout);
@@ -292,13 +292,13 @@ describe('sightings', () => {
       return new BattleRecord(seed, 'normal').frame(withEvents(w, []), true, false);
     };
     meet(['engine', 'railwayGun', 'gunCar', 'twinGunCar', 'autocannonCar', 'ammoCar', 'boxcar'], 1);
-    meet(['engine', 'howitzerCar', 'rocketCar', 'missileCar', 'troopCar', 'boxcar'], 2);
+    meet(['engine', 'howitzerCar', 'rocketCar', 'missileCar', 'laserCar', 'troopCar', 'boxcar'], 2);
     expect(meet(['engine', 'ambushCar', 'mineCar', 'shieldCar', 'gunCar'], 3)).toEqual([]);
-    expect(progressOf(pageRecord(), 'trainspotter')).toEqual({ have: 14, need: 15 });
+    expect(progressOf(pageRecord(), 'trainspotter')).toEqual({ have: 15, need: 16 });
     expect(isEarned(pageRecord(), 'trainspotter')).toBe(false);
     // The caboose, on an attack train's tail.
     expect(meet(['engine', 'gunCar', 'caboose'], 4)).toEqual(['trainspotter']);
-    expect(progressOf(pageRecord(), 'trainspotter')).toEqual({ have: 15, need: 15 });
+    expect(progressOf(pageRecord(), 'trainspotter')).toEqual({ have: 16, need: 16 });
   });
 
   it('the Monolith is identified once it is in view, and counted destroyed by its own event in a real battle', async () => {

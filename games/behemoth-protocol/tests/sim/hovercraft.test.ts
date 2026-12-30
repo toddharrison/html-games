@@ -9,6 +9,7 @@ import type { Enemy } from '../../src/sim/entities';
 import type { SimEvent } from '../../src/sim/events';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const DEF = ENEMIES.hovercraft;
 const RAID = DEF.behavior as RaiderDef;
@@ -17,7 +18,7 @@ const RAID = DEF.behavior as RaiderDef;
 function world(seed = 1, trailer = false): World {
   const w = createWorld({ seed, frameWidth: 324, fieldRows: 21, ...(trailer ? { behemoth: newRun(1, 'class2', ['trailer']).behemoth } : {}) });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 200; c++) for (let r = 0; r < w.terrain.rows; r++) setTile(w, c, r, 'ground');
   return w;
 }

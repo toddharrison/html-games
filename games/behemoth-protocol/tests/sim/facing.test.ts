@@ -9,6 +9,7 @@ import { angleDiff } from '../../src/sim/math';
 import { damageEnemy, damageMultiplier, shotSpec } from '../../src/sim/projectiles';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** Facing armor on enemy vehicles (SPEC §7): front, flank, and rear multipliers. */
 
@@ -17,7 +18,7 @@ const OPTS = { seed: 1, frameWidth: 480, fieldRows: 16 };
 function world(): World {
   const w = createWorld(OPTS);
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

@@ -15,6 +15,7 @@ import { newRun } from '../../src/sim/run';
 import { entryPoint } from '../../src/sim/spawner';
 import { Terrain } from '../../src/sim/terrain';
 import { battleRiver, createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /**
  * A road bridge fallen into the river (SPEC §W4; the user's ruling of Dec 25, 2026: it blocks boats
@@ -45,7 +46,7 @@ const col = (x: number) => Math.floor(x / TS);
 function river(seed: number, biome: BiomeId, extra: Partial<Parameters<typeof createWorld>[0]> = {}): World {
   const w = createWorld({ seed, frameWidth: 324, fieldRows: ROWS, recipe: { biome, approach: null }, river: 'on', ...extra });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   w.behemoth.invulnerable = true;
   return w;
 }

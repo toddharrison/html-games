@@ -9,12 +9,9 @@ import type { World } from './world';
  * enemy missile (they all home on the hull) is tested once as it comes within `reach` of the hull:
  * `chance` of them lose the lock and fly on to a spot `scatter` from the hull's middle, off to the
  * side they came in on, and burst there (`projectiles.ts`). It draws `power` a second all the time
- * it's on; it's off with auto group 2 (the point defense's key), a dry capacitor, a wrecked radome,
- * or the reactor going. Its rolls come from `World.ecmRng`, so a battle without it draws nothing new.
+ * it's on; it's off only with a dry capacitor, a wrecked radome, or the reactor going (there is no
+ * switch: Dec 29, 2026, the auto groups' keys went). Its rolls come from `World.ecmRng`, so a battle without it draws nothing new.
  */
-
-/** The auto group (key) that switches it, with the point defense. */
-const GROUP = 2;
 
 /** The ECM suite's definition, if one is fitted. */
 function suite(b: BehemothState): EcmAddon | null {
@@ -22,10 +19,10 @@ function suite(b: BehemothState): EcmAddon | null {
   return def?.kind === 'ecm' ? def : null;
 }
 
-/** Fitted, intact, its key on, and the reactor stable (power is checked as it's drawn). */
+/** Fitted, intact, and the reactor stable (power is checked as it's drawn). */
 export function ecmSwitchedOn(b: BehemothState): boolean {
   const def = suite(b);
-  return def !== null && (addonOf(b, def.id)?.integrity?.hp ?? 0) > 0 && b.autoEnabled[GROUP - 1] === true && b.reactorFuse === null && !b.destroyed;
+  return def !== null && (addonOf(b, def.id)?.integrity?.hp ?? 0) > 0 && b.reactorFuse === null && !b.destroyed;
 }
 
 /** Where the radome sits in the world (the ECM's tell comes off it), or null without one. */

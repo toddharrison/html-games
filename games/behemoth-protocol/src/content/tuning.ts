@@ -188,8 +188,6 @@ export const FIRE_CONTROL = {
   accuracy: 0.9,
   /** A shot falling short ends this fraction of the way to the near edge of its target (the user, Dec 20: "cause some shots to fall short"). */
   short: [0.55, 0.85] as const,
-  /** Toggle group (key) for weapons with no group of their own that the player put on Auto. */
-  group: 4 as const,
 };
 
 /** Pools (`PoolSpec`) apply their damage in ticks, not every step. */
@@ -2325,7 +2323,7 @@ export const DEPOT = {
   perHp: { treads: 1.5, sensors: 1, fireControl: 1, reactor: 2, magazine: 1, armor: 0.5, hardpoint: 1, plow: 0.5, panels: 1, ecm: 1, frame: 0.75 },
   /** Extra charge for bringing a destroyed hardpoint back online. */
   reactivate: 20,
-  /** Rearm price: this fee for each thing rearmed, plus its rounds', loads', drones', or magazines' price. Rearm all is the sum of every spent thing's, in one action. */
+  /** Rearm price: this fee for each thing rearmed, plus its rounds', loads', or drones' price. Rearm all is the sum of every spent thing's, in one action. */
   rearmBase: 10,
   /**
    * Share of a part's price paid back when it's taken off whole, scaled by the integrity it has

@@ -87,10 +87,12 @@ function glyph(rows: readonly string[]): { w: number; h: number; runs: Box[] } {
 
 /**
  * What a bay holds, drawn in it as small objects, biggest drawing first (the one that fits is
- * used; a pip where nothing else does): a repair drone (a body between four rotors), a sentinel (a
- * diamond), a hunter (a dart), a bunker's load (a crate), a pod's tubes, a generator's core.
+ * used; a pip where nothing else does, and for a hunter bay's five or six in a small box, a speck):
+ * a repair drone (a body between four rotors), a sentinel (a diamond), a hunter (a dart), a
+ * bunker's load (a crate), a pod's tubes, a generator's core.
  */
 const PIP = glyph(['XXX', 'XXX']);
+const SPECK = glyph(['XX']);
 const HELD = {
   drones: [
     glyph(['XX...XX', 'XX...XX', '..XXX..', '..XXX..', '..XXX..', 'XX...XX', 'XX...XX']),
@@ -109,6 +111,7 @@ const HELD = {
     glyph(['..X..', '.XXX.', '.XXX.', 'XXXXX', 'X...X']),
     glyph(['.X.', 'XXX', 'X.X']),
     PIP,
+    SPECK,
   ],
   bunker: [
     glyph(['XXXXXXX', 'XX...XX', 'X.X.X.X', 'X..X..X', 'X.X.X.X', 'XX...XX', 'XXXXXXX']),

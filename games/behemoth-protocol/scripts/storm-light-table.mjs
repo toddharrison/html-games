@@ -28,6 +28,7 @@ try {
   const { IDLE_COMMAND } = await game.load('/src/sim/behemoth.ts');
   const { newRun } = await game.load('/src/sim/run.ts');
   const { createWorld, stepWorld } = await game.load('/src/sim/world.ts');
+  const { hush } = await game.load('/tests/sim/hush.ts');
 
   const OPEN = { x: 100, y: -300 };
   const f = (v) => v.toFixed(3);
@@ -96,7 +97,7 @@ try {
   // thrown ahead; the sim and reveal.ts stepped across its flash, the tank's share drawn (revealed) at its most.
   const w = createWorld({ frameWidth: 324, fieldRows: 21, seed: 1, behemoth: newRun(1, 'class2').behemoth, recipe: { biome: 'temperate', approach: null }, condition: 'thunderstorm' });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   devSquall(w, 'now');
   const e = spawnEnemy(w, 'lightTank', w.behemoth.x + 240, w.behemoth.y + 90);
   const dt = 1 / 60;

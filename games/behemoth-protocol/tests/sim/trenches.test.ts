@@ -23,6 +23,7 @@ import { newRun } from '../../src/sim/run';
 import { digTrench, inTrench, trenchAt } from '../../src/sim/trenches';
 import { missileLockTarget, spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** Trenches (SPEC §4.5 "Trenches"): dug ground troops on foot hide in, shoot from, take a quarter of direct fire and half of a burst in, and are never run over in. */
 
@@ -35,7 +36,7 @@ function world(chassis: ChassisId = 'class2', addons: AddonId[] = []): World {
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: ROWS, behemoth: newRun(1, chassis, addons).behemoth });
   w.encounter.off = true;
   const b = w.behemoth;
-  b.autoEnabled.fill(false);
+  hush(w);
   b.y = Math.floor(b.y / TS) * TS + TS / 2;
   const from = Math.floor(footprint(b).x0 / TS) - 4;
   w.terrain.ensure(from * TS, (from + 90) * TS);
@@ -236,7 +237,7 @@ describe('hidden in a trench', () => {
   it('the guns on Auto pass over it and a missile cannot lock on to it while it is hidden', () => {
     const w = world();
     const b = w.behemoth;
-    b.autoEnabled[0] = true;
+    hush(w, { weapons: ['apGuns'] });
     b.sensors.hp = 0;
     const e = inTrenchAt(w, 60);
     steps(w, 1);

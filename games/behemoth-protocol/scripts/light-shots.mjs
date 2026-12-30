@@ -497,10 +497,10 @@ if (wanted('shots')) {
     beside('gun.png', ['close-gun-morning.png', 'close-gun-noon.png', 'close-gun-night.png']);
 
     // A night battle (the sim's night: sight closed in), the hull's spotlights and the vehicles' headlights lit and
-    // put out. The hull's own guns are switched off from the start (a player's keys 1 to 4, and no trigger pulled),
+    // put out. The hull's own guns are held quiet from the start (the tests' `hush`, and no trigger pulled),
     // so what comes into the beams lives to be looked at.
     await open(`${JEEP}&spawn=lightTank:2,infantry:3&condition=night&god`);
-    await js(b, `s.world.behemoth.autoEnabled.fill(false);`);
+    await b.evaluate(`import('/tests/sim/hush.ts').then((m) => m.hush(window.__pilot.scene().world))`);
     // The hull's three come first among the lamps; the rest are headlights.
     const night = await js(b, `p.to(${HELD}); const spots = s.light.last.lights.filter((l) => l.spot); return { time: s.light.time, reach: spots.map((l) => Math.round(l.reach)), condition: s.world.condition && s.world.condition.id };`);
     console.log(`the night battle (${night.condition}): the light's time is ${night.time}; the hull's three spotlights reach ${night.reach.slice(0, 3).join(', ')} px (the sim's sight by night is 140 from the hull's middle), and ${night.reach.length - 3} headlights are lit on the vehicles in sight`);

@@ -10,6 +10,7 @@ import { newRun, battleRecipe } from '../../src/sim/run';
 import { tileFrame } from '../../src/render/views/tileFrames';
 import { chunkRiver, generateChunk, laneCenter, Terrain, type TerrainRecipe } from '../../src/sim/terrain';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const FIELD = 21;
 const TS = TERRAIN_GEN.tileSize;
@@ -189,7 +190,7 @@ const OPTS = { seed: 1, frameWidth: 324, fieldRows: FIELD };
 function quiet(recipe?: TerrainRecipe): World {
   const w = createWorld({ ...OPTS, recipe });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

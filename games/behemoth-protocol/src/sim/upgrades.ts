@@ -88,8 +88,14 @@ export function fitChassis(base: ChassisDef, u: Upgrades): ChassisDef {
       hp: hp('fireControl', base.fireControl.hp),
       channels: base.fireControl.channels + (f?.channels ?? 0) + modLevel(u, 'fireControl', 'channel') * TRACKS.channel.per,
       spread: (base.fireControl.spread ?? 1) * (f?.spread ?? 1),
+      keys: (base.fireControl.keys ?? 0) + (f?.keys ?? 0) + modLevel(u, 'fireControl', 'channel') * (TRACKS.channel.keys ?? 0),
     },
-    magazine: { ...base.magazine, hp: hp('magazine', base.magazine.hp), cookOff: (base.magazine.cookOff ?? 1) * (m?.cookOff ?? 1) },
+    magazine: {
+      ...base.magazine,
+      hp: hp('magazine', base.magazine.hp),
+      cookOff: (base.magazine.cookOff ?? 1) * (m?.cookOff ?? 1),
+      ...(m?.ammo ? { ammo: (base.magazine.ammo ?? 1) * m.ammo } : {}),
+    },
     reactor: {
       ...base.reactor,
       hp: hp('reactor', base.reactor.hp),

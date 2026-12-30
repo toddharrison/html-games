@@ -11,6 +11,7 @@ import type { TurretGun } from '../../src/sim/entities';
 import { IDLE_COMMAND } from '../../src/sim/behemoth';
 import { createWorld, stepWorld } from '../../src/sim/world';
 import { viewAngle, viewX, viewY } from '../../src/viewTransform';
+import { hush } from '../sim/hush';
 
 /**
  * The Hedgehog, drawn (SPEC §7): a low, wide tracked hull with no main gun and eight small mounts
@@ -197,7 +198,7 @@ describe('the Hedgehog turning, as the units view draws it', () => {
     const w = createWorld({ seed: 3, frameWidth: 324, fieldRows: 21 });
     w.encounter.off = true;
     w.enemies = [];
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     const b = w.behemoth;
     // The real Hedgehog, held 70 off the hull's side, in reach of it, so it turns.
     const e = spawnEnemy(w, 'hedgehog', b.x, b.y + 70);

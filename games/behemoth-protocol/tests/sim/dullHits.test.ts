@@ -15,6 +15,7 @@ import { newRun } from '../../src/sim/run';
 import { trainStrikes } from '../../src/sim/train';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { quietBattle, stepBattle, train } from './trainHelpers';
+import { hush } from './hush';
 
 /**
  * The hits the fitted armor bore (SPEC §5.7, kinds of armor section 3: a duller flash): a `behemothHit`
@@ -31,7 +32,7 @@ function world(kind: Fit, opts: Partial<Parameters<typeof createWorld>[0]> = {})
   const run = newRun(1, 'class2', [], {}, [], { grades: {}, mods: {}, ...(kind ? { armorFit: { gen: 1, kind } } : {}) });
   const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21, behemoth: run.behemoth, ...opts });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

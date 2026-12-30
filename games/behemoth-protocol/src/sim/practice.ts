@@ -4,12 +4,12 @@ import { DEFAULT_DIFFICULTY, type DifficultyId } from '../content/difficulties';
 import type { DirectiveId } from '../content/directives';
 import { DEPOT_WEAPONS } from '../content/depot';
 import { DEPOT } from '../content/tuning';
-import { moduleMagazines, TRAILER_MODULES, type ModuleId } from '../content/trailer';
+import { TRAILER_MODULES, type ModuleId } from '../content/trailer';
 import { ARMOR_KINDS, ARMOR_PARTS, GRADES, trackMax, TRACKS, type Gen, type TrackId, type Upgrades } from '../content/upgrades';
-import { firstGen, gensOf, weaponAt } from '../content/weaponGens';
+import { firstGen, gensOf } from '../content/weaponGens';
 import { BINDINGS, SHELL_TYPES, shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
 import { allowedBindings, bayIndex, createBehemoth, deckIndex, defaultBindingFor, type BehemothState } from './behemoth';
-import { channelsOf, fits, lendWeapon, slotsOf, tracksOf } from './depot';
+import { channelsOf, fits, fullAmmo, lendWeapon, slotsOf, tracksOf } from './depot';
 import { advanceTrial } from './trials';
 import { newRun, snapshotBehemoth, type BehemothSnapshot, type RunState } from './run';
 import { setRivers } from './sectorMap';
@@ -141,7 +141,7 @@ export function practiceBehemoth(l: PracticeLoadout): BehemothSnapshot {
 }
 
 /**
- * Weapons at the generations asked for (SPEC §8.2a), each with its generation's full load; a generation
+ * Weapons at the generations asked for (SPEC §8.2a), each with its generation's full load (`fullAmmo`); a generation
  * the slot's weapon doesn't come in (or its first) leaves it at its first. Pods' launchers have none.
  */
 function applyGens(b: BehemothSnapshot, gens: Readonly<Record<string, string>>): void {
@@ -150,7 +150,7 @@ function applyGens(b: BehemothSnapshot, gens: Readonly<Record<string, string>>):
     const gen = Number(text) as Gen;
     if (!h?.weapon || gen <= firstGen(h.weapon) || !gensOf(h.weapon).includes(gen)) continue;
     h.gen = gen;
-    h.ammo = weaponAt(h.weapon, gen).ammo ?? null;
+    h.ammo = fullAmmo(b, slot);
   }
 }
 
@@ -166,7 +166,9 @@ function applyShells(b: BehemothSnapshot, shells: Readonly<Record<string, string
  * Weapons bound as asked, as the depot binds them (SPEC §5.2): only to a binding the slot allows,
  * only while fire control's channels hold, and stored as null when it's the default. Everything not
  * asking for Auto goes first, so taking a weapon off Auto makes room; then the Auto ones in the order
- * asked, each kept only if it fits. Unknown slots and bindings, and empty slots, are dropped.
+ * asked, each kept only if it fits. Unknown slots and bindings, and empty slots, are dropped. A fire
+ * key is kept whether or not the fitted fire control offers it: one it doesn't offer fires on the
+ * weapon's default trigger in battle (`firingBinding`), as a survivor's would.
  */
 export function applyBindings(b: BehemothSnapshot, bindings: Readonly<Record<string, string>>): void {
   const asked = Object.entries(bindings).filter((e): e is [string, Binding] => (BINDINGS as readonly string[]).includes(e[1]));
@@ -228,7 +230,7 @@ function practiceUpgrades(grades: Readonly<Record<string, string>>, mods: Readon
  * every arc, `ammo` every munitions weapon, `weapons` every weapon on the hull, `addons` every add-on
  * with integrity of its own but the tread sets and the trailer, `trailer` the trailer's frame and
  * armor, `modules` every module, on the trailer or in a deck bay (a pod's hardpoint), and `stores`
- * what the bays hold (a bunker's loads, a drone bay's drones, a hunter bay's magazines; whole ones).
+ * what the bays hold (a bunker's loads, a drone bay's drones; whole ones).
  */
 export function applyWear(b: BehemothSnapshot, wear: Partial<Record<string, number>>): void {
   const k = (part: string) => (wear[part] ?? 100) / 100;
@@ -252,9 +254,5 @@ export function applyWear(b: BehemothSnapshot, wear: Partial<Record<string, numb
     for (const bay of b.trailer.bays) if (bay?.hp != null) bay.hp *= k('modules');
   }
   for (const bay of b.deck ?? []) if (bay?.hp != null) bay.hp *= k('modules');
-  for (const bay of [...(b.trailer?.bays ?? []), ...(b.deck ?? [])]) {
-    if (bay?.loads != null) bay.loads = Math.floor(bay.loads * k('stores'));
-    const magazines = bay && moduleMagazines(TRAILER_MODULES[bay.module]);
-    if (bay && magazines != null) bay.magazines = Math.floor((bay.magazines ?? magazines) * k('stores'));
-  }
+  for (const bay of [...(b.trailer?.bays ?? []), ...(b.deck ?? [])]) if (bay?.loads != null) bay.loads = Math.floor(bay.loads * k('stores'));
 }

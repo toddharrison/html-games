@@ -7,8 +7,8 @@ import { isDroneBay } from '../../content/trailer';
 import { SHELL_TYPES, WEAPONS, type Binding } from '../../content/weapons';
 import { genOf, weaponShort } from '../../content/weaponGens';
 import {
-  autoGroupFor,
   deckId,
+  fireKeysOf,
   firingBinding,
   fraction,
   feltLoad,
@@ -23,6 +23,7 @@ import {
   type BehemothState,
   type ComponentId,
   type HardpointState,
+  TRIGGERS,
 } from '../../sim/behemoth';
 import { ecmSwitchedOn } from '../../sim/ecm';
 import { poolUnder } from '../../sim/pools';
@@ -95,21 +96,16 @@ export const SCRAMBLER_LINE = { top: topMessageSpan(TOP_MESSAGE_LINES).bottom + 
 /** The room a Pursuit's lead row and its bar take in the left panel, above the alert clock. */
 const LEAD_ROW = 9;
 
-const BINDING_ORDER: Binding[] = ['lmb', 'rmb', 'space', 'auto'];
-const TRIGGER_KEY: Record<Exclude<Binding, 'auto'>, string> = { lmb: 'LMB', rmb: 'RMB', space: 'SPC' };
-/** The pad's triggers for the same bindings, and its D-pad arrows for the auto groups 1–4. */
-const PAD_TRIGGER: Record<Exclude<Binding, 'auto'>, string> = { lmb: 'RT', rmb: 'LT', space: 'RB' };
-const PAD_AUTO = ['', 'D^', 'D>', 'DV', 'D<'];
+const BINDING_ORDER: readonly Binding[] = [...TRIGGERS, 'auto'];
+const TRIGGER_KEY: Record<Exclude<Binding, 'auto'>, string> = { lmb: 'LMB', rmb: 'RMB', space: 'SPC', key1: '1', key2: '2', key3: '3' };
+/** The pad's triggers for the same bindings: the fire keys are the D-pad's up, right, and down. */
+const PAD_TRIGGER: Record<Exclude<Binding, 'auto'>, string> = { lmb: 'RT', rmb: 'LT', space: 'RB', key1: 'D^', key2: 'D>', key3: 'DV' };
 
-/** The strip's key for a mount: its trigger, or its toggle group on Auto (as the pad names it, if in use). */
+/** The strip's key for a mount: its trigger or fire key (as the pad names it, if in use); nothing for one on Auto, which needs none. */
 function stripKey(b: BehemothState, h: HardpointState): string {
   const binding = firingBinding(b, h);
-  const pad = usingPad();
-  if (binding === 'auto') {
-    const group = autoGroupFor(b, h);
-    return pad ? PAD_AUTO[group]! : String(group);
-  }
-  return (pad ? PAD_TRIGGER : TRIGGER_KEY)[binding];
+  if (binding === 'auto') return '';
+  return (usingPad() ? PAD_TRIGGER : TRIGGER_KEY)[binding];
 }
 
 /** One row of the weapon strip: identical weapons on the same binding are grouped. */
@@ -123,7 +119,7 @@ interface WeaponRow {
 }
 
 /**
- * The weapon strip's rows: one per trigger or auto group, identical weapons grouped together. A gun's
+ * The weapon strip's rows: by trigger, fire key, then Auto, identical weapons grouped together. A gun's
  * generation and shell are part of what it is, so a Gen 3 cannon and a Gen 1 one on the same trigger,
  * or two on different shells, are rows of their own.
  */
@@ -137,8 +133,7 @@ export function stripGroups(b: BehemothState): HardpointState[][] {
       const key = `${h.weapon.id}:${genOf(h.weapon)}:${h.shell ?? ''}`;
       groups.set(key, [...(groups.get(key) ?? []), h]);
     }
-    // Autos list in toggle-key order.
-    rows.push(...[...groups.values()].sort((x, y) => autoGroupFor(b, x[0]!) - autoGroupFor(b, y[0]!)));
+    rows.push(...groups.values());
   }
   return rows;
 }
@@ -267,9 +262,11 @@ export class Hud {
     const groupsByBinding = stripGroups(b);
 
     // Key hints for the keyboard and mouse, or the pad's (the same number of lines), whichever
-    // was used last. Laid out first: the weapon strip takes the room that's left above them.
-    const hints = ['W/S  speed', 'A/D  steer', 'LMB RMB SPC  fire', '1-4  autos on/off', 'X    final protocol'];
-    const padHints = ['LS   speed, steer', 'RS   aim  R3 recenter', 'RT LT RB  fire', 'D-pad autos on/off', 'X    final protocol'];
+    // was used last. Laid out first: the weapon strip takes the room that's left above them. The
+    // fire keys have a line while the fire control offers any.
+    const keys = fireKeysOf(b.chassis);
+    const hints = ['W/S  speed', 'A/D  steer', 'LMB RMB SPC  fire', ...(keys.length > 0 ? [`${keys.map((k) => TRIGGER_KEY[k]).join(' ')}  fire keys`] : []), 'X    final protocol'];
+    const padHints = ['LS   speed, steer', 'RS   aim  R3 recenter', 'RT LT RB  fire', ...(keys.length > 0 ? [`${keys.map((k) => PAD_TRIGGER[k]).join(' ')}  fire keys`] : []), 'X    final protocol'];
     if (b.trailer) {
       hints.push('Q    jettison trailer');
       padHints.push('LB   jettison trailer');
@@ -521,7 +518,6 @@ export class Hud {
     // A pod goes with its trailer.
     const attached = (h: HardpointState) => h.slot.position !== 'trailer' || hitched(b) !== null;
     const live = row.mounts.filter((h) => h.integrity.hp > 0 && attached(h));
-    const enabled = !auto || b.autoEnabled[autoGroupFor(b, row.mounts[0]!) - 1]!;
     const ammo = row.mounts.reduce((n, h) => n + (h.ammo ?? 0), 0);
     const hasAmmo = row.mounts.every((h) => h.ammo === null) || ammo > 0;
     const reloading = live.some((h) => feedingInto(b, h.slot.id) !== null);
@@ -530,14 +526,13 @@ export class Hud {
     let tint: string = PAL.hudText;
     if (live.length === 0) [status, tint] = row.mounts.every((h) => !attached(h)) ? ['LOST', PAL.hudDim] : ['DOWN', PAL.bad];
     else if (!hasAmmo && reloading) [status, tint] = ['RELOAD', PAL.amber];
-    else if (!enabled) [status, tint] = ['OFF', PAL.hudDim];
     else if (!hasAmmo) [status, tint] = ['EMPTY', PAL.warn];
     else if (weapon.power && b.power.stored < weapon.power) [status, tint] = ['NO PWR', PAL.warn];
     else if (weapon.ammo !== undefined) status = String(ammo);
     else if (auto) status = 'ON';
     updateRow(row.text, `${stripKey(b, row.mounts[0]!).padEnd(4)}${row.name}`, status);
     row.text.value.setTint(hex(tint));
-    row.text.label.setTint(hex(live.length === 0 || !enabled ? PAL.hudDim : PAL.hudText));
+    row.text.label.setTint(hex(live.length === 0 ? PAL.hudDim : PAL.hudText));
 
     // Reload bar: the readiest live mount in the group.
     let ready = 0;
@@ -545,14 +540,14 @@ export class Hud {
       const reload = weapon.reload * reloadScale(h);
       ready = Math.max(ready, h.salvo ? 0 : 1 - h.cooldown / reload);
     }
-    const usable = live.length > 0 && enabled && hasAmmo;
+    const usable = live.length > 0 && hasAmmo;
     bar(row.y + this.rowBar, usable ? ready : 0, ready >= 1 ? hex(PAL.good) : hex(PAL.hudDim));
   }
 
   /**
    * What isn't a part's health, as rows of a name, a value, and the value's color: the ECM suite
-   * (ON, OFF while its key keeps it off or the capacitor is dry, DOWN), each bay of drones (how
-   * many are left, and what they carry), and a trailer that's gone.
+   * (ON, OFF while the capacitor is dry, DOWN), each bay of drones (how many are left, and a repair
+   * bay's patching pool), and a trailer that's gone.
    */
   private statusRows(b: BehemothState, revive: World['revive']): [name: string, value: string, color: string][] {
     const rows: [string, string, string][] = [];
@@ -569,10 +564,8 @@ export class Hud {
         const rev = revive && bay.integrity.hp > 0 ? `REV ${Math.floor((100 * revive.work) / def.revive.work)}%` : null;
         rows.push([label, rev ?? `${bay.loads}/${def.drones} ${Math.ceil(bay.pool)}HP`, PAL.hudText]);
       } else if (def.kind === 'sentinels' || def.kind === 'hunters') {
-        // Drones left, OFF while their key keeps them in, and a hunter bay's magazines.
-        const off = !b.autoEnabled[(WEAPONS[def.gun].autoGroup ?? 1) - 1];
-        const more = off ? ' OFF' : def.kind === 'hunters' ? ` ${bay.magazines}MAG` : '';
-        rows.push([label, `${bay.loads}/${def.drones}${more}`, off ? PAL.hudDim : PAL.hudText]);
+        // Drones left.
+        rows.push([label, `${bay.loads}/${def.drones}`, PAL.hudText]);
       }
     };
     b.deck.forEach((bay, i) => {

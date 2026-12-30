@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { CHASSIS } from '../../src/content/chassis';
-import { FIRE_CONTROL, RIPPLE_GAP } from '../../src/content/tuning';
+import { RIPPLE_GAP } from '../../src/content/tuning';
 import { WEAPONS, type Binding, type WeaponId } from '../../src/content/weapons';
 import { parseRun, serializeRun } from '../../src/save/runSave';
 import {
   allowedBindings,
-  autoGroupFor,
   channelsUsed,
   firingBinding,
   IDLE_COMMAND,
   turretWorldAngle,
   type PlayerCommand,
   type TurretState,
+  usesChannel,
 } from '../../src/sim/behemoth';
 import { applyAction, bindingOf, channelsOf, firesWithTurret, openDepot, quote, type DepotAction } from '../../src/sim/depot';
 import { spawnEnemy } from '../../src/sim/enemies';
@@ -21,6 +21,7 @@ import { angleDiff } from '../../src/sim/math';
 import { practiceBehemoth } from '../../src/sim/practice';
 import { newRun, restoreBehemoth, snapshotBehemoth, type RunState } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush, wake } from './hush';
 
 /** The Dreadnought's turrets on Auto (SPEC §5.5 "The Dreadnought", §15 "The Dreadnought's turrets on Auto (Dec 9)"). */
 
@@ -28,17 +29,19 @@ const DN = CHASSIS.dreadnought;
 /** The Auto link: a fourth channel. */
 const LINK = { grades: {}, mods: { fireControl: { channel: 1 } } };
 
-/** A quiet battle (no spawns, every auto group off) on a Dreadnought run. */
+/** A quiet battle (no spawns, nothing on Auto at work: `quiet`) on a Dreadnought run. */
 function battle(run: RunState = newRun(1, 'dreadnought')): World {
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 21, behemoth: run.behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 
-/** The player-bound autos' group on (keys 1–4: group 4). */
+/** The turrets and whatever the player put on Auto back at work, the hull's built-in autos still quiet. */
 function autosOn(w: World): void {
-  w.behemoth.autoEnabled[FIRE_CONTROL.group - 1] = true;
+  wake(w);
+  const mine = w.behemoth.hardpoints.filter((h) => h.slot.ring !== undefined || (h.weapon !== null && usesChannel(h.weapon, h.slot, h.binding)));
+  hush(w, { slots: mine.map((h) => h.slot.id) });
 }
 
 /** Steps the world, returning each player shot's time, slot, and angle. */
@@ -120,18 +123,6 @@ describe('a turret on Auto in battle', () => {
     expect(ring(battle(), 'fore').angle).toBe(0);
   });
 
-  it('group 4 toggled off: it holds its fire and faces its own end', () => {
-    const w = battle();
-    const b = w.behemoth;
-    const e = dummy(w, b.x - 180, b.y + 20);
-    expect(count(shots(w, 3), 'aftTurret')).toBe(0);
-    expect(e.hp).toBe(1e6);
-    expect(Math.abs(angleDiff(ring(w, 'aft').angle, Math.PI))).toBeLessThan(1e-6);
-    // The toggle key turns it back on.
-    shots(w, SIM_DT, { toggleAuto: FIRE_CONTROL.group });
-    expect(count(shots(w, 3), 'aftTurret')).toBeGreaterThan(0);
-  });
-
   it('fire control destroyed: it falls back to LMB, follows the cursor, and ripples with the fore turret', () => {
     const w = battle();
     const b = w.behemoth;
@@ -177,7 +168,6 @@ describe('the guns sharing an Auto turret', () => {
     expect(hp(w, 'coax').binding).toBe('rmb');
     expect(firingBinding(b, hp(w, 'twinTurret'))).toBe('auto');
     expect(firingBinding(b, hp(w, 'coax'))).toBe('auto');
-    expect(autoGroupFor(b, hp(w, 'coax'))).toBe(FIRE_CONTROL.group);
     expect(channelsUsed(b)).toBe(4);
     autosOn(w);
     const e = dummy(w, b.x + 160, b.y + 70);

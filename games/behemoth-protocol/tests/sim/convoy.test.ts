@@ -16,6 +16,7 @@ import { angleDiff } from '../../src/sim/math';
 import type { SimEvent } from '../../src/sim/events';
 import { chunkRiver, riverCenter, type TerrainRecipe } from '../../src/sim/terrain';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const C = MODES.chase.convoy!;
 const HOVER_DODGE = ENEMIES.hovercraft.behavior.dodge!;
@@ -29,7 +30,7 @@ function world(seed = 1, recipe?: TerrainRecipe, strength: 'normal' | 'strong' =
   b.reactor.hp = b.reactor.max = 1e9;
   b.treads.hp = b.treads.max = 1e9;
   for (const z of Object.values(b.armor)) z.hp = z.max = 1e9;
-  b.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

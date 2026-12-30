@@ -18,6 +18,7 @@ import { newRun } from '../../src/sim/run';
 import { LINK } from '../../src/sim/terrain';
 import { createWorld, type World } from '../../src/sim/world';
 import { viewX, viewY } from '../../src/viewTransform';
+import { hush } from '../sim/hush';
 
 /**
  * The streetlights (SPEC §11.5 "The lights" *Streetlights*; docs/features/12-streetlights.md
@@ -73,7 +74,7 @@ async function at(quality: 'full' | 'low' | 'off'): Promise<void> {
 function battle(condition?: 'night' | 'storm', seed = 1, opts: object = {}): World {
   const w = createWorld({ frameWidth: 324, fieldRows: 21, seed, behemoth: newRun(seed, 'class2').behemoth, ...(condition ? { condition } : {}), ...opts });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

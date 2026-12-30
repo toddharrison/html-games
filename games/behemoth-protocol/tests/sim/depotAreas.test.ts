@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { DEPOT_MODULES, DEPOT_WEAPONS } from '../../src/content/depot';
-import { moduleMagazines, TRAILER_MODULES } from '../../src/content/trailer';
 import { DEPOT } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
 import { applyAction, areaMissing, areaOf, driveAreas, openDepot, ownDrive, quote, setDriveHp, spentIds, type DepotAction } from '../../src/sim/depot';
@@ -142,7 +141,7 @@ describe('Rearm all beside the rearm of one thing (SPEC §8.2)', () => {
     s.hardpoints.find((h) => h.slot === 'bay1')!.ammo = 0;
     s.deck![0]!.loads = 0;
     s.deck![1]!.loads = 1;
-    s.deck![2] = { ...s.deck![2]!, loads: 1, magazines: 2 };
+    s.deck![2] = { ...s.deck![2]!, loads: 1 };
     return { ...run, battle: 1, next: 'depot', salvage, depot: openDepot(run, run.behemoth) };
   }
 
@@ -153,15 +152,14 @@ describe('Rearm all beside the rearm of one thing (SPEC §8.2)', () => {
       return sum + (q.ok ? q.salvage : NaN);
     }, 0);
 
-  it('one action rearms every munitions weapon, pod, the BFR, the drone decks, and the hunters’ magazines', () => {
+  it('one action rearms every munitions weapon, pod, the BFR, and the drone decks', () => {
     const run = spent();
     expect(spentIds(run.behemoth)).toEqual(expect.arrayContaining(['island', 'flankL', 'bay0', 'bay1', 'deck0', 'deck1', 'deck2']));
     const after = applyAction(run, { kind: 'rearmAll' });
     expect(after.depot!.actions).toBe(DEPOT.actions - 1);
     for (const h of after.behemoth.hardpoints) if (h.ammo !== null) expect(h.ammo, h.slot).toBe(WEAPONS[h.weapon!].ammo);
     expect(after.behemoth.hardpoints.find((h) => h.slot === 'bay1')!.ammo).toBe(1);
-    expect(after.behemoth.deck!.map((b) => b!.loads)).toEqual([3, 3, 3]);
-    expect(after.behemoth.deck![2]!.magazines).toBe(moduleMagazines(TRAILER_MODULES.hunterBay));
+    expect(after.behemoth.deck!.map((b) => b!.loads)).toEqual([3, 3, 6]);
     expect(spentIds(after.behemoth)).toEqual([]);
     expect(quote(after, { kind: 'rearmAll' })).toEqual({ ok: false, reason: 'Full' });
   });

@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { ADDONS, type EcmAddon } from '../../src/content/addons';
-import { hullSide, IDLE_COMMAND } from '../../src/sim/behemoth';
+import { addonOf, hullSide, IDLE_COMMAND } from '../../src/sim/behemoth';
 import { devMissileSalvo } from '../../src/sim/dev';
-import { radome } from '../../src/sim/ecm';
+import { ecmSwitchedOn, radome } from '../../src/sim/ecm';
 import type { SimEvent } from '../../src/sim/events';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const E = ADDONS.ecmSuite as EcmAddon;
 
 /**
- * A Behemoth with the ECM suite, no spawns, enemies frozen, and only key 2 on (the ECM's), with no
- * point defense fitted, so every missile that's fooled is the ECM's doing. God mode keeps it whole.
+ * A Behemoth with the ECM suite, no spawns, enemies frozen, and nothing else of the hull's at work,
+ * with no point defense fitted, so every missile that's fooled is the ECM's doing. God mode keeps it whole.
  */
 function world(addons: ('ecmSuite' | 'trailer')[] = ['ecmSuite']): World {
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 21, behemoth: newRun(1, 'class2', addons).behemoth });
@@ -19,8 +20,7 @@ function world(addons: ('ecmSuite' | 'trailer')[] = ['ecmSuite']): World {
   w.dev.frozen = true;
   const b = w.behemoth;
   for (const h of b.hardpoints) if (h.weapon?.projectile.kind === 'intercept') h.weapon = null;
-  b.autoEnabled.fill(false);
-  b.autoEnabled[1] = true;
+  hush(w, { ecm: true });
   b.invulnerable = true;
   return w;
 }
@@ -108,9 +108,9 @@ describe('the ECM suite', () => {
     expect(events.some((e) => e.type === 'behemothHit')).toBe(false);
   });
 
-  it('does nothing while key 2 is off, or with the capacitor dry', () => {
+  it('does nothing with its radome wrecked, or with the capacitor dry; no key turns it off', () => {
     const off = world();
-    off.behemoth.autoEnabled[1] = false;
+    addonOf(off.behemoth, 'ecmSuite')!.integrity!.hp = 0;
     const a = salvos(off, 20);
     expect(a.seen).toHaveLength(0);
     expect(a.events.some((e) => e.type === 'jammed')).toBe(false);
@@ -120,14 +120,20 @@ describe('the ECM suite', () => {
     const d = salvos(dry, 20);
     expect(d.seen).toHaveLength(0);
     expect(d.events.some((e) => e.type === 'jammed')).toBe(false);
+
+    // On by itself, whatever is held: there's no switch.
+    const on = world();
+    for (let i = 0; i < 60; i++) stepWorld(on, { ...IDLE_COMMAND, fireMain: true, fireSecondary: true, fireMissile: true, fireKey1: true, fireKey2: true, fireKey3: true });
+    expect(ecmSwitchedOn(on.behemoth)).toBe(true);
+    expect(salvos(on, 8).seen.length).toBeGreaterThan(0);
   });
 
-  it('draws 1 power a second while it is on, and none while it is off', () => {
+  it('draws 1 power a second while it is on, and none once its radome is wrecked', () => {
     const w = world();
     unpowered(w, 50);
     steps(w, 120);
     expect(w.behemoth.power.stored).toBeCloseTo(50 - 2 * E.power, 5);
-    w.behemoth.autoEnabled[1] = false;
+    addonOf(w.behemoth, 'ecmSuite')!.integrity!.hp = 0;
     steps(w, 120);
     expect(w.behemoth.power.stored).toBeCloseTo(50 - 2 * E.power, 5);
   });

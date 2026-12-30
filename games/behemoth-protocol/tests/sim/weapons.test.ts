@@ -5,13 +5,14 @@ import { spawnEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 480, fieldRows: 16 };
 
 function world(): World {
   const w = createWorld(OPTS);
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 
@@ -48,7 +49,7 @@ describe('power', () => {
   it('an energy weapon stops when the capacitor runs dry', () => {
     const w = world();
     const b = w.behemoth;
-    b.autoEnabled[1] = true; // PD laser
+    hush(w, { weapons: ['pdLaser'] });
     b.reactor.hp = 1e-9; // nearly no output
     b.power.stored = (WEAPONS.pdLaser.power ?? 0) * 2;
     for (let i = 0; i < 20; i++) {
@@ -117,25 +118,19 @@ describe('missiles', () => {
 });
 
 describe('auto weapons', () => {
-  it('AP guns engage a nearby enemy on their side; toggling the group off stops them', () => {
+  it('AP guns engage a nearby enemy on their side', () => {
     const w = world();
     const b = w.behemoth;
-    b.autoEnabled[0] = true;
+    hush(w, { weapons: ['apGuns'] });
     dummy(w, b.x - 10, b.y - 50);
     steps(w, 60);
     expect(fired(w, 'flankL')).toBeGreaterThan(3);
     expect(fired(w, 'flankR')).toBe(0);
-
-    w.events.length = 0;
-    steps(w, 1, { toggleAuto: 1 });
-    steps(w, 60);
-    expect(b.autoEnabled[0]).toBe(false);
-    expect(fired(w, 'flankL')).toBe(0);
   });
 
   it('AP guns ignore enemies beyond their reach', () => {
     const w = world();
-    w.behemoth.autoEnabled[0] = true;
+    hush(w, { weapons: ['apGuns'] });
     dummy(w, w.behemoth.x + 200, w.behemoth.y);
     steps(w, 60);
     expect(fired(w, 'flankL') + fired(w, 'flankR')).toBe(0);
@@ -144,8 +139,8 @@ describe('auto weapons', () => {
   it('point defense shoots down incoming shells and spends power', () => {
     const w = world();
     const b = w.behemoth;
-    b.autoEnabled[1] = true;
     const pd = hp(w, 'pd');
+    // Put in after `quiet`, so it fires.
     pd.weapon = { ...WEAPONS.pdLaser, projectile: { ...(WEAPONS.pdLaser.projectile as InterceptSpec), chance: { shell: 1, missile: 1 } } };
     const slow = { ...WEAPONS.lightTankGun, projectile: { ...(WEAPONS.lightTankGun.projectile as ShellSpec), speed: 60, spread: 0 } };
     const shell = spawnProjectile(w, 'enemy', slow, b.x + 150, b.y, Math.PI);
@@ -180,8 +175,8 @@ describe('lobbed shells (indirect fire)', () => {
     const spine = hp(w, 'spine');
     spine.weapon = WEAPONS.mortar;
     spine.ammo = WEAPONS.mortar.ammo!;
+    // Put in after `quiet`, so it fires.
     spine.binding = 'auto';
-    b.autoEnabled[2] = true;
     const e = dummy(w, b.x + 150, b.y);
     // A building between them would block direct fire.
     const t = w.terrain;

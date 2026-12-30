@@ -7,6 +7,7 @@ import { spawnEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import { newRun, restoreBehemoth, snapshotBehemoth, type RunState } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** Main-gun shell types (SPEC §6.2): high-explosive (default), armor-piercing, canister. */
 
@@ -23,7 +24,7 @@ function battle(shell: ShellType | null): World {
   run.behemoth.hardpoints.find((h) => h.slot === 'turret')!.shell = shell;
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 16, behemoth: run.behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

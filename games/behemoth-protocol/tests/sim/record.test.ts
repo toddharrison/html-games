@@ -71,7 +71,7 @@ const CASES: Record<CommendationId, { short: Deed[]; then: Deed }> = {
   firstExtraction: { short: [{ kind: 'sectorReached', sector: 1 }, kills({ lightTank: 3 })], then: { kind: 'battleWon', mode: 'assault', taken: false } },
   objectiveTaken: { short: [{ kind: 'battleWon', mode: 'breach', taken: false }], then: { kind: 'battleWon', mode: 'breach', taken: true } },
   // Every kind but one train car, the cars met on several trains; then the last car.
-  trainspotter: { short: [sighted(...NOT_TRAIN), sighted(...TRAIN_KINDS.slice(0, 6)), sighted(...TRAIN_KINDS.slice(4, 14))], then: sighted(TRAIN_KINDS[14]!) },
+  trainspotter: { short: [sighted(...NOT_TRAIN), sighted(...TRAIN_KINDS.slice(0, 6)), sighted(...TRAIN_KINDS.slice(4, 15))], then: sighted(TRAIN_KINDS[15]!) },
   skirtChaser: { short: [kills({ hovercraft: 9, lightTank: 40 })], then: kills({ hovercraft: 1 }) },
   deepStrike: { short: [{ kind: 'sectorReached', sector: 1 }, { kind: 'sectorReached', sector: 2 }], then: { kind: 'sectorReached', sector: 3 } },
   directiveComplete: {
@@ -234,7 +234,7 @@ describe('what the record counts', () => {
   it('progress for every deed that is a count, and none for the rest', () => {
     const counted = COMMENDATION_IDS.filter((id) => progressOf(emptyRecord(), id) !== null);
     expect(counted).toEqual(['trainspotter', 'skirtChaser', 'partingGift', 'fullRecognition', 'scrapMerchant']);
-    expect(progressOf(emptyRecord(), 'trainspotter')).toEqual({ have: 0, need: 15 });
+    expect(progressOf(emptyRecord(), 'trainspotter')).toEqual({ have: 0, need: 16 });
     expect(progressOf(emptyRecord(), 'skirtChaser')).toEqual({ have: 0, need: 10 });
     expect(progressOf(emptyRecord(), 'partingGift')).toEqual({ have: 0, need: 5 });
     expect(progressOf(emptyRecord(), 'fullRecognition')).toEqual({ have: 0, need: RECORD_KINDS.length });
@@ -242,7 +242,7 @@ describe('what the record counts', () => {
 
     const { record } = after([sighted('lightTank', 'heavyTank', 'monolith', 'trainBoxcar'), kills({ hovercraft: 4, infantry: 30 })]);
     // Only the train's cars count toward Trainspotter.
-    expect(progressOf(record, 'trainspotter')).toEqual({ have: 1, need: 15 });
+    expect(progressOf(record, 'trainspotter')).toEqual({ have: 1, need: 16 });
     expect(progressOf(record, 'fullRecognition')).toEqual({ have: 4, need: RECORD_KINDS.length });
     expect(progressOf(record, 'skirtChaser')).toEqual({ have: 4, need: 10 });
     expect(progressOf(record, 'scrapMerchant')).toEqual({ have: 34, need: 500 });
@@ -263,26 +263,26 @@ describe('what the record counts', () => {
 });
 
 describe('Trainspotter: every car of the armored train', () => {
-  it('counts the kinds of the group "The armored train", all fifteen, the engine included', () => {
-    expect(TRAIN_KINDS).toHaveLength(15);
+  it('counts the kinds of the group "The armored train", all sixteen, the engine included', () => {
+    expect(TRAIN_KINDS).toHaveLength(16);
     expect(TRAIN_KINDS).toContain('trainEngine');
     expect([...TRAIN_KINDS].sort()).toEqual(Object.values(TRAIN_CARS).map((c) => c.enemy).sort());
   });
 
-  it('is earned at 15 of 15, from cars met on several trains, and not at 14', () => {
-    const trains = [TRAIN_KINDS.slice(0, 5), TRAIN_KINDS.slice(3, 9), TRAIN_KINDS.slice(8, 14)];
-    const fourteen = after(trains.map((t) => sighted(...t))).record;
-    expect(progressOf(fourteen, 'trainspotter')).toEqual({ have: 14, need: 15 });
-    expect(isEarned(fourteen, 'trainspotter')).toBe(false);
-    expect(lockFor(fourteen, { hull: 'strider' })!.line).toBe('Locked. Identify every car of the armored train: 14 of 15.');
-    const step = applyDeed(fourteen, sighted(TRAIN_KINDS[14]!, 'trainEngine'), RUN);
+  it('is earned at 16 of 16, from cars met on several trains, and not at 15', () => {
+    const trains = [TRAIN_KINDS.slice(0, 5), TRAIN_KINDS.slice(3, 9), TRAIN_KINDS.slice(8, 15)];
+    const fifteen = after(trains.map((t) => sighted(...t))).record;
+    expect(progressOf(fifteen, 'trainspotter')).toEqual({ have: 15, need: 16 });
+    expect(isEarned(fifteen, 'trainspotter')).toBe(false);
+    expect(lockFor(fifteen, { hull: 'strider' })!.line).toBe('Locked. Identify every car of the armored train: 15 of 16.');
+    const step = applyDeed(fifteen, sighted(TRAIN_KINDS[15]!, 'trainEngine'), RUN);
     expect(step.earned).toEqual(['trainspotter']);
     expect(lockFor(step.record, { hull: 'strider' })).toBeNull();
   });
 
   it('the cars seen at Easy count for nothing', () => {
     const easy = applyDeed(emptyRecord(), { kind: 'sighted', kinds: TRAIN_KINDS, difficulty: 'easy' }, RUN);
-    expect([easy.earned, progressOf(easy.record, 'trainspotter')]).toEqual([[], { have: 0, need: 15 }]);
+    expect([easy.earned, progressOf(easy.record, 'trainspotter')]).toEqual([[], { have: 0, need: 16 }]);
   });
 });
 
@@ -409,7 +409,7 @@ describe('locks in the run setup', () => {
     const empty = emptyRecord();
     expect(lockFor(empty, { hull: 'skimmer' })).toEqual({ commendation: 'skirtChaser', line: 'Locked. Destroy 10 hovercraft: 0 of 10.' });
     expect(lockFor(after([kills({ hovercraft: 4 })]).record, { hull: 'skimmer' })!.line).toBe('Locked. Destroy 10 hovercraft: 4 of 10.');
-    expect(lockFor(after([sighted('lightTank', 'trainEngine', 'trainBoxcar')], null).record, { hull: 'strider' })!.line).toBe('Locked. Identify every car of the armored train: 2 of 15.');
+    expect(lockFor(after([sighted('lightTank', 'trainEngine', 'trainBoxcar')], null).record, { hull: 'strider' })!.line).toBe('Locked. Identify every car of the armored train: 2 of 16.');
     expect(lockFor(empty, { hull: 'lance' })!.line).toBe("Locked. Take a sector's objective.");
     expect(lockFor(empty, { hull: 'carrier' })!.line).toBe('Locked. Complete any Directive.');
     expect(lockFor(empty, { hull: 'dreadnought' })!.line).toBe('Locked. Complete a Directive on Hard or harder.');
@@ -481,11 +481,11 @@ describe('Recognition', () => {
     expect([...RECORD_KINDS].sort()).toEqual([...ENEMY_IDS, 'monolith'].sort());
     expect(new Set(RECORD_KINDS).size).toBe(RECORD_KINDS.length);
     expect(RECORD_KINDS).toEqual(RECOGNITION.flatMap((g) => g.kinds));
-    expect(RECORD_KINDS).toHaveLength(52);
+    expect(RECORD_KINDS).toHaveLength(53);
   });
 
   it('groups them as the page does, each group in the roster order', () => {
-    expect(RECOGNITION.map((g) => [g.name, g.kinds.length])).toEqual([['Field units', 24], ['Fixed defenses', 7], ['Biome units', 5], ['The armored train', 15], ['The Monolith', 1]]);
+    expect(RECOGNITION.map((g) => [g.name, g.kinds.length])).toEqual([['Field units', 24], ['Fixed defenses', 7], ['Biome units', 5], ['The armored train', 16], ['The Monolith', 1]]);
     const [field, fixed, biome, train, monolith] = RECOGNITION.map((g) => g.kinds as readonly string[]);
     for (const kinds of [field!, fixed!, biome!, train!]) expect(kinds).toEqual(ENEMY_IDS.filter((id) => kinds.includes(id)));
     const cars = Object.values(TRAIN_CARS).map((c) => c.enemy);
@@ -736,8 +736,8 @@ describe('credit from the saves of a browser that has played before', () => {
       expect(open(r)).toEqual({ hulls: ['class2', 'lance', 'dreadnought', 'carrier'], directives: ['decapitation'], difficulties: ['easy', 'normal', 'hard', 'veryHard'], sectors: [1, 3, 5] });
       expect(r.earned.map((e) => e.id)).toEqual(['firstExtraction', 'objectiveTaken', 'deepStrike', 'directiveComplete', 'fullMeasure', 'longCampaign', 'hardLine', 'hardCampaign', 'decapitation']);
       expect(lockFor(r, { hull: 'skimmer' })!.line).toBe('Locked. Destroy 10 hovercraft: 0 of 10.');
-      expect(lockFor(r, { hull: 'strider' })!.line).toBe('Locked. Identify every car of the armored train: 0 of 15.');
-      expect(identified(r)).toEqual({ have: 10, of: 52 });
+      expect(lockFor(r, { hull: 'strider' })!.line).toBe('Locked. Identify every car of the armored train: 0 of 16.');
+      expect(identified(r)).toEqual({ have: 10, of: 53 });
       expect(recordTotals(r)).toEqual({ runsFinished: 1, directivesComplete: 1, destroyed: 0 });
     });
 

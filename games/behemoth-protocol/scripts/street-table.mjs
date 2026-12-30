@@ -31,6 +31,7 @@ try {
   const { TILE } = await game.load('/src/render/views/tileFrames.ts');
   const { LIGHT } = await game.load('/src/content/tuning.ts');
   const { createWorld, stepWorld } = await game.load('/src/sim/world.ts');
+  const { hush } = await game.load('/tests/sim/hush.ts');
   const { newRun } = await game.load('/src/sim/run.ts');
   const { spawnEnemy } = await game.load('/src/sim/enemies.ts');
   const { devFire } = await game.load('/src/sim/dev.ts');
@@ -48,7 +49,7 @@ try {
   const play = (seed, biome, approach, tick) => {
     const w = createWorld({ frameWidth: 480, fieldRows: 21, seed, behemoth: newRun(seed, 'class2').behemoth, recipe: { biome, approach }, condition: 'night' });
     w.encounter.off = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     const posts = new StreetPosts(w.terrain);
     let best = { tick: 0, n: -1 };
     const times = [];

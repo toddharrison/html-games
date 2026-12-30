@@ -86,7 +86,7 @@ const DEPOT_STAGE = `
     for (const h of b.hardpoints) { h.hp *= 0.37; if (h.ammo !== null) h.ammo = 0; }
     for (const a of b.addons) if (a.hp !== null) a.hp *= 0.37;
     if (b.trailer) b.trailer.armor *= 0.37;
-    for (const bay of [...(b.trailer?.bays ?? []), ...(b.deck ?? [])]) if (bay) { if (bay.hp !== null) bay.hp *= 0.37; if (bay.loads != null) bay.loads = 0; if (bay.magazines !== undefined) bay.magazines = 0; }
+    for (const bay of [...(b.trailer?.bays ?? []), ...(b.deck ?? [])]) if (bay) { if (bay.hp !== null) bay.hp *= 0.37; if (bay.loads != null) bay.loads = 0; }
     return { ...run, behemoth: b };
   };
   const runs = {

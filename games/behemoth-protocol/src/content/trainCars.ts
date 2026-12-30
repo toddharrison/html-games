@@ -20,6 +20,7 @@ export type TrainCarId =
   | 'howitzerCar'
   | 'rocketCar'
   | 'missileCar'
+  | 'laserCar'
   | 'troopCar'
   | 'ambushCar'
   | 'mineCar'
@@ -117,6 +118,8 @@ export const TRAIN_CARS: Record<TrainCarId, TrainCarDef> = {
   // A rack of unguided rockets, fired in a ripple.
   rocketCar: { id: 'rocketCar', name: 'Rocket car', short: 'rockets', enemy: 'trainRocketCar', length: 38, width: 18, cost: 2, glyph: 'K' },
   missileCar: { id: 'missileCar', name: 'Missile car', short: 'missile', enemy: 'trainMissileCar', length: 38, width: 18, cost: 2, glyph: 'M' },
+  // A beam turret: it lays a targeting laser through where the hull will be, then rakes its beam down the lane.
+  laserCar: { id: 'laserCar', name: 'Laser car', short: 'laser', enemy: 'trainLaserCar', length: 38, width: 18, cost: 2.5, glyph: 'L' },
   troopCar: {
     id: 'troopCar',
     name: 'Troop car',
@@ -207,11 +210,11 @@ export const TRAIN_LAYOUT: {
  * the train beyond the mode's escorts.
  */
 export const TRAIN_DOCTRINE: Record<DoctrineId, { weights: Partial<Record<TrainCarId, number>>; escorts?: number }> = {
-  combined: { weights: { ambushCar: 0.6, gunCar: 1, twinGunCar: 0.6, autocannonCar: 1, howitzerCar: 1, rocketCar: 1, missileCar: 1, troopCar: 1, mineCar: 1, shieldCar: 0.7 } },
-  armoredFist: { weights: { ambushCar: 0.8, gunCar: 2, twinGunCar: 1.5, autocannonCar: 1, howitzerCar: 0.5, rocketCar: 0.5, missileCar: 1, troopCar: 1, mineCar: 0.5, shieldCar: 1 } },
-  longGuns: { weights: { ambushCar: 0.4, gunCar: 1, twinGunCar: 0.5, autocannonCar: 0.5, howitzerCar: 2, rocketCar: 1.5, missileCar: 2, troopCar: 0.5, mineCar: 1, shieldCar: 0.5 } },
-  entrenched: { weights: { ambushCar: 0.6, gunCar: 1, twinGunCar: 0.5, autocannonCar: 1.5, howitzerCar: 1, rocketCar: 0.5, missileCar: 0.5, troopCar: 2, mineCar: 2, shieldCar: 1 } },
-  raiders: { weights: { ambushCar: 1.2, gunCar: 1, twinGunCar: 0.5, autocannonCar: 1.5, howitzerCar: 1, rocketCar: 1.5, missileCar: 1, troopCar: 1, mineCar: 1.5, shieldCar: 0.5 }, escorts: 1 },
+  combined: { weights: { ambushCar: 0.6, gunCar: 1, twinGunCar: 0.6, autocannonCar: 1, howitzerCar: 1, rocketCar: 1, missileCar: 1, laserCar: 1, troopCar: 1, mineCar: 1, shieldCar: 0.7 } },
+  armoredFist: { weights: { ambushCar: 0.8, gunCar: 2, twinGunCar: 1.5, autocannonCar: 1, howitzerCar: 0.5, rocketCar: 0.5, missileCar: 1, laserCar: 0.5, troopCar: 1, mineCar: 0.5, shieldCar: 1 } },
+  longGuns: { weights: { ambushCar: 0.4, gunCar: 1, twinGunCar: 0.5, autocannonCar: 0.5, howitzerCar: 2, rocketCar: 1.5, missileCar: 2, laserCar: 1.5, troopCar: 0.5, mineCar: 1, shieldCar: 0.5 } },
+  entrenched: { weights: { ambushCar: 0.6, gunCar: 1, twinGunCar: 0.5, autocannonCar: 1.5, howitzerCar: 1, rocketCar: 0.5, missileCar: 0.5, laserCar: 1, troopCar: 2, mineCar: 2, shieldCar: 1 } },
+  raiders: { weights: { ambushCar: 1.2, gunCar: 1, twinGunCar: 0.5, autocannonCar: 1.5, howitzerCar: 1, rocketCar: 1.5, missileCar: 1, laserCar: 0.5, troopCar: 1, mineCar: 1.5, shieldCar: 0.5 }, escorts: 1 },
 };
 
 /** A train of engines and boxcars only, front to back (practice, and tests of how a train runs). */

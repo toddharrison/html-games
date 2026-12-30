@@ -13,13 +13,14 @@ import type { TrainState } from '../../src/sim/train';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { spawnProjectile } from '../../src/sim/weapons';
 import type { EnemyId } from '../../src/content/enemies';
+import { hush, wake } from './hush';
 
 /** A quiet battle (no spawns, autos off) on bare ground, with these weapons fitted. */
 function battle(fit: Record<string, WeaponId> = {}, bays?: Parameters<typeof newRun>[4]): World {
   const run = bays ? newRun(1, 'class2', ['trailer'], {}, bays) : newRun(1);
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 16, behemoth: run.behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 80; c++) {
     for (let r = 0; r < 16; r++) {
       const t = w.terrain.tile(c, r);
@@ -169,7 +170,7 @@ describe('EMP emitter', () => {
   it('on Auto, waits for a crowd of vehicles, a bomb truck, or a missile', () => {
     const w = battle({ prow: 'empEmitter' });
     const b = w.behemoth;
-    w.behemoth.autoEnabled.fill(true);
+    wake(w);
     b.power.stored = b.power.max;
     const pulses = () => w.events.filter((e) => e.type === 'emp').length;
     dummy(w, b.x + 80, b.y + 20);
@@ -181,7 +182,7 @@ describe('EMP emitter', () => {
     expect(pulses()).toBe(1);
 
     const w2 = battle({ prow: 'empEmitter' });
-    w2.behemoth.autoEnabled.fill(true);
+    wake(w2);
     w2.behemoth.power.stored = w2.behemoth.power.max;
     dummy(w2, w2.behemoth.x + 90, w2.behemoth.y, 'bombTruck');
     steps(w2, 1);
@@ -223,7 +224,7 @@ describe('EMP emitter', () => {
   it("on Auto, pulses for a swept mine in the hull's path once it's close, not for one off to the side", () => {
     const w = battle({ prow: 'empEmitter' });
     const b = w.behemoth;
-    b.autoEnabled.fill(true);
+    wake(w);
     b.power.stored = b.power.max;
     const nose = b.chassis.length / 2;
     const ts = w.terrain.tileSize;
@@ -329,7 +330,7 @@ describe('EMP emitter', () => {
       const w = battle({ prow: 'empEmitter' });
       // Only the emitter aboard, so nothing else shoots the charge or its team.
       for (const h of w.behemoth.hardpoints) if (h.slot.id !== 'prow') h.weapon = null;
-      w.behemoth.autoEnabled.fill(true);
+      wake(w);
       w.behemoth.power.stored = w.behemoth.power.max;
       return w;
     };
@@ -591,7 +592,7 @@ describe('arc projector and tesla coil', () => {
   it('a tesla coil on Auto zaps troops by the hull and leaps between them', () => {
     const w = battle({ flankL: 'teslaCoil' });
     const b = w.behemoth;
-    w.behemoth.autoEnabled.fill(true);
+    wake(w);
     const a = dummy(w, b.x, b.y - 55, 'infantry', 100);
     const c = dummy(w, b.x + 15, b.y - 80, 'infantry', 100);
     steps(w, 60);

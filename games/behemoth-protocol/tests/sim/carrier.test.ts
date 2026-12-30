@@ -22,6 +22,7 @@ import { angleDiff } from '../../src/sim/math';
 import { newRun, restoreBehemoth, type RunState } from '../../src/sim/run';
 import { wreckTrailer } from '../../src/sim/trailer';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** The Carrier (SPEC §5.5): three deck bays with hangars, an island turret with an M gun, no main gun, and a trailer as well. */
 
@@ -36,14 +37,13 @@ function run(deck?: (ModuleId | null)[], bays: (ModuleId | null)[] = [], addons:
   return newRun(1, 'carrier', addons, {}, bays, undefined, undefined, undefined, undefined, deck);
 }
 
-/** A battle with nothing arriving and every auto group off but the drones' keys (2, 3); no point defense to beat the sentinels to a missile. */
+/** A battle with nothing arriving and nothing of the hull's at work but its drones (`hush`); no point defense to beat the sentinels to a missile. */
 function world(r: RunState): World {
   const w = createWorld({ ...OPTS, behemoth: r.behemoth });
   w.encounter.off = true;
   w.enemies.length = 0;
   w.dev.frozen = true;
-  w.behemoth.autoEnabled.fill(false);
-  w.behemoth.autoEnabled[1] = w.behemoth.autoEnabled[2] = true;
+  hush(w, { drones: true });
   for (const h of w.behemoth.hardpoints) if (h.weapon?.projectile.kind === 'intercept') h.weapon = null;
   return w;
 }
@@ -85,7 +85,7 @@ describe('the Carrier', () => {
 });
 
 describe('its deck bays', () => {
-  it('start with a repair, a sentinel, and a hunter bay, each flying three drones', () => {
+  it('start with a repair, a sentinel, and a hunter bay, flying three, three, and six drones (one more than a trailer bay each)', () => {
     const r = run();
     expect(r.behemoth.deck!.map((b) => b?.module)).toEqual(['droneBay', 'sentinelBay', 'hunterBay']);
 
@@ -108,7 +108,7 @@ describe('its deck bays', () => {
     e.y = hunters.behemoth.y + 40;
     e.hidden = false;
     steps(hunters, 1);
-    expect(deckDrones(hunters, 2)).toHaveLength(3);
+    expect(deckDrones(hunters, 2)).toHaveLength(6);
   });
 
   it('a deck module swapped at a depot for a missile pod: the pod fires from the bay', () => {
@@ -140,7 +140,7 @@ describe('its deck bays', () => {
       } else steps(w, Math.ceil(TRAILER_MINE.jettisonHold * 60) + 1, { jettison: true });
       expect(w.behemoth.trailer!.status).toBe(how);
       expect(w.drones.filter((d) => d.alive && d.bay === 0)).toHaveLength(0);
-      expect(w.behemoth.deck.map((b) => b?.loads)).toEqual([3, 3, 3]);
+      expect(w.behemoth.deck.map((b) => b?.loads)).toEqual([3, 3, 6]);
       w.projectiles.length = 0;
       devMissileSalvo(w, 1);
       steps(w, 30);
@@ -148,10 +148,15 @@ describe('its deck bays', () => {
     }
   });
 
-  it('a drone module flies three in a Carrier deck bay and two on its trailer', () => {
+  it('a drone module flies one more in a Carrier deck bay than on its trailer: hunters 6 and 5, sentinels and repair drones 3 and 2', () => {
+    expect(CHASSIS.carrier.deckBays!.map((d) => d.hangar)).toEqual([{ extra: 1 }, { extra: 1 }, { extra: 1 }]);
     const w = world(run([null, 'hunterBay', null], ['hunterBay']));
-    expect(w.behemoth.deck[1]!.loads).toBe(3);
-    expect(w.behemoth.trailer!.bays[0]!.loads).toBe(2);
+    expect(w.behemoth.deck[1]!.loads).toBe(6);
+    expect(w.behemoth.trailer!.bays[0]!.loads).toBe(5);
+    for (const id of ['sentinelBay', 'droneBay'] as const) {
+      const o = world(run([null, id, null], [id]));
+      expect([o.behemoth.deck[1]!.loads, o.behemoth.trailer!.bays[0]!.loads], id).toEqual([3, 2]);
+    }
   });
 });
 
@@ -161,7 +166,7 @@ describe('the island turret', () => {
     const w = createWorld({ ...OPTS, behemoth: newRun(1, 'carrier').behemoth });
     w.encounter.off = true;
     w.enemies.length = 0;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     return w;
   }
   const island = (w: World) => w.behemoth.turrets[0]!;

@@ -81,15 +81,21 @@ describe('grades', () => {
     expect(autoReach(b)).toBeCloseTo(autoReach(base) * GRADES.sensors[3].reach!);
   });
 
-  it('a Gen 2 magazine softens a cook-off', () => {
+  it('a Gen 2 magazine softens a cook-off round for round, and full it holds a quarter more rounds to go off', () => {
     const blast = (b: BehemothState) => {
       const events: SimEvent[] = [];
       cookOff(b, events);
-      return events.find((e) => e.type === 'cookOff')!;
+      const e = events.find((ev) => ev.type === 'cookOff');
+      return e?.type === 'cookOff' ? e.damage : 0;
     };
+    const rack = (b: BehemothState) => b.hardpoints.find((h) => h.slot.id === 'spine')!;
     const base = blast(make());
-    const soft = blast(make({ grades: { magazine: 2 }, mods: {} }));
-    expect(soft.type === 'cookOff' && base.type === 'cookOff' && soft.damage).toBeCloseTo((base.type === 'cookOff' ? base.damage : 0) * GRADES.magazine[2].cookOff!);
+    const graded = make({ grades: { magazine: 2 }, mods: {} });
+    expect(rack(graded).ammo).toBe(Math.round(WEAPONS.missileRack.ammo! * 1.25));
+    const evenly = make({ grades: { magazine: 2 }, mods: {} });
+    rack(evenly).ammo = WEAPONS.missileRack.ammo!;
+    expect(blast(evenly)).toBeCloseTo(base * GRADES.magazine[2].cookOff!);
+    expect(blast(graded)).toBeCloseTo(base * (rack(make({ grades: { magazine: 2 }, mods: {} })).ammo! / WEAPONS.missileRack.ammo!) * GRADES.magazine[2].cookOff!);
   });
 
   it('Gen 2 treads carry more and take more punishment', () => {

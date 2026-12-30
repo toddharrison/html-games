@@ -30,12 +30,12 @@ const FULL = Infinity;
 
 /**
  * The fit repaired and rearmed, as a fresh hull of that fit starts: every part whole (one at zero
- * too), every rack, bunker, drone bay, and hunter bay's store full. What is fitted where, each
- * binding, and each shell stay, by `restoreBehemoth`'s own rules.
+ * too), every rack, bunker, and drone bay full. What is fitted where, each binding, and each shell
+ * stay, by `restoreBehemoth`'s own rules.
  */
 export function refitted(s: BehemothSnapshot): BehemothSnapshot {
   const full = (n: number | null) => (n === null ? null : FULL);
-  const bay = (b: BaySnapshot | null): BaySnapshot | null => b && { ...b, hp: full(b.hp), loads: full(b.loads), ...(b.magazines === undefined ? {} : { magazines: FULL }) };
+  const bay = (b: BaySnapshot | null): BaySnapshot | null => b && { ...b, hp: full(b.hp), loads: full(b.loads) };
   const whole: BehemothSnapshot = {
     ...s,
     treads: FULL,

@@ -15,6 +15,7 @@ import { buildTrain } from '../../src/sim/trainCars';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World, type WorldOptions } from '../../src/sim/world';
 import { fired, liveUnit, noFireworks, OPTS, quietBattle, states, stepBattle, train } from './trainHelpers';
+import { wake } from './hush';
 
 /** The armored train's armed cars, its railway gun, and what happens when the hull meets it (docs/SPEC §T6, §T7, §T10). */
 
@@ -120,7 +121,7 @@ describe('building a train (§T6)', () => {
   it('draws on every kind of armed car', () => {
     const seen = new Set<TrainCarId>();
     for (let seed = 1; seed <= 30; seed++) for (const id of buildTrain('strong', 13, 'combined', new Rng(seed))) seen.add(id);
-    for (const id of ['gunCar', 'twinGunCar', 'autocannonCar', 'howitzerCar', 'rocketCar', 'missileCar', 'troopCar', 'mineCar'] as TrainCarId[]) expect(seen.has(id), id).toBe(true);
+    for (const id of ['gunCar', 'twinGunCar', 'autocannonCar', 'howitzerCar', 'rocketCar', 'missileCar', 'laserCar', 'troopCar', 'mineCar'] as TrainCarId[]) expect(seen.has(id), id).toBe(true);
   });
 
   it('arms its cars by the doctrine', () => {
@@ -136,6 +137,9 @@ describe('building a train (§T6)', () => {
     expect(fist.twinGunCar!).toBeGreaterThan(dug.twinGunCar ?? 0);
     const long = tally('longGuns');
     expect(long.howitzerCar! + long.missileCar! + long.rocketCar!).toBeGreaterThan(fist.howitzerCar! + fist.missileCar! + fist.rocketCar!);
+    // The laser car: most with the long guns, least with the armored fist (and the raiders).
+    expect(long.laserCar!).toBeGreaterThan(fist.laserCar ?? 0);
+    for (const doctrine of ['combined', 'armoredFist', 'longGuns', 'entrenched', 'raiders'] as const) expect(TRAIN_DOCTRINE[doctrine].weights.laserCar, doctrine).toBeGreaterThan(0);
     expect(TRAIN_DOCTRINE.raiders.escorts).toBe(1);
   });
 
@@ -149,6 +153,7 @@ describe('building a train (§T6)', () => {
     // Practice names.
     expect(parseTrain('engine,railgun,gun,missile,troop,mines,ammo,box')).toEqual([E, R, G, M, T, F, A, B]);
     expect(parseTrain('twin,auto,howitzer,rockets')).toEqual(['twinGunCar', 'autocannonCar', 'howitzerCar', 'rocketCar']);
+    expect(parseTrain('laser')).toEqual(['laserCar']);
   });
 });
 
@@ -391,7 +396,7 @@ describe('the railway gun (§T7)', () => {
   it('can\'t be shot down', () => {
     expect(WEAPONS.railwayGunShell.projectile.kind === 'shell' && WEAPONS.railwayGunShell.projectile.unstoppable).toBe(true);
     const w = world([E, B]);
-    w.behemoth.autoEnabled.fill(true);
+    wake(w);
     const b = w.behemoth;
     const weapon = WEAPONS.railwayGunShell;
     spawnProjectile(w, 'enemy', weapon, b.x + 300, b.y, Math.PI, { fuse: 300, speed: 300 / weapon.barrage!.flight, tx: b.x, ty: b.y });

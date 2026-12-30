@@ -15,6 +15,7 @@ import { practiceBehemoth, practiceRun, practiceTrial } from '../../src/sim/prac
 import { newRun, restoreBehemoth, snapshotBehemoth, type BehemothSnapshot, type RunState } from '../../src/sim/run';
 import { refitted } from '../../src/sim/survivors';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** Weapon generations (SPEC §8.2a): every weapon the hull can mount, Gen 1 (or 2) to Gen 3, a step by category. */
 
@@ -227,7 +228,7 @@ function battle(weapon: WeaponId, gen: Gen | undefined, shell: 'ap' | null = nul
   t.shell = shell;
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 16, behemoth: run.behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 const steps = (w: World, n: number, cmd: Partial<PlayerCommand> = {}) => {

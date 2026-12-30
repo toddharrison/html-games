@@ -14,6 +14,7 @@ import { burrowSpot, mobileMix } from '../../src/sim/spawner';
 import { blast } from '../../src/sim/trailer';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush, wake } from './hush';
 
 const DEF = ENEMIES.trapdoorTeam;
 const SHELL = roundSpec(WEAPONS.autocannon);
@@ -21,7 +22,7 @@ const SHELL = roundSpec(WEAPONS.autocannon);
 function world(): World {
   const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21, recipe: { biome: 'desert', approach: null } });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 160; c++) {
     for (let r = 0; r < w.terrain.rows; r++) {
       const t = w.terrain.tile(c, r);
@@ -102,7 +103,7 @@ describe('trapdoor team', () => {
   it('shut, nothing touches it: rounds, blasts, and the autos all pass it by', () => {
     const w = world();
     const b = w.behemoth;
-    w.behemoth.autoEnabled.fill(true);
+    wake(w);
     const e = hole(w, 60, 30);
     (e.ai.trapdoor ??= {}).marked = true;
     (e.ai.trapdoor ??= {}).lidT = 99;

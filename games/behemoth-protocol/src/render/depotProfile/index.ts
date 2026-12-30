@@ -1,6 +1,5 @@
 import type Phaser from 'phaser';
 import { hasIntegrity, type AddonId } from '../../content/addons';
-import { moduleMagazines } from '../../content/trailer';
 import { WEAPONS } from '../../content/weapons';
 import { bayIndex, deckId, deckIndex } from '../../sim/behemoth';
 import { addonDef, bayModule, bayPart, fittedChassis, trailerDef } from '../../sim/depot';
@@ -317,8 +316,7 @@ function drawBay(pen: Pen, s: BehemothSnapshot, id: string, box: Box, time: numb
   const pod = s.hardpoints.find((h) => h.slot === id);
   const hp = bay?.hp ?? pod?.hp ?? 0;
   const rounds = pod?.weapon ? WEAPONS[pod.weapon].ammo : undefined;
-  const mags = moduleMagazines(def);
-  const left = mags !== null ? (bay?.magazines ?? mags) / mags : rounds ? (pod!.ammo ?? 0) / rounds : 1;
+  const left = rounds ? (pod!.ammo ?? 0) / rounds : 1;
   return drawModule(pen, def, box, levelOf(hp / def.hp), left, bay?.loads ?? 0, time);
 }
 

@@ -1,4 +1,4 @@
-import { TRAIN_ART } from '../oldPictures/placeholder';
+import { LASER_HOT, LASER_LIGHT, TRAIN_ART } from '../oldPictures/placeholder';
 import { PAL } from '../palette';
 import { HEIGHTS } from './heights';
 import { inset, paint, type LitPainter, type LitPicture } from './picture';
@@ -282,6 +282,25 @@ function shieldCar(dead: boolean): LitPicture {
   });
 }
 
+function laserCar(dead: boolean): LitPicture {
+  const D = H.trainDeck;
+  return flatCar(dead, (b, w, h, t) => {
+    // A power car for a beam: a capacitor bank at each end under a radiator of cooling fins, cable
+    // runs from both to the emitter's turntable amidships, a charge lamp on each bank (out when burnt).
+    b.rect(3, 5, w - 6, h - 10, t(PAL.enemyDark, PAL.ash), D.deck);
+    for (const x of [3, w - 11]) {
+      b.rect(x, 5, 8, h - 10, OUT, D.weight);
+      b.rect(x + 1, 6, 6, h - 12, t(PAL.enemy, PAL.hole), D.weightTop - 0.2);
+      for (let f = x + 1; f < x + 7; f += 2) b.rect(f, 6, 1, h - 12, t(PAL.steelMid, PAL.ash), D.weightTop);
+    }
+    const m = Math.floor(h / 2);
+    for (const [x0, x1] of [[11, w / 2 - 5], [w / 2 + 5, w - 11]] as const) b.rect(x0, m, x1 - x0, 1, t(PAL.steelDark, PAL.hole), D.deck + 0.2);
+    b.disc(w / 2, h / 2, 5.5, OUT, D.slew - 0.4);
+    b.disc(w / 2, h / 2, 4.5, t(PAL.steelDark, PAL.hole), D.pad);
+    if (!dead) for (const x of [6, w - 7]) b.px(x, 5, LASER_LIGHT, D.weight);
+  }, [[7, 7], [20, 10], [29, 6]]);
+}
+
 function ambushCar(dead: boolean): LitPicture {
   const { w, h } = BOX;
   const A = H.trainAmbush;
@@ -441,6 +460,29 @@ function shieldArm(): LitPicture {
   });
 }
 
+function laserEmitter(): LitPicture {
+  const { w, h, pivotX } = TRAIN_ART.laserEmitter;
+  const T = H.trainTurrets;
+  const m = Math.floor(h / 2);
+  return paint(w, h, (p) => {
+    // A squat housing forward of a domed drum (no barrel), three cooling fins across it standing out
+    // past its sides, and the lens cap at its tip: a ring of plate round a glass glowing magenta.
+    p.rect(pivotX, 2, w - pivotX - 2, h - 4, OUT, T.laserFoot);
+    p.rect(pivotX, 3, w - pivotX - 3, h - 6, PAL.enemy, T.laserHousing);
+    for (const x of [pivotX + 5, pivotX + 7, pivotX + 9]) {
+      p.rect(x, 0, 1, h, OUT, T.laserFin - 0.3);
+      p.rect(x, 1, 1, h - 2, PAL.steelMid, T.laserFin);
+    }
+    p.rect(w - 3, 1, 3, h - 2, OUT, T.laserRing);
+    p.rect(w - 2, 2, 1, h - 4, PAL.enemyDark, T.laserRing);
+    p.rect(w - 1, 3, 1, h - 6, LASER_LIGHT, T.laserLens);
+    p.mark(w - 1, m, LASER_HOT);
+    p.disc(pivotX, h / 2, 4.5, OUT, T.laserDrumFoot - 0.3);
+    p.disc(pivotX, h / 2, 3.5, PAL.enemy, domed(pivotX, h / 2, 3.5, T.laserDrumFoot, T.laserDrum));
+    p.mark(pivotX, m, LASER_LIGHT);
+  });
+}
+
 function flamer(): LitPicture {
   const { w, h, pivotX } = TRAIN_ART.flamer;
   const T = H.trainTurrets;
@@ -494,6 +536,7 @@ export function trainPictures(): Entry[] {
     ['train_howitzer', howitzerCar],
     ['train_rockets', rocketCar],
     ['train_missile', missileCar],
+    ['train_laser', laserCar],
     ['train_troop', troopCar],
     ['train_mines', mineCar],
     ['train_ammo', ammoCar],
@@ -510,6 +553,7 @@ export function trainPictures(): Entry[] {
     ['train_auto_mount', autoMount()],
     ['train_rocket_rack', rocketRack()],
     ['train_shield_arm', shieldArm()],
+    ['train_laser_emitter', laserEmitter()],
     ['rider_nest', nest()],
     ['train_flamer', flamer()],
     ['flung_mine', flungMine()],

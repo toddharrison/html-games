@@ -11,6 +11,7 @@ import type { Enemy } from '../../src/sim/entities';
 import { angleDiff } from '../../src/sim/math';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const SIEGE = ENEMIES.siegeTank;
@@ -23,7 +24,7 @@ const POD = WEAPONS.barragePod;
 function world(trailer = false): World {
   const w = createWorld({ ...OPTS, ...(trailer ? { behemoth: newRun(1, 'class2', ['trailer'], {}, ['droneBay']).behemoth } : {}) });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 120; c++) {
     for (let r = 0; r < w.terrain.rows; r++) {
       const t = w.terrain.tile(c, r);
@@ -206,8 +207,8 @@ describe('barrage tank', () => {
     const w = world();
     const b = w.behemoth;
     const pd = b.hardpoints.find((h) => h.slot.id === 'pd')!;
+    // Put in after `quiet`, so it fires.
     pd.weapon = { ...WEAPONS.pdLaser, projectile: { ...(WEAPONS.pdLaser.projectile as InterceptSpec), chance: { shell: 1, missile: 1 } } };
-    b.autoEnabled[1] = true;
     b.power.stored = 1000;
     const e = parked(w, 'barrageTank', 170, 40);
     e.guns = [];

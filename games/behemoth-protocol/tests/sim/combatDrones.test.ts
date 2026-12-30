@@ -10,6 +10,7 @@ import { damageMultiplier } from '../../src/sim/projectiles';
 import { newRun } from '../../src/sim/run';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const S = TRAILER_MODULES.sentinelBay as SentinelBayModule;
 const H = TRAILER_MODULES.hunterBay as HunterBayModule;
@@ -20,16 +21,16 @@ const DT = 1 / 60;
 
 /**
  * A Behemoth towing these bays, no spawns, no enemies, enemies frozen (they hold fire), and only
- * the drones' own key on: the hull's point defense is taken off, so what's stopped is the sentinels'.
+ * the drones at work (none with `drones` false): the hull's point defense is taken off, so what's
+ * stopped is the sentinels'.
  */
-function world(bays: (ModuleId | null)[], keys: number[] = [2, 3]): World {
+function world(bays: (ModuleId | null)[], drones = true): World {
   const w = createWorld({ ...OPTS, behemoth: newRun(1, 'class2', ['trailer'], {}, bays).behemoth });
   w.encounter.off = true;
   w.enemies.length = 0;
   w.dev.frozen = true;
   for (const h of w.behemoth.hardpoints) if (h.weapon?.projectile.kind === 'intercept') h.weapon = null;
-  w.behemoth.autoEnabled.fill(false);
-  for (const k of keys) w.behemoth.autoEnabled[k - 1] = true;
+  hush(w, { drones });
   return w;
 }
 
@@ -162,8 +163,8 @@ describe('sentinels', () => {
   });
 
   it('draw power while out and a little more for each intercept', () => {
-    const run = (key: boolean) => {
-      const w = world(['sentinelBay'], key ? [2] : []);
+    const run = (drones: boolean) => {
+      const w = world(['sentinelBay'], drones);
       const b = w.behemoth;
       b.chassis = { ...b.chassis, reactor: { ...b.chassis.reactor, output: 0 } };
       unit(w, 'infantry', 120);
@@ -210,20 +211,14 @@ describe('sentinels', () => {
     expect(shots).toBe(0);
   });
 
-  it('key 2 sends them home and keeps them there; on again, they launch', () => {
+  it('no key sends them home: with the fire keys held they stay out on guard', () => {
     const w = world(['sentinelBay']);
     unit(w, 'infantry', 120);
     steps(w, 30);
     expect(w.drones).toHaveLength(S.drones);
-    steps(w, 1, { toggleAuto: 2 });
-    expect(w.drones.every((d) => d.task === 'return')).toBe(true);
-    steps(w, 60 * 3);
-    expect(w.drones).toHaveLength(0);
-    devMissileSalvo(w, 2);
-    steps(w, 60);
-    expect(w.drones).toHaveLength(0);
-    steps(w, 1, { toggleAuto: 2 });
+    steps(w, 60 * 3, { fireKey1: true, fireKey2: true, fireKey3: true });
     expect(w.drones).toHaveLength(S.drones);
+    expect(w.drones.every((d) => d.task === 'guard')).toBe(true);
   });
 
   it('go home after a while with nothing to do', () => {
@@ -338,60 +333,47 @@ describe('hunters', () => {
     expect(w.drones.every((d) => d.targetId === c.id && d.task === 'hunt')).toBe(true);
   });
 
-  it('come home after 12 bursts, take 3 s to rearm from the store, and go out again; an empty store keeps them home', () => {
+  it('five to a bay, with no ammunition: they stay out and keep firing well past the 12 bursts a magazine held, and come home only when there is nothing to hunt', () => {
+    expect(H.drones).toBe(5);
+    for (const field of ['magazines', 'bursts', 'rearm']) expect(H).not.toHaveProperty(field);
     const w = world(['hunterBay']);
-    bay(w).loads = 1;
+    expect(bay(w).loads).toBe(5);
     const e = unit(w, 'heavyTank', 120);
     e.hp = 1e6;
-    let bursts = 0;
-    let docked: number | null = null;
-    let relaunched: number | null = null;
-    for (let i = 0; i < 60 * 20 && relaunched === null; i++) {
+    let fired = 0;
+    let fewest = Infinity;
+    for (let i = 0; i < 60 * 20; i++) {
       // It keeps pace beside the hull, so it stays in reach.
       e.x = w.behemoth.x + 80;
       e.vx = w.behemoth.vx;
       steps(w, 1);
-      bursts += w.events.filter((ev) => ev.type === 'fire' && ev.weapon === 'hunterGun').length;
+      fired += w.events.filter((ev) => ev.type === 'fire' && ev.weapon === 'hunterGun').length;
       w.events.length = 0;
-      if (docked === null && bursts > 0 && w.drones.length === 0) docked = w.time;
-      if (docked !== null && w.drones.length > 0) relaunched = w.time;
+      if (i > 60 * 2) fewest = Math.min(fewest, w.drones.filter((d) => d.task === 'hunt').length);
     }
-    expect(docked).not.toBeNull();
-    expect(bay(w).magazines).toBe(H.magazines - 1);
-    expect(relaunched! - docked!).toBeCloseTo(H.rearm, 1);
-    // Out again with a fresh magazine; the first spent before it docked.
-    expect(w.drones[0]!.bursts).toBe(H.bursts);
-    expect(bursts).toBe(H.bursts);
-
-    // The last magazine: spent, home, and in to stay.
-    const last = world(['hunterBay']);
-    bay(last).loads = 1;
-    bay(last).magazines = 1;
-    const e2 = unit(last, 'heavyTank', 120);
-    e2.hp = 1e6;
-    steps(last, 60 * 15);
-    expect(last.drones).toHaveLength(0);
-    expect(bay(last).magazines).toBe(0);
-    expect(bay(last).loads).toBe(1);
-    const none = world(['hunterBay']);
-    bay(none).magazines = 0;
-    unit(none, 'infantry', 100);
-    steps(none, 60);
-    expect(none.drones).toHaveLength(0);
+    // All five out the whole time after the first seconds, never one home; each firing every half second.
+    expect(fewest).toBe(5);
+    expect(fired / 5).toBeGreaterThan(12 * 2.5);
+    // Its prey gone and nothing else in reach: home, all five, and docked.
+    e.alive = false;
+    steps(w, 60 * 4);
+    expect(w.drones).toHaveLength(0);
+    expect(bay(w).loads).toBe(5);
+    // Prey again: out again.
+    unit(w, 'infantry', 100);
+    steps(w, 2);
+    expect(w.drones).toHaveLength(5);
   });
 
-  it('key 3 sends them home and keeps them there', () => {
+  it('no key sends them home: with the fire keys held they stay on their prey', () => {
     const w = world(['hunterBay']);
     const e = unit(w, 'heavyTank', 100);
     e.hp = 1e6;
     steps(w, 30);
     expect(w.drones).toHaveLength(H.drones);
-    steps(w, 1, { toggleAuto: 3 });
-    steps(w, 60 * 4);
-    expect(w.drones).toHaveLength(0);
-    expect(bay(w).loads).toBe(H.drones);
-    steps(w, 1, { toggleAuto: 3 });
+    steps(w, 60 * 4, { fireKey1: true, fireKey2: true, fireKey3: true });
     expect(w.drones).toHaveLength(H.drones);
+    expect(w.drones.every((d) => d.task === 'hunt' && d.targetId === e.id)).toBe(true);
   });
 });
 
@@ -440,7 +422,7 @@ describe('combat drones under fire', () => {
     expect(w.drones.every((x) => x.hp === S.droneHp)).toBe(true);
   });
 
-  it('a wrecked bay takes its drones, out or docked; a hunter lost takes its magazine', () => {
+  it('a wrecked bay takes its drones, out or docked; a hunter lost is one fewer', () => {
     const w = guarding();
     damageComponent(w.behemoth, 'bay0', 999, w.events, 'none');
     steps(w, 1);
@@ -452,11 +434,10 @@ describe('combat drones under fire', () => {
     e.hp = 1e6;
     steps(h, 30);
     const d = h.drones[0]!;
-    const mags = bay(h).magazines;
     spawnProjectile(h, 'enemy', WEAPONS.heavyTankGun, d.x, d.y, 0).vx = 0;
     steps(h, 1);
     expect(bay(h).loads).toBe(H.drones - 1);
-    expect(bay(h).magazines).toBe(mags - 1);
+    expect(h.drones.filter((x) => x.alive)).toHaveLength(H.drones - 1);
   });
 });
 

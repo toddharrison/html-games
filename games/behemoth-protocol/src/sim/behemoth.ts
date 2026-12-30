@@ -1,10 +1,10 @@
 import { ADDONS, hasIntegrity, trailerOf, type AddonDef, type AddonId, type TrailerAddon } from '../content/addons';
 import { ARMOR_ARCS, CHASSIS, type ArmorArc, type ChassisDef, type CoreComponent, type HardpointSlotDef, type TurretDef } from '../content/chassis';
-import { isDroneBay, moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
+import { isDroneBay, moduleLoads, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
 import { NO_UPGRADES, type Upgrades } from '../content/upgrades';
 import { genOf, weaponAt } from '../content/weaponGens';
 import { ARMOR_KIND, DEGRADE, DETONATION, FIRE_CONTROL, MAGAZINE, MASS, MOVEMENT, RAM, TRAILER, WADING } from '../content/tuning';
-import { DAMAGE_KINDS, defaultBinding, shellsOf, WEAPONS, withShell, type Binding, type DamageKind, type ShellType, type StrikeFocus, type WeaponDef } from '../content/weapons';
+import { DAMAGE_KINDS, defaultBinding, FIRE_KEYS, isFireKey, shellsOf, WEAPONS, withShell, type Binding, type FireKey, type DamageKind, type ShellType, type StrikeFocus, type WeaponDef } from '../content/weapons';
 import type { SimEvent } from './events';
 import { approach, boxBounds, clamp, easeToward, orientedBox, rotateToward, wrapAngle, type Box, type Rect } from './math';
 import type { Rng } from './rng';
@@ -86,13 +86,6 @@ export interface BayState {
   loads: number;
   /** Drone bays: tread HP its drones can still patch this battle. */
   pool: number;
-  /** Hunter bays: magazines left in its store (a depot refills them); 0 for other modules. */
-  magazines: number;
-  /**
-   * Hunter bays, in battle: the guns of the drones docked in it, one entry each (bursts left in its
-   * magazine, seconds until a fresh one is loaded). Made on the first step; never saved.
-   */
-  rack?: { bursts: number; wait: number }[];
   /** Bunkers: a load on its way to a weapon that ran dry (slot id, seconds left). */
   feeding: { slot: string; timer: number } | null;
 }
@@ -127,8 +120,11 @@ export interface TreadSet {
   exposure: Record<ArmorArc, number>;
 }
 
-/** The fire triggers (SPEC §4.3): LMB, RMB, and Space. */
-export type Trigger = 'lmb' | 'rmb' | 'space';
+/** The fire triggers (SPEC §4.3): LMB, RMB, Space, and the fire keys 1 to 3, each held to fire. */
+export type Trigger = 'lmb' | 'rmb' | 'space' | FireKey;
+
+/** Every trigger, in the order the weapon strip lists them. */
+export const TRIGGERS: readonly Trigger[] = ['lmb', 'rmb', 'space', ...FIRE_KEYS];
 
 /** Ripple fire on one trigger (SPEC §5.2). */
 export interface RippleState {
@@ -178,8 +174,6 @@ export interface BehemothState {
   magazine: Integrity;
   reactor: Integrity;
   power: Capacitor;
-  /** Auto-weapon groups 1–4 switched on (index = group - 1). */
-  autoEnabled: boolean[];
   /** Ripple fire per trigger, for L guns sharing it. */
   ripple: Record<Trigger, RippleState>;
   armor: Record<ArmorArc, Integrity>;
@@ -223,8 +217,10 @@ export interface PlayerCommand {
   fireMain: boolean;
   fireSecondary: boolean;
   fireMissile: boolean;
-  /** Toggle this auto-weapon group (1–4) this tick; null = no change. */
-  toggleAuto: number | null;
+  /** The fire keys 1, 2, and 3 held (SPEC §4.3; the pad's D-pad up, right, and down). */
+  fireKey1: boolean;
+  fireKey2: boolean;
+  fireKey3: boolean;
   /** Self-destruct key held ("Final protocol", SPEC §5.1). */
   selfDestruct: boolean;
   /** Jettison key held: cut the trailer loose (SPEC §5.5). */
@@ -239,7 +235,9 @@ export const IDLE_COMMAND: PlayerCommand = {
   fireMain: false,
   fireSecondary: false,
   fireMissile: false,
-  toggleAuto: null,
+  fireKey1: false,
+  fireKey2: false,
+  fireKey3: false,
   selfDestruct: false,
   jettison: false,
 };
@@ -285,13 +283,13 @@ export function deckName(index: number): string {
 
 /**
  * A module as fitted in a bay (by its component id): a drone module in a deck bay with a hangar flies
- * the hangar's count of drones; anywhere else it's the module as listed.
+ * the hangar's drones more than its own count; anywhere else it's the module as listed.
  */
 export function fitModule(chassis: ChassisDef, bay: ComponentId, id: ModuleId): ModuleDef {
   const def = TRAILER_MODULES[id];
   const i = deckIndex(bay);
   const hangar = i === null ? undefined : chassis.deckBays?.[i]?.hangar;
-  return hangar && isDroneBay(def) ? { ...def, drones: hangar.drones } : def;
+  return hangar && isDroneBay(def) ? { ...def, drones: def.drones + hangar.extra } : def;
 }
 
 /** The hardpoint a pod module adds in trailer bay `index`: its built-in weapon fires all round. */
@@ -412,7 +410,7 @@ export function createBehemoth(
         integrity: full(slot.hp),
         cooldown: 0,
         angle: (slot.arc.center * Math.PI) / 180,
-        ammo: weapon?.ammo ?? null,
+        ammo: weapon ? fullLoad(chassis, slot, weapon) : null,
         salvo: null,
         binding: weapon ? defaultBindingFor(weapon, slot) : 'auto',
         shell: null,
@@ -432,8 +430,7 @@ export function createBehemoth(
     magazine: full(chassis.magazine.hp),
     reactor: full(chassis.reactor.hp),
     power: { stored: chassis.reactor.capacitor, max: chassis.reactor.capacitor },
-    autoEnabled: [true, true, true, true],
-    ripple: { lmb: { gap: 0, last: null }, rmb: { gap: 0, last: null }, space: { gap: 0, last: null } },
+    ripple: Object.fromEntries(TRIGGERS.map((t) => [t, { gap: 0, last: null }])) as Record<Trigger, RippleState>,
     armor: mapArcs((arc) => full(a[arc])),
     immobilized: false,
     reactorFuse: null,
@@ -484,7 +481,7 @@ function createTrailer(b: BehemothState, def: TrailerAddon, frame: Integrity, ba
 function createBay(b: BehemothState, bay: ComponentId, id: ModuleId): BayState {
   const m = fitModule(b.chassis, bay, id);
   const pod = b.hardpoints.find((h) => h.slot.id === bay);
-  return { def: m, integrity: pod?.integrity ?? full(m.hp), loads: moduleLoads(m) ?? 0, pool: m.kind === 'drones' ? m.pool : 0, magazines: moduleMagazines(m) ?? 0, feeding: null };
+  return { def: m, integrity: pod?.integrity ?? full(m.hp), loads: moduleLoads(m) ?? 0, pool: m.kind === 'drones' ? m.pool : 0, feeding: null };
 }
 
 /** The trailer is still being towed. */
@@ -1034,7 +1031,12 @@ export function allowedBindings(weapon: WeaponDef, slot: HardpointSlotDef): Bind
   if (auto && trigger) return [];
   if (auto) return ['auto'];
   const ringAuto = slot.autoChannels !== undefined && weapon.triggerOnly !== true;
-  return trigger && !ringAuto ? ['lmb', 'rmb', 'space'] : ['lmb', 'rmb', 'space', 'auto'];
+  return trigger && !ringAuto ? [...TRIGGERS] : [...TRIGGERS, 'auto'];
+}
+
+/** The fire keys a fire control offers (SPEC §5.6): the first `keys` of 1, 2, 3, from its grade and the Auto link. */
+export function fireKeysOf(c: ChassisDef): readonly FireKey[] {
+  return FIRE_KEYS.slice(0, c.fireControl.keys ?? 0);
 }
 
 /**
@@ -1097,26 +1099,17 @@ export function ringRest(t: TurretState): number {
 
 /**
  * What actually fires a hardpoint right now: its binding, except that a weapon the player put on
- * Auto falls back to its default trigger once fire control is destroyed (SPEC §5.2), and a gun on
- * a ring that's on Auto fires with it whatever its own binding (§5.5).
+ * Auto or on a fire key falls back to its default trigger once fire control is destroyed (SPEC §5.2),
+ * a key the fitted fire control doesn't offer does the same (§5.6), and a gun on a ring that's on
+ * Auto fires with it whatever its own binding (§5.5).
  */
 export function firingBinding(b: BehemothState, h: HardpointState): Binding {
   if (!h.weapon) return h.binding;
   const ring = h.weapon.triggerOnly ? null : ringOf(b, h);
   if (ring && ringOnAuto(b, ring)) return 'auto';
+  if (isFireKey(h.binding)) return b.fireControl.hp > 0 && fireKeysOf(b.chassis).includes(h.binding) ? h.binding : defaultBindingFor(h.weapon, h.slot);
   if (b.fireControl.hp > 0 || !usesChannel(h.weapon, h.slot, h.binding)) return h.binding;
   return defaultBindingFor(h.weapon, h.slot);
-}
-
-/** The toggle group (keys 1–4) of a weapon firing on Auto: its own, or the one for player-bound autos. */
-export function autoGroupOf(weapon: WeaponDef): number {
-  return weapon.autoGroup ?? FIRE_CONTROL.group;
-}
-
-/** A mounted weapon's toggle group: its own, except that every gun on a ring that's on Auto goes with the ring, a player-bound auto. */
-export function autoGroupFor(b: BehemothState, h: HardpointState): number {
-  const ring = ringOf(b, h);
-  return ring && ringOnAuto(b, ring) ? FIRE_CONTROL.group : autoGroupOf(h.weapon!);
 }
 
 /**
@@ -1486,11 +1479,31 @@ export function damageComponent(b: BehemothState, id: ComponentId, amount: numbe
 }
 
 /**
- * The hull's munitions: rounds left in every hardpoint on the hull that carries ammo (pods, on the
- * trailer or in a deck bay, keep their own). They're what the magazine holds (SPEC §5.1).
+ * Whether the hull's magazine feeds a slot's weapon (SPEC §5.1): every mount on the hull, an add-on's
+ * included; a pod, on the trailer or in a deck bay, keeps its own rounds.
+ */
+function fedByMagazine(slot: HardpointSlotDef): boolean {
+  return slot.position !== 'trailer' && slot.position !== 'deck';
+}
+
+/**
+ * A weapon's full load in a slot of a fitted chassis: its own rounds, and where the magazine feeds it,
+ * the magazine's grade's share more (SPEC §5.6: ×1.25 at Gen 2, ×1.5 at Gen 3), to the nearest round
+ * and never fewer than its own. Null for a weapon with no ammo. The battle's hull and the run's saved
+ * one (`fullAmmo` in `depot.ts`) both go by it.
+ */
+export function fullLoad(chassis: ChassisDef, slot: HardpointSlotDef, weapon: WeaponDef): number | null {
+  if (weapon.ammo === undefined) return null;
+  const k = fedByMagazine(slot) ? (chassis.magazine.ammo ?? 1) : 1;
+  return Math.max(weapon.ammo, Math.round(weapon.ammo * k));
+}
+
+/**
+ * The hull's munitions: rounds left in every hardpoint the magazine feeds (`fedByMagazine`). They're
+ * what the magazine holds (SPEC §5.1).
  */
 export function magazineRounds(b: BehemothState): HardpointState[] {
-  return b.hardpoints.filter((h) => h.weapon && h.ammo !== null && h.ammo > 0 && h.slot.position !== 'trailer' && h.slot.position !== 'deck');
+  return b.hardpoints.filter((h) => h.weapon && h.ammo !== null && h.ammo > 0 && fedByMagazine(h.slot));
 }
 
 /**

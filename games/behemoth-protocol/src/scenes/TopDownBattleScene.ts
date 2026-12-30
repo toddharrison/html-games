@@ -585,8 +585,6 @@ export class TopDownBattleScene extends Phaser.Scene {
         this.posts.step(this.world);
         this.buildings.step(this.world);
         this.search.step(this.world);
-        // One-shot inputs apply once, however many sim steps this frame runs.
-        player.toggleAuto = null;
       }
       this.interp.alpha = this.carry;
       this.syncCamera();

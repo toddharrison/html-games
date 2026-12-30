@@ -7,7 +7,7 @@ import { ENEMIES, type EnemyId } from '../content/enemies';
 import { MODES } from '../content/modes';
 import type { Gen } from '../content/upgrades';
 import { CONDITION, ENCOUNTER, ENDLESS, SCALE, TERRAIN_GEN, TRENCH } from '../content/tuning';
-import { hitched, mobile, type BehemothState, type Integrity } from './behemoth';
+import { fullLoad, hitched, mobile, type BehemothState, type Integrity } from './behemoth';
 import { resetChaser } from './chaser';
 import { battleForces, planDefenders, type Forces } from './encounter';
 import { Rng, hashSeed } from './rng';
@@ -222,8 +222,8 @@ export function stepSupplyLine(w: World): void {
 function rearm(b: BehemothState): number {
   let took = 0;
   for (const h of b.hardpoints) {
-    const full = h.weapon?.ammo;
-    if (h.ammo === null || full === undefined || h.ammo >= full) continue;
+    const full = h.weapon ? fullLoad(b.chassis, h.slot, h.weapon) : null;
+    if (h.ammo === null || full === null || h.ammo >= full) continue;
     h.ammo = full;
     took++;
   }

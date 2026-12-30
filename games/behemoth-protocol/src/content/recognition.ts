@@ -64,6 +64,7 @@ const PLACE: Record<EnemyId, GroupId> = {
   trainShieldCar: 'train',
   trainCaboose: 'train',
   trainMissileCar: 'train',
+  trainLaserCar: 'train',
   trainTroopCar: 'train',
   trainMineCar: 'train',
   trainAmmoCar: 'train',

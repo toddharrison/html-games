@@ -17,6 +17,7 @@ import { Terrain } from '../../src/sim/terrain';
 import { resolve } from '../../src/sim/terrain/recipe';
 import { waterwayKinds, WATER } from '../../src/sim/terrain/waterway';
 import { battleRiver, createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /**
  * Boats (SPEC §W4, sim/boat.ts): units that move on water only, by a draft. What each draft floats
@@ -209,7 +210,7 @@ describe('a deep draft goes on over the bar where a shallow draft does, slowed o
         const name = `${biome} seed ${seed}`;
         const w = battle(seed, biome, true);
         w.encounter.off = true;
-        w.behemoth.autoEnabled.fill(false);
+        hush(w);
         w.behemoth.invulnerable = true;
         const t = w.terrain;
         t.ensure(0, (END + CHUNK) * TS);

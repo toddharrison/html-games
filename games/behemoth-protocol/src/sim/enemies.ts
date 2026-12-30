@@ -361,9 +361,7 @@ const CENTER = { x: 0, y: 0 };
 /** Every gun on the unit: the main one (on its center), then any extra turrets; their reloads count down at `pace` (a command jeep's, `pacing` in sim/command.ts). */
 function aimAndFire(w: World, e: Enemy, dt: number, pace: number): void {
   const d = e.def;
-  // A train's vehicle abandoned behind a wreck: its crew has left the guns (SPEC §7.3). One in a tunnel can't see to shoot,
-  // nor can a unit under an overpass's deck (its round would hit the deck).
-  if ((e.train && (e.ai.charging || e.ai.under)) || e.ai.deck) {
+  if (holdsFire(e)) {
     for (const g of [e, ...e.guns]) {
       g.windup = 0;
       g.salvoLeft = 0;
@@ -376,6 +374,14 @@ function aimAndFire(w: World, e: Enemy, dt: number, pace: number): void {
   const target = firstHook(kindsOf(d), 'aims')?.(e) ?? d.target ?? 'behemoth';
   aimGun(w, e, e, { turretDegPerSec: d.turretDegPerSec, fireRange: d.fireRange, minRange: d.minRange, aimTime: d.aimTime, pivot: CENTER, target }, dt, pace);
   for (const g of e.guns) aimGun(w, e, g, g.def, dt, pace);
+}
+
+/**
+ * A train's vehicle abandoned behind a wreck: its crew has left the guns (SPEC §7.3). One in a tunnel can't see to shoot,
+ * nor can a unit under an overpass's deck (its round would hit the deck). Asked by the common aim and by a train's laser car (sim/laser.ts).
+ */
+export function holdsFire(e: Enemy): boolean {
+  return !!(e.train && (e.ai.charging || e.ai.under)) || !!e.ai.deck;
 }
 
 /** Where a gun's turret turns, in the world, for a hull at (x, y) facing `heading`. */

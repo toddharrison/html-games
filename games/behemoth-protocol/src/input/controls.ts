@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { PAD } from '../content/tuning';
 import { simPoint } from '../viewTransform';
 import type { PlayerCommand } from '../sim/behemoth';
-import { AUTO_DIRS, moveByStick, padDrive, PadReader, usingPad, type Box } from './gamepad';
+import { FIRE_KEY_DIRS, moveByStick, padDrive, PadReader, usingPad, type Box } from './gamepad';
 
 /**
  * Turns raw keyboard/mouse and gamepad state into sim commands (SPEC §4.3). The Behemoth drives up
@@ -10,16 +10,16 @@ import { AUTO_DIRS, moveByStick, padDrive, PadReader, usingPad, type Box } from 
  * rebinding comes in M5.
  *
  * The pad plays twin-stick: the left stick drives, the right stick moves the reticle (it stays put
- * when let go), RT/LT/RB are the LMB/RMB/Space triggers, the D-pad toggles the auto groups
- * (clockwise from up: 1–4), X holds the final protocol, LB holds jettison, Start pauses, Back
- * mutes, A goes on to the summary, R3 brings the reticle back ahead of the hull. Moving the mouse
- * hands aiming back to it.
+ * when let go), RT/LT/RB are the LMB/RMB/Space triggers, the D-pad's up, right, and down are the
+ * fire keys 1, 2, and 3 (held, as the number keys are; left does nothing), X holds the final
+ * protocol, LB holds jettison, Start pauses, Back mutes, A goes on to the summary, R3 brings the
+ * reticle back ahead of the hull. Moving the mouse hands aiming back to it.
  */
 export class Controls {
   private readonly keys: Record<'surge' | 'brake' | 'left' | 'right' | 'surge2' | 'brake2' | 'left2' | 'right2' | 'pause' | 'pause2' | 'restart' | 'summary' | 'debug' | 'selfDestruct' | 'missile' | 'jettison' | 'mute', Phaser.Input.Keyboard.Key>;
 
-  /** Auto-weapon group toggles, keys 1–4. */
-  private readonly autoKeys: Phaser.Input.Keyboard.Key[];
+  /** The fire keys 1, 2, and 3, held to fire (SPEC §4.3). */
+  private readonly fireKeys: Phaser.Input.Keyboard.Key[];
 
   /**
    * Mouse buttons are ignored until they've all been released once, so the click that started
@@ -63,7 +63,7 @@ export class Controls {
       jettison: kb.addKey(K.Q),
       mute: kb.addKey(K.M),
     };
-    this.autoKeys = [K.ONE, K.TWO, K.THREE, K.FOUR].map((code) => kb.addKey(code));
+    this.fireKeys = [K.ONE, K.TWO, K.THREE].map((code) => kb.addKey(code));
     // Space must not scroll the page.
     kb.addCapture([K.SPACE]);
   }
@@ -91,7 +91,7 @@ export class Controls {
     } else if (recenter) this.padAim = ahead;
     if (this.padAim && stick) this.padAim = moveByStick(this.padAim, s, dt, PAD.aimSpeed, field);
     else if (this.padAim && (pointer.x !== this.mouseAt.x || pointer.y !== this.mouseAt.y)) this.padAim = null;
-    if (this.padLatched && !this.pad.held('rt') && !this.pad.held('lt') && !this.pad.held('rb')) this.padLatched = false;
+    if (this.padLatched && !this.pad.held('rt') && !this.pad.held('lt') && !this.pad.held('rb') && !FIRE_KEY_DIRS.some((d) => this.pad.held(d))) this.padLatched = false;
   }
 
   /** Where the reticle is, in internal (unzoomed) screen pixels. */
@@ -119,9 +119,8 @@ export class Controls {
     const alt = (ev?.ctrlKey ?? false) || (ev?.shiftKey ?? false);
     if (this.mouseLatched && pointer.buttons === 0) this.mouseLatched = false;
     const mouse = !this.mouseLatched;
-    let toggle = this.autoKeys.findIndex((key) => Phaser.Input.Keyboard.JustDown(key));
-    if (toggle < 0) toggle = AUTO_DIRS.findIndex((d) => this.pad.pressed(d));
     const pad = !this.padLatched;
+    const key = (i: number) => this.fireKeys[i]!.isDown || (pad && this.pad.held(FIRE_KEY_DIRS[i]!));
     return {
       throttle: surge === brake ? 0 : surge ? 1 : -1,
       // Sim -y is the Behemoth's left.
@@ -131,7 +130,9 @@ export class Controls {
       fireMain: (mouse && pointer.leftButtonDown() && !alt) || (pad && this.pad.held('rt')),
       fireSecondary: (mouse && (pointer.rightButtonDown() || (pointer.leftButtonDown() && alt))) || (pad && this.pad.held('lt')),
       fireMissile: k.missile.isDown || (pad && this.pad.held('rb')),
-      toggleAuto: toggle >= 0 ? toggle + 1 : null,
+      fireKey1: key(0),
+      fireKey2: key(1),
+      fireKey3: key(2),
       selfDestruct: k.selfDestruct.isDown || this.pad.held('x'),
       jettison: k.jettison.isDown || this.pad.held('lb'),
     };

@@ -25,6 +25,7 @@ import { OVERPASS_REFUSALS, overpassVerdict, type OverpassRefusal } from '../../
 import { resolve } from '../../src/sim/terrain/recipe';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { battleRiver, createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /**
  * Overpasses in a city (SPEC §4.6 "Bridges that fall in a city", part 3): some of a city's main cross
@@ -85,7 +86,7 @@ function overpasses(t: Terrain, chunks = CHUNKS): Ov[] {
 
 function quiet(w: World): World {
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

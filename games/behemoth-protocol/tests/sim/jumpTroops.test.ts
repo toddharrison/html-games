@@ -31,6 +31,7 @@ import { missileLockTarget, spawnProjectile } from '../../src/sim/weapons';
 import { holdJump } from '../../src/sim/jumpTroops';
 import { feet, legged } from '../../src/sim/strider';
 import { createWorld, stepWorld, type World, type WorldOptions } from '../../src/sim/world';
+import { hush, wake } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const DEF = ENEMIES.jumpTroops;
@@ -45,7 +46,7 @@ function world(chassis: ChassisId = 'class2', bays: (ModuleId | null)[] = [], op
   w.encounter.off = true;
   w.exitX = Infinity;
   w.enemies.length = 0;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   // (Generated that far first: the field is laid down a chunk at a time as the frame comes to it.)
   w.terrain.ensure(0, 600 * w.terrain.tileSize);
   for (let c = 0; c < 600; c++) {
@@ -106,8 +107,8 @@ describe('jump troops: the unit', () => {
     expect(kindAdvice('jumpTroops')).toBe(lines[1]);
   });
 
-  it('Recognition has 52 kinds, the mobile radar among the field units', () => {
-    expect(RECOGNITION.flatMap((g) => g.kinds)).toHaveLength(52);
+  it('Recognition has 53 kinds, the mobile radar among the field units', () => {
+    expect(RECOGNITION.flatMap((g) => g.kinds)).toHaveLength(53);
     expect(RECOGNITION.find((g) => g.id === 'field')!.kinds).toContain('mobileRadar');
     const radar = ENEMIES.mobileRadar;
     expect(radar.name).toBe('Mobile radar');
@@ -473,7 +474,7 @@ describe('jump troops: in the air', () => {
 
   it('the hull’s point defense takes one in the air when it has no round to take, and never one on the ground', () => {
     const { w, e } = soldier(true);
-    w.behemoth.autoEnabled.fill(true);
+    wake(w);
     const b = w.behemoth;
     // In the laser's reach.
     e.x = b.x;
@@ -495,7 +496,7 @@ describe('jump troops: in the air', () => {
     for (const round of ['shell', 'missile'] as const) {
       const { w, e } = soldier(true);
       const b = w.behemoth;
-      b.autoEnabled.fill(true);
+      wake(w);
       e.x = b.x;
       e.y = b.y + hullBox(b).hw + 30;
       // Only one PD shot to give: the first goes to the round.
@@ -524,7 +525,7 @@ describe('jump troops: in the air', () => {
 
   it('Auto guns never pick one in the air, and the autopilot never aims at one', () => {
     const { w, e } = soldier(true);
-    w.behemoth.autoEnabled.fill(true);
+    wake(w);
     // Point defense out of it: this is about every other gun.
     for (const h of w.behemoth.hardpoints) if (h.weapon?.projectile.kind === 'intercept') h.integrity.hp = 0;
     e.x = w.behemoth.x + 60;
@@ -560,7 +561,7 @@ describe('jump troops: in the air', () => {
 
   it('hunters take a boarder first, then a soldier in the air as the nearest prey', () => {
     const w = world('class2', ['hunterBay']);
-    w.behemoth.autoEnabled.fill(true);
+    wake(w);
     steps(w, 60 * 3, { throttle: -1 });
     const b = w.behemoth;
     const squad = spawnEnemy(w, 'infantry', b.x + 140, b.y + 80);

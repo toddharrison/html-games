@@ -16,6 +16,7 @@ import { battleObjective, completeBattle, directiveAsk, mobileCommand, newRun, o
 import { generateMap, objectiveNode } from '../../src/sim/sectorMap';
 import { createWorld, stepWorld, type World, type WorldOptions } from '../../src/sim/world';
 import { parseRun, RUN_SAVE_VERSION, serializeRun } from '../../src/save/runSave';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const MOBILE: ObjectiveSpec = { mode: 'breach', strength: 'objective', command: true, mobile: true };
@@ -32,7 +33,7 @@ function world(opts: Partial<WorldOptions> = {}): World {
   b.reactor.hp = b.reactor.max = 1e9;
   b.treads.hp = b.treads.max = 1e9;
   for (const z of Object.values(b.armor)) z.hp = z.max = 1e9;
-  b.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 
@@ -130,7 +131,7 @@ describe('the mobile command post: the draw', () => {
     }
     expect(seen.mobile).toBeGreaterThan(0);
     expect(seen.plain).toBeGreaterThan(0);
-    expect(RUN_SAVE_VERSION).toBe(18);
+    expect(RUN_SAVE_VERSION).toBe(19);
   });
 
   it('a practice post forces it either way, only where a command post stands', () => {

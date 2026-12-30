@@ -13,6 +13,7 @@ import { cheapest } from '../../src/sim/spawner';
 import { stepEnemyPointDefense } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { demoCommand } from '../../src/input/demoBot';
+import { hush } from './hush';
 
 const OPTS = { frameWidth: 324, fieldRows: 21 };
 const TRUCK = ENEMIES[GUARD.unit];
@@ -32,7 +33,7 @@ function world(seed = 1): World {
   b.reactor.hp = b.reactor.max = 1e9;
   b.treads.hp = b.treads.max = 1e9;
   for (const z of Object.values(b.armor)) z.hp = z.max = 1e9;
-  b.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 200; c++) {
     for (let r = 0; r < w.terrain.rows; r++) {
       const t = w.terrain.tile(c, r);

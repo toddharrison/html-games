@@ -23,6 +23,7 @@ import { drawUnit, liveThreat, unitThreat } from '../../src/sim/spawner';
 import { blast } from '../../src/sim/trailer';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** The infantry regiment (SPEC §7.12): sixteen soft riflemen bought as one, one kill at the last of them. */
 
@@ -38,7 +39,7 @@ function world(seed = 1, hurt = false, bays: ModuleId[] = []): World {
   w.encounter.off = true;
   w.exitX = Infinity;
   w.enemies.length = 0;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   if (!hurt) setInvulnerable(w, true);
   w.terrain.ensure(0, 600 * w.terrain.tileSize);
   for (let c = 0; c < 600; c++) {
@@ -514,7 +515,7 @@ describe('the line in the field', () => {
       w.encounter.off = true;
       w.exitX = Infinity;
       w.enemies.length = 0;
-      w.behemoth.autoEnabled.fill(false);
+      hush(w);
       setInvulnerable(w, true);
       devRegiment(w, 'near');
       const until = w.enemies[0]!.ai.fan!.until;

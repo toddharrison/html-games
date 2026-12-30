@@ -230,21 +230,21 @@ describe('the new params', () => {
     expect(wearPartsFor(new URLSearchParams())).not.toContain('legFR');
   });
 
-  it("wear's stores spend the bays' loads, drones, and hunter magazines, whole ones", () => {
+  it("wear's stores spend the bays' loads and drones, whole ones", () => {
     const p = new URLSearchParams({ wear: 'stores:0' });
     expect(paramValue('wear', p)).toEqual({ stores: 0 });
     const b = practiceBehemoth(loadoutOf(new URLSearchParams({ chassis: 'carrier', trailer: 'ammoBunker,droneBay' })));
     applyWear(b, paramValue('wear', p));
     expect(b.trailer!.bays.map((bay) => bay!.loads)).toEqual([0, 0]);
     expect(b.deck!.map((bay) => bay!.loads)).toEqual([0, 0, 0]);
-    expect(b.deck![2]!.magazines).toBe(0);
+    expect(b.deck![2]).toEqual({ module: 'hunterBay', hp: 35, loads: 0 });
     const half = practiceBehemoth(loadoutOf(new URLSearchParams({ chassis: 'carrier' })));
     applyWear(half, { stores: 50 });
-    expect(half.deck!.map((bay) => bay!.loads)).toEqual([1, 1, 1]);
+    expect(half.deck!.map((bay) => bay!.loads)).toEqual([1, 1, 3]);
     // Ammo is still the weapons' rounds alone.
     const ammo = practiceBehemoth(loadoutOf(new URLSearchParams({ chassis: 'carrier' })));
     applyWear(ammo, { ammo: 0 });
-    expect(ammo.deck!.map((bay) => bay!.loads)).toEqual([3, 3, 3]);
+    expect(ammo.deck!.map((bay) => bay!.loads)).toEqual([3, 3, 6]);
   });
 
   it('spawn: known units with whole counts', () => {

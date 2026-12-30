@@ -9,6 +9,7 @@ import { encounterMix } from '../../src/sim/encounter';
 import type { SimEvent } from '../../src/sim/events';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const DEF = ENEMIES.spiderWalker;
 
@@ -21,7 +22,7 @@ function world(trailer = false): World {
     ...(trailer ? { behemoth: newRun(1, 'class2', ['trailer']).behemoth } : {}),
   });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 160; c++) {
     for (let r = 0; r < w.terrain.rows; r++) {
       const t = w.terrain.tile(c, r);

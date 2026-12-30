@@ -8,7 +8,7 @@ import { MAP_ICON, mapIconSheet } from '../render/oldPictures/mapArt';
 import { below, uiRow, uiText, updateText, type TextStyle } from '../render/text/uiText';
 import { hex, PAL } from '../render/palette';
 import { canChoose, chooseEventOption, currentEvent, eventOptions, lastEventOutcome } from '../sim/mapEvents';
-import { treadIntegrity } from '../sim/behemoth';
+import { fullLoad, treadIntegrity } from '../sim/behemoth';
 import { restoreBehemoth, salvageGain } from '../sim/run';
 import { checkpoint, enterNode, type RunContext } from './flow';
 import { fitCamera } from './screen';
@@ -247,7 +247,7 @@ export class EventScene extends Phaser.Scene {
     const racks = b.hardpoints.filter((h) => h.weapon?.ammo !== undefined && h.ammo !== null);
     if (racks.length > 0) {
       const left = racks.reduce((s, h) => s + (h.ammo ?? 0), 0);
-      const full = racks.reduce((s, h) => s + (h.weapon?.ammo ?? 0), 0);
+      const full = racks.reduce((s, h) => s + (fullLoad(b.chassis, h.slot, h.weapon!) ?? 0), 0);
       row('Munitions', pct(full > 0 ? left / full : 1), integrityColor(full > 0 ? left / full : 1));
     }
   }

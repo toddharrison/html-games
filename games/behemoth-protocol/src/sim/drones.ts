@@ -35,7 +35,7 @@ import type { World } from './world';
  * - **Sentinels**: out while there's anything to shoot down (an enemy round in the air, an enemy in
  *   view), circling the hull and trailer and lasering rounds out of the air, missiles first.
  * - **Hunters**: out after the nearest enemy near the hull, circling it and shooting it with a light
- *   gun; home to rearm from the bay's store when a magazine is spent.
+ *   gun that never runs dry; on to the next when it dies, and home when there is nothing to hunt.
  *
  * The combat drones' rolls come from `World.droneRng`, so a battle without them draws as before.
  */
@@ -93,7 +93,6 @@ export function stepDrones(w: World, dt: number): void {
   for (const { bay, live } of sites) {
     if (!live || !bay || !isDroneBay(bay.def) || bay.integrity.hp > 0) continue;
     bay.loads = 0;
-    if (bay.rack) bay.rack.length = 0;
   }
   const bays = droneBays(sites);
   stepRevive(w, bays);
@@ -120,7 +119,7 @@ export function stepDrones(w: World, dt: number): void {
     const bay = site.bay;
     if (!site.live || !bay || bay.integrity.hp <= 0) return;
     if (bay.def.kind === 'sentinels') tasksSentinels(w, site, i, bay as SentinelBay, dt);
-    else if (bay.def.kind === 'hunters') tasksHunters(w, site, i, bay as HunterBay, dt);
+    else if (bay.def.kind === 'hunters') tasksHunters(w, site, i, bay as HunterBay);
   });
 
   for (const d of w.drones) {
@@ -223,11 +222,6 @@ function flyDrone(w: World, site: BaySite, d: Drone, dt: number): void {
   d.working = true;
 }
 
-/** The auto group (key) whose switch keeps a combat bay's drones out: its gun's. */
-function switchedOn(b: BehemothState, def: SentinelBayModule | HunterBayModule): boolean {
-  return b.autoEnabled[(WEAPONS[def.gun].autoGroup ?? 1) - 1] === true;
-}
-
 /** The lowest place on the circle none of the bay's drones out holds (so a pair flies opposite each other). */
 function freeSpot(w: World, i: number): number {
   let spot = 0;
@@ -254,12 +248,10 @@ function sentinelWork(w: World): boolean {
 
 /** Launch, keep out, or send home a sentinel bay's drones. */
 function tasksSentinels(w: World, site: BaySite, i: number, bay: SentinelBay, dt: number): void {
-  const on = switchedOn(w.behemoth, bay.def);
-  const busy = on && sentinelWork(w);
+  const busy = sentinelWork(w);
   const out = w.drones.filter((d) => d.alive && d.bay === i);
   for (const d of out) {
-    if (!on) d.task = 'return';
-    else if (busy) {
+    if (busy) {
       d.task = 'guard';
       d.idle = 0;
     } else if (d.task === 'guard') {
@@ -347,19 +339,6 @@ function sentinelTarget(w: World, d: Drone, reach: number): Projectile | null {
 // --- Hunters ---------------------------------------------------------------------------------
 
 /**
- * A hunter bay's docked guns: one per drone in the bay, each loaded from the store when the battle
- * opens while the store lasts. `magazines` counts every magazine not yet emptied, the ones in the
- * drones' guns included.
- */
-function rackOf(bay: HunterBay, out: number): { bursts: number; wait: number }[] {
-  if (!bay.rack) {
-    const docked = Math.max(0, bay.loads - out);
-    bay.rack = Array.from({ length: docked }, (_, k) => ({ bursts: k < bay.magazines ? bay.def.bursts : 0, wait: 0 }));
-  }
-  return bay.rack;
-}
-
-/**
  * Whether a unit is still fair game for a hunter: alive, not hidden or shut away (a unit in the air
  * is fair game: its rounds reach it, SPEC §7.7), and within the bay's reach of the hull's middle.
  * (The clear line is only asked for when a target is picked: a hunter on its prey keeps after it
@@ -388,28 +367,13 @@ function huntTarget(w: World, def: HunterBayModule): Enemy | null {
   return near.find(({ e }) => !w.terrain.lineBlocked(b.x, b.y, e.x, e.y, legged(b)))?.e ?? null;
 }
 
-/** Rearm the docked guns, then launch, retarget, or send home a hunter bay's drones. */
-function tasksHunters(w: World, site: BaySite, i: number, bay: HunterBay, dt: number): void {
+/**
+ * Launch, retarget, or send home a hunter bay's drones: each keeps after its prey while it is fair
+ * game, takes the nearest when it isn't, and goes home only with nothing in reach to hunt.
+ */
+function tasksHunters(w: World, site: BaySite, i: number, bay: HunterBay): void {
   const def = bay.def;
   const out = w.drones.filter((d) => d.alive && d.bay === i);
-  const rack = rackOf(bay, out.length);
-  // A magazine is loaded into an empty gun while the store has one no other gun holds.
-  let held = out.filter((d) => (d.bursts ?? 0) > 0).length + rack.filter((g) => g.bursts > 0 || g.wait > 0).length;
-  for (const g of rack) {
-    if (g.bursts > 0) continue;
-    if (g.wait > 0) {
-      g.wait -= dt;
-      if (g.wait <= TIMER_SLACK) {
-        g.wait = 0;
-        g.bursts = def.bursts;
-      }
-    } else if (bay.magazines > held) {
-      held++;
-      g.wait = def.rearm;
-    }
-  }
-
-  const on = switchedOn(w.behemoth, def);
   // Picked once a step, and only if a drone needs it.
   let prey: Enemy | null | undefined;
   const pick = () => (prey === undefined ? (prey = huntTarget(w, def)) : prey);
@@ -417,30 +381,22 @@ function tasksHunters(w: World, site: BaySite, i: number, bay: HunterBay, dt: nu
   const boarded = w.enemies.some((e) => e.alive && aboard(e));
   for (const d of out) {
     const current = d.targetId != null ? w.enemies.find((e) => e.id === d.targetId) : undefined;
-    const e = !on || (d.bursts ?? 0) <= 0 ? null : current && huntable(w, def, current) && (!boarded || aboard(current)) ? current : pick();
+    const e = current && huntable(w, def, current) && (!boarded || aboard(current)) ? current : pick();
     d.targetId = e?.id ?? null;
     d.task = e ? 'hunt' : 'return';
   }
-  const target = on && rack.some((g) => g.bursts > 0) ? pick() : null;
-  if (target) launchHunters(w, site, i, def, rack, target);
+  const target = out.length < bay.loads ? pick() : null;
+  if (target) launchHunters(w, site, i, bay, out.length, target);
 }
 
-/** Every docked hunter with a loaded gun, out after `prey`. Returns how many went. */
-function launchHunters(w: World, site: BaySite, i: number, def: HunterBayModule, rack: NonNullable<BayState['rack']>, prey: Enemy): number {
-  let n = 0;
-  for (let k = rack.length - 1; k >= 0; k--) {
-    const g = rack[k]!;
-    if (g.bursts <= 0) continue;
-    rack.splice(k, 1);
-    launch(w, site, i, def, { task: 'hunt', target: null, spot: freeSpot(w, i), cooldown: 0, bursts: g.bursts, targetId: prey.id });
-    n++;
-  }
-  return n;
+/** Every docked hunter (the bay's drones less the `out` ones flying), out after `prey`. Returns how many went. */
+function launchHunters(w: World, site: BaySite, i: number, bay: HunterBay, out: number, prey: Enemy): number {
+  for (let k = out; k < bay.loads; k++) launch(w, site, i, bay.def, { task: 'hunt', target: null, spot: freeSpot(w, i), cooldown: 0, targetId: prey.id });
+  return Math.max(0, bay.loads - out);
 }
 
 /**
- * Dev console: every docked sentinel, or every docked hunter with a loaded gun (when there's prey in
- * reach), out now. They carry on by their own rules after. Returns how many went.
+ * Dev console: every docked sentinel, or every docked hunter (when there's prey in reach), out now. They carry on by their own rules after. Returns how many went.
  */
 export function launchDrones(w: World, kind: 'sentinels' | 'hunters'): number {
   let n = 0;
@@ -453,7 +409,7 @@ export function launchDrones(w: World, kind: 'sentinels' | 'hunters'): number {
       return;
     }
     const prey = huntTarget(w, bay.def);
-    if (prey) n += launchHunters(w, site, i, bay.def, rackOf(bay as HunterBay, out), prey);
+    if (prey) n += launchHunters(w, site, i, bay as HunterBay, out, prey);
   });
   return n;
 }
@@ -470,11 +426,8 @@ function flyHunter(w: World, site: BaySite, d: Drone, def: HunterBayModule, dt: 
   const there = approach(d, goal, def.speed * dt);
   d.working = false;
   if (!e) {
-    // Home: docked, its gun back in the rack (to be reloaded if it's empty).
-    if (there) {
-      d.alive = false;
-      (site.bay as HunterBay).rack?.push({ bursts: d.bursts ?? 0, wait: 0 });
-    }
+    // Home: docked again.
+    if (there) d.alive = false;
     return;
   }
   d.cooldown = Math.max(0, (d.cooldown ?? 0) - dt);
@@ -494,13 +447,6 @@ function flyHunter(w: World, site: BaySite, d: Drone, def: HunterBayModule, dt: 
   // A hunter's rounds are the one thing that hits a sapper team aboard the hull (SPEC §7.5).
   for (let i = fired; i < w.projectiles.length; i++) w.projectiles[i]!.hunter = true;
   d.cooldown = gun.reload;
-  d.bursts = (d.bursts ?? 0) - 1;
-  if (d.bursts > 0) return;
-  // The magazine is spent: home to rearm.
-  const bay = site.bay as HunterBay;
-  bay.magazines = Math.max(0, bay.magazines - 1);
-  d.task = 'return';
-  d.targetId = null;
 }
 
 /** The treads turn again: the chassis' own set comes back at the revive's share and the stand ends. */
@@ -519,11 +465,7 @@ function loseDrone(w: World, d: Drone): void {
   if (!d.alive) return;
   d.alive = false;
   const bay = baySites(w.behemoth)[d.bay]?.bay;
-  if (bay && isDroneBay(bay.def)) {
-    bay.loads = Math.max(0, bay.loads - 1);
-    // A hunter's magazine goes down with it.
-    if (bay.def.kind === 'hunters' && (d.bursts ?? 0) > 0) bay.magazines = Math.max(0, bay.magazines - 1);
-  }
+  if (bay && isDroneBay(bay.def)) bay.loads = Math.max(0, bay.loads - 1);
   w.events.push({ type: 'droneLost', x: d.x, y: d.y });
 }
 

@@ -17,6 +17,7 @@ import { hashSeed } from '../../src/sim/rng';
 import { newRun } from '../../src/sim/run';
 import { liveThreat } from '../../src/sim/spawner';
 import { createWorld, START_X, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** The real battlefield at the default resolution (`RUN_FIELD`). */
 const FIELD = [324, 21] as const;
@@ -31,7 +32,7 @@ function endless(seed = 1, hull: ChassisId = 'class2', over: EndlessOverrides = 
 function quiet(seed = 1, hull: ChassisId = 'class2', over: EndlessOverrides = {}): World {
   const w = endless(seed, hull, { condition: null, ...over });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 
@@ -461,6 +462,16 @@ describe('a supply line', () => {
     expect(ev.rearmed).toBe(guns.length + 1);
     // Nothing more to give at the next.
     expect(cross(w)).toMatchObject({ line: 2, rearmed: 0, repaired: 0 });
+  });
+
+  it("rearms to a Gen 3 magazine's fuller count (×1.5: the missile rack's 36)", () => {
+    const fitted = newRun(1, 'class2', [], {}, [], { grades: { magazine: 3 }, mods: {} }).behemoth;
+    const w = quiet(1, 'class2', { behemoth: fitted });
+    const rack = w.behemoth.hardpoints.find((h) => h.slot.id === 'spine')!;
+    expect(rack.ammo).toBe(36);
+    rack.ammo = 1;
+    cross(w);
+    expect(rack.ammo).toBe(36);
   });
 
   it('gives a worn part its share back, to full at most, and leaves what is at zero at zero', () => {

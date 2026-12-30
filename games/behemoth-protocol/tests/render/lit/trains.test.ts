@@ -19,9 +19,9 @@ const pic = (key: string): LitPicture => litPicture(key)!;
 const trainEnemies = Object.values(TRAIN_CARS).map((c) => c.enemy);
 
 describe('the armored trains as lit pictures', () => {
-  it('have nothing left pending, and a picture for each of the 39 keys they draw, all of their own', () => {
+  it('have nothing left pending, and a picture for each of the 42 keys they draw, all of their own', () => {
     expect(FAMILY.pending).toEqual([]);
-    expect(OWN_KEYS.length).toBe(15 * 2 + 9);
+    expect(OWN_KEYS.length).toBe(16 * 2 + 10);
     for (const key of OWN_KEYS) expect(litPicture(key), key).toBeDefined();
     expect(OWN_KEYS.filter((k) => !OWN.some((p) => matches(p, k)) || k === 'train_howitzer_gun')).toEqual([]);
   });

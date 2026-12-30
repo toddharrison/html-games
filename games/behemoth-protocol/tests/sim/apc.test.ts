@@ -24,6 +24,7 @@ import { drawUnit, liveThreat } from '../../src/sim/spawner';
 import { blast } from '../../src/sim/trailer';
 import { spawnProjectile, stepEnemyPointDefense } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const DEF = ENEMIES.apc;
@@ -39,7 +40,7 @@ function world(seed = 1): World {
   w.encounter.off = true;
   w.exitX = Infinity;
   w.enemies.length = 0;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   setInvulnerable(w, true);
   w.terrain.ensure(0, 600 * w.terrain.tileSize);
   for (let c = 0; c < 600; c++) {

@@ -15,6 +15,7 @@ import { newRun } from '../../src/sim/run';
 import { openSpot } from '../../src/sim/spawner';
 import { Terrain, type TerrainRecipe } from '../../src/sim/terrain';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /**
  * Rail cuttings in a city (SPEC §4.6 "Bridges that fall in a city", part 2): some of a city's lines
@@ -81,7 +82,7 @@ function cuttings(t: Terrain, chunks = CHUNKS): Cut[] {
 /** The terrain's seed of a world made with this seed (as `createWorld` gives it). */
 function quiet(w: World): World {
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

@@ -4,6 +4,7 @@ import {
   applyHit,
   baySites,
   damageComponent,
+  fullLoad,
   hitArc,
   hitched,
   towPoint,
@@ -199,7 +200,8 @@ function stepBunkers(b: BehemothState, dt: number, events: SimEvent[]): void {
       }
       f.timer -= dt;
       if (f.timer > TIMER_SLACK) continue;
-      h.ammo = h.weapon.ammo;
+      // A full load: the magazine's grade's, for a weapon it feeds.
+      h.ammo = fullLoad(b.chassis, h.slot, h.weapon);
       bay.loads--;
       bay.feeding = null;
       events.push({ type: 'reloaded', slot: h.slot.id });

@@ -4,18 +4,18 @@ import { RESOLUTION } from '../config';
 import { ADDONS, type AddonDef } from '../content/addons';
 import { ARC_NAMES, ARMOR_ARCS, CHASSIS, type ChassisDef, type CoreComponent, type DriveKind, type DriveSetDef, type HardpointSlotDef } from '../content/chassis';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES } from '../content/depot';
-import { isDroneBay, moduleBlurb, moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef } from '../content/trailer';
+import { isDroneBay, moduleBlurb, moduleLoads, TRAILER_MODULES, type ModuleDef } from '../content/trailer';
 import { ARMOR_GRADES, ARMOR_PARTS, armorArcsOf, armorKindLines, armorKindWord, armorName, GRADES, gradeBlurb, gradeName, trackMax, TRACKS, type Gen, type TrackId } from '../content/upgrades';
 import { TRIALS } from '../content/trials';
 import { firstGen, genOf, weaponAt, weaponName, weaponPrice, weaponShort } from '../content/weaponGens';
-import { BINDINGS, defaultBinding, SHELL_TYPES, shellsOf, WEAPONS, withShell, type Binding, type WeaponDef, type WeaponId } from '../content/weapons';
+import { defaultBinding, isFireKey, SHELL_TYPES, shellsOf, WEAPONS, withShell, type Binding, type WeaponDef, type WeaponId } from '../content/weapons';
 import { integrityColor } from '../render/hud/cutaway';
 import { drawProfile, onHull, PROFILE_BOX, PROFILE_ORIGIN, type ProfileLabel, type ProfilePart } from '../render/depotProfile';
 import { CHAR_W, charsIn, clipText, firstFit, fitRow, inline, LINE_H, wrapParts, wrapText } from '../render/text/textLayout';
 import { loanWarning, priceText, WARNING_CHOICES, warningLayout, type WarningChoice } from '../render/text/loanWarning';
 import { below, updateText, uiText, type TextStyle } from '../render/text/uiText';
 import { hex, PAL } from '../render/palette';
-import { allowedBindings, bayId, bayIndex, bayName, channelCost, deckId, deckIndex, deckName, defaultBindingFor, isRingMain, usesChannel } from '../sim/behemoth';
+import { allowedBindings, bayId, bayIndex, bayName, channelCost, deckId, deckIndex, deckName, defaultBindingFor, fireKeysOf, isRingMain, usesChannel } from '../sim/behemoth';
 import {
   actionPrice,
   addonDef,
@@ -35,6 +35,7 @@ import {
   firesWithTurret,
   fits,
   fittedChassis,
+  fullAmmo,
   loadOf,
   quote,
   shellOf,
@@ -82,7 +83,7 @@ type Selection =
 const CORE_INFO: Record<CoreComponent, [string, string]> = {
   treads: ['Treads', 'Speed and agility. All sets at zero: Immobilized.'],
   sensors: ['Sensors', 'Auto-weapon reach and the hidden-unit reveal radius.'],
-  fireControl: ['Fire control', 'Accuracy on Auto, and a channel for each weapon you put on Auto. Destroyed: those go back to their trigger; built-in autos fire wilder.'],
+  fireControl: ['Fire control', 'Accuracy on Auto, a channel for each weapon you put on Auto, and fire keys from Gen 2. Destroyed: weapons on Auto or a key go back to their trigger; built-in autos fire wilder.'],
   reactor: ['Reactor', 'Power output. Destroyed: the reactor detonates.'],
   magazine: ['Magazine', 'Holds the hull\'s missiles and shells. Destroyed with rounds in it: it cooks off inside the hull, and every round is lost.'],
 };
@@ -93,14 +94,17 @@ function coreName(chassis: ChassisDef, comp: CoreComponent): string {
 }
 
 /** The role a weapon plays on each trigger. */
-const ROLE_NAME: Record<Binding, string> = { lmb: 'Main', rmb: 'Secondary', space: 'Missile', auto: 'Auto' };
-const KEY_BINDING_NAME: Record<Binding, string> = { lmb: 'LMB', rmb: 'RMB', space: 'SPC', auto: 'Auto' };
-const PAD_BINDING_NAME: Record<Binding, string> = { lmb: 'RT', rmb: 'LT', space: 'RB', auto: 'Auto' };
+const ROLE_NAME: Record<Binding, string> = { lmb: 'Main', rmb: 'Secondary', space: 'Missile', key1: 'Key 1', key2: 'Key 2', key3: 'Key 3', auto: 'Auto' };
+const KEY_BINDING_NAME: Record<Binding, string> = { lmb: 'LMB', rmb: 'RMB', space: 'SPC', key1: '1', key2: '2', key3: '3', auto: 'Auto' };
+const PAD_BINDING_NAME: Record<Binding, string> = { lmb: 'RT', rmb: 'LT', space: 'RB', key1: 'D^', key2: 'D>', key3: 'DV', auto: 'Auto' };
 
 /** A trigger's name: its mouse button or key, or its pad trigger once the pad is in use. */
 function bindingName(b: Binding): string {
   return (usingPad() ? PAD_BINDING_NAME : KEY_BINDING_NAME)[b];
 }
+
+/** The bindings on the binding row's first line, each in its own column; the fire keys go on a second line under them, in the same group. */
+const HAND_BINDINGS: readonly Binding[] = ['lmb', 'rmb', 'space', 'auto'];
 
 /**
  * A weapon's role, by its default trigger: "Main (LMB)". In a slot, the slot's default, which can
@@ -664,7 +668,7 @@ export class DepotScene extends Phaser.Scene {
   }
 
   /**
-   * On the panel of anything that takes ammo (rounds, drones, or magazines): its own rearm (`label`)
+   * On the panel of anything that takes ammo (rounds, loads, or drones): its own rearm (`label`)
    * while it has something spent, and under it Rearm all, the whole machine's in one action, while
    * anything else is spent too. Neither with nothing spent.
    */
@@ -1099,9 +1103,11 @@ export class DepotScene extends Phaser.Scene {
       const lent = run.loan?.slot === id ? run.loan : null;
       if (lent) y = this.trialInfo(x, y, lent.weapon);
       y = this.integrityLine(x, y, h.hp / slot.hp);
-      if (h.ammo !== null && weapon.ammo !== undefined) {
+      // Its full load is the magazine's grade's (`fullAmmo`).
+      const full = fullAmmo(s, id);
+      if (h.ammo !== null && full !== null) {
         this.text(x, y, 'Shots', PAL.hudDim);
-        this.text(x + 80, y, `${h.ammo}/${weapon.ammo}`, h.ammo === 0 ? PAL.bad : PAL.hudText, { align: 'right' });
+        this.text(x + 80, y, `${h.ammo}/${full}`, h.ammo === 0 ? PAL.bad : PAL.hudText, { align: 'right' });
         y += 8;
       }
       y += 2;
@@ -1182,20 +1188,34 @@ export class DepotScene extends Phaser.Scene {
   }
 
   /**
-   * What fires the weapon (SPEC §5.2): a button per binding it allows, the current one lit.
-   * Free, no action. Putting a weapon on Auto that isn't Auto by default takes a fire-control channel.
+   * What fires the weapon (SPEC §5.2): a button per binding it allows, the current one lit, and under
+   * them, in the same "Fires on" group with no label of their own, the fire keys the fitted fire
+   * control offers (§5.6). Free, no action. Putting a weapon on Auto
+   * that isn't Auto by default takes a fire-control channel. A key the fire control doesn't offer (or
+   * any key while it's destroyed) says what fires the weapon instead.
    */
   private bindingRow(x: number, y: number, w: number, slot: HardpointSlotDef, weapon: WeaponDef): number {
     const s = this.run.behemoth;
     const current = bindingOf(s, slot.id);
     const allowed = allowedBindings(weapon, slot);
+    const keys = fireKeysOf(fittedChassis(s));
     this.text(x, y + 3, 'Fires on', PAL.hudDim);
-    BINDINGS.forEach((binding, i) => {
+    HAND_BINDINGS.forEach((binding, i) => {
       if (allowed.includes(binding)) this.choice(x, y, w, i, bindingName(binding), binding === current, { kind: 'bind', slot: slot.id, binding });
     });
     y += 13;
-    // Channels matter only for weapons that can go on Auto without being Auto by default.
-    if (allowed.includes('auto') && usesChannel(weapon, slot, 'auto')) {
+    const offered = keys.filter((key) => allowed.includes(key));
+    if (offered.length > 0) {
+      offered.forEach((key, i) => this.choice(x, y, w, i, bindingName(key), key === current, { kind: 'bind', slot: slot.id, binding: key }));
+      y += 13;
+    }
+    const fallback = bindingName(defaultBindingFor(weapon, slot));
+    if (current && isFireKey(current) && !keys.includes(current)) {
+      y = this.para(x, y, `${usingPad() ? bindingName(current) : `Key ${bindingName(current)}`} not on this fire control: fires on ${fallback}`, PAL.warn, 1);
+    } else if (current && isFireKey(current) && s.fireControl <= 0) {
+      y = this.para(x, y, `Fire ctrl offline: fires on ${fallback}`, PAL.warn, 1);
+    } else if (allowed.includes('auto') && usesChannel(weapon, slot, 'auto')) {
+      // Channels matter only for weapons that can go on Auto without being Auto by default.
       const ch = channelsOf(s);
       const cost = channelCost(weapon, slot, 'auto');
       const offline = s.fireControl <= 0 && current === 'auto' ? '  fire ctrl offline' : '';
@@ -1204,7 +1224,7 @@ export class DepotScene extends Phaser.Scene {
       const note = `Auto channels used ${ch.used}/${ch.max}${takes}${offline}`;
       y = this.para(x, y, note, ch.used + cost > ch.max && current !== 'auto' ? PAL.warn : PAL.hudDim, 1);
     } else if (current !== defaultBindingFor(weapon, slot)) {
-      y = this.para(x, y, `Default ${bindingName(defaultBindingFor(weapon, slot))}`, PAL.hudDim, 1);
+      y = this.para(x, y, `Default ${fallback}`, PAL.hudDim, 1);
     }
     // A coax or second gun on a turret that's on Auto fires with it; its own binding waits for the turret's trigger.
     if (firesWithTurret(s, slot.id)) y = this.para(x, y, 'Fires with the turret while it is on Auto', PAL.hudDim, 1);
@@ -1273,7 +1293,7 @@ export class DepotScene extends Phaser.Scene {
     y = this.para(x, y, bayLabel(s, id), PAL.hudText, 2, { scale: 2 });
     const k = deckIndex(id);
     const hangar = k === null ? undefined : CHASSIS[s.chassis].deckBays?.[k]?.hangar;
-    if (hangar) y = this.para(x, y, `Hangar: a drone bay here flies ${hangar.drones} drones.`, PAL.hudDim, 4);
+    if (hangar) y = this.para(x, y, `Hangar: a drone bay here flies ${hangar.extra === 1 ? 'one drone' : `${hangar.extra} drones`} more.`, PAL.hudDim, 4);
     if (part) {
       const def = bayModule(s, id)!;
       y = this.moduleInfo(x, y, def, null, k === null ? 'trailer' : 'deck');
@@ -1288,13 +1308,6 @@ export class DepotScene extends Phaser.Scene {
         this.text(x + 80, y, `${stock}/${max}`, stock === 0 ? PAL.bad : PAL.hudText, { align: 'right' });
         y += 8;
       }
-      const magazines = moduleMagazines(def);
-      if (magazines !== null) {
-        const left = part.magazines ?? magazines;
-        this.text(x, y, 'Magazines', PAL.hudDim);
-        this.text(x + 80, y, `${left}/${magazines}`, left === 0 ? PAL.bad : PAL.hudText, { align: 'right' });
-        y += 8;
-      }
       const podSlot = pod?.weapon ? slotsOf(s).find((sl) => sl.id === id) : undefined;
       if (pod?.weapon && podSlot) {
         y += 2;
@@ -1302,8 +1315,7 @@ export class DepotScene extends Phaser.Scene {
       }
       y += 4;
       y = this.actionButton(x, y, w, `Repair ${def.short.toLowerCase()}`, { kind: 'repair', component: id });
-      // A hunter bay's rearm replaces its drones and refills its magazines together.
-      if (ammoMissing(s, id) !== null) y = this.rearmButtons(x, y, w, id, isDroneBay(def) && def.kind !== 'hunters' ? 'Replace drones' : 'Rearm');
+      if (ammoMissing(s, id) !== null) y = this.rearmButtons(x, y, w, id, isDroneBay(def) ? 'Replace drones' : 'Rearm');
       y = this.actionButton(x, y, w, `Take out ${def.short.toLowerCase()}`, { kind: 'removeModule', bay: id });
     } else {
       y = this.para(x, y, 'Empty. A module for sale goes in here.', PAL.hudDim, 5);
@@ -1322,7 +1334,7 @@ export class DepotScene extends Phaser.Scene {
     const trailer = where === 'trailer' || (where === 'sale' && !c.deckBays?.length);
     y = this.figures(x, y, [`${trailer ? 'Trailer module' : 'Module'}, ${def.mass} t`, sub ?? ''], 2, '   ');
     // For sale, what a hangar deck bay would fly too.
-    const hangar = where === 'sale' ? Math.max(0, ...(c.deckBays ?? []).map((d) => d.hangar?.drones ?? 0)) : 0;
+    const hangar = where === 'sale' ? Math.max(0, ...(c.deckBays ?? []).map((d) => d.hangar?.extra ?? 0)) : 0;
     return this.figures(x, y, moduleStats(def, c.drive.kind, hangar), 4);
   }
 
@@ -1471,9 +1483,14 @@ function coreStats(now: ChassisDef, next: ChassisDef, comp: CoreComponent): stri
     case 'sensors':
       return [`reveal ${n(Math.round(now.revealRadius), Math.round(next.revealRadius))}`, `reach ${pct(now.sensorReach, next.sensorReach)}`, hp(now.sensorsHp, next.sensorsHp)];
     case 'fireControl':
-      return [`channels ${n(now.fireControl.channels, next.fireControl.channels)}`, `spread ${pct(now.fireControl.spread, next.fireControl.spread)}`, hp(now.fireControl.hp, next.fireControl.hp)];
+      return [
+        `channels ${n(now.fireControl.channels, next.fireControl.channels)}`,
+        `fire keys ${n(now.fireControl.keys ?? 0, next.fireControl.keys ?? 0)}`,
+        `spread ${pct(now.fireControl.spread, next.fireControl.spread)}`,
+        hp(now.fireControl.hp, next.fireControl.hp),
+      ];
     case 'magazine':
-      return [`cook-off ${pct(now.magazine.cookOff, next.magazine.cookOff)}`, hp(now.magazine.hp, next.magazine.hp)];
+      return [`ammo ${pct(now.magazine.ammo, next.magazine.ammo)}`, `cook-off ${pct(now.magazine.cookOff, next.magazine.cookOff)}`, hp(now.magazine.hp, next.magazine.hp)];
     case 'treads': {
       // Over every one of the hull's own drive sets.
       const sum = (c: ChassisDef, f: (d: DriveSetDef) => number) => c.drive.sets.reduce((t, d) => t + f(d), 0);
@@ -1519,9 +1536,9 @@ function bayLabel(s: BehemothSnapshot, id: string): string {
 /** A drive's own word for one of its sets, inside a figure ("tread hp"). */
 const DRIVE_WORD: Record<DriveKind, string> = { treads: 'tread', legs: 'leg', skirts: 'skirt' };
 
-/** What a module does, a figure each; a drone bay's count in a hangar too, if one flies more (`hangar`). */
+/** What a module does, a figure each; a drone bay's count in a hangar too, if one flies more (`hangar`: the drones it adds). */
 function moduleStats(def: ModuleDef, drive: DriveKind, hangar: number): string[] {
-  const drones = isDroneBay(def) ? (hangar > def.drones ? `${def.drones} drones, ${hangar} in a hangar` : `${def.drones} drones`) : '';
+  const drones = isDroneBay(def) ? (hangar > 0 ? `${def.drones} drones, ${def.drones + hangar} in a hangar` : `${def.drones} drones`) : '';
   switch (def.kind) {
     case 'pod': {
       const w = WEAPONS[def.weapon];
@@ -1538,7 +1555,7 @@ function moduleStats(def: ModuleDef, drive: DriveKind, hangar: number): string[]
     case 'sentinels':
       return [drones, 'shoot down missiles and shells', `-${def.power} power/s each`];
     case 'hunters':
-      return [drones, `${def.magazines} magazines`, `-${def.power} power/s each`];
+      return [drones, 'never run dry', `-${def.power} power/s each`];
   }
 }
 

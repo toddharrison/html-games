@@ -15,13 +15,13 @@ export const CARRIER: ChassisDef = {
   name: 'Carrier',
   blurb: 'A flat deck with three module bays, drones in them to start, and a light island gun. No main gun.',
   // Three deck bays down the left of the deck, each with a hangar under it (a drone module flies
-  // three drones), starting with a repair, a sentinel, and a hunter bay. The fore one is reached
-  // from ahead and the flanks, the aft one from behind and the flanks, the middle one mostly
-  // through a flank.
+  // one drone more: three repair drones or sentinels, six hunters since Dec 29, 2026), starting
+  // with a repair, a sentinel, and a hunter bay. The fore one is reached from ahead and the flanks,
+  // the aft one from behind and the flanks, the middle one mostly through a flank.
   deckBays: [
-    { at: { x: 18, y: -5 }, exposure: { frontLeft: 1, frontRight: 1, left: 0.75, right: 0.75 }, hangar: { drones: 3 }, start: 'droneBay' },
-    { at: { x: 2, y: -5 }, exposure: { frontLeft: 0.25, frontRight: 0.25, left: 1, right: 1, rear: 0.25 }, hangar: { drones: 3 }, start: 'sentinelBay' },
-    { at: { x: -14, y: -5 }, exposure: { left: 0.75, right: 0.75, rear: 1 }, hangar: { drones: 3 }, start: 'hunterBay' },
+    { at: { x: 18, y: -5 }, exposure: { frontLeft: 1, frontRight: 1, left: 0.75, right: 0.75 }, hangar: { extra: 1 }, start: 'droneBay' },
+    { at: { x: 2, y: -5 }, exposure: { frontLeft: 0.25, frontRight: 0.25, left: 1, right: 1, rear: 0.25 }, hangar: { extra: 1 }, start: 'sentinelBay' },
+    { at: { x: -14, y: -5 }, exposure: { left: 0.75, right: 0.75, rear: 1 }, hangar: { extra: 1 }, start: 'hunterBay' },
   ],
   // The Class II's two tread pods (its drive set, 280 t of capacity) and footprint.
   length: 64,

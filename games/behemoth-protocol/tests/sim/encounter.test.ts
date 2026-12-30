@@ -8,6 +8,7 @@ import type { SimEvent } from '../../src/sim/events';
 import { frameRight } from '../../src/sim/frame';
 import { liveThreat } from '../../src/sim/spawner';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 
@@ -16,7 +17,7 @@ function unbreakable(w: World): World {
   const b = w.behemoth;
   b.reactor.hp = b.reactor.max = 1e9;
   b.treads.hp = b.treads.max = 1e9;
-  b.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

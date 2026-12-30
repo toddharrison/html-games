@@ -11,6 +11,7 @@ import type { SimEvent } from '../../src/sim/events';
 import { angleDiff, boxBounds, circleIntersectsRect, rectIntersectsBox } from '../../src/sim/math';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const T = ADDONS.trailer as TrailerAddon;
 const TS = TERRAIN_GEN.tileSize;
@@ -20,7 +21,7 @@ const OPTS = { seed: 1, frameWidth: 480, fieldRows: 21 };
 function world(addons: ('trailer' | 'ramPlow')[] = ['trailer']): World {
   const w = createWorld({ ...OPTS, behemoth: newRun(1, 'class2', addons).behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 80; c++) for (let r = 0; r < w.terrain.rows; r++) setTile(w, c, r, 'ground');
   return w;
 }
@@ -163,7 +164,7 @@ describe('the trailer crushes what it meets', () => {
     const run = newRun(1, 'class2', ['trailer'], {}, ['missilePod', 'ammoBunker']);
     const w = createWorld({ ...OPTS, behemoth: run.behemoth });
     w.encounter.off = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     for (let c = 0; c < 80; c++) for (let r = 0; r < w.terrain.rows; r++) setTile(w, c, r, 'ground');
     const b = w.behemoth;
     const t = trailer(b);

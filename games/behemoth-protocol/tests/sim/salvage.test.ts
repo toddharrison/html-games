@@ -5,13 +5,14 @@ import { IDLE_COMMAND, revealRadius } from '../../src/sim/behemoth';
 import { stepConcealment } from '../../src/sim/concealment';
 import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const TS = TERRAIN_GEN.tileSize;
 
 function world(): World {
   const w = createWorld({ seed: 1, frameWidth: 480, fieldRows: 16 });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 80; c++) {
     for (let r = 0; r < w.terrain.rows; r++) {
       const t = w.terrain.tile(c, r);

@@ -10,6 +10,7 @@ import { spawnEnemy } from '../../src/sim/enemies';
 import type { SimEvent } from '../../src/sim/events';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /**
  * Bridges that fall in a city, part 1 (SPEC §4.6 "Bridges that fall in a city"): the boulevard's
@@ -45,7 +46,7 @@ interface Span {
 /** A quiet battle: no defenders, the hull's guns off. */
 function quiet(w: World): World {
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

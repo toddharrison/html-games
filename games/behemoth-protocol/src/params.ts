@@ -138,7 +138,7 @@ export const LAMP_KINDS = { hull: "Hull's spotlights", enemy: "Enemy's headlight
  * sets: its legs or skirt sections too), the armor (every arc), the ammo, the outboard
  * treads (if fitted), every weapon on the hull, every other add-on with integrity of its own (the
  * plow, the panels, the ECM suite), the trailer (its frame and armor), every trailer module, and
- * the bays' stores (a bunker's loads, a drone bay's drones, a hunter bay's magazines). Besides these,
+ * the bays' stores (a bunker's loads, a drone bay's drones). Besides these,
  * any own drive set after a hull's first, by its id (`DRIVE_SET_IDS`), in place of `treads` for that set.
  */
 export const WEAR_PARTS = ['treads', 'sensors', 'fireControl', 'magazine', 'reactor', 'armor', 'ammo', 'outerTreads', 'weapons', 'addons', 'trailer', 'modules', 'stores'] as const;
@@ -359,7 +359,7 @@ export const PARAM_DEFS = [
   { key: 'trial', group: 'behemoth', label: 'Field trial', help: 'A weapon on field trial, every other one for sale: on loan in a battle (the first slot it fits), offered by a depot.', practice: true, input: { kind: 'select', options: () => TRIAL_IDS.map((id): Option => [id, WEAPONS[id].name]) }, parse: oneOf(TRIAL_IDS) },
   { key: 'trialcount', group: 'behemoth', label: 'Trial count', help: "How much is counted toward that trial so far (its goal or more: passed, to keep or hand back). A depot then opens with the weapon on loan.", practice: true, input: { kind: 'number', min: 0, step: 1 }, parse: (t) => (t === '' ? null : number({ absent: null, blank: 'zero', whole: true, min: 0, below: 'clamp' })(t)) },
   { key: 'shells', group: 'behemoth', label: 'Shells', help: 'Main guns loaded with that shell.', practice: true, input: { kind: 'widget', widget: 'loadout' }, parse: pairs },
-  { key: 'bindings', group: 'behemoth', label: 'Bindings', help: 'What fires a weapon, by slot: LMB, RMB, Space, or Auto, as the depot allows it (Auto only while fire control has a channel).', practice: true, input: { kind: 'widget', widget: 'loadout' }, parse: pairs },
+  { key: 'bindings', group: 'behemoth', label: 'Bindings', help: "What fires a weapon, by slot: lmb, rmb, space, key1, key2, key3, or auto, as the depot allows it (Auto only while fire control has a channel; a key the fire control doesn't offer fires on the weapon's default).", practice: true, input: { kind: 'widget', widget: 'loadout' }, parse: pairs },
   { key: 'grades', group: 'behemoth', label: 'Grades', help: 'Core components above Gen 1, and the armor (armor:2 or armor:3).', practice: true, input: { kind: 'widget', widget: 'loadout' }, parse: pairs },
   { key: 'armor', group: 'behemoth', label: 'Armor kind', help: "The armor's kind, every zone's: composite (the plain armor every hull is built with), faceHardened, reactive, or ablative, at the grade `grades=armor:N` gives (Gen 1 without it). Default: composite.", practice: true, input: { kind: 'widget', widget: 'loadout' }, parse: oneOf(ARMOR_KINDS) },
   { key: 'mods', group: 'behemoth', label: 'Mods', help: 'Mod levels by part and track.', practice: true, input: { kind: 'widget', widget: 'loadout' }, parse: pairs },

@@ -18,6 +18,7 @@ import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
 import { devApc, devJeep, devRegiment } from '../../src/sim/dev';
 import { damageEnemy } from '../../src/sim/projectiles';
 import { POINT_DEFENSE_SHOT, spawnProjectile } from '../../src/sim/weapons';
+import { hush } from '../sim/hush';
 
 /**
  * The books test spends whatever the run policy does: with `spender.on`, the depot step is this
@@ -405,7 +406,7 @@ describe('the benches\u2019 patch, mode, doctrine, and tally', () => {
     w.exitX = Infinity;
     w.enemies.length = 0;
     w.behemoth.invulnerable = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     devRegiment(w, 'near');
     const t = newTally();
     const run = (n: number) => {
@@ -444,7 +445,7 @@ describe('the benches\u2019 patch, mode, doctrine, and tally', () => {
     w.exitX = Infinity;
     w.enemies.length = 0;
     w.behemoth.invulnerable = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     devJeep(w, 'guns');
     const t = newTally();
     const run = (n: number) => {

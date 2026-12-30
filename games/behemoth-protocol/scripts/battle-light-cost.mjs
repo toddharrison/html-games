@@ -48,6 +48,7 @@ try {
   const { LIGHT } = await game.load('/src/content/tuning.ts');
   const { WEAPONS } = await game.load('/src/content/weapons.ts');
   const { createWorld } = await game.load('/src/sim/world.ts');
+  const { hush } = await game.load('/tests/sim/hush.ts');
   const { newRun } = await game.load('/src/sim/run.ts');
   const { fireKey } = await game.load('/src/sim/fire.ts');
   const { spawnPool } = await game.load('/src/sim/pools.ts');
@@ -88,7 +89,7 @@ try {
       // The night city at section 7's moment, its posts placed beside the sim from the start.
       const t = createWorld({ frameWidth: 480, fieldRows: 21, seed: 5, behemoth: newRun(5, 'class2').behemoth, recipe: { biome: 'temperate', approach: 'urban' }, condition: 'night' });
       t.encounter.off = true;
-      t.behemoth.autoEnabled.fill(false);
+      hush(t);
       for (let i = 0; i < 2; i++) spawnEnemy(t, 'lightTank', t.behemoth.x + 140, t.behemoth.y - 30 + 60 * i);
       const posts = new StreetPosts(t.terrain);
       // Ten times the posts: each nine more times along its own street, 6 px apart (a plain list, made again when the posts change).
@@ -112,7 +113,7 @@ try {
       // The night town of tests/render/lamps.test.ts at its busiest (9.2 s in: `npm run lit:lamps`).
       const t = createWorld({ frameWidth: 480, fieldRows: 21, seed: 5, behemoth: newRun(5, 'class2').behemoth, recipe: { biome: 'temperate', approach: 'urban' }, condition: 'night' });
       t.encounter.off = true;
-      t.behemoth.autoEnabled.fill(false);
+      hush(t);
       for (let i = 0; i < 2; i++) spawnEnemy(t, 'lightTank', t.behemoth.x + 140, t.behemoth.y - 30 + 60 * i);
       while (t.tick < 552) {
         stepWorld(t, demoCommand(t));

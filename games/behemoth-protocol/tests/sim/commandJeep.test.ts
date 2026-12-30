@@ -19,6 +19,7 @@ import { Rng } from '../../src/sim/rng';
 import { distanceToBox } from '../../src/sim/math';
 import { SIM_DT } from '../../src/sim/loop';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 const OPTS = { frameWidth: 324, fieldRows: 21 };
 const DEF = ENEMIES.commandJeep;
@@ -32,7 +33,7 @@ function world(seed = 1): World {
   w.encounter.off = true;
   const b = w.behemoth;
   b.invulnerable = true;
-  b.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 200; c++) {
     for (let r = 0; r < w.terrain.rows; r++) {
       const t = w.terrain.tile(c, r);

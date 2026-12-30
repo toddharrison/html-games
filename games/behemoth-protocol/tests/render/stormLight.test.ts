@@ -20,6 +20,7 @@ import { devCondition, devSquall, devStrike } from '../../src/sim/dev';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { groundAt, grounds, luma, standInImageData, type Colour, type Lighting } from './nightMeasure';
+import { hush } from '../sim/hush';
 
 /**
  * Storms and lightning made of light (SPEC §11.5 "Storms"; stage 3, section 6): the overcast following the squall and
@@ -87,7 +88,7 @@ const shaded = (how: Lighting): Lighting => ({ ...how, shadowed: true, wallAt: 3
 function battle(condition?: 'storm' | 'thunderstorm' | 'night', biome: BiomeId = 'temperate', seed = 1): World {
   const w = createWorld({ frameWidth: 324, fieldRows: 21, seed, behemoth: newRun(seed, 'class2').behemoth, recipe: { biome, approach: null }, ...(condition ? { condition } : {}) });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   return w;
 }
 

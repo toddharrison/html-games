@@ -28,7 +28,8 @@ import { lampedSpots } from '../render/light/searchLamps';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, armorTakenLine, component, damageComponent, damageTaken, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devApc, devArmorKind, devBfr, devBlast, devBreakWall, devChaser, devDropSpan, devJeep, devRegiment, devTrench, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devScrambler, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, postStatus, scramblerStatus, setInvulnerable, type DevSide } from '../sim/dev';
+import { devApc, devArmorKind, devBfr, devBlast, devBreakWall, devChaser, devDropSpan, devJeep, devRegiment, devTrench, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devScrambler, devSmoke, devSquall, devStrike, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, postStatus, scramblerStatus, setInvulnerable, type DevSide } from '../sim/dev';
+import { launchDrones } from '../sim/drones';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -497,11 +498,7 @@ export class DevConsole {
         ...(['sentinels', 'hunters'] as const).map((kind) =>
           row(
             kind === 'sentinels' ? 'Sentinels' : 'Hunters',
-            button('Launch', this.act((_, w) => void (drones.textContent = `${devDrones(w, kind, 'launch')} out`)), `Key ${kind === 'sentinels' ? 2 : 3} on, every docked drone out now`),
-            button('Recall', this.act((_, w) => {
-              devDrones(w, kind, 'recall');
-              drones.textContent = 'going home';
-            }), `Key ${kind === 'sentinels' ? 2 : 3} off: they fly home and stay`),
+            button('Launch', this.act((_, w) => void (drones.textContent = `${launchDrones(w, kind)} out`)), 'Every docked drone out now (hunters only with prey in reach); they carry on by their own rules'),
           ),
         ),
         row(drones),

@@ -93,7 +93,7 @@ export interface DroneBayModule extends DroneBase {
  * Sentinels (SPEC §5.5 "Drone bays", §15 "Combat drones and ECM (Dec 7)"): point-defense drones that
  * circle the hull and its trailer and laser incoming rounds out of the air, missiles first
  * (`sim/drones.ts`). Their laser is a row in `WEAPONS` (its reach, shot interval, odds, and power a
- * shot), and its `autoGroup` is the key that sends them home.
+ * shot). They go out and come home by their own rules alone.
  */
 export interface SentinelBayModule extends DroneBase {
   kind: 'sentinels';
@@ -106,22 +106,17 @@ export interface SentinelBayModule extends DroneBase {
 
 /**
  * Hunters (SPEC §5.5 "Drone bays", §15 "Combat drones and ECM (Dec 7)"): attack drones that circle
- * the nearest enemy near the hull and shoot it with a light gun, coming home to rearm from the
- * bay's store of magazines, which a depot refills (`sim/drones.ts`). Their gun is a row in
- * `WEAPONS` (a burst's interval, damage, and multipliers), and its `autoGroup` is the key that
- * sends them home.
+ * the nearest enemy near the hull and shoot it with a light gun, with no ammunition to run out of
+ * (the user, Dec 29, 2026: "remove the requirement they have for ammo"): they stay out while there is
+ * prey in reach (`sim/drones.ts`). Their gun is a row in `WEAPONS` (a burst's interval, damage, and
+ * multipliers). They go out and come home by their own rules alone.
  */
 export interface HunterBayModule extends DroneBase {
   kind: 'hunters';
   gun: WeaponId;
-  /** Magazines the bay holds when full (refilled at a depot), and bursts in each. */
-  magazines: number;
-  bursts: number;
   /** How far from the hull's middle they go for an enemy, and how far out they circle it. */
   reach: number;
   orbit: number;
-  /** Seconds in the bay to take on a fresh magazine. */
-  rearm: number;
 }
 
 export type ModuleDef = PodModule | BunkerModule | GeneratorModule | DroneBayModule | SentinelBayModule | HunterBayModule;
@@ -139,11 +134,6 @@ export function isDroneBay(def: ModuleDef): def is DroneBayModule | SentinelBayM
 /** What a module stocks and a depot refills: a bunker's loads, a drone bay's drones; null for others. */
 export function moduleLoads(def: ModuleDef): number | null {
   return def.kind === 'bunker' ? def.loads : isDroneBay(def) ? def.drones : null;
-}
-
-/** The magazines a hunter bay holds when full (a depot refills them with its drones); null for others. */
-export function moduleMagazines(def: ModuleDef): number | null {
-  return def.kind === 'hunters' ? def.magazines : null;
 }
 
 export const TRAILER_MODULES: Record<ModuleId, ModuleDef> = {
@@ -243,19 +233,16 @@ export const TRAILER_MODULES: Record<ModuleId, ModuleDef> = {
     blurb: 'Gun drones that go and worry the nearest enemy.',
     mass: 25,
     hp: 35,
-    drones: 2,
+    // 2 with a store of magazines until Dec 29, 2026 (the user: "make the default count 5 (+1 for
+    // carrier) and remove the requirement they have for ammo").
+    drones: 5,
     power: 1,
     droneHp: 10,
     speed: 130,
     radius: 5,
     gun: 'hunterGun',
-    // 10 until Dec 10, 2026 (the user's call from play: the bay ran dry too soon); a full store costs
-    // what it did (`DEPOT_MODULES.hunterBay.roundPrice`).
-    magazines: 40,
-    bursts: 12,
     reach: 220,
     orbit: 30,
-    rearm: 3,
     blast: { radius: 14, damage: 30 },
   },
   // One very large rocket (SPEC §6 "BFR"), a pod like the missile erector. Wrecked with it aboard,

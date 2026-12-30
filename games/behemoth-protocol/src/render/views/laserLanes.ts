@@ -18,6 +18,10 @@ import { hex, PAL } from '../palette';
  * ground, and a flare there. The cut it made glows on for a moment after, fading; the furrow stays
  * scorched on the ground, and what it set alight burns as fire does (`fireView.ts`).
  *
+ * A train's laser car's lanes (SPEC §T6, `LaserLane.car`) are drawn the same at the car's scale
+ * (`LASER_CAR_LOOK`): thinner pulses, a smaller strike mark, a narrower beam and flare, a thinner cut.
+ * Its emitter end moves with the car (the sim keeps it there), so its lines start at the car.
+ *
  * Magenta, which nothing else on the field uses: not the heavy weapons team's red designator, the
  * launchers' amber lock, the radar's green trace, the jammer's cyan, or plasma's violet. Every line
  * has a dark one under it to the lower right, so it reads on snow and sand as on grass and rock.
@@ -26,8 +30,9 @@ import { hex, PAL } from '../palette';
 /**
  * The look's numbers (game px; a px is a unit): the targeting line's alpha before (`base`) and in
  * (`last`, s) its last moments, and how fast it flickers then (Hz); the rake's pulses `wave` apart,
- * `width` long, running at `speed` a second; the strike mark's size; the beam's glow widths (outer to
- * core) and the flare's radius; a scorch mark every `char` of the furrow, and seconds its cut glows on (`glow`).
+ * `width` long, running at `speed` a second, their heads `pulse` wide; the strike mark's size; the beam's
+ * glow widths (outer to core) and the flare's radius; a scorch mark every `char` of the furrow, and
+ * seconds its cut glows on (`glow`), `cut` wide.
  */
 export const LASER_LOOK = {
   base: 0.45,
@@ -36,12 +41,19 @@ export const LASER_LOOK = {
   wave: 46,
   width: 9,
   speed: 150,
+  pulse: 3,
   mark: 3,
   beam: [7, 4, 1],
   flare: 4,
   char: 4,
   glow: 2.5,
+  cut: 3,
 };
+
+/** A laser car's lanes (`LaserLane.car`): the tower's look at the car's scale. */
+const LASER_CAR_LOOK: typeof LASER_LOOK = { ...LASER_LOOK, wave: 30, width: 6, pulse: 2, mark: 2, beam: [4, 2, 1], flare: 2.5, cut: 2 };
+
+const lookOf = (l: LaserLane): typeof LASER_LOOK => (l.car ? LASER_CAR_LOOK : LASER_LOOK);
 
 /** Over the night's and a storm's veil (5.8, its rain 5.9), so the laser reads in the dark; under rounds in flight (6). */
 const DEPTH = 5.96;
@@ -71,7 +83,7 @@ export class LaserLanes {
         continue;
       }
       const [x0, y0, x1, y1] = [viewX(c.x0, c.y0), viewY(c.x0), viewX(c.x1, c.y1), viewY(c.x1)];
-      g.lineStyle(3, hex(PAL.ember), 0.6 * fade).lineBetween(x0, y0, x1, y1);
+      g.lineStyle(lookOf(l).cut, hex(PAL.ember), 0.6 * fade).lineBetween(x0, y0, x1, y1);
       g.lineStyle(1, hex(LASER_HOT), 0.8 * fade * fade).lineBetween(x0, y0, x1, y1);
     }
     for (const l of lanes) {
@@ -93,7 +105,7 @@ export class LaserLanes {
 
   private aim(l: LaserLane, time: number): void {
     const g = this.g;
-    const L = LASER_LOOK;
+    const L = lookOf(l);
     const light = hex(SIGHT_LIGHT);
     const dark = hex(PAL.outline);
     const late = l.t <= L.last;
@@ -115,7 +127,7 @@ export class LaserLanes {
       for (let k = 0; k < 3; k++) {
         const [p0, p1] = [Math.max(0, head - (L.width * (k + 1)) / 3), Math.min(len, head - (L.width * k) / 3)];
         if (p1 <= p0) continue;
-        g.lineStyle(3 - k, hex(SIGHT_HOT), bright * (1 - k * 0.3)).lineBetween(sx + ux * p0, sy + uy * p0, sx + ux * p1, sy + uy * p1);
+        g.lineStyle(Math.max(1, L.pulse - k), hex(SIGHT_HOT), bright * (1 - k * 0.3)).lineBetween(sx + ux * p0, sy + uy * p0, sx + ux * p1, sy + uy * p1);
       }
     }
     // The strike point: a diamond of pixels.
@@ -133,7 +145,7 @@ export class LaserLanes {
   /** The beam from the emitter to where it touches the ground (tx, ty), and its flare there. */
   private beam(l: LaserLane, tx: number, ty: number, time: number): void {
     const g = this.g;
-    const L = LASER_LOOK;
+    const L = lookOf(l);
     const [x0, y0, x, y] = [viewX(l.x0, l.y0), viewY(l.x0), viewX(tx, ty), viewY(tx)];
     const shimmer = 0.85 + 0.15 * Math.sin(time * 60 + l.id);
     const [outer, mid, core] = L.beam;

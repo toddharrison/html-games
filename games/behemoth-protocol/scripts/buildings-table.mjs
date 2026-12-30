@@ -35,6 +35,7 @@ try {
   const { LIGHT } = await game.load('/src/content/tuning.ts');
   const { LOOKS, lookPalette } = await game.load('/src/render/looks.ts');
   const { createWorld, stepWorld } = await game.load('/src/sim/world.ts');
+  const { hush } = await game.load('/tests/sim/hush.ts');
   const { newRun } = await game.load('/src/sim/run.ts');
   const { spawnEnemy } = await game.load('/src/sim/enemies.ts');
   const { demoCommand } = await game.load('/src/input/demoBot.ts');
@@ -60,7 +61,7 @@ try {
   const play = (seed, biome, approach, tick, opts = {}) => {
     const w = createWorld({ frameWidth: 480, fieldRows: 21, seed, behemoth: newRun(seed, 'class2').behemoth, recipe: { biome, approach }, condition: 'night' });
     w.encounter.off = true;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     if (opts.tanks) for (let i = 0; i < 2; i++) spawnEnemy(w, 'lightTank', w.behemoth.x + 140, w.behemoth.y - 30 + 60 * i);
     const posts = new StreetPosts(w.terrain);
     const t0 = performance.now();

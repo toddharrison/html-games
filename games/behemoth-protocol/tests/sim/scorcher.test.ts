@@ -15,6 +15,7 @@ import { igniteEnemy } from '../../src/sim/fire';
 import { damageEnemy, roundSpec } from '../../src/sim/projectiles';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
+import { hush } from './hush';
 
 /** The Scorcher (SPEC §7): a small fast car with a short blue flame, which runs in alongside, burns, sheers off, and goes up when it dies. */
 
@@ -25,7 +26,7 @@ const HULLS = Object.keys(CHASSIS) as ChassisId[];
 function world(chassis: ChassisId = 'class2'): World {
   const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21, behemoth: newRun(1, chassis).behemoth });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 200; c++) {
     for (let r = 0; r < w.terrain.rows; r++) {
       const t = w.terrain.tile(c, r);

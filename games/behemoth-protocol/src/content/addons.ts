@@ -87,7 +87,7 @@ export interface PanelsAddon extends AddonBase {
  * An ECM suite (SPEC §5.5, §15 "Combat drones and ECM (Dec 7)"): while it's on, each enemy missile
  * homing on the Behemoth is tested once as it comes within `reach` of the hull, and `chance` of them
  * lose their lock and fly on to a spot `scatter` from the hull's middle, off to a side. It draws
- * `power` a second all the time it's on; off with auto group 2 or a dry capacitor. Its integrity
+ * `power` a second all the time it's on; off only with a dry capacitor, wrecked, or the reactor going. Its integrity
  * repairs at a depot like the blowout panels'; incoming fire doesn't pick it. The battle side reads
  * the numbers past `hp`.
  */

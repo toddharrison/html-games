@@ -33,6 +33,7 @@ import { trainStrikes } from '../../src/sim/train';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { quietBattle, stepBattle, train } from './trainHelpers';
+import { hush } from './hush';
 
 /**
  * The kinds of damage (SPEC §5.7, kinds of armor section 1): every source that hurts the hull says
@@ -76,6 +77,7 @@ const TABLE_WEAPONS: Record<string, DamageKind> = {
   monolithShells: 'blast',
   monolithRocket: 'blast',
   towerLaser: 'heat',
+  carLaser: 'heat',
   scorcherFlamer: 'heat',
   trainFlamer: 'heat',
 };
@@ -84,7 +86,7 @@ const TABLE_WEAPONS: Record<string, DamageKind> = {
 function world(addons: Parameters<typeof newRun>[2] = [], opts: Partial<Parameters<typeof createWorld>[0]> = {}): World {
   const w = createWorld({ ...OPTS, behemoth: newRun(1, 'class2', addons).behemoth, ...opts });
   w.encounter.off = true;
-  w.behemoth.autoEnabled.fill(false);
+  hush(w);
   for (let c = 0; c < 120; c++) {
     for (let r = 0; r < w.terrain.rows; r++) {
       const t = w.terrain.tile(c, r);
@@ -354,7 +356,7 @@ describe('each source lands as its kind', () => {
     const w = createWorld({ ...OPTS, behemoth: newRun(1, 'class2').behemoth, objective: { mode: 'pursuit', strength: 'normal', monolith: { battery: 0, bays: 0, rocket: 0, lead: 0 } } });
     w.encounter.posts = [];
     w.encounter.alert.next = 1e9;
-    w.behemoth.autoEnabled.fill(false);
+    hush(w);
     const b = w.behemoth;
     steps(w, 60 * PURSUIT.grind.every * 2);
     expect(landed(b)).toEqual({ armor: ['none'], parts: ['none'] });

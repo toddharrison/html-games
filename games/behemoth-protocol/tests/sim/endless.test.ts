@@ -230,7 +230,8 @@ describe('far past where any hull has driven', () => {
   // hulls die past line 4 or 5 (Dec 22). What follows the threat grows with the line and nothing else bounds it, but in proportion:
   // measured Dec 29 (seeds 1 to 3), 3.2 to 3.4 units laid in the two stretches a point of threat at lines 1,000 to
   // 100,000, and live units at 0.42, 0.38, and 0.37 of the threat in 45 to 60 s at lines 250, 400, and 1,000.
-  it('every number finite, and what is laid and what is live in proportion to the threat, no more', { timeout: 180_000 }, () => {
+  // 24 s here in a whole run: the deploy's runner is up to five times slower, so ten times that.
+  it('every number finite, and what is laid and what is live in proportion to the threat, no more', { timeout: 300_000 }, () => {
     for (const line of [250, 1000, 1e6, 1e9, 1e15]) {
       const threat = endlessThreat(line);
       for (const n of [threat, threat * ENCOUNTER.alert.cap, alertWaveBudget(threat, 1), alertWaveBudget(threat, 1000), alertInterval(1000), endlessLineX(line)]) expect(Number.isFinite(n), `line ${line}`).toBe(true);

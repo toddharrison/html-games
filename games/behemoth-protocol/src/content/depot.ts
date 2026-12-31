@@ -147,4 +147,6 @@ export const DEPOT_TRACKS: Record<TrackId, readonly number[]> = {
   // One level. Nearly the plow's own price (120) again: rock stops being a wall. The Auto link stays
   // the dearest upgrade by more than double.
   breaker: [110],
+  // Harden's prices (provisional, SPEC §16 Q110).
+  rack: [40, 60, 90],
 };

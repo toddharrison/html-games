@@ -47,6 +47,8 @@ export const RUN_SAVE_KEY = `${SLUG}/${RUN_KEY}`;
  * chassis' own drive sets after the first (`BehemothSnapshot.drive`). 18: the playtest notes of
  * Dec 10, 2026: the Strider's and Skimmer's cupola, and a hunter bay's store four times the size.
  * 19: a hunter bay flies five drones (six in a hangar) and has no store of magazines (Dec 29, 2026).
+ * 20: a hunter bay flies two again (three in a hangar), and a drone bay takes the Drone rack (Dec 30,
+ * 2026; the rack's levels are a track in `mods`, which an older save simply lacks).
  * Older saves are migrated on load.
  * Fields added since without a new version are optional, so an older save loads without them: a
  * hunter bay's `magazines` (Dec 7, 2026, until version 19; missing = a full store), and the hull's deck bays
@@ -66,7 +68,7 @@ export const RUN_SAVE_KEY = `${SLUG}/${RUN_KEY}`;
  * A survivor's fit (`save/survivors.ts`) is brought forward by these same migrations, as a run that
  * holds nothing but its `behemoth` (`readBehemoth`): a new one must cope with such a run.
  */
-export const RUN_SAVE_VERSION = 19;
+export const RUN_SAVE_VERSION = 20;
 
 interface SaveFile {
   version: number;
@@ -96,7 +98,7 @@ export function parseRun(text: string): RunState | null {
 
 /** A run written at save version `v`, brought forward to this one; undefined for a version this build can't load. */
 function migrated(v: unknown, run: unknown): unknown {
-  const migrations = [fromV1, fromV2, fromV3, fromV4, fromV5, fromV6, fromV7, fromV8, fromV9, fromV10, fromV11, fromV12, fromV13, fromV14, fromV15, fromV16, fromV17, fromV18];
+  const migrations = [fromV1, fromV2, fromV3, fromV4, fromV5, fromV6, fromV7, fromV8, fromV9, fromV10, fromV11, fromV12, fromV13, fromV14, fromV15, fromV16, fromV17, fromV18, fromV19];
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > RUN_SAVE_VERSION) return undefined;
   return migrations.slice(v - 1).reduce((r, migrate) => migrate(r), run);
 }
@@ -356,31 +358,39 @@ export function fromV17(run: unknown): unknown {
   return { ...run, behemoth: { ...b, hardpoints: hps, trailer, ...deck } };
 }
 
-/** A hunter bay's drones before version 19: two, and three in a deck bay with a hangar under it. */
-const HUNTERS_BEFORE = 2;
-const HANGAR_HUNTERS_BEFORE = 3;
-
 /**
- * Version 18 predates the hunters' rework of Dec 29, 2026: a hunter bay flies five drones (six in a
- * hangar) and has no store. A saved bay keeps the share of its drones it had, to the nearest drone
- * (one that had any keeps one at least: 1 of 2 is 3 of 5), and its store is read and dropped.
+ * Version 18 predates the hunters' rework of Dec 29, 2026: a hunter bay has no store. Its store is read
+ * and dropped, and its drones arrive as saved: version 18 is the public build's save, and a hunter bay
+ * flies two again (three in a hangar) as it did then, so 1 of 2 stays 1 of 2. (This step brought a bay
+ * up to its share of five until Dec 30, 2026, when version 19's five went back to two; a version 19
+ * save comes down to the count in `fromV19`.)
  */
 export function fromV18(run: unknown): unknown {
   if (!isObject(run) || !isObject(run['behemoth'])) return run;
   const b = run['behemoth'];
-  const chassis = typeof b['chassis'] === 'string' ? CHASSIS[b['chassis'] as keyof typeof CHASSIS] : undefined;
-  const drones = moduleLoads(TRAILER_MODULES.hunterBay)!;
-  const share = (bay: unknown, hangar: number | undefined) => {
+  const unstored = (bay: unknown) => {
     if (!isObject(bay) || bay['module'] !== 'hunterBay') return bay;
     const { magazines: _, ...rest } = bay;
-    const loads = bay['loads'];
-    if (!isNum(loads)) return rest;
-    const [was, now] = hangar === undefined ? [HUNTERS_BEFORE, drones] : [HANGAR_HUNTERS_BEFORE, drones + hangar];
-    const kept = Math.min(now, Math.round((Math.max(0, loads) * now) / was));
-    return { ...rest, loads: loads > 0 ? Math.max(1, kept) : 0 };
+    return rest;
   };
-  const trailer = isObject(b['trailer']) && Array.isArray(b['trailer']['bays']) ? { ...b['trailer'], bays: b['trailer']['bays'].map((bay) => share(bay, undefined)) } : b['trailer'];
-  const deck = Array.isArray(b['deck']) ? { deck: b['deck'].map((bay, k) => share(bay, chassis?.deckBays?.[k]?.hangar?.extra)) } : {};
+  const trailer = isObject(b['trailer']) && Array.isArray(b['trailer']['bays']) ? { ...b['trailer'], bays: b['trailer']['bays'].map(unstored) } : b['trailer'];
+  const deck = Array.isArray(b['deck']) ? { deck: b['deck'].map(unstored) } : {};
+  return { ...run, behemoth: { ...b, trailer, ...deck } };
+}
+
+/**
+ * Version 19 predates the hunters' return to two of Dec 30, 2026: a saved hunter bay holding more drones
+ * than it flies now (two, a hangar's one more) comes down to that count. No save before this one has a
+ * Drone rack, so the count is the module's own.
+ */
+export function fromV19(run: unknown): unknown {
+  if (!isObject(run) || !isObject(run['behemoth'])) return run;
+  const b = run['behemoth'];
+  const chassis = typeof b['chassis'] === 'string' ? CHASSIS[b['chassis'] as keyof typeof CHASSIS] : undefined;
+  const drones = moduleLoads(TRAILER_MODULES.hunterBay)!;
+  const cap = (bay: unknown, hangar: number) => (isObject(bay) && bay['module'] === 'hunterBay' && isNum(bay['loads']) && bay['loads'] > drones + hangar ? { ...bay, loads: drones + hangar } : bay);
+  const trailer = isObject(b['trailer']) && Array.isArray(b['trailer']['bays']) ? { ...b['trailer'], bays: b['trailer']['bays'].map((bay) => cap(bay, 0)) } : b['trailer'];
+  const deck = Array.isArray(b['deck']) ? { deck: b['deck'].map((bay, k) => cap(bay, chassis?.deckBays?.[k]?.hangar?.extra ?? 0)) } : {};
   return { ...run, behemoth: { ...b, trailer, ...deck } };
 }
 

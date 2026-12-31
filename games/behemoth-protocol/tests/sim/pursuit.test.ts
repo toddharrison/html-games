@@ -490,7 +490,7 @@ describe('the mobile command post in a Pursuit (Dec 22)', () => {
       });
     }
     // The run save is untouched: nothing new is drawn or kept.
-    expect(RUN_SAVE_VERSION).toBe(19);
+    expect(RUN_SAVE_VERSION).toBe(20);
   });
 
   it('waits where the static post would stand, behind the same garrison, known from the start, and is parked when the frame reaches it', () => {

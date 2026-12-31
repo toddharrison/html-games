@@ -85,7 +85,7 @@ describe('the Carrier', () => {
 });
 
 describe('its deck bays', () => {
-  it('start with a repair, a sentinel, and a hunter bay, flying three, three, and six drones (one more than a trailer bay each)', () => {
+  it('start with a repair, a sentinel, and a hunter bay, flying three drones each (one more than a trailer bay each)', () => {
     const r = run();
     expect(r.behemoth.deck!.map((b) => b?.module)).toEqual(['droneBay', 'sentinelBay', 'hunterBay']);
 
@@ -108,7 +108,7 @@ describe('its deck bays', () => {
     e.y = hunters.behemoth.y + 40;
     e.hidden = false;
     steps(hunters, 1);
-    expect(deckDrones(hunters, 2)).toHaveLength(6);
+    expect(deckDrones(hunters, 2)).toHaveLength(3);
   });
 
   it('a deck module swapped at a depot for a missile pod: the pod fires from the bay', () => {
@@ -140,7 +140,7 @@ describe('its deck bays', () => {
       } else steps(w, Math.ceil(TRAILER_MINE.jettisonHold * 60) + 1, { jettison: true });
       expect(w.behemoth.trailer!.status).toBe(how);
       expect(w.drones.filter((d) => d.alive && d.bay === 0)).toHaveLength(0);
-      expect(w.behemoth.deck.map((b) => b?.loads)).toEqual([3, 3, 6]);
+      expect(w.behemoth.deck.map((b) => b?.loads)).toEqual([3, 3, 3]);
       w.projectiles.length = 0;
       devMissileSalvo(w, 1);
       steps(w, 30);
@@ -148,11 +148,11 @@ describe('its deck bays', () => {
     }
   });
 
-  it('a drone module flies one more in a Carrier deck bay than on its trailer: hunters 6 and 5, sentinels and repair drones 3 and 2', () => {
+  it('a drone module flies one more in a Carrier deck bay than on its trailer: hunters, sentinels, and repair drones 3 and 2', () => {
     expect(CHASSIS.carrier.deckBays!.map((d) => d.hangar)).toEqual([{ extra: 1 }, { extra: 1 }, { extra: 1 }]);
     const w = world(run([null, 'hunterBay', null], ['hunterBay']));
-    expect(w.behemoth.deck[1]!.loads).toBe(6);
-    expect(w.behemoth.trailer!.bays[0]!.loads).toBe(5);
+    expect(w.behemoth.deck[1]!.loads).toBe(3);
+    expect(w.behemoth.trailer!.bays[0]!.loads).toBe(2);
     for (const id of ['sentinelBay', 'droneBay'] as const) {
       const o = world(run([null, id, null], [id]));
       expect([o.behemoth.deck[1]!.loads, o.behemoth.trailer!.bays[0]!.loads], id).toEqual([3, 2]);

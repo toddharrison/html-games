@@ -19,7 +19,10 @@ export function modScale(u: Upgrades, part: string, track: TrackId): number {
   return 1 + modLevel(u, part, track) * TRACKS[track].per;
 }
 
-/** Tons the upgrades add: each grade over Gen 1 (the armor's too: Gen 1, of a kind or not, adds none), and every mod level. */
+/**
+ * Tons the upgrades add: each grade over Gen 1 (the armor's too: Gen 1, of a kind or not, adds none), and
+ * every mod level but the Drone rack's, which weighs with its bay (`fitModule`, sim/behemoth.ts).
+ */
 export function upgradeMass(u: Upgrades): number {
   let mass = u.armorFit ? ARMOR_GRADES[u.armorFit.gen].mass : 0;
   for (const c of CORE_COMPONENTS) {
@@ -27,18 +30,20 @@ export function upgradeMass(u: Upgrades): number {
     if (gen) mass += GRADES[c][gen].mass;
   }
   for (const tracks of Object.values(u.mods)) {
-    for (const [track, level] of Object.entries(tracks)) mass += (level ?? 0) * TRACKS[track as TrackId].mass;
+    for (const [track, level] of Object.entries(tracks)) if (track !== 'rack') mass += (level ?? 0) * TRACKS[track as TrackId].mass;
   }
   return mass;
 }
 
 /**
  * The chassis with its upgrades applied. With none, the chassis itself (the armor's kind changes no
- * figure of it, so a Gen 1 armor of a kind is none). The treads' grade, Harden, and Load go on every
+ * figure of it, so a Gen 1 armor of a kind is none, and a Drone rack is its bay's). The treads' grade, Harden, and Load go on every
  * one of the chassis' own drive sets (as the grade does on add-on sets).
  */
 export function fitChassis(base: ChassisDef, u: Upgrades): ChassisDef {
-  if (Object.keys(u.grades).length === 0 && Object.keys(u.mods).length === 0 && (u.armorFit?.gen ?? 1) === 1) return base;
+  // The Drone rack is its bays' (`fitModule`): a hull whose only mods are racks is the chassis as it comes.
+  const hullMods = Object.values(u.mods).some((tracks) => Object.keys(tracks).some((t) => t !== 'rack'));
+  if (Object.keys(u.grades).length === 0 && !hullMods && (u.armorFit?.gen ?? 1) === 1) return base;
   const grade = (c: CoreComponent) => {
     const gen = u.grades[c];
     return gen ? GRADES[c][gen] : null;

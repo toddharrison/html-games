@@ -111,16 +111,17 @@ export const ARMOR_GRADES: Record<Gen, ArmorGradeDef> = {
 };
 
 /** Mod tracks. */
-export type TrackId = 'harden' | 'traverse' | 'plate' | 'capacitor' | 'load' | 'channel' | 'breaker';
+export type TrackId = 'harden' | 'traverse' | 'plate' | 'capacitor' | 'load' | 'channel' | 'breaker' | 'rack';
 
 /**
  * The kinds of part a mod can go on: the reactor, a tread set (the chassis' own, or an add-on set
  * like the outboard pods), fire control, any other core component, a turret ring's main slot (the
  * ring itself), any other slot on a ring (a coax or a twin turret's second gun: no traverse of its
- * own), a hull mount that turns on its own, an armor zone, and the ram plow. Trailer pods and the
- * other add-ons' own parts (panels, the trailer frame) take none (yet).
+ * own), a hull mount that turns on its own, an armor zone, the ram plow, and a drone bay of any kind (on
+ * the trailer or in a deck bay). The other modules and the other add-ons' own parts (panels, the
+ * trailer frame) take none (yet).
  */
-export type PartKind = 'reactor' | 'treads' | 'fireControl' | 'core' | 'ring' | 'coax' | 'mount' | 'armor' | 'plow';
+export type PartKind = 'reactor' | 'treads' | 'fireControl' | 'core' | 'ring' | 'coax' | 'mount' | 'armor' | 'plow' | 'droneBay';
 
 export interface TrackDef {
   name: string;
@@ -128,7 +129,7 @@ export interface TrackDef {
   on: readonly PartKind[];
   /** What one level does, for the depot. */
   blurb: string;
-  /** Added to the stat's multiplier per level (+20% = 0.2); for `channel`, channels added per level; unused by `breaker` (it's on or off). */
+  /** Added to the stat's multiplier per level (+20% = 0.2); for `channel`, channels added per level; for `rack`, drones; unused by `breaker` (it's on or off). */
   per: number;
   /** Fire keys added per level (the Auto link's one, after the fire control's grade's). */
   keys?: number;
@@ -156,6 +157,10 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   // only while the blade holds, and each rock tile wears it (`OBSTACLE_CLASSES.rock`). Since Dec 22,
   // 2026 the blade also takes a building's whole ram, a fifth cheaper (`RAM.breaker`).
   breaker: { name: 'Breaker', on: ['plow'], blurb: 'crushes rock, shrugs off buildings', per: 1, mass: 6, max: 1 },
+  // One drone more a level, the drone with it (the user, Dec 30, 2026: "upgrading the bay should
+  // increase drone numbers", "+1 three steps"). The only track a drone bay takes. Its levels and its
+  // tons go with the bay (`fitModule`): weighed with it, sold or lost with it.
+  rack: { name: 'Drone rack', on: ['droneBay'], blurb: '+1 drone', per: 1, mass: 3, max: 3 },
 };
 
 /** Levels a track goes up to: its own cap, or `fallback` (`DEPOT.maxModLevel`). */

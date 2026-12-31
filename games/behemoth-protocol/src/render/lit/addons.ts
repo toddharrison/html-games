@@ -1,4 +1,5 @@
 import { ADDONS, type TrailerAddon } from '../../content/addons';
+import { isDroneBay, type ModuleDef } from '../../content/trailer';
 import { BH, DRONE, TR, trailerArt } from '../oldPictures/placeholder';
 import { floatInside, floatOf, KIT, SCREW_KEY, SCREW_MOUTH, screwInside, strapAt } from '../hulls/amphib';
 import { DN } from '../hulls/dreadnought';
@@ -15,8 +16,8 @@ import type { Entry, LitFamily } from './family';
  * side: the plow, hitch, blowout panels shut and blown, radome, and sponson housing, standing as on
  * the Class II's deck; the amphibious kit's floats (one a pod width) and screw beside the pods; the
  * trailer in every size (its bed with each bay sunk into it, its treads, the tow bar, every module
- * whole, spent, and wrecked, the burnt-out bed); and the drones in the air, with
- * open air under all of them. One gunmetal (`steelMid`) for the steel; the radome's pale shell,
+ * whole, spent, and wrecked, a drone bay with a pad for each drone it flies, the burnt-out bed); and
+ * the drones in the air, with open air under all of them. One gunmetal (`steelMid`) for the steel; the radome's pale shell,
  * lamps, warheads, a missile's white, hazard stripes, soot, and embers keep their colours.
  */
 
@@ -193,19 +194,58 @@ function housing(p: LitPainter): void {
 
 const module = (draw: (p: LitPainter) => void) => paint(TR.module.w, TR.module.h, draw);
 
-/** A drone bay's launch deck, sunk in its housing, with a drone parked on each pad, its light the kind's. */
-function droneDeck(light: string, extra?: (p: LitPainter) => void): LitPicture {
+/**
+ * A drone bay's pads, one for every drone it flies (the user, Dec 30, 2026: "redraw the hunter bay
+ * picture to show its drone count", and the repair and sentinel bays "the same way"): top-left corners
+ * on its launch deck (the module's 11 by 12, the deck inside its housing's two-pixel lip). Two: a big
+ * pad 3 by 3 one behind the other, the look every bay had before Dec 29, 2026. From three on, pads 3 by
+ * 2 in three rows, one down the middle, two abreast, or two abreast with one between, as many as fit
+ * evenly: a hangar's bay with a full Drone rack flies six.
+ */
+const PADS: Readonly<Record<number, readonly (readonly [number, number])[]>> = {
+  2: [[4, 3], [4, 6]],
+  3: [[4, 2], [4, 5], [4, 8]],
+  4: [[2, 3], [6, 3], [2, 7], [6, 7]],
+  5: [[2, 2], [6, 2], [4, 5], [2, 8], [6, 8]],
+  6: [[2, 2], [6, 2], [2, 5], [6, 5], [2, 8], [6, 8]],
+};
+const PAD_COUNTS = Object.keys(PADS).map(Number);
+
+/** A pad's size: big while there are two, smaller for more. */
+const padH = (n: number) => (n === 2 ? 3 : 2);
+
+/** Where the parked drones' lights are on a drone bay's picture of `n` pads: each pad's middle across, its middle row (a big pad's) or top row. */
+export function padLights(n: number): [number, number][] {
+  return PADS[n]!.map(([x, y]) => [x + 1, y + padH(n) - 2]);
+}
+
+/**
+ * A module's texture key: `tr_<id>`, and for a drone bay as fitted, `tr_<id>_<drones>`, its picture with
+ * a pad for each drone it flies (2 to 6; a count outside that draws as the nearest).
+ */
+export function moduleKey(def: ModuleDef): string {
+  return isDroneBay(def) ? `tr_${def.id}_${Math.min(6, Math.max(2, def.drones))}` : `tr_${def.id}`;
+}
+
+/**
+ * A drone bay's launch deck of `n` pads, sunk in its housing, and a drone parked on each pad, its light
+ * the kind's (it shows a whole bay: lost drones and the ones out flying are not taken off it).
+ */
+function droneDeck(n: number, light: string, extra?: (p: LitPainter, lights: [number, number][]) => void): LitPicture {
   return module((p) => {
     const { w: mw, h: mh } = p;
     const deck = T.module - S.well;
+    const ph = padH(n);
+    const lights = padLights(n);
     housing(p);
     p.rect(2, 2, mw - 4, mh - 4, PAL.steelDark, deck);
-    for (const cy of [3, mh - 6]) {
-      p.markRect(3, cy + 1, mw - 6, 1, STEEL);
-      p.rect(Math.floor(mw / 2) - 1, cy, 3, 3, STEEL, deck + T.load);
-      p.px(Math.floor(mw / 2), cy + 1, light, deck + T.load + 0.2);
-    }
-    extra?.(p);
+    // A pad down the middle has a stripe across the deck through it (two abreast have none: it would join them).
+    for (const [x, ly] of lights) if (x === Math.floor(mw / 2)) p.markRect(3, ly, mw - 6, 1, STEEL);
+    PADS[n]!.forEach(([x, y], i) => {
+      p.rect(x, y, 3, ph, STEEL, deck + T.load);
+      p.px(lights[i]![0], lights[i]![1], light, deck + T.load + 0.2);
+    });
+    extra?.(p, lights);
     round(p);
   });
 }
@@ -309,38 +349,30 @@ const MODULES: [id: string, draw: () => LitPicture, seed: number, holes: number]
     53,
     0.15,
   ],
-  ['droneBay', () => droneDeck(PAL.glow), 55, 0.15],
-  // A tracking dish between the pads.
+  ['bfrCradle', () => cradle(true), 62, 0.2],
+];
+
+/**
+ * The drone bays, each drawn once for every count of drones it can fly (`PADS`), under `moduleKey`'s
+ * names: the same deck, the kind told by its drones' light (repair cyan, sentinel amber, hunter red) and
+ * its kit. The sentinels' tracking dish stands between the pads where it covers no drone (with three or
+ * five, a drone is parked where it stands, so there is none). No rack of rounds on the hunters': they
+ * carry none (Dec 29, 2026).
+ */
+const DRONE_BAYS: [id: 'droneBay' | 'sentinelBay' | 'hunterBay', light: string, kit: ((p: LitPainter, lights: [number, number][]) => void) | undefined, seed: number][] = [
+  ['droneBay', PAL.glow, undefined, 55],
   [
     'sentinelBay',
-    () =>
-      droneDeck(PAL.amber, (p) => {
-        const cy = Math.floor(p.h / 2) - 1;
-        p.rect(Math.floor(p.w / 2) - 1, cy, 3, 2, STEEL, T.module - S.well + T.load);
-        p.mark(Math.floor(p.w / 2), cy, PAL.amberHot);
-      }),
+    PAL.amber,
+    (p, lights) => {
+      const [x, y] = [Math.floor(p.w / 2) - 1, Math.floor(p.h / 2) - 1];
+      if (lights.some(([lx, ly]) => lx >= x && lx < x + 3 && ly >= y && ly < y + 2)) return;
+      p.rect(x, y, 3, 2, STEEL, T.module - S.well + T.load);
+      p.mark(x + 1, y, PAL.amberHot);
+    },
     58,
-    0.15,
   ],
-  // Five pads, two, one, and two, a hunter parked on each with its light red: one for every drone the
-  // bay flies (a hangar's sixth waits under the deck). No rack of rounds: they carry none (Dec 29, 2026).
-  [
-    'hunterBay',
-    () =>
-      module((p) => {
-        const deck = T.module - S.well;
-        housing(p);
-        p.rect(2, 2, p.w - 4, p.h - 4, PAL.steelDark, deck);
-        for (const [x, y] of [[2, 2], [6, 2], [4, 5], [2, 8], [6, 8]] as const) {
-          p.rect(x, y, 3, 2, STEEL, deck + T.load);
-          p.px(x + 1, y, PAL.bad, deck + T.load + 0.2);
-        }
-        round(p);
-      }),
-    59,
-    0.15,
-  ],
-  ['bfrCradle', () => cradle(true), 62, 0.2],
+  ['hunterBay', PAL.bad, undefined, 59],
 ];
 
 function trailerParts(): Entry[] {
@@ -372,6 +404,12 @@ function trailerParts(): Entry[] {
   for (const [id, draw, seed, holes] of MODULES) {
     const m = draw();
     out.push([`tr_${id}`, m], [`tr_${id}_stub`, stub(m, seed, Infinity, holes)]);
+  }
+  for (const [id, light, kit, seed] of DRONE_BAYS) {
+    for (const n of PAD_COUNTS) {
+      const m = droneDeck(n, light, kit);
+      out.push([`tr_${id}_${n}`, m], [`tr_${id}_${n}_stub`, stub(m, seed, Infinity, 0.15)]);
+    }
   }
   out.push(['tr_bfrCradle_empty', cradle(false)]);
   // A jettisoned trailer's warning light: a lamp on the bed (its view rides it there).

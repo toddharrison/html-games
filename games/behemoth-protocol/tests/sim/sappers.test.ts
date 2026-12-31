@@ -347,7 +347,7 @@ describe('sappers: aboard', () => {
     expect(w.drones.every((d) => d.targetId === squad.id)).toBe(true);
     devSappers(w, 'aboard', 'reactor');
     const e = last(w);
-    // Held whole while they turn on it: five hunters (Dec 29, 2026) can finish a team in the two steps.
+    // Held whole while they turn on it: a racked bay's hunters (five a bay from Dec 29 to Dec 30, 2026) can finish a team in the two steps.
     const whole = e.hp;
     e.hp = 1e6;
     steps(w, 2, BRAKE);

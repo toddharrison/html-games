@@ -1316,6 +1316,8 @@ export class DepotScene extends Phaser.Scene {
       y += 4;
       y = this.actionButton(x, y, w, `Repair ${def.short.toLowerCase()}`, { kind: 'repair', component: id });
       if (ammoMissing(s, id) !== null) y = this.rearmButtons(x, y, w, id, isDroneBay(def) ? 'Replace drones' : 'Rearm');
+      // A drone bay's Drone rack; it goes with the module.
+      y = this.modRow(x, y, w, id);
       y = this.actionButton(x, y, w, `Take out ${def.short.toLowerCase()}`, { kind: 'removeModule', bay: id });
     } else {
       y = this.para(x, y, 'Empty. A module for sale goes in here.', PAL.hudDim, 5);

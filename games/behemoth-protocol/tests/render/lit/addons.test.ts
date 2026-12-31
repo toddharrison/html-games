@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { ADDONS, type TrailerAddon } from '../../../src/content/addons';
 import { LIGHT } from '../../../src/content/tuning';
 import type { LitPicture } from '../../../src/render/lit';
-import { FAMILY } from '../../../src/render/lit/addons';
+import { FAMILY, moduleKey, padLights } from '../../../src/render/lit/addons';
+import { PAL } from '../../../src/render/palette';
+import { newRun, restoreBehemoth } from '../../../src/sim/run';
 import { matches } from '../../../src/render/lit/family';
 import { HEIGHTS } from '../../../src/render/lit/heights';
 import { TR, trailerArt } from '../../../src/render/oldPictures/placeholder';
@@ -32,18 +34,29 @@ const T = HEIGHTS.trailer;
 const D = HEIGHTS.drone;
 const TRAILERS = Object.values(ADDONS).filter((a): a is TrailerAddon => a.kind === 'trailer');
 const CHARRED = new Set(['#0c0a09', '#1d1916', '#2b2521', '#3d342e', '#d8662a']);
+const DRONE_BAYS = ['droneBay', 'sentinelBay', 'hunterBay'] as const;
+const COUNTS = [2, 3, 4, 5, 6];
+/** Each drone bay's drones' light: a parked drone is a pixel of it. */
+const LIGHT_OF = { droneBay: PAL.glow, sentinelBay: PAL.amber, hunterBay: PAL.bad } as const;
+const lights = (p: LitPicture, id: keyof typeof LIGHT_OF) => hexOf(p).colors.get(LIGHT_OF[id]) ?? 0;
 
 describe('the add-ons, the trailer, and the drones as lit pictures', () => {
   it('draw every picture of their own, frame by frame: the pending list is empty, and the drones’ painted shadow is left', () => {
     expect(FAMILY.pending).toEqual([]);
-    expect(OWN.size).toBe(59);
+    // Each drone bay whole and wrecked at every count of drones from two to six.
+    expect(OWN.size).toBe(53 + 3 * 5 * 2);
     expect([...OWN.keys()].filter((n) => !PATTERNS.some((pattern) => matches(pattern, n.split('#')[0]!)))).toEqual([]);
     expect(Object.keys(FAMILY.exempt)).toEqual(['drone_shadow']);
     expect(OWN.has('drone_shadow')).toBe(false);
   });
 
   it('char a wreck and set it lower than the whole part: every pixel burnt metal or an ember', () => {
-    const wrecks = ['bh_plow', 'bh_radome', ...['missilePod', 'missileErector', 'ammoBunker', 'auxGenerator', 'droneBay', 'sentinelBay', 'hunterBay', 'bfrCradle'].map((id) => `tr_${id}`)];
+    const wrecks = [
+      'bh_plow',
+      'bh_radome',
+      ...['missilePod', 'missileErector', 'ammoBunker', 'auxGenerator', 'bfrCradle'].map((id) => `tr_${id}`),
+      ...DRONE_BAYS.flatMap((id) => COUNTS.map((n) => `tr_${id}_${n}`)),
+    ];
     for (const key of wrecks) {
       const [part, stub] = [pic(key), pic(`${key}_stub`)];
       expect([...hexOf(stub).colors.keys()].filter((c) => !CHARRED.has(c)), key).toEqual([]);
@@ -93,7 +106,7 @@ describe('the add-ons, the trailer, and the drones as lit pictures', () => {
       expect(top(pic(`${art.body}_stub`)), def.id).toBeLessThan(T.bed - T.track + T.coupling);
     }
     // A module stands on nothing (its view rides it on its bay's floor), proud of the bed when it does.
-    for (const id of ['missilePod', 'missileErector', 'ammoBunker', 'auxGenerator', 'droneBay', 'sentinelBay', 'hunterBay', 'bfrCradle', 'bfrCradle_empty']) {
+    for (const id of ['missilePod', 'missileErector', 'ammoBunker', 'auxGenerator', ...DRONE_BAYS.flatMap((d) => COUNTS.map((n) => `${d}_${n}`)), 'bfrCradle', 'bfrCradle_empty']) {
       expect(T.bay + top(pic(`tr_${id}`)), id).toBeGreaterThan(T.bed);
       expect(top(pic(`tr_${id}`)), id).toBeLessThan(T.bed);
     }
@@ -138,5 +151,34 @@ describe('the add-ons, the trailer, and the drones as lit pictures', () => {
       for (const c of ['#c9d6e0', '#4c5d6c', '#ffffff']) expect(hexOf(p).colors.has(c), `${name} ${c}`).toBe(false);
       if (!name.startsWith('bh_radome')) expect(hexOf(p).colors.has('#8fa4b6'), name).toBe(false);
     }
+  });
+
+  it('draw a drone bay with a pad and a parked drone for each drone it flies, as fitted: 2, 3, 5 on a trailer, 3, 5, 6 in a Carrier hangar, by rack level', () => {
+    for (const id of DRONE_BAYS) {
+      for (const n of COUNTS) {
+        const p = pic(`tr_${id}_${n}`);
+        expect(lights(p, id), `${id} ${n}`).toBe(n);
+        // Each drone stands on its pad, every pad apart from every other.
+        for (const [x, y] of padLights(n)) expect(p.height[y * p.w + x]!, `${id} ${n} at ${x},${y}`).toBeGreaterThan(T.module - B.well);
+      }
+      // Two: the two big pads every bay had before Dec 29, 2026, one behind the other.
+      expect(padLights(2)).toEqual([
+        [5, 4],
+        [5, 7],
+      ]);
+      const trailer = (level: number) => restoreBehemoth(newRun(1, 'class2', ['trailer'], {}, [id], { grades: {}, mods: level ? { bay0: { rack: level } } : {} }).behemoth, 0, 0).trailer!.bays[0]!;
+      const deck = (level: number) =>
+        restoreBehemoth(newRun(1, 'carrier', [], {}, [], { grades: {}, mods: level ? { deck0: { rack: level } } : {} }, undefined, undefined, undefined, [id, null, null]).behemoth, 0, 0).deck[0]!;
+      const shown = (bay: { def: Parameters<typeof moduleKey>[0] }) => lights(pic(moduleKey(bay.def)), id);
+      expect([0, 1, 3].map((level) => shown(trailer(level))), id).toEqual([2, 3, 5]);
+      expect([0, 2, 3].map((level) => shown(deck(level))), id).toEqual([3, 5, 6]);
+    }
+    // The other modules keep their one picture.
+    expect(moduleKey(restoreBehemoth(newRun(1, 'class2', ['trailer'], {}, ['missilePod']).behemoth, 0, 0).trailer!.bays[0]!.def)).toBe('tr_missilePod');
+  });
+
+  it('stand the sentinels’ tracking dish between the pads where it covers no drone: with two, four, and six', () => {
+    const dish = (n: number) => hexOf(pic(`tr_sentinelBay_${n}`)).colors.has(PAL.amberHot);
+    expect(COUNTS.filter(dish)).toEqual([2, 4, 6]);
   });
 });

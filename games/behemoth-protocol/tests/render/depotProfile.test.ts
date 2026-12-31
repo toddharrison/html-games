@@ -4,6 +4,10 @@ import { ADDONS } from '../../src/content/addons';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { drawProfile, onHull, PROFILE_BOX, PROFILE_ORIGIN, type ProfileFrame } from '../../src/render/depotProfile';
 import { Mask, type Box } from '../../src/render/depotProfile/raster';
+import { drawModule } from '../../src/render/depotProfile/kit';
+import { Pen, TONES } from '../../src/render/depotProfile/style';
+import { hex, PAL } from '../../src/render/palette';
+import { isDroneBay, TRAILER_MODULES, type ModuleDef } from '../../src/content/trailer';
 import { ARMOR_KINDS, type ArmorKind } from '../../src/content/upgrades';
 import { hullArt } from '../../src/render/hulls';
 import { CHAR_W, LINE_H } from '../../src/render/text/textLayout';
@@ -198,5 +202,50 @@ describe("the armor's kind in the profile", () => {
     const base = state('seed=5&depot=2&wear=armor:0');
     const plain = pixels(base);
     for (const kind of ARMOR_KINDS) expect(differ(plain, pixels(fitted(base, kind))), kind).toEqual([]);
+  });
+});
+
+describe("a drone bay's drones, as many as it flies", () => {
+  /** The rectangles drawn, each with its color. */
+  function rects(def: ModuleDef, box: Box, held: number): { x: number; y: number; w: number; h: number; color: number }[] {
+    const out: { x: number; y: number; w: number; h: number; color: number }[] = [];
+    let color = 0;
+    const g = new Proxy(
+      {},
+      {
+        get: (_, name) =>
+          (...args: number[]) => {
+            if (name === 'fillStyle') color = args[0]!;
+            if (name === 'fillRect') out.push({ x: args[0]!, y: args[1]!, w: args[2]!, h: args[3]!, color });
+            return g;
+          },
+      },
+    );
+    drawModule(new Pen(g as never, 0, 0), def, box, 'ok', 1, held, 0);
+    return out;
+  }
+  const LIGHT = { droneBay: PAL.glow, sentinelBay: PAL.amber, hunterBay: PAL.enemy } as const;
+  /** Drones parked (a pixel of the kind's light on a drone row) and dim pads (a lost drone's), in a bay drawn in `box`. */
+  function shown(id: keyof typeof LIGHT, count: number, held: number, box: Box) {
+    const base = TRAILER_MODULES[id];
+    if (!isDroneBay(base)) throw new Error('a drone bay');
+    const r = rects({ ...base, drones: count }, box, held);
+    const rows = new Set([box.y + 6, box.y + 10]);
+    return {
+      parked: r.filter((q) => q.color === hex(LIGHT[id]) && q.w === 1 && q.h === 1 && rows.has(q.y)).length,
+      lost: r.filter((q) => q.color === hex(TONES.ok.mid) && q.h === 1 && (q.w === 4 || q.w === 7) && rows.has(q.y)).length,
+    };
+  }
+
+  it('2, 3, 5, and 6 in a trailer bay and a Carrier deck bay (and the Strider’s), for every kind; a lost one is a dim pad', () => {
+    const boxes = { trailer: { x: 0, y: 0, w: 20, h: 20 }, carrier: { x: 0, y: 0, w: 18, h: 18 }, strider: { x: 0, y: 0, w: 16, h: 16 } };
+    for (const id of ['droneBay', 'sentinelBay', 'hunterBay'] as const) {
+      for (const [where, box] of Object.entries(boxes)) {
+        for (const n of [2, 3, 5, 6]) {
+          expect(shown(id, n, n, box), `${id} ${where} ${n}`).toEqual({ parked: n, lost: 0 });
+          expect(shown(id, n, n - 1, box), `${id} ${where} ${n} short one`).toEqual({ parked: n - 1, lost: 1 });
+        }
+      }
+    }
   });
 });

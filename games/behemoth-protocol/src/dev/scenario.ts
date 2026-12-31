@@ -7,7 +7,7 @@ import { TRAILER_MODULES } from '../content/trailer';
 import { TRACKS, trackMax, ARMOR_PARTS, type TrackId } from '../content/upgrades';
 import { SHELL_TYPES, shellsOf, WEAPONS, type Binding, type WeaponId } from '../content/weapons';
 import { loadoutFrom, WEAR_PARTS } from '../config';
-import { allowedBindings } from '../sim/behemoth';
+import { allowedBindings, bayId, deckId } from '../sim/behemoth';
 import { bindingOf, channelsOf, fits, loadOf, slotsOf, tracksOf, trailerDef } from '../sim/depot';
 import { practiceBehemoth, type PracticeLoadout } from '../sim/practice';
 import { CORE_COMPONENTS } from '../sim/upgrades';
@@ -151,10 +151,11 @@ export interface PartRow {
   tracks: { id: TrackId; name: string; level: number; max: number }[];
 }
 
-/** Every part of the scenario's Behemoth that takes a mod, with its tracks and levels. */
+/** Every part of the scenario's Behemoth that takes a mod, with its tracks and levels (a drone bay, on the trailer or the deck, last). */
 export function partRows(p: URLSearchParams): PartRow[] {
   const b = practiceBehemoth(loadoutOf(p));
-  const ids = [...CORE_COMPONENTS, ...ARMOR_PARTS, ...slotsOf(b).map((s) => s.id), ...b.addons.map((a) => a.id)];
+  const bays = [...(b.trailer?.bays.map((_, i) => bayId(i)) ?? []), ...(b.deck?.map((_, k) => deckId(k)) ?? [])];
+  const ids = [...CORE_COMPONENTS, ...ARMOR_PARTS, ...slotsOf(b).map((s) => s.id), ...b.addons.map((a) => a.id), ...bays];
   return [...new Set(ids)].flatMap((id) => {
     const tracks = tracksOf(b, id);
     if (tracks.length === 0) return [];

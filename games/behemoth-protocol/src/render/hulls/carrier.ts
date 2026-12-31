@@ -15,6 +15,7 @@ import { Mask } from '../depotProfile/raster';
 import { DIAG, levelOf } from '../depotProfile/style';
 import type { Pose } from '../interp';
 import { lightPilot } from '../light/lightSwitch';
+import { moduleKey } from '../lit/addons';
 import { behemoth as LIT } from '../lit/heights/behemoth';
 import { carrier as LIT_CV } from '../lit/heights/carrier';
 import { BH, TR } from '../oldPictures/placeholder';
@@ -103,7 +104,7 @@ class CarrierView implements HullView {
     const half = TR.module.h / 2;
     this.bays = (b.chassis.deckBays ?? []).map((def, i) => {
       const bay = b.deck[i];
-      const module = scene.add.image(def.at.x, def.at.y, bay ? `tr_${bay.def.id}` : 'tr_empty');
+      const module = scene.add.image(def.at.x, def.at.y, bay ? moduleKey(bay.def) : 'tr_empty');
       const left = scene.add.image(def.at.x, def.at.y - half, 'cv_hatch').setOrigin(0.5, 0);
       const right = scene.add.image(def.at.x, def.at.y + half, 'cv_hatch').setOrigin(0.5, 1).setFlipY(true);
       return { module, doors: [left, right], open: 0 };
@@ -227,7 +228,7 @@ class CarrierView implements HullView {
     this.bays.forEach((v, i) => {
       const bay = b.deck[i] ?? null;
       const at = b.chassis.deckBays![i]!.at;
-      const key = bay ? `tr_${bay.def.id}` : 'tr_empty';
+      const key = bay ? moduleKey(bay.def) : 'tr_empty';
       const wrecked = bay !== null && bay.integrity.hp <= 0;
       const spent = bay?.def.kind === 'pod' && b.hardpoints.find((h) => h.slot.id === deckId(i))?.ammo === 0 && this.scene.textures.exists(`${key}_empty`);
       retexture(v.module, wrecked ? `${key}_stub` : spent ? `${key}_empty` : key);

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { BehemothState, TrailerState } from '../../sim/behemoth';
 import type { Mine } from '../../sim/entities';
 import { pose, type Interp, type Pose } from '../interp';
+import { moduleKey } from '../lit/addons';
 import { trailer as LIT } from '../lit/heights/addons';
 import { lightPilot } from '../light/lightSwitch';
 import { BH, TR, trailerArt } from '../oldPictures/placeholder';
@@ -46,7 +47,7 @@ export class TrailerView {
     this.bar = scene.add.image(t.def.length / 2 + TR.bar.w / 2 - 1, 0, 'tr_bar');
     this.modules = t.bays.map((bay, i) => {
       const at = t.def.bays[i]!;
-      return scene.add.image(at.x, at.y, bay ? `tr_${bay.def.id}` : 'tr_empty');
+      return scene.add.image(at.x, at.y, bay ? moduleKey(bay.def) : 'tr_empty');
     });
     this.light = scene.add.image(-t.def.length / 2 + 3, 0, 'tr_light').setVisible(false);
     // To the light, a module stands in its bay, on the bay's floor, and the warning light on the bed.
@@ -114,7 +115,7 @@ export class TrailerView {
     t.bays.forEach((bay, i) => {
       const img = this.modules[i];
       if (!img || !bay) return;
-      const key = `tr_${bay.def.id}`;
+      const key = moduleKey(bay.def);
       // A pod drawn with its rounds (the BFR cradle) has an `_empty` look once they're all gone.
       const spent = bay.def.kind === 'pod' && b.hardpoints.find((h) => h.slot.id === `bay${i}`)?.ammo === 0 && this.scene.textures.exists(`${key}_empty`);
       const want = bay.integrity.hp > 0 || this.mineId !== null ? (spent ? `${key}_empty` : key) : `${key}_stub`;

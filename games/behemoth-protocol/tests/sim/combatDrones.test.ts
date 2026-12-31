@@ -333,11 +333,11 @@ describe('hunters', () => {
     expect(w.drones.every((d) => d.targetId === c.id && d.task === 'hunt')).toBe(true);
   });
 
-  it('five to a bay, with no ammunition: they stay out and keep firing well past the 12 bursts a magazine held, and come home only when there is nothing to hunt', () => {
-    expect(H.drones).toBe(5);
+  it('two to a bay, with no ammunition: they stay out and keep firing well past the 12 bursts a magazine held, and come home only when there is nothing to hunt', () => {
+    expect(H.drones).toBe(2);
     for (const field of ['magazines', 'bursts', 'rearm']) expect(H).not.toHaveProperty(field);
     const w = world(['hunterBay']);
-    expect(bay(w).loads).toBe(5);
+    expect(bay(w).loads).toBe(2);
     const e = unit(w, 'heavyTank', 120);
     e.hp = 1e6;
     let fired = 0;
@@ -351,18 +351,18 @@ describe('hunters', () => {
       w.events.length = 0;
       if (i > 60 * 2) fewest = Math.min(fewest, w.drones.filter((d) => d.task === 'hunt').length);
     }
-    // All five out the whole time after the first seconds, never one home; each firing every half second.
-    expect(fewest).toBe(5);
-    expect(fired / 5).toBeGreaterThan(12 * 2.5);
-    // Its prey gone and nothing else in reach: home, all five, and docked.
+    // Both out the whole time after the first seconds, never one home; each firing every half second.
+    expect(fewest).toBe(2);
+    expect(fired / 2).toBeGreaterThan(12 * 2.5);
+    // Its prey gone and nothing else in reach: home, both, and docked.
     e.alive = false;
     steps(w, 60 * 4);
     expect(w.drones).toHaveLength(0);
-    expect(bay(w).loads).toBe(5);
+    expect(bay(w).loads).toBe(2);
     // Prey again: out again.
     unit(w, 'infantry', 100);
     steps(w, 2);
-    expect(w.drones).toHaveLength(5);
+    expect(w.drones).toHaveLength(2);
   });
 
   it('no key sends them home: with the fire keys held they stay on their prey', () => {

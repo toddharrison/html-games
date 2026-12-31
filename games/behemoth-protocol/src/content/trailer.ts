@@ -233,9 +233,11 @@ export const TRAILER_MODULES: Record<ModuleId, ModuleDef> = {
     blurb: 'Gun drones that go and worry the nearest enemy.',
     mass: 25,
     hp: 35,
-    // 2 with a store of magazines until Dec 29, 2026 (the user: "make the default count 5 (+1 for
-    // carrier) and remove the requirement they have for ammo").
-    drones: 5,
+    // Two, as every bay flies. Five from Dec 29, 2026 (the user: "make the default count 5 (+1 for
+    // carrier) and remove the requirement they have for ammo"), back to two on Dec 30 (the user: "change
+    // hunder bays back to 2 by default"), the Drone rack being how a bay flies more. Until Dec 29 they had
+    // a store of magazines; that didn't come back.
+    drones: 2,
     power: 1,
     droneHp: 10,
     speed: 130,

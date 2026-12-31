@@ -8,7 +8,7 @@ import { TRAILER_MODULES, type ModuleId } from '../content/trailer';
 import { ARMOR_KINDS, ARMOR_PARTS, GRADES, trackMax, TRACKS, type Gen, type TrackId, type Upgrades } from '../content/upgrades';
 import { firstGen, gensOf } from '../content/weaponGens';
 import { BINDINGS, SHELL_TYPES, shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
-import { allowedBindings, bayIndex, createBehemoth, deckIndex, defaultBindingFor, type BehemothState } from './behemoth';
+import { allowedBindings, bayId, bayIndex, createBehemoth, deckId, deckIndex, defaultBindingFor, type BehemothState } from './behemoth';
 import { channelsOf, fits, fullAmmo, lendWeapon, slotsOf, tracksOf } from './depot';
 import { advanceTrial } from './trials';
 import { newRun, snapshotBehemoth, type BehemothSnapshot, type RunState } from './run';
@@ -65,12 +65,14 @@ function resolve(l: PracticeLoadout) {
 /**
  * A track its part doesn't take on this hull (`tracksOf`, as the depot sells them: Traverse on the
  * reactor, Plate on a mount) is dropped, so it neither weighs nor is carried. A part this hull doesn't
- * have (another hull's mount, an add-on not fitted) is kept as written, as it always was.
+ * have (another hull's mount, an add-on not fitted) is kept as written, as it always was; but a bay's
+ * Drone rack belongs to the drone module in it, so one on a bay without one (empty, another module, or
+ * a bay the hull doesn't have) is dropped, as the depot drops it with the module.
  */
 function dropStrayTracks(u: Upgrades, hull: BehemothSnapshot): void {
   for (const [part, tracks] of Object.entries(u.mods)) {
     const takes = tracksOf(hull, part);
-    if (takes.length === 0) continue;
+    if (takes.length === 0 && bayIndex(part) === null && deckIndex(part) === null) continue;
     const kept = Object.fromEntries(Object.entries(tracks ?? {}).filter(([track]) => takes.includes(track as TrackId)));
     if (Object.keys(kept).length > 0) u.mods[part] = kept;
     else delete u.mods[part];
@@ -187,8 +189,9 @@ export function applyBindings(b: BehemothSnapshot, bindings: Readonly<Record<str
 
 /**
  * Every part a mod goes on, on some hull (SPEC §5.6; `partKind`, sim/depot.ts): the core components, the
- * armor's parts, every hull's own mounts and those its add-ons bring, and the add-ons that are tread sets
- * or plows. A trailer's or a deck bay's pod takes none.
+ * armor's parts, every hull's own mounts and those its add-ons bring, the add-ons that are tread sets
+ * or plows, and every trailer bay and deck bay (a drone module in one takes the Drone rack). A trailer's
+ * or a deck bay's pod takes none.
  */
 const MOD_PARTS: ReadonlySet<string> = new Set([
   ...CORE_COMPONENTS,
@@ -197,6 +200,8 @@ const MOD_PARTS: ReadonlySet<string> = new Set([
     [...c.hardpoints, ...Object.values(c.addonMounts).flatMap((m) => m?.hardpoint ?? [])].filter((h) => h.position !== 'trailer' && h.position !== 'deck').map((h) => h.id),
   ),
   ...(Object.keys(ADDONS) as AddonId[]).filter((id) => ADDONS[id].kind === 'treads' || ADDONS[id].kind === 'plow'),
+  ...Object.values(ADDONS).flatMap((a) => (a.kind === 'trailer' ? a.bays.map((_, i) => bayId(i)) : [])),
+  ...Object.values(CHASSIS).flatMap((c) => (c.deckBays ?? []).map((_, k) => deckId(k))),
 ]);
 
 /**

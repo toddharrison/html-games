@@ -65,4 +65,29 @@ describe('?mods= and its parts', () => {
     // An add-on's part takes its own tracks once the add-on is fitted: a plow the Breaker, never Load.
     expect(practiceBehemoth(loadoutOf(q('addons=ramPlow&mods=ramPlow.breaker:1,ramPlow.load:2'))).mods).toStrictEqual({ ramPlow: { breaker: 1 } });
   });
+
+  it('sets a Drone rack on a trailer bay and a deck bay, built full at its count; drops one on a bay with no drone module; the builder lists drone bays', () => {
+    const towed = 'trailer=hunterBay,missilePod&mods=bay0.rack:2';
+    expect(practiceBehemoth(loadoutOf(q(towed))).mods).toStrictEqual({ bay0: { rack: 2 } });
+    expect(practiceRun(9, loadoutOf(q(towed))).behemoth.trailer!.bays[0]).toMatchObject({ module: 'hunterBay', loads: 4 });
+    const decked = 'chassis=carrier&mods=deck2.rack:3';
+    expect(practiceRun(9, loadoutOf(q(decked))).behemoth.deck![2]).toMatchObject({ module: 'hunterBay', loads: 6 });
+    // Past three is three.
+    expect(practiceBehemoth(loadoutOf(q('chassis=carrier&mods=deck0.rack:7'))).mods).toStrictEqual({ deck0: { rack: 3 } });
+    // A pod, an empty bay, a bay the hull doesn't have, and another track on a drone bay: dropped, and the hull weighs as without them.
+    for (const stray of ['bay1.rack:2', 'bay2.rack:1', 'deck0.rack:1', 'bay0.harden:2']) {
+      const s = `trailer=hunterBay,missilePod&mods=${stray},turret.traverse:2`;
+      expect(practiceBehemoth(loadoutOf(q(s))).mods, stray).toStrictEqual({ turret: { traverse: 2 } });
+      expect(mass(s), stray).toBe(mass('trailer=hunterBay,missilePod&mods=turret.traverse:2'));
+    }
+    // The builder's mod rows: the drone bays, on the trailer and the deck, with the rack alone.
+    const rows = partRows(q('chassis=carrier&trailer=sentinelBay,ammoBunker&mods=bay0.rack:1'));
+    const bays = rows.filter((r) => /^(bay|deck)\d$/.test(r.id));
+    expect(bays.map((r) => [r.id, r.tracks])).toEqual([
+      ['bay0', [{ id: 'rack', name: 'Drone rack', level: 1, max: 3 }]],
+      ['deck0', [{ id: 'rack', name: 'Drone rack', level: 0, max: 3 }]],
+      ['deck1', [{ id: 'rack', name: 'Drone rack', level: 0, max: 3 }]],
+      ['deck2', [{ id: 'rack', name: 'Drone rack', level: 0, max: 3 }]],
+    ]);
+  });
 });

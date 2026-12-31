@@ -115,21 +115,44 @@ export function drawModule(pen: Pen, def: ModuleDef, b: Box, level: Level, left:
   const bay = pen.part(new Mask().poly(chamfered(x, y, w, h, 2, 2)), level, time);
   if (level === 'destroyed') return bay;
   const mx = x + Math.floor(w / 2);
-  // The three drone bays: a launch deck with its drones parked under it, the same small machine
-  // with a different light (repair cyan, sentinel amber, hunter red) and kit of its own.
-  const deck = (light: string, kit?: (cx: number) => void) => {
+  // The three drone bays: a launch deck with every drone the bay flies parked on it (2 to 6: the
+  // user, Dec 30, 2026, "redraw the hunter bay picture to show its drone count", the others "the same
+  // way"): two on wide pads side by side, as every bay was drawn before Dec 29, 2026; more, three to a
+  // row (the last row's in the middle) on small pads. Each is the same small machine with the kind's
+  // light (repair cyan, sentinel amber, hunter red) and trim (`wide`: on a wide pad); a lost one leaves a
+  // dim pad. The deck's own kit is drawn first, so a drone parked over it is still seen.
+  const deck = (count: number, light: string, trim?: (cx: number, ry: number, wide: boolean) => void) => {
     pen.rect(x + 2, y + 3, w - 4, 1, t.mid);
-    [0.3, 0.7].forEach((dx, i) => {
-      const cx = Math.round(x + w * dx);
+    if (count === 2) {
+      [0.3, 0.7].forEach((dx, i) => {
+        const cx = Math.round(x + w * dx);
+        if (i >= drones) {
+          pen.rect(cx - 3, y + 6, 7, 1, t.mid);
+          return;
+        }
+        pen.rect(cx - 3, y + 5, 7, 1, t.line);
+        pen.rect(cx - 1, y + 6, 3, 2, t.line);
+        pen.rect(cx, y + 6, 1, 1, light);
+        trim?.(cx, y + 5, true);
+      });
+      return;
+    }
+    const rows = Math.ceil(count / 3);
+    for (let i = 0; i < count; i++) {
+      const row = Math.floor(i / 3);
+      const inRow = row < rows - 1 ? 3 : count - row * 3;
+      // Five apart in a full row, six in a short one (whole pixels either way).
+      const cx = mx + ((i % 3) - (inRow - 1) / 2) * (inRow === 3 ? 5 : 6);
+      const ry = y + 5 + row * 4;
       if (i >= drones) {
-        pen.rect(cx - 3, y + 6, 7, 1, t.mid);
-        return;
+        pen.rect(cx - 2, ry + 1, 4, 1, t.mid);
+        continue;
       }
-      pen.rect(cx - 3, y + 5, 7, 1, t.line);
-      pen.rect(cx - 1, y + 6, 3, 2, t.line);
-      pen.rect(cx, y + 6, 1, 1, light);
-      kit?.(cx);
-    });
+      pen.rect(cx - 2, ry, 4, 1, t.line);
+      pen.rect(cx - 1, ry + 1, 3, 1, t.line);
+      pen.rect(cx, ry + 1, 1, 1, light);
+      trim?.(cx, ry, false);
+    }
   };
   switch (def.kind) {
     case 'pod': {
@@ -176,41 +199,23 @@ export function drawModule(pen: Pen, def: ModuleDef, b: Box, level: Level, left:
       break;
     case 'drones':
       // Repair drones: a cross on the bay's floor.
-      deck(PAL.glow);
       pen.rect(mx - 3, y + h - 7, 7, 1, t.line);
       pen.rect(mx, y + h - 10, 1, 7, t.line);
+      deck(def.drones, PAL.glow);
       break;
     case 'sentinels':
-      // Sentinels: a lens under each drone, and the bay's tracking dish on its mast.
-      deck(PAL.amber, (cx) => pen.rect(cx, y + 8, 1, 2, DIAG.bright));
+      // Sentinels: the bay's tracking dish on its mast, and a lens under each drone.
       pen.rect(mx, y + h - 11, 1, 1, PAL.amber);
       pen.rect(mx - 4, y + h - 10, 9, 1, t.line);
       pen.rect(mx - 3, y + h - 9, 7, 1, t.line);
       pen.rect(mx - 1, y + h - 8, 3, 1, t.line);
       pen.rect(mx, y + h - 7, 1, 4, t.mid);
+      deck(def.drones, PAL.amber, (cx, ry, wide) => pen.rect(cx, ry + (wide ? 3 : 2), 1, wide ? 2 : 1, DIAG.bright));
       break;
-    case 'hunters': {
-      // Hunters: a launch deck with every drone the bay flies parked on it, three to a row (the last
-      // row's in the middle), each small with its gun ahead; a lost one leaves a dim pad.
-      pen.rect(x + 2, y + 3, w - 4, 1, t.mid);
-      const rows = Math.ceil(def.drones / 3);
-      for (let i = 0; i < def.drones; i++) {
-        const row = Math.floor(i / 3);
-        const inRow = row < rows - 1 ? 3 : def.drones - row * 3;
-        // Five apart in a full row, six in a short one (whole pixels either way).
-        const cx = mx + ((i % 3) - (inRow - 1) / 2) * (inRow === 3 ? 5 : 6);
-        const ry = y + 5 + row * 4;
-        if (i >= drones) {
-          pen.rect(cx - 2, ry + 1, 4, 1, t.mid);
-          continue;
-        }
-        pen.rect(cx - 2, ry, 4, 1, t.line);
-        pen.rect(cx - 1, ry + 1, 3, 1, t.line);
-        pen.rect(cx, ry + 1, 1, 1, PAL.enemy);
-        pen.rect(cx + 2, ry + 1, 1, 1, t.line);
-      }
+    case 'hunters':
+      // Hunters: each with its gun ahead.
+      deck(def.drones, PAL.enemy, (cx, ry, wide) => (wide ? pen.rect(cx + 2, ry + 2, 3, 1, t.line) : pen.rect(cx + 2, ry + 1, 1, 1, t.line)));
       break;
-    }
   }
   return bay;
 }

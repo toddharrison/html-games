@@ -1,7 +1,7 @@
 import { ADDONS, hasIntegrity, trailerOf, type AddonDef, type AddonId, type TrailerAddon } from '../content/addons';
 import { ARMOR_ARCS, CHASSIS, type ArmorArc, type ChassisDef, type CoreComponent, type HardpointSlotDef, type TurretDef } from '../content/chassis';
 import { isDroneBay, moduleLoads, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
-import { NO_UPGRADES, type Upgrades } from '../content/upgrades';
+import { NO_UPGRADES, TRACKS, type Mods, type Upgrades } from '../content/upgrades';
 import { genOf, weaponAt } from '../content/weaponGens';
 import { ARMOR_KIND, DEGRADE, DETONATION, FIRE_CONTROL, MAGAZINE, MASS, MOVEMENT, RAM, TRAILER, WADING } from '../content/tuning';
 import { DAMAGE_KINDS, defaultBinding, FIRE_KEYS, isFireKey, shellsOf, WEAPONS, withShell, type Binding, type FireKey, type DamageKind, type ShellType, type StrikeFocus, type WeaponDef } from '../content/weapons';
@@ -78,7 +78,7 @@ export interface AddonState {
 
 /** A module in one of the trailer's bays or the hull's deck bays (SPEC §5.5). */
 export interface BayState {
-  /** As fitted in its bay (`fitModule`: a drone module in a hangar flies the hangar's count). */
+  /** As fitted in its bay (`fitModule`: a drone module in a hangar flies the hangar's count, and its Drone rack's drones more). */
   def: ModuleDef;
   /** Its integrity; a pod's is its hardpoint's (the same object). */
   integrity: Integrity;
@@ -282,14 +282,19 @@ export function deckName(index: number): string {
 }
 
 /**
- * A module as fitted in a bay (by its component id): a drone module in a deck bay with a hangar flies
- * the hangar's drones more than its own count; anywhere else it's the module as listed.
+ * A module as fitted in a bay (by its component id): a drone module flies its own count, the hangar's
+ * drones more in a deck bay with one, and a drone more for each level of the bay's Drone rack (`mods`,
+ * under the bay's id), whose tons it carries, so the rack weighs with its bay (at the towed share on a
+ * trailer, and nothing once the trailer is gone). Anything else is the module as listed.
  */
-export function fitModule(chassis: ChassisDef, bay: ComponentId, id: ModuleId): ModuleDef {
+export function fitModule(chassis: ChassisDef, mods: Mods, bay: ComponentId, id: ModuleId): ModuleDef {
   const def = TRAILER_MODULES[id];
+  if (!isDroneBay(def)) return def;
   const i = deckIndex(bay);
-  const hangar = i === null ? undefined : chassis.deckBays?.[i]?.hangar;
-  return hangar && isDroneBay(def) ? { ...def, drones: def.drones + hangar.extra } : def;
+  const hangar = i === null ? 0 : (chassis.deckBays?.[i]?.hangar?.extra ?? 0);
+  const rack = mods[bay]?.rack ?? 0;
+  if (hangar === 0 && rack === 0) return def;
+  return { ...def, drones: def.drones + hangar + rack * TRACKS.rack.per, mass: def.mass + rack * TRACKS.rack.mass };
 }
 
 /** The hardpoint a pod module adds in trailer bay `index`: its built-in weapon fires all round. */
@@ -479,7 +484,7 @@ function createTrailer(b: BehemothState, def: TrailerAddon, frame: Integrity, ba
 
 /** A module in the bay with component id `bay` (a trailer's or a deck bay), full. A pod's integrity is its hardpoint's. */
 function createBay(b: BehemothState, bay: ComponentId, id: ModuleId): BayState {
-  const m = fitModule(b.chassis, bay, id);
+  const m = fitModule(b.chassis, b.upgrades.mods, bay, id);
   const pod = b.hardpoints.find((h) => h.slot.id === bay);
   return { def: m, integrity: pod?.integrity ?? full(m.hp), loads: moduleLoads(m) ?? 0, pool: m.kind === 'drones' ? m.pool : 0, feeding: null };
 }
@@ -684,7 +689,7 @@ export function massScale(mass: number, capacity: number): number {
 /**
  * Tons carried by the treads: every installed weapon, add-on, and deck module, working or wrecked
  * (SPEC §5.3), and what upgrades add (SPEC §5.6). A hitched trailer and its modules count at the
- * towed share; once it's gone it weighs nothing.
+ * towed share; once it's gone it weighs nothing. A bay's Drone rack is in its module's mass (`fitModule`).
  */
 export function loadMass(b: BehemothState): number {
   let mass = upgradeMass(b.upgrades);

@@ -65,8 +65,8 @@ describe('the new modules at the depot', () => {
         expect(bay.hp).toBeNull();
         expect(fitted.behemoth.hardpoints.find((h) => h.slot === 'bay1')).toMatchObject({ weapon: def.weapon, hp: def.hp, ammo: WEAPONS[def.weapon].ammo });
       } else {
-        // Two loads, two drones; five hunters (Dec 29, 2026).
-        expect(bay).toEqual({ module: id, hp: def.hp, loads: def.kind === 'hunters' ? 5 : 2 });
+        // Two loads, two drones (hunters too: five from Dec 29 to Dec 30, 2026).
+        expect(bay).toEqual({ module: id, hp: def.hp, loads: 2 });
       }
       const back = Math.floor(DEPOT_MODULES[id].price * DEPOT.resale);
       expect(quote(fitted, { kind: 'removeModule', bay: 1 })).toEqual({ ok: true, salvage: -back, actions: 0 });
@@ -90,16 +90,16 @@ describe('the new modules at the depot', () => {
   it("a hunter bay's rearm is its lost drones alone, at 25 a drone, offered only when one is lost", () => {
     const run = atDepot(['hunterBay', null, null, null]);
     const bay = run.behemoth.trailer!.bays[0]!;
-    expect(bay).toEqual({ module: 'hunterBay', hp: H.hp, loads: 5 });
+    expect(bay).toEqual({ module: 'hunterBay', hp: H.hp, loads: 2 });
     const rearm = { kind: 'rearm', slot: 'bay0' } as const;
     // A whole bay: nothing to rearm, and Rearm all doesn't count it.
     expect(quote(run, rearm)).toEqual({ ok: false, reason: 'Full' });
     expect(spentIds(run.behemoth)).not.toContain('bay0');
-    bay.loads = 2;
+    bay.loads = 0;
     expect(spentIds(run.behemoth)).toContain('bay0');
-    expect(quote(run, rearm)).toEqual({ ok: true, salvage: DEPOT.rearmBase + 3 * 25, actions: 1 });
+    expect(quote(run, rearm)).toEqual({ ok: true, salvage: DEPOT.rearmBase + 2 * 25, actions: 1 });
     expect(DEPOT_MODULES.hunterBay).toEqual({ price: 190, weight: 1.5, loadPrice: 25 });
-    expect(applyAction(run, rearm).behemoth.trailer!.bays[0]).toEqual({ module: 'hunterBay', hp: H.hp, loads: 5 });
+    expect(applyAction(run, rearm).behemoth.trailer!.bays[0]).toEqual({ module: 'hunterBay', hp: H.hp, loads: 2 });
   });
 
   it('the next BFR is 60 at the depot', () => {
@@ -135,11 +135,11 @@ describe("the trailer's cook-off with the new modules", () => {
     const b = restoreBehemoth(newRun(1, 'class2', ['trailer'], {}, ['sentinelBay', 'hunterBay']).behemoth, 0, 0);
     const frame = b.trailer!.def.blast;
     expect(trailerBlast(b, b.trailer!)).toEqual({ radius: frame.radius + 28, damage: frame.damage + 60 });
-    // One hunter of five left: a fifth of its share.
+    // One hunter of two left: half its share.
     b.trailer!.bays[1]!.loads = 1;
     const one = trailerBlast(b, b.trailer!);
-    expect(one.radius).toBeCloseTo(frame.radius + 14 + 14 / 5);
-    expect(one.damage).toBeCloseTo(frame.damage + 30 + 30 / 5);
+    expect(one.radius).toBeCloseTo(frame.radius + 14 + 14 / 2);
+    expect(one.damage).toBeCloseTo(frame.damage + 30 + 30 / 2);
   });
 });
 

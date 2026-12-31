@@ -240,11 +240,11 @@ describe('the new params', () => {
     expect(b.deck![2]).toEqual({ module: 'hunterBay', hp: 35, loads: 0 });
     const half = practiceBehemoth(loadoutOf(new URLSearchParams({ chassis: 'carrier' })));
     applyWear(half, { stores: 50 });
-    expect(half.deck!.map((bay) => bay!.loads)).toEqual([1, 1, 3]);
+    expect(half.deck!.map((bay) => bay!.loads)).toEqual([1, 1, 1]);
     // Ammo is still the weapons' rounds alone.
     const ammo = practiceBehemoth(loadoutOf(new URLSearchParams({ chassis: 'carrier' })));
     applyWear(ammo, { ammo: 0 });
-    expect(ammo.deck!.map((bay) => bay!.loads)).toEqual([3, 3, 6]);
+    expect(ammo.deck!.map((bay) => bay!.loads)).toEqual([3, 3, 3]);
   });
 
   it('spawn: known units with whole counts', () => {

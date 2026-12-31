@@ -64,8 +64,8 @@ describe('deck bays on the placeholders', () => {
   it('the Carrier has three, with hangars, starting with a repair, a sentinel, and a hunter bay; the Strider one, empty', () => {
     const carrier = run('carrier').behemoth;
     expect(carrier.deck!.map((b) => b?.module)).toEqual(['droneBay', 'sentinelBay', 'hunterBay']);
-    // One drone more than a trailer's bay flies: three repair drones, three sentinels, six hunters.
-    expect(carrier.deck!.map((b) => b?.loads)).toEqual([3, 3, 6]);
+    // One drone more than a trailer's bay flies: three repair drones, three sentinels, three hunters.
+    expect(carrier.deck!.map((b) => b?.loads)).toEqual([3, 3, 3]);
     expect(run('strider').behemoth.deck).toEqual([null]);
     expect(run('class2').behemoth.deck).toBeUndefined();
   });
@@ -125,14 +125,14 @@ describe('drones from a deck bay', () => {
     expect(carrier.behemoth.deck[1]!.loads).toBe(3);
   });
 
-  it('hunters go out six at a time from a hangar', () => {
+  it('hunters go out three at a time from a hangar', () => {
     const w = world(run('carrier', [null, null, 'hunterBay']));
     const e = devSpawn(w, 'lightTank', 'near')!;
     e.x = w.behemoth.x + 120;
     e.y = w.behemoth.y + 40;
     e.hidden = false;
     steps(w, 1);
-    expect(deckDrones(w, 2)).toHaveLength(6);
+    expect(deckDrones(w, 2)).toHaveLength(3);
     expect(w.drones.every((d) => d.task === 'hunt')).toBe(true);
   });
 
@@ -279,8 +279,8 @@ describe('deck bays at the depot', () => {
 
     s.deck![2]!.loads = 1;
     const rearm = quote(r, { kind: 'rearm', slot: 'deck2' });
-    expect(rearm).toEqual({ ok: true, salvage: DEPOT.rearmBase + 5 * DEPOT_MODULES.hunterBay.loadPrice!, actions: 1 });
-    expect(applyAction(r, { kind: 'rearm', slot: 'deck2' }).behemoth.deck![2]).toMatchObject({ loads: 6 });
+    expect(rearm).toEqual({ ok: true, salvage: DEPOT.rearmBase + 2 * DEPOT_MODULES.hunterBay.loadPrice!, actions: 1 });
+    expect(applyAction(r, { kind: 'rearm', slot: 'deck2' }).behemoth.deck![2]).toMatchObject({ loads: 3 });
 
     s.deck![0]!.loads = 0;
     expect(quote(r, { kind: 'rearm', slot: 'deck0' })).toEqual({ ok: true, salvage: DEPOT.rearmBase + 3 * DEPOT_MODULES.droneBay.loadPrice!, actions: 1 });

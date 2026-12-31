@@ -131,7 +131,7 @@ describe('the mobile command post: the draw', () => {
     }
     expect(seen.mobile).toBeGreaterThan(0);
     expect(seen.plain).toBeGreaterThan(0);
-    expect(RUN_SAVE_VERSION).toBe(19);
+    expect(RUN_SAVE_VERSION).toBe(20);
   });
 
   it('a practice post forces it either way, only where a command post stands', () => {

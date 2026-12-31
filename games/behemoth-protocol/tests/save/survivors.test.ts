@@ -182,7 +182,7 @@ describe('a fit written by an older run save', () => {
     expect(loadSurvivors(s)[0]!.behemoth.hardpoints.some((h) => h.slot === 'cupola')).toBe(false);
   });
 
-  it("versions 17 and 18: a hunter bay keeps its share of its drones (five on a trailer, six in a hangar) and its store is dropped, as a saved run's is", () => {
+  it("versions 17 and 18: a hunter bay keeps the drones it held, its store dropped; version 19's five come down to two, as a saved run's do", () => {
     const towed = structuredClone(newRun(9, 'class2', ['trailer'], {}, ['hunterBay', null]).behemoth);
     const decked = structuredClone(newRun(9, 'carrier', [], {}, [], undefined, undefined, undefined, undefined, ['hunterBay']).behemoth);
     // As 0.38 wrote them: one of two drones out of the trailer's, three of three in the hangar's, and each store.
@@ -192,16 +192,25 @@ describe('a fit written by an older run save', () => {
       return o as BehemothSnapshot;
     };
     const s = memory();
-    stored(s, [entry(survivor(1, { behemoth: old(towed, 'trailer', 1, 3) }), 18), entry(survivor(2, { behemoth: old(decked, 'deck', 3, 10) }), 18), entry(survivor(3, { behemoth: old(decked, 'deck', 1, 40) }), 17)]);
-    const [a, b, c] = loadSurvivors(s);
-    expect(a!.behemoth.trailer!.bays[0]).toEqual({ module: 'hunterBay', hp: 35, loads: 3 });
-    expect(b!.behemoth.deck![0]).toEqual({ module: 'hunterBay', hp: 35, loads: 6 });
-    expect(c!.behemoth.deck![0]).toEqual({ module: 'hunterBay', hp: 35, loads: 2 });
+    // As 0.38.x wrote one on Dec 29: five of five in the trailer's bay, no store.
+    const at19 = JSON.parse(JSON.stringify(towed)) as BehemothSnapshot;
+    at19.trailer!.bays[0]!.loads = 5;
+    stored(s, [
+      entry(survivor(1, { behemoth: old(towed, 'trailer', 1, 3) }), 18),
+      entry(survivor(2, { behemoth: old(decked, 'deck', 3, 10) }), 18),
+      entry(survivor(3, { behemoth: old(decked, 'deck', 1, 40) }), 17),
+      entry(survivor(5, { behemoth: at19 }), 19),
+    ]);
+    const [a, b, c, d] = loadSurvivors(s);
+    expect(a!.behemoth.trailer!.bays[0]).toEqual({ module: 'hunterBay', hp: 35, loads: 1 });
+    expect(b!.behemoth.deck![0]).toEqual({ module: 'hunterBay', hp: 35, loads: 3 });
+    expect(c!.behemoth.deck![0]).toEqual({ module: 'hunterBay', hp: 35, loads: 1 });
+    expect(d!.behemoth.trailer!.bays[0]).toEqual({ module: 'hunterBay', hp: 35, loads: 2 });
     expect(a!.behemoth).toEqual(asRun(18, old(towed, 'trailer', 1, 3), 'class2'));
-    // Kept again, the list is written at the current version: nothing is shared out twice.
+    // Kept again, the list is written at the current version.
     keepSurvivor(survivor(4), s);
-    expect(JSON.parse(s.data.get(SURVIVORS_KEY)!).survivors.map((e: { fit: number }) => e.fit)).toEqual([RUN_SAVE_VERSION, RUN_SAVE_VERSION, RUN_SAVE_VERSION, RUN_SAVE_VERSION]);
-    expect(loadSurvivors(s)[1]!.behemoth.trailer!.bays[0]!.loads).toBe(3);
+    expect(JSON.parse(s.data.get(SURVIVORS_KEY)!).survivors.map((e: { fit: number }) => e.fit)).toEqual([RUN_SAVE_VERSION, RUN_SAVE_VERSION, RUN_SAVE_VERSION, RUN_SAVE_VERSION, RUN_SAVE_VERSION]);
+    expect(loadSurvivors(s)[1]!.behemoth.trailer!.bays[0]!.loads).toBe(1);
   });
 
   it('every older version: a Behemoth alone is brought forward exactly as the same Behemoth in a saved run, and never throws', () => {

@@ -18,6 +18,7 @@ import { firstGen, genOf, weaponAt } from '../content/weaponGens';
 import { WEAPONS, type Binding, type DamageKind, type ShellType, type WeaponId } from '../content/weapons';
 import {
   allowedBindings,
+  bayIndex,
   channelCost,
   channelsUsed,
   createBehemoth,
@@ -263,7 +264,7 @@ export function directiveFor(seed: number): DirectiveId {
   return new Rng(hashSeed(seed >>> 0, 0xd1ec)).pick(DIRECTIVE_IDS);
 }
 
-/** The Behemoth as it is now. A trailer that was jettisoned or wrecked is gone, with its pods. */
+/** The Behemoth as it is now. A trailer that was jettisoned or wrecked is gone, with its pods and its bays' Drone racks. */
 export function snapshotBehemoth(b: BehemothState): BehemothSnapshot {
   const t = hitched(b);
   return {
@@ -290,7 +291,7 @@ export function snapshotBehemoth(b: BehemothState): BehemothSnapshot {
     trailer: t && { armor: t.armor.hp, bays: t.bays.map(snapshotBay) },
     ...(b.deck.length > 0 ? { deck: b.deck.map(snapshotBay) } : {}),
     grades: structuredClone(b.upgrades.grades),
-    mods: structuredClone(b.upgrades.mods),
+    mods: structuredClone(t || !b.trailer ? b.upgrades.mods : Object.fromEntries(Object.entries(b.upgrades.mods).filter(([part]) => bayIndex(part) === null))),
     ...(b.upgrades.armorFit ? { armorFit: { ...b.upgrades.armorFit } } : {}),
   };
 }

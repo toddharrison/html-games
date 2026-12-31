@@ -69,7 +69,7 @@ Core components come in Gen 1/2/3: a higher grade, found in the depot's stock, r
 - Practice: `?grades=reactor:3,fireControl:2`, `?mods=turret.traverse:3,armor.front.plate:2`, and `?depot=N` (opens the depot after N battles with 1000 salvage).
 - **The magazine's grade holds more rounds** (Dec 29, 2026 · `593d43e` · `playtest: pending`): ×1.25 and ×1.5 for every weapon it feeds, the new room arriving full when it's bought; its figures read `ammo 100>125%` (§6 "A better magazine holds more").
 - **The fire control's grade gives fire keys** (Dec 29, 2026 · `593d43e` · `playtest: pending`): Gen 2 key 1, Gen 3 keys 1 and 2 (`GradeDef.keys`, beside what the grade gave before); its figures read `fire keys 0>1` between the channels and the spread, its blurbs name them ("Fire key 1, one more Auto channel, tighter auto fire.", "Fire keys 1 and 2, two more Auto channels, much tighter fire."), and the part's own line says "fire keys from Gen 2" (§5 "Fire keys 1 to 3").
-- **Limits:** the panels, the trailer, and modules take no mods (SPEC §16 Q15; outboard treads do since Nov 24, below, and the plow since Nov 25: §11 "Plow upgrades: Harden and the Breaker").
+- **Limits:** the panels, the trailer, and modules take no mods (SPEC §16 Q15; outboard treads do since Nov 24, below, the plow since Nov 25: §11 "Plow upgrades: Harden and the Breaker", and a drone bay the Drone rack and nothing else since Dec 30, 2026: §11 "The Drone rack").
 
 ## A weapon of every size, and generations by sector
 `M4` · `72d36fb`, the top and the counts by sector `d85b086` · `playtest: approved`, the top and the counts by sector approved too (Dec 29, 2026: "resolved") · SPEC §8.2 "Generations", §5.6, §15 "Heavy refits", "Generations the player is offered, by sector (Dec 28)", §16 Q42

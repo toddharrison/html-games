@@ -1,7 +1,7 @@
 import { ADDONS, hasIntegrity, trailerOf, type AddonDef, type AddonId, type TrailerAddon } from '../content/addons';
 import { ARMOR_ARCS, CHASSIS, HARDPOINT_SIZES, type ChassisDef, type CoreComponent, type DriveSetDef, type HardpointSlotDef } from '../content/chassis';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_TRACKS, DEPOT_WEAPONS } from '../content/depot';
-import { moduleLoads, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
+import { isDroneBay, moduleLoads, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
 import { ARMOR_KIND, DEPOT } from '../content/tuning';
 import { ARMOR_GRADES, ARMOR_KINDS, ARMOR_PARTS, armorArcsOf, trackLimit, trackMax, TRACKS, type ArmorFit, type ArmorKind, type Gen, type PartKind, type TrackId, type UpgradeGen } from '../content/upgrades';
 import { weaponAt, weaponPrice } from '../content/weaponGens';
@@ -400,6 +400,9 @@ export function partKind(s: BehemothSnapshot, id: string): PartKind | null {
   const addon = addonPart(s, id);
   if (addon && ADDONS[addon.id].kind === 'treads') return 'treads';
   if (addon && ADDONS[addon.id].kind === 'plow') return 'plow';
+  // A bay takes a mod only while a drone module is in it (the Drone rack).
+  const bay = bayPart(s, id);
+  if (bay) return isDroneBay(TRAILER_MODULES[bay.module]) ? 'droneBay' : null;
   const slot = slotDef(s, id);
   if (!slot || slot.position === 'trailer' || slot.position === 'deck') return null;
   if (!slot.ring) return 'mount';
@@ -465,10 +468,10 @@ export function hasBay(s: BehemothSnapshot, id: string): boolean {
   return k !== null && k < (CHASSIS[s.chassis].deckBays?.length ?? 0);
 }
 
-/** The module in a bay as fitted there (a drone module in a hangar flies the hangar's count), if any. */
+/** The module in a bay as fitted there (a drone module in a hangar flies the hangar's count, and its Drone rack's), if any. */
 export function bayModule(s: BehemothSnapshot, id: string): ModuleDef | null {
   const bay = bayPart(s, id);
-  return bay ? fitModule(CHASSIS[s.chassis], id, bay.module) : null;
+  return bay ? fitModule(CHASSIS[s.chassis], s.mods, id, bay.module) : null;
 }
 
 /** A bay's component id, from an action's `bay`: a trailer bay's index, or the id itself. */
@@ -665,10 +668,13 @@ function weaponResale(s: BehemothSnapshot, slot: string): number {
   return h?.weapon ? resale(s, slot, weaponPrice(h.weapon, h.gen)) : 0;
 }
 
-/** Resale value of the module in a bay, by component id (a pod's launcher comes with it; a pod's condition is its hardpoint's). */
+/**
+ * Resale value of the module in a bay, by component id, and of its Drone rack, which goes with it (a pod's
+ * launcher comes with it; a pod's condition is its hardpoint's).
+ */
 function moduleResale(s: BehemothSnapshot, id: string): number {
   const module = bayPart(s, id)?.module;
-  return module ? resale(s, id, DEPOT_MODULES[module].price) : 0;
+  return module ? resale(s, id, DEPOT_MODULES[module].price + modsSpent(s, id)) : 0;
 }
 
 /**
@@ -1010,8 +1016,9 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       const item = depot.modules[action.stock]!;
       item.sold = true;
       const id = bayKey(action.bay);
-      const def = fitModule(c, id, item.module);
+      // The old module goes first, and its Drone rack with it.
       clearBay(s, id);
+      const def = fitModule(c, s.mods, id, item.module);
       setBay(s, id, { module: def.id, hp: def.kind === 'pod' ? null : def.hp, loads: moduleLoads(def) });
       // A pod arrives with its launcher loaded.
       if (def.kind === 'pod') s.hardpoints.push({ slot: id, weapon: def.weapon, hp: def.hp, ammo: WEAPONS[def.weapon].ammo ?? null, binding: null, shell: null });
@@ -1150,13 +1157,16 @@ export function settleLoan(run: RunState): RunState {
 /**
  * One more level of a mod track on a part of `s` (in place), whatever its cap: the depot checks
  * the cap before it sells one (`quote`), and an event may go a level past it (`modRoom`). The part
- * keeps the share of integrity it had: a wreck stays a wreck.
+ * keeps the share of integrity it had: a wreck stays a wreck. A Drone rack's level comes with its drone.
  */
 export function raiseMod(s: BehemothSnapshot, part: string, track: TrackId): void {
   const before = partMax(s, fittedChassis(s), part);
   // The treads' mods go on every one of the chassis' own drive sets.
   const sets = part === 'treads' && s.drive ? ownDrive(s) : [];
   s.mods[part] = { ...s.mods[part], [track]: (s.mods[part]?.[track] ?? 0) + 1 };
+  // A Drone rack's level brings its drone: a bay short of drones is still short by as many.
+  const bay = track === 'rack' ? bayPart(s, part) : null;
+  if (bay) bay.loads = (bay.loads ?? 0) + TRACKS.rack.per;
   const after = partMax(s, fittedChassis(s), part);
   if (before && after && after !== before) scaleHp(s, part, after / before);
   if (sets.length > 0) s.drive = ownDrive(s).slice(1).map((d, i) => (sets[i + 1]!.def.hp > 0 ? (sets[i + 1]!.hp * d.def.hp) / sets[i + 1]!.def.hp : d.hp));
@@ -1211,8 +1221,9 @@ function setBay(s: BehemothSnapshot, id: string, bay: BaySnapshot | null): void 
   s.deck = deck;
 }
 
-/** Empties a bay, by component id (a pod's hardpoint goes with it). */
+/** Empties a bay, by component id (a pod's hardpoint goes with it, and a drone bay's Drone rack). */
 function clearBay(s: BehemothSnapshot, id: string): void {
   setBay(s, id, null);
   s.hardpoints = s.hardpoints.filter((h) => h.slot !== id);
+  delete s.mods[id];
 }

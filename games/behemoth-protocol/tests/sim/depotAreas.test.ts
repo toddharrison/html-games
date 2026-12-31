@@ -159,7 +159,7 @@ describe('Rearm all beside the rearm of one thing (SPEC §8.2)', () => {
     expect(after.depot!.actions).toBe(DEPOT.actions - 1);
     for (const h of after.behemoth.hardpoints) if (h.ammo !== null) expect(h.ammo, h.slot).toBe(WEAPONS[h.weapon!].ammo);
     expect(after.behemoth.hardpoints.find((h) => h.slot === 'bay1')!.ammo).toBe(1);
-    expect(after.behemoth.deck!.map((b) => b!.loads)).toEqual([3, 3, 6]);
+    expect(after.behemoth.deck!.map((b) => b!.loads)).toEqual([3, 3, 3]);
     expect(spentIds(after.behemoth)).toEqual([]);
     expect(quote(after, { kind: 'rearmAll' })).toEqual({ ok: false, reason: 'Full' });
   });

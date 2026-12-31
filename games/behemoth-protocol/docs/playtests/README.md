@@ -2,6 +2,7 @@
 
 What playtests, machines' reports, and the bots' runs have shown, and how the staged builds went: a file a subject. The user's rule (Dec 22, 2026): FEATURES is only for completed capabilities, questions and follow-ups stay in the TODO, and playtest notes and results have this directory of their own. **Read a file here only when the task needs it.**
 
+- [drone-rack.md](drone-rack.md): the Drone rack (Dec 30): how drones are lost and what docking gives back with the bots, a Carrier's bays at no rack and at three levels, how it was built and gated, the text audit, and his look.
 - [dec-29-four.md](dec-29-four.md): the magazine's ammo, the fire keys, the laser car, and the hunters (Dec 29): how the four were built and gated, the hunters before and after in the weapon lab, the laser car's warning measured, the seeded trace ported off the removed toggle and what moved, and what was found and left.
 - [queue-dec-28.md](queue-dec-28.md): his feedback on the whole playtest queue (Dec 28, 2026), word for word: which entries each line was about, the ten changes it asked for with the director's provisional readings, what closed on "everything not mentioned is closed and good", and what stays open (the convoy).
 - [slow-machine.md](slow-machine.md): the slow machine (Dec 21 to 22): the baseline measured on this Mac, the M1's and the Ryzen's `?perf` reports, the playtesters' sound checks, and how each section was built with what it measured.

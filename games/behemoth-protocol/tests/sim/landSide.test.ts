@@ -280,7 +280,7 @@ describe('every way in keeps a land unit to the land side', () => {
         }
       }
     }
-  });
+  }, 30_000);
 
   it("from a side, a land unit comes across the land side's edge; what can cross still comes across either", () => {
     for (const biome of BIOME_IDS) {

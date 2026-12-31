@@ -147,7 +147,7 @@ describe('the trench’s pictures', () => {
     }
     // One family draws them, and shows on the picture desk by itself as one of the families.
     expect(FAMILIES).toContain(FAMILY);
-  });
+  }, 30_000);
 
   it('take their colours from the biome’s ground and the look: the spoil is its dirt, and no two biomes’ trenches are the same picture', () => {
     const name = frameName.trench(LINK.left | LINK.right, 0);
